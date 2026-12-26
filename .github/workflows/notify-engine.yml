@@ -1,0 +1,12 @@
+name: Notify engine (every 15 minutes)
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run notify cron
+        run: |
+          curl -fsS -X POST https://thebetceo-vcf-file.pages.dev/api/notify-cron -H "content-type: application/json" -H "x-send-secret: ${{ secrets.PUSH_SEND_SECRET }}" -d '{}'
