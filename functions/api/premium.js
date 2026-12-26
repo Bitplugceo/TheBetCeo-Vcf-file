@@ -11,6 +11,7 @@ import {getSettings} from "./settings.js";
 import {notifyOwner} from "./notify.js";
 import {recordRevenue,paymentFrom} from "./revenue.js";
 import {issueDeviceToken,deviceCookie} from "./device-token.js";
+import {validateImageBytes} from "./profile-photo.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // D1 rows_read emergency: DDL once per isolate (was every request,
@@ -36,6 +37,8 @@ async function ensurePremiumTablesOnce(db){
       await db.prepare("DELETE FROM premium_requests WHERE status='pending' AND id NOT IN (SELECT MIN(id) FROM premium_requests WHERE status='pending' GROUP BY phone)").run();
       await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_premium_requests_one_pending ON premium_requests(phone) WHERE status='pending'").run();
     }
+    try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN proof_mime TEXT").run();}catch(e){}
+    try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN proof_data BLOB").run();}catch(e){}
     await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_requests_status ON premium_requests(status)").run();
     await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_codes_used ON premium_codes(used_by,revoked)").run();
     await db.prepare("CREATE TABLE IF NOT EXISTS task_submissions (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', mime TEXT, size INTEGER, storage TEXT, r2_key TEXT, claim_hash TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
@@ -55,7 +58,7 @@ export async function onRequest({request,env}){
       const q=new URL(request.url).searchParams;
       if(q.get("pending")==="1"){ // count only, no numbers — for owner badge
         const hit=pendingCache.get(env.DB);
-        if(hit&&Date.now()-hit.at<30000)return json({pending:hit.n});
+        if(hit&&Date.now()-hit.at<5000)return json({pending:hit.n});
         const r=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending')+(SELECT COUNT(*) FROM sponsored_ads WHERE status='pending')+(SELECT COUNT(*) FROM reviews WHERE status='new') AS n").first();
         pendingCache.set(env.DB,{at:Date.now(),n:r?.n??0});
         return json({pending:r?.n??0});
@@ -70,7 +73,12 @@ export async function onRequest({request,env}){
         message:r?VERIFIED_MESSAGE:null});
     }
     if(request.method!=="POST") return json({error:"method not allowed"},405);
-    let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
+    let body,proofFile=null;
+    if((request.headers.get("content-type")||"").includes("multipart/form-data")){
+      let form;try{form=await request.formData();}catch{return json({error:"bad form"},400);}
+      body={action:form.get("action"),phone:form.get("phone")};
+      const f=form.get("proof");if(f&&typeof f!=="string"&&f.size)proofFile=f;
+    }else{try{body=await request.json();}catch{return json({error:"bad json"},400);}}
     // Issue 63: null/array/string/number bodies are 400, never a 500.
     if(!isPlainObject(body)) return json({error:"bad json"},400);
     // Issue 64: whitelist actions BEFORE anything can consume a code.
@@ -100,19 +108,29 @@ export async function onRequest({request,env}){
       const paused=await writeGuard(env,"premium");if(paused)return json({error:paused},403);
       if(await rateLimited(env,request,"premium-request",10,3600)) return json({error:"too many requests, try again later"},429);
       if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
+      // Diana 2026-12-26: nobody requests verification without paying
+      // or doing the task. Manual transfer = upload the receipt
+      // screenshot here; no receipt, no queue, no owner alert.
+      if(!proofFile) return json({error:"proof required",
+        message:"Upload your transfer receipt screenshot first — then tap I have paid. No receipt, no approval request."},400);
+      if(proofFile.size>5*1024*1024) return json({error:"Receipt picture too big (max 5MB). Screenshot it again and retry."},413);
+      const proofBytes=new Uint8Array(await proofFile.arrayBuffer());
+      const proofMime=validateImageBytes(proofBytes);
+      if(!proofMime) return json({error:"Only a real receipt picture (JPG, PNG or WebP)."},415);
+      const proofBlob=proofBytes.buffer.slice(proofBytes.byteOffset,proofBytes.byteOffset+proofBytes.byteLength);
       // Issue 65 + 62, one atomic statement: queue ONLY a registered
       // number, only if not already Premium, only one pending row —
       // concurrent requests cannot duplicate the queue or create a
       // premium orphan for an unregistered number.
       const queued=await env.DB.prepare(
-        `INSERT OR IGNORE INTO premium_requests (phone)
-         SELECT ? WHERE EXISTS (SELECT 1 FROM contacts WHERE phone=?)
+        `INSERT OR IGNORE INTO premium_requests (phone,proof_mime,proof_data)
+         SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM contacts WHERE phone=?)
            AND NOT EXISTS (SELECT 1 FROM premium WHERE phone=?)
-         RETURNING id`).bind(phone,phone,phone).first();
+         RETURNING id`).bind(phone,proofMime,proofBlob,phone,phone).first();
       if(queued){
         // Best-effort (Issue 86): queueing must not fail on notify.
-        try{await notifyOwner(env,{key:`premium-request:${phone}:${new Date().toISOString().slice(0,10)}`,
-          body:"New Premium ⭐ payment waiting ⏳\nCheck the proof and approve in Admin.",url:"/owner"});}catch(e){}
+        try{await notifyOwner(env,{key:`premium-request:${queued.id}`,
+          body:"New Premium ⭐ payment waiting ⏳\nReceipt uploaded — check it and approve in Admin.",url:"/owner"});}catch(e){}
         // No device token here: typing a number must never mint a
         // credential that can read that number's private picture.
         return json({ok:true,pending:true,deviceToken:null});
@@ -121,7 +139,13 @@ export async function onRequest({request,env}){
       const contact=await env.DB.prepare("SELECT phone FROM contacts WHERE phone=?").bind(phone).first();
       if(!contact) return json({error:"register first",
         message:"Save your contact first, then send your Premium ⭐ payment proof."},404);
-      return json({ok:true,pending:true,deviceToken:null}); // already queued
+      // Already queued: replace the receipt with the newest upload and
+      // alert Diana again (new proof, same queue row).
+      const upd=await env.DB.prepare("UPDATE premium_requests SET proof_mime=?,proof_data=? WHERE phone=? AND status='pending' RETURNING id")
+        .bind(proofMime,proofBlob,phone).first();
+      if(upd){try{await notifyOwner(env,{key:`premium-request:${upd.id}:proof:${Date.now()}`,
+        body:"Premium ⭐ receipt updated ⏳\nCheck the new proof and approve in Admin.",url:"/owner"});}catch(e){}}
+      return json({ok:true,pending:true,deviceToken:null});
     }
     if(body.action==="hide"||body.action==="show"){
       if(!(await isPremium(env.DB,phone))) return json({error:"premium only"},403);

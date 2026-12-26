@@ -44,7 +44,7 @@ try{
   assert.strictEqual(stub.calls[0].url,"https://push.example/ada");
   await push.assertVapid(stub.calls[0],86400,"mailto:test@example.com");
   let payload=await push.decrypt(ada,stub.calls[0].body);
-  assert.strictEqual(payload.title,"TheBetCeo 📲");
+  assert.strictEqual(payload.title,"","body-only push: no title (Diana 2026-12-26)");
   assert.match(payload.body,/You have been verified ✅/);
   assert.match(payload.body,/Premium ⭐ is now active forever/);
   assert.match(payload.body,/Task approved ✅/);

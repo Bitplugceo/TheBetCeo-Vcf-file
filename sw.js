@@ -44,7 +44,7 @@ self.addEventListener('periodicsync', (e) => {
         return elapsed >= 0 && elapsed < 120;
       });
       if (!inWindow) return;
-      await self.registration.showNotification('TheBetCeo 📲', {
+      await self.registration.showNotification('', {
         body: 'New contacts are ready\nDownload is now available for everyone',
         icon: '/api/icon?size=192',
         tag: 'new-contacts',
@@ -60,7 +60,7 @@ self.addEventListener('push', (e) => {
   // JSON null / arrays / strings must not crash the handler: every push
   // shows a notification.
   if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
-  const title = typeof data.title === 'string' && data.title ? data.title : 'TheBetCeo 📲';
+  const title = ''; // body only — iPhone adds its own 'from' line
   const opts = {
     body: typeof data.body === 'string' && data.body
       ? data.body

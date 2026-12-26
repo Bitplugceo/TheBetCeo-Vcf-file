@@ -110,7 +110,7 @@ function tagFor(tag){
   return slicePoints(t,80)+":"+h.toString(16).padStart(16,"0");
 }
 export function buildPayload({title,body,url,tag}){
-  const t=slicePoints(title||"TheBetCeo 📲",PUSH_LIMITS.title);
+  const t=""; // body-only notifications: no title ever (Diana 2026-12-26)
   let b=slicePoints(body||"",PUSH_LIMITS.body);
   const u=slicePoints(url||"/",PUSH_LIMITS.url);
   const tg=tagFor(tag);
@@ -306,7 +306,7 @@ export async function onRequest({request,env}){
       return json({error:"title max "+PUSH_LIMITS.title+" chars, body max "+PUSH_LIMITS.body+" chars"},400);
     const audience=premiumOnly?"premium":"all";
     const r=await sendBroadcastPush(env,{audience,
-      title:body.title||"TheBetCeo 📲",
+      title:"",
       body:body.body||"New contacts are ready\nDownload is now available for everyone",
       url:body.url||"/#download",tag:body.tag,ttlSeconds:body.ttlSeconds});
     return json({ok:true,audience,sent:r.sent,failed:r.failed,removed:r.removed,

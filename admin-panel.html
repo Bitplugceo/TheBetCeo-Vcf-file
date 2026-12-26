@@ -102,6 +102,11 @@ button:disabled{opacity:.55;cursor:wait}
 <main>
 <div id="panel-error" role="alert" hidden></div>
 <section data-tab="overview" class="on">
+  <div class="card"><h2>👁 See the site as an unverified user</h2>
+    <p class="sub">Show the full page exactly as people who are not verified see it — Premium ⭐, perform-task and verification sections included. Only you (admin) can open this preview; normal users never see it.</p>
+    <button id="preview-toggle" class="gold" type="button">👁 Show user view</button>
+    <iframe id="preview-frame" title="Unverified user view preview" hidden style="width:100%;height:80vh;border:2px solid #d4af37;border-radius:16px;margin-top:12px;background:#fff"></iframe>
+  </div>
   <div class="card"><h2>💰 Money made</h2><p class="sub" id="rev-note">Loading analytics…</p>
     <div class="kpis" id="rev-kpis"></div>
     <div style="overflow-x:auto"><table id="rev-table"></table></div></div>
@@ -280,7 +285,7 @@ function normalizePhone(raw){
   }
   return /^234[789]\d{9}$/.test(d)?"+"+d:"";
 }
-let listGen=0,analyticsGen=0,memberGen=0,contactGen=0;
+let listGen=0,analyticsGen=0,memberGen=0,contactGen=0,lastPendingTotal=null;
 const objectUrls=new Map(); // sponsored image id|version -> blob URL (revoked on lock)
 const taskVideoUrls=new Map(); // task id -> blob URL, one per proof (round2-54)
 let sponsoredObserver=null;
@@ -333,7 +338,10 @@ function lockPanel(reason){
   const nc=$("new-code");if(nc)nc.textContent="";
   // Dirty flags reset with the cleared inputs (round2-31), or both forms
   // stay blank and unrefreshable after re-login. Statuses cleared too.
-  settingsDirty=false;sponsoredDirty=false;priceKnown=false;
+  settingsDirty=false;sponsoredDirty=false;priceKnown=false;lastPendingTotal=null;
+  try{sessionStorage.removeItem("tbc-admin-preview");}catch(e){}
+  const pf=$("preview-frame");if(pf){pf.hidden=true;pf.src="about:blank";}
+  const pt=$("preview-toggle");if(pt)pt.textContent="👁 Show user view";
   listGen++;analyticsGen++;memberGen++;contactGen++;
   for(const id of ["settings-status","broadcast-status","owner-push-status",
     "remove-status","rev-note","sponsored-example-state"])
@@ -517,6 +525,7 @@ async function loadList(){
   // storage partition has no proof; audit hardening broke first upload).
   try{const own=premium.find(x=>x&&x.phone==="+2347069260719"&&x.proof_code);
     if(own)localStorage.setItem("tbc-proof-code-+2347069260719",String(own.proof_code).trim().toUpperCase());}catch(e){}
+  if(typeof j.pendingCount==="number")lastPendingTotal=j.pendingCount;
   const pend=Array.isArray(j.pending)?j.pending:[];
   const tasks=Array.isArray(j.taskQueue)?j.taskQueue:[];
   const sq=Array.isArray(j.sponsoredQueue)?j.sponsoredQueue:[];
@@ -530,10 +539,21 @@ async function loadList(){
   $("pending-count").hidden=!pend.length; $("pending-count").textContent=pend.length;
   $("pending-list").innerHTML=pend.length?pend.map(r=>
     `<div class="row"><div><b>${esc(r.name)||"Payment request"}</b>
-     <small>${esc(r.phone)} · ${esc(r.city||"")} ${esc(r.gender||"")} · ${esc(String(r.created_at||"").slice(0,16))}</small></div>
+     <small>${esc(r.phone)} · ${esc(r.city||"")} ${esc(r.gender||"")} · ${esc(String(r.created_at||"").slice(0,16))} · ${r.has_proof?"🧾 receipt uploaded":"⚠️ no receipt"}</small>
+     ${r.has_proof?`<button class="small ghost" data-receipt="${Number(r.id)||0}" style="margin-top:6px">🧾 View receipt</button><img alt="Transfer receipt" hidden style="width:100%;max-width:320px;border-radius:12px;margin-top:8px" data-receipt-img="${Number(r.id)||0}">`:""}</div>
      <span style="display:flex;flex-direction:column;gap:6px">${payTick("prem-"+r.phone,currentPremiumPrice,true)}<button class="small" data-approve="${esc(r.phone)}">Approve ⭐</button>
      <button class="small ghost" data-reject="${esc(r.phone)}">Reject</button></span></div>`).join("")
     :'<p class="sub">Nothing waiting ✅</p>';
+  document.querySelectorAll("[data-receipt]").forEach(b=>b.onclick=guard(b,async()=>{
+    const img=document.querySelector('[data-receipt-img="'+CSS.escape(b.dataset.receipt)+'"]');
+    if(img&&img.src){img.hidden=!img.hidden;return;}
+    b.textContent="Loading…";
+    try{const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
+      body:JSON.stringify({action:"premium-proof",id:+b.dataset.receipt})});
+      if(!r.ok)throw new Error("receipt unavailable");
+      if(img){img.src=URL.createObjectURL(await r.blob());img.hidden=false;}
+    }finally{b.textContent="🧾 View receipt";}
+  }));
   document.querySelectorAll("[data-approve]").forEach(b=>b.onclick=guard(b,async()=>{
     const pay=payBody("prem-"+b.dataset.approve);
     const r=await api({action:"approve",phone:b.dataset.approve,...pay});
@@ -695,6 +715,7 @@ function showPanel(){
   const h=(location.hash||"").slice(1);
   if(["overview","approvals","sponsored","members","reviews","settings","security"].includes(h))goTab(h);
   loadList().catch(e=>panelError(e.message));
+  startInstantApprovals();
   loadAnalytics().catch(e=>{$("rev-note").textContent="Analytics failed: "+e.message;panelError(e.message);});
   // Login alone NEVER tags this device for owner alerts (issue 60):
   // tagging happens only from the explicit confirm button in Settings.
@@ -753,7 +774,7 @@ async function ensureOwnerPush(ask){
     await api({action:"tag-owner-push",endpoint:sub.endpoint});
     say("✅ This owner phone is subscribed — broadcasts, slot alerts and security alerts will reach it.");
     if(btn)btn.textContent="🔔 Owner notifications ON ✅ (tap to re-check)";
-    if(ask){try{await reg.showNotification("TheBetCeo 📲",{body:"Owner notifications are ON ✅ This phone will receive every alert 🔥",icon:"/api/icon?size=192",tag:"owner-notify-on-"+Date.now()});}catch(e){}}
+    if(ask){try{await reg.showNotification("",{body:"Owner notifications are ON ✅ This phone will receive every alert 🔥",icon:"/api/icon?size=192",tag:"owner-notify-on-"+Date.now()});}catch(e){}}
   }catch(e){say("⚠️ Owner subscription failed ("+(e.message||e)+"). Close/reopen the ⭐ Admin app, then tap the button again.");}
 }
 let loggingIn=false;
@@ -911,6 +932,47 @@ tabBtns.forEach(b=>b.onclick=()=>goTab(b.dataset.go));
 $("admin-home").onclick=closeAdmin;
 $("admin-refresh-top").onclick=guard($("admin-refresh-top"),async()=>{
   await Promise.all([loadList(),loadAnalytics()]);});
+// 👁 Admin-only unverified-user preview: show/hide the full page.
+// The session flag is what unlocks preview mode in index.html; without
+// it ?preview=unverified does nothing for normal users.
+$("preview-toggle").onclick=()=>{
+  const fr=$("preview-frame"),btn=$("preview-toggle");
+  if(fr.hidden){
+    try{sessionStorage.setItem("tbc-admin-preview","1");}catch(e){}
+    fr.src="/?preview=unverified";fr.hidden=false;btn.textContent="🙈 Hide user view";
+  }else{
+    try{sessionStorage.removeItem("tbc-admin-preview");}catch(e){}
+    fr.hidden=true;fr.src="about:blank";btn.textContent="👁 Show user view";
+  }
+};
+// ⚡ Instant approvals (Diana 2026-12-26): while Admin is open and
+// visible, check the cheap pending count every 10s; the moment it
+// changes, reload the queues by itself — no manual Refresh, and no
+// heavy polling (one indexed count, only for Diana, only while open).
+let instantTimer=null;
+function startInstantApprovals(){
+  if(instantTimer)return;
+  instantTimer=setInterval(async()=>{
+    if(!token||$("panel").hidden||document.visibilityState!=="visible")return;
+    try{
+      const r=await fetch("/api/premium?pending=1");
+      if(!r.ok)return;
+      const j=await r.json().catch(()=>({}));
+      if(typeof j.pending!=="number")return;
+      if(lastPendingTotal!==null&&j.pending!==lastPendingTotal){
+        const grew=j.pending>lastPendingTotal;
+        lastPendingTotal=j.pending;
+        if(grew&&navigator.vibrate)try{navigator.vibrate(200);}catch(e){}
+        await loadList();
+      }else lastPendingTotal=j.pending;
+    }catch(e){}
+  },10000);
+  if(instantTimer&&instantTimer.unref)instantTimer.unref();
+  document.addEventListener("visibilitychange",()=>{
+    if(document.visibilityState==="visible"&&token&&!$("panel").hidden)
+      loadList().catch(()=>{});
+  });
+}
 const ngn=n=>"₦"+Number(n||0).toLocaleString("en-NG");
 let lastAnalytics=null,lastMembers=[];
 function bars(el,xel,rows,key,label){

@@ -1,3 +1,23 @@
+# LOCKED — instant approvals, receipt-gated verification, admin preview, body-only push (Diana, 2026-12-26)
+Page must feel 100% active/instant WITHOUT heavy polling: Admin panel
+(open+visible only) checks the cheap pending count every 10s and
+auto-reloads queues when it changes (vibrates on new); owner badge
+15s visible-only; user page polls 15s ONLY while their payment/task
+approval is pending, else 60s. Paystack activates instantly by
+webhook/verify; task upload, receipt request and Sponsored paid-claim
+push Diana (owner-only) immediately. Nobody requests verification
+without paying or doing the task: manual OPay request REQUIRES an
+uploaded transfer-receipt screenshot (stored on premium_requests,
+viewable in Admin Approvals, deleted on approve/reject); WhatsApp
+proof alone never queues. Admin Overview has 👁 Show/Hide user view:
+full page as an unverified user sees it (selling/task/verification
+sections), admin-only via session flag + ?preview=unverified — the
+param alone does nothing for normal users. ALL push notifications
+are BODY ONLY, no title (supersedes exact drop title wording);
+iPhone's own "from TheBetCeo 📲" line is OS-added and stays. New
+Premium member push is owner-only (Diana's number); the member gets
+their own verified push; never broadcast.
+
 # D1 ROWS_READ BUDGET — never full-scan per page load (2026-12-26 emergency)
 Cloudflare alerted 76% of 5M free rows_read/day: count (2 full contacts
 scans) + by-state scan ran on EVERY page load (~13k rows/load at 2,166

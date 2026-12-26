@@ -104,7 +104,7 @@ export async function securityStatus(env,request,kind,deviceId){
 }
 async function alertOwner(env,kind,detail,unlockUrl){
   const title="🚨 TheBetCeo security alert";
-  const body=(kind==="admin"?"Someone is guessing your ADMIN password.":"Someone is guessing an ACTIVATION key.")
+  const body="🚨 Security alert\n"+(kind==="admin"?"Someone is guessing your ADMIN password.":"Someone is guessing an ACTIVATION key.")
     +" They are banned for 24 hours."+(unlockUrl?" Tap to lift the ban if it was you.":"");
   let email="not-configured",push=0;
   if(env.RESEND_API_KEY){
@@ -120,7 +120,7 @@ async function alertOwner(env,kind,detail,unlockUrl){
       email=r.ok?"sent":"failed:"+r.status;
     }catch(e){email="failed";}
   }
-  try{push=await sendOwnerPush(env,{title,body,url:unlockUrl||"/admin"});}catch(e){}
+  try{push=await sendOwnerPush(env,{body,url:unlockUrl||"/admin"});}catch(e){} // body-only push
   return {email,push};
 }
 // Record a wrong trial. One atomic upsert per key: concurrent guesses

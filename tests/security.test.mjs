@@ -74,7 +74,8 @@ try{
     "security push only to the owner subscription");
   await push.assertVapid(pushes[0],86400);
   const payload=await push.decrypt(ownerRec,pushes[0].body);
-  assert.match(payload.title,/security alert/i);
+  assert.strictEqual(payload.title,"","body-only push: no title");
+  assert.match(payload.body,/security alert/i);
   assert.ok(payload.url.includes("unlock="+unlockToken),
     "push opens the same unlock link");
   // Wrong token does not lift; correct token lifts once; reuse fails.

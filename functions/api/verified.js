@@ -5,7 +5,7 @@
 import {sendUserPush} from "./send-push.js";
 import {notifyOwner} from "./notify.js";
 
-export const VERIFIED_TITLE="TheBetCeo 📲";
+export const VERIFIED_TITLE=""; // body-only push (Diana 2026-12-26)
 export const VERIFIED_BODY="You have been verified ✅\nPremium ⭐ is now active forever. Download anytime, any state, Male/Female.";
 export const VERIFIED_MESSAGE="🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female. Your ✅ badge now shows after your name in every downloaded file.";
 

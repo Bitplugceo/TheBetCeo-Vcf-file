@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,ownerPhone,sqlTime,makePush} from "./helpers.test.mjs";
+import {mockDB,ownerPhone,sqlTime,makePush,validPngBytes} from "./helpers.test.mjs";
 import {onRequest as contacts, dropTimes, normalizePhone} from "../functions/api/contacts.js";
 import {onRequest as premium} from "../functions/api/premium.js";
 import {onRequest as admin} from "../functions/api/admin.js";
@@ -88,8 +88,18 @@ row=env.DB._db.prepare("SELECT phone FROM push_subscriptions WHERE endpoint LIKE
 assert.strictEqual(row.phone,null,"unproven normal number not tagged");
 r=await subscribe({request:req({...sub,endpoint:"https://evil.example.com/x"}),env});
 assert.strictEqual(r.status,400);
-// premium request + admin approve -> proof code -> hide/show works
-r=await premium({request:req({action:"request",phone:"08031234567"}),env}); assert.strictEqual(r.status,200);
+// premium request: NO receipt = no queue (Diana 2026-12-26: nobody
+// requests verification without paying or doing the task)
+r=await premium({request:req({action:"request",phone:"08031234567"}),env});
+assert.strictEqual(r.status,400,"request without receipt refused");
+assert.strictEqual(env.DB._db.prepare(
+  "SELECT COUNT(*) AS n FROM premium_requests WHERE phone='+2348031234567'").get().n,0,
+  "no queue row without receipt");
+// with receipt screenshot -> queued + admin can view it, then approve
+{const fd=new FormData();fd.append("action","request");fd.append("phone","08031234567");
+ fd.append("proof",new Blob([validPngBytes()],{type:"image/png"}),"receipt.png");
+ r=await premium({request:new Request("https://x/api/premium",{method:"POST",headers:{"cf-connecting-ip":"1.1.1.1"},body:fd}),env});
+ assert.strictEqual(r.status,200,"request with receipt queued");}
 r=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"diana"},"9.9.9.9"),env});
 const token=(await r.json()).token; assert.ok(token);
 r=await admin({request:req({action:"approve",phone:"+2348031234567"},"9.9.9.9",{"x-admin-token":token}),env});

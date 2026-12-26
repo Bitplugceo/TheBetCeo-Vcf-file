@@ -312,6 +312,8 @@ export async function onRequest({request,env}){
         .bind(ad.id).run();
       if(!(upd.meta?.changes))
         return json({ok:true,alreadyClaimed:true,message:"Payment already recorded ✅ TheBetCeo will check and put your ad at the top."});
+      try{await notifyOwner(env,{key:`ad-paid:${ad.id}`,
+        body:"Sponsored ⭐ payment claimed ⏳\nCheck the proof and approve the ad in Admin.",url:"/owner"});}catch(e){}
       return json({ok:true,message:"Payment claim received ✅ Send your proof on WhatsApp — TheBetCeo will check and put your ad at the top."});
     }
     const ss=await getSettings(env.DB);if(ss.maintenance||!ss.sponsoredOpen)return json({error:"Sponsored ads are paused right now ⏸️"},403);

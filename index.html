@@ -17,8 +17,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/api/icon?size=32">
   <link rel="icon" type="image/png" sizes="192x192" href="/api/icon?size=192">
   <link rel="manifest" href="manifest.json" id="app-manifest">
-  <script>(function(){try{var q=new URLSearchParams(location.search);var standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);var stored=false;try{stored=localStorage.getItem("tbc-owner-mode")==="1"||/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie||"");}catch(e){}var owner=q.get("owner")==="1"||location.pathname==="/owner"||location.pathname==="/admin"||(standalone&&stored);window.__tbcOwner=owner;if(owner){try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}try{document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax;Secure";}catch(e){}document.documentElement.classList.add("owner-mode");document.documentElement.classList.add("verified-member");var m=document.getElementById("app-manifest");if(m)m.href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";try{if(location.pathname!=="/owner"&&location.pathname!=="/admin"){history.replaceState(null,"","/owner"+location.search+location.hash);}}catch(e){}}}catch(e){window.__tbcOwner=false;}})();</script>
-  <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};try{var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);var p=localStorage.getItem("bitplug-premium");if(p===null&&cookie("tbc-premium")){p=cookie("tbc-premium");localStorage.setItem("bitplug-premium",p);}if(p!==null)window.__tbcSetCookie("tbc-premium",p);if(p==="1")document.documentElement.classList.add("verified-member");var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));}catch(e){}})();</script>
+  <script>(function(){try{var q=new URLSearchParams(location.search);var preview=false;try{preview=q.get("preview")==="unverified"&&sessionStorage.getItem("tbc-admin-preview")==="1";}catch(e){}window.__tbcPreviewUnverified=preview;var standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);var stored=false;try{stored=localStorage.getItem("tbc-owner-mode")==="1"||/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie||"");}catch(e){}var owner=!preview&&(q.get("owner")==="1"||location.pathname==="/owner"||location.pathname==="/admin"||(standalone&&stored));window.__tbcOwner=owner;if(owner){try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}try{document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax;Secure";}catch(e){}document.documentElement.classList.add("owner-mode");document.documentElement.classList.add("verified-member");var m=document.getElementById("app-manifest");if(m)m.href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";try{if(location.pathname!=="/owner"&&location.pathname!=="/admin"){history.replaceState(null,"","/owner"+location.search+location.hash);}}catch(e){}}}catch(e){window.__tbcOwner=false;}})();</script>
+  <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};try{var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);var p=localStorage.getItem("bitplug-premium");if(p===null&&cookie("tbc-premium")){p=cookie("tbc-premium");localStorage.setItem("bitplug-premium",p);}if(p!==null)window.__tbcSetCookie("tbc-premium",p);if(p==="1"&&!window.__tbcPreviewUnverified)document.documentElement.classList.add("verified-member");var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));}catch(e){}})();</script>
   <script>(function(){var STEPS=[0.85,0.925,1,1.075,1.15,1.25];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.85||v>1.25)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-font-scale",String(v));document.documentElement.dataset.fontScale=String(v);window.__tbcPageSize=v;window.__tbcFontScale=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-font-scale"));}catch(e){}apply(chosen===null?1:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-font-scale",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-font-scale",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=2;i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
   <script>
   // Shared helpers: site settings (Admin Settings = source of truth),
@@ -581,7 +581,9 @@ footer{padding:26px 5vw 38px}
         <button type="button" class="btn big" id="copy-opay" style="background:#fff;color:#065f46;margin-top:14px;width:100%">Copy account number</button>
         <p id="copy-opay-status" style="margin:10px 0 0;font-size:calc(14px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))" aria-live="polite"></p>
       </div>
-      <p class="helper" id="premium-pay-note">After transfer, tap “I have paid — request approval”, then send proof on WhatsApp. TheBetCeo approves and Premium ⭐ starts — no code needed.</p>
+      <p class="helper" id="premium-pay-note">After transfer, upload your receipt screenshot below, then tap “I have paid — request approval”. TheBetCeo checks the receipt and Premium ⭐ starts — no code needed. No receipt = no approval request.</p>
+      <label for="premium-receipt">Transfer receipt screenshot</label>
+      <input id="premium-receipt" type="file" accept="image/jpeg,image/png,image/webp">
       <div class="actions" id="premium-request-block" style="display:grid;gap:10px"><button type="button" class="btn big" id="premium-request">I have paid — request approval ⭐</button><a class="btn ghost" id="premium-whatsapp" target="_blank" rel="noopener" href="https://wa.me/2347069260719?text=Hello%20TheBetCeo%2C%20I%20paid%20%E2%82%A61%2C000%20for%20Premium%20to%20OPay%206112434689.%20Here%20is%20my%20proof.%20My%20number%20is%3A%20">Send proof on WhatsApp</a></div>
 
       <div id="earn-premium" style="background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:2px dashed #0a7a5c;border-radius:18px;padding:18px;margin-top:16px">
@@ -1154,7 +1156,7 @@ footer{padding:26px 5vw 38px}
       return out;
     };
     window.__tbcProofFields = proofFields;
-    const isPremiumLocal = () => store.get("bitplug-premium") === "1" || !!window.__tbcOwner;
+    const isPremiumLocal = () => !window.__tbcPreviewUnverified && (store.get("bitplug-premium") === "1" || !!window.__tbcOwner);
     let dropMeta = null;
     // Premium flag side-effects only for the number that is still current
     // when the response lands (Issue 9); revocation resets premium pickers
@@ -1572,7 +1574,7 @@ footer{padding:26px 5vw 38px}
           if(!store.get(key)){
             try{
               const reg=("serviceWorker" in navigator)?await swReady(8000):null;
-              if(reg) await reg.showNotification("TheBetCeo 📲",{body:n+" new contacts waiting. Download New contacts to get everything you missed.",icon:"/api/icon?size=192",tag:"new-contacts"});
+              if(reg) await reg.showNotification("",{body:n+" new contacts waiting. Download New contacts to get everything you missed.",icon:"/api/icon?size=192",tag:"new-contacts"});
               else new Notification("TheBetCeo 📲",{body:n+" new contacts waiting since your last download."});
               store.set(key,"1"); // only after it really showed — failure retries
             }catch(e){}
@@ -1616,7 +1618,7 @@ footer{padding:26px 5vw 38px}
       const r=await (globalThis.__tbcFetch||fetch)("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...sub.toJSON(),phone:myPhone()||undefined,refresh:true,...proofFields(myPhone())})});
       if(!r.ok) throw new Error("server "+r.status);
       store.set(NOTIFY_PROMPTED_KEY,"1"); // on/subscribed: never prompt again
-      if(showConfirm){ try{ await reg.showNotification("TheBetCeo 📲",{body:"Notifications are ON ✅ New contacts, new Sponsored ads and free slots will reach you 🔥",icon:"/api/icon?size=192",tag:"notify-on-"+Date.now()}); }catch(e){} }
+      if(showConfirm){ try{ await reg.showNotification("",{body:"Notifications are ON ✅ New contacts, new Sponsored ads and free slots will reach you 🔥",icon:"/api/icon?size=192",tag:"notify-on-"+Date.now()}); }catch(e){} }
       return true;
     }
     async function enableNotify(){
@@ -1941,10 +1943,10 @@ footer{padding:26px 5vw 38px}
       // LOCKED: no hide-number option anywhere (main or profile).
       let removedNodes=null, keepOrigins=null, navOrigin=null;
       function applyPremiumView(verified){
-        verified=!!verified||!!window.__tbcOwner; // LOCKED design: owner app is verified, selling sections gone forever
+        verified=window.__tbcPreviewUnverified?false:(!!verified||!!window.__tbcOwner); // LOCKED design: owner app is verified, selling sections gone forever (admin preview excepted)
         const keep=$("verified-keep"), card=$("premium-card");
         if(!verified){
-          if(window.__tbcOwner) verified=true;
+          if(window.__tbcOwner&&!window.__tbcPreviewUnverified) verified=true;
           else{
           // Restore everything a stale/revoked local flag hid — no reload needed.
           document.documentElement.classList.remove("verified-member");
@@ -2326,7 +2328,7 @@ footer{padding:26px 5vw 38px}
     if(seq!==refreshSeq)return;
     var n=j.pending||0; badge.textContent=n>99?"99+":n; badge.hidden=!n;
   }).catch(function(){/* keep prior badge on error (Issue 10) */});}
-  refresh(); setInterval(refresh,60000);
+  refresh(); setInterval(function(){if(document.visibilityState==="visible")refresh();},15000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")refresh();});
 })();
 (function premiumRequest(){
@@ -2339,11 +2341,15 @@ footer{padding:26px 5vw 38px}
   function send(){var ph=phone(); if(!ph) return Promise.resolve(false);
     if(window.__tbcMaintenance||(window.__tbcSiteSettings&&window.__tbcSiteSettings.premiumSalesOpen===false))
       return Promise.resolve({error:"Premium sales are paused for a short time. Try again soon."});
-    return (globalThis.__tbcFetch||fetch)("/api/premium",{method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({action:"request",phone:ph})}).then(async function(r){
+    var rf=document.getElementById("premium-receipt"),file=rf&&rf.files&&rf.files[0];
+    if(!file)return Promise.resolve({error:"Upload your transfer receipt screenshot first — then tap I have paid. No receipt, no approval request."});
+    if(file.size>5*1024*1024)return Promise.resolve({error:"Receipt picture too big (max 5MB). Screenshot it again and retry."});
+    var fd=new FormData();fd.append("action","request");fd.append("phone",ph);fd.append("proof",file);
+    return (globalThis.__tbcFetch||fetch)("/api/premium",{method:"POST",body:fd}).then(async function(r){
         var j=await r.json().catch(function(){return {};});
         if(!r.ok)return {error:j.error||j.message||("Request failed ("+r.status+"). Check connection, or send proof on WhatsApp.")};
         if(j.deviceToken){try{localStorage.setItem("tbc-device-token-"+ph,j.deviceToken);}catch(e){}}
+        if(j.pending){try{localStorage.setItem("tbc-pending-approval-"+ph,"1");}catch(e){}if(window.__verifiedPollNow)window.__verifiedPollNow();}
         return j;
       }).catch(function(){return null;});}
   if(btn)btn.addEventListener("click",async function(){
@@ -2351,10 +2357,10 @@ footer{padding:26px 5vw 38px}
     if(!phone()){st.textContent="Enter your WhatsApp number above first.";document.getElementById("premium-phone").focus();return;}
     btn.disabled=true; var j=await send(); btn.disabled=false;
     st.textContent=j&&j.premium?"Premium ⭐ already active on your number.":
-      j&&j.pending?"Request sent ✅ Now send proof on WhatsApp below. Owner will approve you.":
+      j&&j.pending?"Request + receipt sent ✅ TheBetCeo has been notified and will approve you. Keep this page open — Premium ⭐ starts here by itself.":
       (j&&j.error)||"Could not send request. Check connection, or send proof on WhatsApp.";
   });
-  if(wa)wa.addEventListener("click",function(e){if(window.__tbcMaintenance||(window.__tbcSiteSettings&&window.__tbcSiteSettings.premiumSalesOpen===false)){e.preventDefault();var st=document.getElementById("premium-status");if(st)st.textContent="Premium sales are paused for a short time. Try again soon.";return;}send();}); // proof tap also queues approval
+  if(wa)wa.addEventListener("click",function(e){if(window.__tbcMaintenance||(window.__tbcSiteSettings&&window.__tbcSiteSettings.premiumSalesOpen===false)){e.preventDefault();var st=document.getElementById("premium-status");if(st)st.textContent="Premium sales are paused for a short time. Try again soon.";return;}/* WhatsApp proof alone never queues approval: receipt upload above is the request (Diana 2026-12-26). */});
 })();
 
 (function earnPremium(){
@@ -2377,7 +2383,7 @@ footer{padding:26px 5vw 38px}
   function showVerified(ph,since,force){
     // ONLY the server-confirmed OWN number saved on this phone, once ever.
     // Never a typed/placeholder/default number, never on first load.
-    if(!ph||window.__tbcOwner||ph!==ownPhone())return false;
+    if(!ph||window.__tbcOwner||window.__tbcPreviewUnverified||ph!==ownPhone())return false;
     if(verifiedShown[ph]&&!force)return false;
     if(!force){try{if(localStorage.getItem(seenKey(ph)))return false;}catch(e){}}
     var b=$("verified-banner");if(!b)return false; // seen is written only after it really shows
@@ -2407,7 +2413,7 @@ footer{padding:26px 5vw 38px}
   }
   var lastPollAt=0;
   async function pollVerified(){
-    if(polling||window.__tbcOwner||document.visibilityState==="hidden")return;
+    if(polling||window.__tbcOwner||window.__tbcPreviewUnverified||document.visibilityState==="hidden")return;
     var ph=ownPhone(); // own saved number only — never the typed box
     if(!ph)return;
     polling=true; lastPollAt=Date.now();
@@ -2427,6 +2433,7 @@ footer{padding:26px 5vw 38px}
         polling=false;return;}
       lastStatus=j.status;
       if(j.premium){
+        try{localStorage.removeItem("tbc-pending-approval-"+ph);}catch(e){}
         var wasPremium=lastPremium;
         lastPremium=true;
         try{localStorage.setItem("bitplug-premium","1");localStorage.setItem("bitplug-my-phone",ph);}catch(e){}if(window.__tbcSetCookie){window.__tbcSetCookie("tbc-premium","1");window.__tbcSetCookie("tbc-my-phone",ph);}
@@ -2508,7 +2515,7 @@ footer{padding:26px 5vw 38px}
       if(r.ok&&j.claim){try{localStorage.setItem(claimKey(ph),j.claim);}catch(e){}}
       if(r.ok&&j.deviceToken){try{localStorage.setItem("tbc-device-token-"+ph,j.deviceToken);}catch(e){}}
       st.textContent=r.ok?"Proof received ⏳ Keep this page open or turn on notifications — the moment TheBetCeo verifies you, you will get the message here: You have been verified ✅":(j.error||"Upload failed, try again.");
-      if(r.ok){lastPremium=false;tagPushPhone(ph);await check();}
+      if(r.ok){lastPremium=false;try{localStorage.setItem("tbc-pending-approval-"+ph,"1");}catch(e){}tagPushPhone(ph);await check();}
     }catch(e){st.textContent="Upload failed — check connection and try again.";}
     finally{$("earn-upload").disabled=false;}
   });
@@ -2522,7 +2529,11 @@ footer{padding:26px 5vw 38px}
   });
   pollVerified();
   setInterval(function(){
-    if(lastPremium===true&&Date.now()-lastPollAt<60000)return; // premium: slower, never frozen (Issue 16)
+    // Instant for people waiting on approval (paid/task pending: 15s),
+    // gentle for everyone else (60s) — no heavy polling (Diana 2026-12-26).
+    var ph=ownPhone(),waiting=lastStatus==="pending";
+    if(!waiting&&ph){try{waiting=localStorage.getItem("tbc-pending-approval-"+ph)==="1";}catch(e){}}
+    if(!waiting&&Date.now()-lastPollAt<60000)return;
     pollVerified();
   },15000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")pollVerified();});
@@ -2864,5 +2875,6 @@ footer{padding:26px 5vw 38px}
   document.addEventListener("tbc-foreground-refresh",loadSettings);
 })();
 </script>
+<script>(function(){if(!window.__tbcPreviewUnverified)return;var b=document.createElement("div");b.textContent="👁 PREVIEW — this is what an unverified user sees (only you, the admin, can see this)";b.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#b8860b;color:#fff;font-weight:800;text-align:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom));font-size:14px";document.body.appendChild(b);})();</script>
 </body>
 </html>

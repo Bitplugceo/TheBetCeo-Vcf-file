@@ -65,6 +65,8 @@ async function ensureAdminOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, expires_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS admin_attempts (ip_hash TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, locked_until TEXT)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
+  try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN proof_mime TEXT").run();}catch(e){}
+  try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN proof_data BLOB").run();}catch(e){}
   await db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
   // Additive: activation code bound to its buyer at generation time.
@@ -548,7 +550,7 @@ export async function onRequest({request,env}){
       const codes=await count("SELECT COUNT(*) AS n FROM premium_codes WHERE used_by IS NULL AND COALESCE(revoked,0)=0");
       const contacts=await count("SELECT COUNT(*) AS n FROM contacts");
       const pending=(await env.DB.prepare(
-        `SELECT r.id,r.phone,r.created_at,c.name,c.city,c.gender FROM premium_requests r
+        `SELECT r.id,r.phone,r.created_at,c.name,c.city,c.gender,(r.proof_data IS NOT NULL) AS has_proof FROM premium_requests r
          LEFT JOIN contacts c ON c.phone=r.phone WHERE r.status='pending'
          ORDER BY r.created_at ASC LIMIT ?`).bind(CAP).all()).results;
       const taskQueue=(await env.DB.prepare(
@@ -603,7 +605,7 @@ export async function onRequest({request,env}){
         const note=await activatePremiumAndNotify(env,phone,"owner-admin");
         const rev=await recordActivationRevenue(env.DB,phone,pay,"owner-admin");
         await ensureProofCode(env.DB,phone);
-        await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
+        await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'").bind(phone).run();
         return json({ok:true,phone,premium:true,revenueRecorded:rev.recorded,
           alreadyRecorded:pay.collected&&!rev.recorded,
           ...(rev.skipped?{revenueSkipped:rev.skipped}:{}),...note});
@@ -611,7 +613,7 @@ export async function onRequest({request,env}){
       const del=await env.DB.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run();
       await revokeCodes(env.DB,phone); // old proof cannot reactivate (Issue 80)
       await revokeDeviceTokens(env.DB,phone);
-      await env.DB.prepare("UPDATE premium_requests SET status='rejected',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run().catch(()=>{});
+      await env.DB.prepare("UPDATE premium_requests SET status='rejected',decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'").bind(phone).run().catch(()=>{});
       return json({ok:true,phone,premium:false,applied:!!(del.meta&&del.meta.changes>0)});
     }
     if(body.action==="approve"||body.action==="reject"){
@@ -622,7 +624,7 @@ export async function onRequest({request,env}){
       if(body.action==="reject"&&alreadyPremium){
         // Stale queue entry for a paying member (Issue 94): close it
         // quietly, never tell them they are not Premium.
-        await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
+        await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'").bind(phone).run();
         const left0=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
         return json({ok:true,phone,premium:true,alreadyPremium:true,pendingCount:left0?.n??0});
       }
@@ -636,7 +638,7 @@ export async function onRequest({request,env}){
         // repeat tick never double-counts collected money.
         rev=await recordActivationRevenue(env.DB,phone,pay,"owner-approved");
         await ensureProofCode(env.DB,phone);}
-      await env.DB.prepare("UPDATE premium_requests SET status=?,decided_at=datetime('now') WHERE phone=? AND status='pending'")
+      await env.DB.prepare("UPDATE premium_requests SET status=?,decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'")
         .bind(body.action==="approve"?"approved":"rejected",phone).run();
       if(body.action==="reject")await notifyUserEvent(env,phone,
         "Payment not approved yet ❌\nSend clear proof on WhatsApp, or earn Premium free by task.","/#premium");
@@ -644,6 +646,19 @@ export async function onRequest({request,env}){
       return json({ok:true,phone,premium:body.action==="approve",pendingCount:left?.n??0,
         revenueRecorded:rev.recorded,
         ...(rev.skipped?{revenueSkipped:rev.skipped}:{}),...(note||{})});
+    }
+    if(body.action==="premium-proof"){ // Diana views the transfer receipt
+      const r=await env.DB.prepare("SELECT status,proof_mime,proof_data FROM premium_requests WHERE id=?").bind(+body.id||0).first();
+      if(!r||!r.proof_data)return json({error:"no receipt on this request"},404);
+      if(r.status!=="pending")return json({error:"proof already decided"},409);
+      const SAFE={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+      const mime=String(r.proof_mime||"").toLowerCase();const ext=SAFE[mime];
+      const bytes=r.proof_data instanceof Uint8Array?r.proof_data:new Uint8Array(r.proof_data);
+      return new Response(bytes,{headers:{
+        "content-type":ext?mime:"application/octet-stream",
+        "cache-control":"no-store","x-content-type-options":"nosniff",
+        "content-disposition":ext?`inline; filename="receipt.${ext}"`:'attachment; filename="receipt.bin"',
+        "content-security-policy":"sandbox"}});
     }
     if(body.action==="task-proof"){ // Diana watches the private screen record
       const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE id=?").bind(+body.id||0).first();
