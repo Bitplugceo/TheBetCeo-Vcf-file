@@ -18,7 +18,8 @@ export async function onRequest({request,env}){
       const q=new URL(request.url).searchParams;
       if(q.get("pending")==="1"){ // count only, no numbers — for owner badge
         await env.DB.prepare("CREATE TABLE IF NOT EXISTS task_submissions (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', mime TEXT, size INTEGER, storage TEXT, r2_key TEXT, claim_hash TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
-        const r=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS sponsored_ads (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, business TEXT NOT NULL, ad_text TEXT NOT NULL, image_mime TEXT, image_data BLOB, status TEXT NOT NULL DEFAULT 'pending', paid INTEGER NOT NULL DEFAULT 0, payment_method TEXT, price_ngn INTEGER NOT NULL DEFAULT 2000, days INTEGER NOT NULL DEFAULT 7, starts_at TEXT, ends_at TEXT, expired_notified INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
+        const r=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending')+(SELECT COUNT(*) FROM sponsored_ads WHERE status='pending') AS n").first();
         return json({pending:r?.n??0});
       }
       const phone=normalizePhone(q.get("phone")||"");

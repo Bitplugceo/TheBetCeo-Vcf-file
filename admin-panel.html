@@ -53,6 +53,21 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
     <p class="sub">Posted on status / group and uploaded a screen record. Watch the proof, then <b>Verify account ✅</b> = Premium ⭐ forever + Verified ✅ badge starts immediately. Video is private and deleted after you decide.</p>
     <div id="task-list"><p class="sub">Loading…</p></div>
   </div>
+
+  <div class="card" id="sponsored-card">
+    <h2>⭐ Sponsored ads (top of page) <span id="sponsored-count" style="background:#e02424;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px" hidden>0</span></h2>
+    <p class="sub">Paid ads at the very top. Approve = live immediately for the paid days, then it expires by itself. Only numbers already saved on the site can apply.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+      <div><label for="sponsored-price">Price ₦</label><input id="sponsored-price" type="number" min="100" step="100"></div>
+      <div><label for="sponsored-days">Days</label><input id="sponsored-days" type="number" min="1" max="365"></div>
+      <div><label for="sponsored-slots">Max slots</label><input id="sponsored-slots" type="number" min="1" max="50"></div>
+    </div>
+    <button id="sponsored-settings-save" class="gold">Save Sponsored price / days / slots</button>
+    <h2 style="margin-top:18px">⏳ Waiting for approval</h2>
+    <div id="sponsored-queue"><p class="sub">Loading…</p></div>
+    <h2 style="margin-top:18px">⭐ Live at the top</h2>
+    <div id="sponsored-live"><p class="sub">Loading…</p></div>
+  </div>
   <div class="card">
     <h2>⭐ Activate Premium</h2>
     <p class="sub">Buyer paid by OPay transfer? Enter their WhatsApp number — Premium starts immediately.</p>
@@ -164,6 +179,36 @@ async function loadList(){
   document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Reject this proof? They can post again and re-upload."))return;
     await api({action:"task-reject",id:+b.dataset.taskReject});loadList();});
+
+  const sq=j.sponsoredQueue||[],sl=j.sponsoredLive||[],cfg=j.sponsoredCfg||{};
+  if(document.activeElement?.id?.indexOf("sponsored-")!==0){
+    $("sponsored-price").value=cfg.priceNgn||2000;$("sponsored-days").value=cfg.days||7;$("sponsored-slots").value=cfg.maxSlots||5;}
+  $("sponsored-count").hidden=!sq.length;$("sponsored-count").textContent=sq.length;
+  const adRow=(a,buttons)=>`<div class="row" style="align-items:flex-start"><div>
+    ${a.has_image?`<img alt="" style="width:100%;max-width:320px;border-radius:12px;margin-bottom:8px" data-sponsored-img="${a.id}">`:""}
+    <b>⭐ ${esc(a.business)}</b><small>${esc(a.ad_text)}</small>
+    <small>${esc(a.name||"")} · ${esc(a.phone)} · ${esc(a.city||"")} · ₦${Number(a.price_ngn||0).toLocaleString()} / ${a.days} days · ${a.paid?"Paid ✅ "+esc(a.payment_method||""):"Not paid yet ⚠️"}${a.ends_at?" · live until "+String(a.ends_at).slice(0,10):""}</small></div>
+    <span style="display:flex;flex-direction:column;gap:6px">${buttons}</span></div>`;
+  $("sponsored-queue").innerHTML=sq.length?sq.map(a=>adRow(a,
+    `<button class="small" data-sponsored-approve="${a.id}">Approve — go live ⭐</button>
+     <button class="small ghost" data-sponsored-reject="${a.id}">Reject</button>`)).join("")
+    :'<p class="sub">No Sponsored applications waiting ✅</p>';
+  $("sponsored-live").innerHTML=sl.length?sl.map(a=>adRow(a,
+    `<button class="small" data-sponsored-extend="${a.id}">Extend +${cfg.days||7} days</button>
+     <button class="small ghost" data-sponsored-remove="${a.id}">Remove from top</button>`)).join("")
+    :'<p class="sub">No ad live at the top yet.</p>';
+  document.querySelectorAll("[data-sponsored-img]").forEach(async img=>{
+    try{const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
+      body:JSON.stringify({action:"sponsored-image",id:+img.dataset.sponsoredImg})});
+      if(r.ok)img.src=URL.createObjectURL(await r.blob());}catch(e){}});
+  const sponsoredAct=async(action,id,confirmText)=>{
+    if(confirmText&&!confirm(confirmText))return;
+    try{const r=await api({action,id});alert("Sponsored ⭐ "+r.status+(r.endsAt?" until "+String(r.endsAt).slice(0,10):"")+(r.pushSent?" — push sent 📲":""));loadList();}
+    catch(e){alert(e.message);}};
+  document.querySelectorAll("[data-sponsored-approve]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-approve",+b.dataset.sponsoredApprove,"Approve this ad? It goes to the very top immediately."));
+  document.querySelectorAll("[data-sponsored-reject]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-reject",+b.dataset.sponsoredReject,"Reject this Sponsored application?"));
+  document.querySelectorAll("[data-sponsored-extend]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-extend",+b.dataset.sponsoredExtend,"Extend this ad at the top?"));
+  document.querySelectorAll("[data-sponsored-remove]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-remove",+b.dataset.sponsoredRemove,"Remove this ad from the top now?"));
   const sec=j.security||{bans:[],events:[]};
   $("security-list").innerHTML=sec.bans.length?sec.bans.map(b=>
     `<div class="row"><div><b>🚫 ${b.kind==="admin"?"Admin PIN":"Activation key"} ban</b><small>Locked until ${String(b.locked_until).slice(0,16)} UTC</small></div>
@@ -231,6 +276,10 @@ $("make-code").onclick=async()=>{
     $("new-code").textContent=j.code;$("new-code").hidden=false;$("code-note").hidden=false;loadList();
   }catch(e){alert(e.message);}
 };
+$("sponsored-settings-save").onclick=async()=>{
+  try{const r=await api({action:"sponsored-settings",priceNgn:+$("sponsored-price").value,days:+$("sponsored-days").value,maxSlots:+$("sponsored-slots").value});
+    alert("Sponsored settings saved ✅ ₦"+r.sponsoredCfg.priceNgn.toLocaleString()+" / "+r.sponsoredCfg.days+" days / "+r.sponsoredCfg.maxSlots+" slots");loadList();}
+  catch(e){alert(e.message);}};
 $("refresh").onclick=()=>loadList().catch(e=>alert(e.message));
 $("contact-search-btn").onclick=async()=>{
   try{

@@ -309,8 +309,48 @@ html { scroll-behavior:smooth; }
       <button type="button" id="verified-close" style="width:100%;margin-top:10px;padding:13px;border:2px solid rgba(255,255,255,.65);border-radius:14px;background:transparent;color:#fff;font-size:16px;font-weight:800">Close</button>
     </div>
   </div>
+
+  <!-- Sponsored ⭐ — paid ads, very top, first thing everybody sees -->
+  <section id="sponsored" style="padding:18px 6vw 6px;background:linear-gradient(180deg,#fff8e1,#fff)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div class="kicker" style="color:#8a6d00">⭐ SPONSORED</div>
+      <div class="helper" id="sponsored-slots" style="margin:0"></div>
+    </div>
+    <h2 style="font-size:24px;margin:4px 0 4px">Sponsored ⭐ businesses</h2>
+    <p class="helper" style="margin:0 0 12px">Paid ads from members. Tap <b>Chat on WhatsApp</b> to add them and buy. Want your business here, at the very top? <span id="sponsored-price">₦2,000 for 7 days</span> — only numbers already saved on this page can apply.</p>
+    <div id="sponsored-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px"></div>
+    <p class="helper" id="sponsored-empty" hidden>No sponsored business yet — be the first at the top ⭐</p>
+    <details id="sponsored-apply-box" style="margin-top:14px;background:#fff;border:2px solid #d4af37;border-radius:18px;padding:16px">
+      <summary style="font-weight:900;cursor:pointer">📣 Put my business at the top — apply</summary>
+      <p class="helper">1) Save your contact on this page first (Step 1 below). 2) Apply here with your business, ad text and picture. 3) Pay <b id="sponsored-price-2">₦2,000</b> and send proof — TheBetCeo approves and your ad stays at the very top for <b id="sponsored-days">7 days</b>, then it leaves by itself.</p>
+      <label for="sponsored-phone">Your WhatsApp number (already saved on this page)</label>
+      <input id="sponsored-phone" type="tel" inputmode="tel" placeholder="07069260719" autocomplete="tel">
+      <label for="sponsored-business">Business name</label>
+      <input id="sponsored-business" type="text" maxlength="60" placeholder="e.g. Ada Fashion Store">
+      <label for="sponsored-text">Your ad (what you sell)</label>
+      <input id="sponsored-text" type="text" maxlength="180" placeholder="e.g. Quality clothes, Lagos delivery. DM to order 🔥">
+      <label for="sponsored-picture">Ad picture</label>
+      <input id="sponsored-picture" type="file" accept="image/jpeg,image/png,image/webp">
+      <div class="actions" style="display:grid;gap:10px;margin-top:12px">
+        <button type="button" class="btn big" id="sponsored-apply">Apply for Sponsored ⭐</button>
+      </div>
+      <div style="background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#fff;border-radius:16px;padding:16px;margin-top:14px">
+        <div style="font-size:12px;letter-spacing:.12em;opacity:.85">PAY FOR SPONSORED ⭐ — BANK TRANSFER</div>
+        <div style="font-size:26px;font-weight:900;margin:6px 0">6112434689</div>
+        <div style="line-height:1.6"><b>Bank:</b> OPay<br><b>Account Name:</b> RIDWAN OLAMILEKAN<br><b>Amount:</b> <span id="sponsored-price-3">₦2,000</span></div>
+        <button type="button" class="btn big" id="sponsored-copy" style="background:#fff;color:#065f46;margin-top:12px;width:100%">Copy account number</button>
+      </div>
+      <div class="actions" style="display:grid;gap:10px;margin-top:12px">
+        <button type="button" class="btn big" id="sponsored-paid">I have paid — request approval ⭐</button>
+        <button type="button" class="btn ghost" id="sponsored-paystack">Pay with Paystack — automatic</button>
+        <a class="btn ghost" id="sponsored-whatsapp" target="_blank" rel="noopener" style="text-align:center" href="https://wa.me/2347069260719?text=Hello%20TheBetCeo%2C%20I%20paid%20for%20Sponsored%20to%20OPay%206112434689.%20Here%20is%20my%20proof.%20My%20number%20is%3A%20">Send proof on WhatsApp</a>
+      </div>
+      <p class="helper" id="sponsored-status" aria-live="polite"></p>
+    </details>
+  </section>
+
   <nav class="section-nav" aria-label="Page sections">
-    <a href="#add">1 · Save</a><a href="#download">2 · Download</a><a href="#save-guide">3 · Save to phone</a><a href="#app-guide">App</a><a href="#notify">Reminders</a><a href="#premium">Premium ⭐</a><a href="#batches-section">Batches</a><a href="#channel">Channel</a><a href="#faq">FAQ</a>
+    <a href="#sponsored">⭐ Sponsored</a><a href="#add">1 · Save</a><a href="#download">2 · Download</a><a href="#save-guide">3 · Save to phone</a><a href="#app-guide">App</a><a href="#notify">Reminders</a><a href="#premium">Premium ⭐</a><a href="#batches-section">Batches</a><a href="#channel">Channel</a><a href="#faq">FAQ</a>
   </nav>
 
   <section class="hero">
@@ -1825,6 +1865,105 @@ html { scroll-behavior:smooth; }
   setInterval(function(){if(lastPremium!==true||lastStatus==="pending")pollVerified();},5000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")pollVerified();});
   var pp=$("premium-phone");if(pp)pp.addEventListener("change",function(){lastPremium=null;pollVerified();});
+})();
+</script>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+  function myPhone(){try{return localStorage.getItem("bitplug-my-phone")||"";}catch(e){return "";}}
+  function phoneVal(){var v=($("sponsored-phone").value||"").replace(/\D/g,"");
+    if(v.indexOf("2340")===0)v="234"+v.slice(4);else if(v.indexOf("234")!==0){if(v.length===11&&v[0]==="0")v="234"+v.slice(1);else if(v.length===10)v="234"+v;}
+    return /^234[789]\d{9}$/.test(v)?"+"+v:"";}
+  var settings={priceNgn:2000,days:7,maxSlots:5};
+  function priceText(){return "₦"+Number(settings.priceNgn).toLocaleString("en-NG");}
+  function render(j){
+    settings=j.settings||settings;
+    $("sponsored-price").textContent=priceText()+" for "+settings.days+" days";
+    $("sponsored-price-2").textContent=priceText();
+    $("sponsored-price-3").textContent=priceText();
+    $("sponsored-days").textContent=settings.days+" days";
+    $("sponsored-slots").textContent=j.slotsLeft>0?j.slotsLeft+" top slot(s) free":"Top slots full — apply to join the queue";
+    var ads=j.ads||[];
+    $("sponsored-empty").hidden=ads.length>0;
+    $("sponsored-list").innerHTML=ads.map(function(a){
+      return '<article style="background:#fff;border:2px solid #d4af37;border-radius:18px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.08)">'+
+      (a.hasImage?'<img src="/api/sponsored?image='+a.id+'" alt="'+esc(a.business)+'" loading="lazy" style="width:100%;height:170px;object-fit:cover;display:block">':"")+
+      '<div style="padding:14px"><div style="font-size:11px;font-weight:900;letter-spacing:.12em;color:#8a6d00">⭐ SPONSORED</div>'+
+      '<h3 style="margin:4px 0;font-size:20px">'+esc(a.business)+'</h3>'+
+      '<p style="margin:0 0 8px;line-height:1.5">'+esc(a.text)+'</p>'+
+      '<p class="helper" style="margin:0 0 12px">'+esc(a.name)+(a.city?" · "+esc(a.city):"")+'</p>'+
+      '<a class="btn big" style="display:block;text-align:center" target="_blank" rel="noopener" href="'+esc(a.whatsapp)+'">Chat on WhatsApp 💬</a>'+
+      '</div></article>';}).join("");
+    var st=$("sponsored-status");
+    if(j.mine&&st&&!st.dataset.touched){
+      st.textContent=j.mine.status==="live"?"⭐ Your ad is LIVE at the top until "+String(j.mine.endsAt||"").slice(0,10)+".":
+        j.mine.status==="pending"?(j.mine.paid?"⏳ Payment received — TheBetCeo is checking your ad.":"⏳ Application received — pay "+priceText()+" and send proof so TheBetCeo can approve it."):
+        j.mine.status==="expired"?"Your Sponsored ⭐ finished. Apply again to come back to the top.":
+        j.mine.status==="rejected"?"❌ Not approved yet — check your proof/picture and message TheBetCeo on WhatsApp.":"";
+    }
+  }
+  function load(){
+    var ph=myPhone();
+    fetch("/api/sponsored"+(ph?"?phone="+encodeURIComponent(ph):""))
+      .then(function(r){return r.json();}).then(render).catch(function(){});
+  }
+  if($("sponsored-phone")&&myPhone())$("sponsored-phone").value=myPhone();
+  function status(t){var st=$("sponsored-status");st.dataset.touched="1";st.textContent=t;}
+  function resize(file){return new Promise(function(resolve){
+    if(!file||file.size<=500*1024)return resolve(file);
+    var img=new Image(),url=URL.createObjectURL(file);
+    img.onload=function(){try{
+      var scale=Math.min(1,900/Math.max(img.width,img.height));
+      var c=document.createElement("canvas");c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      c.toBlob(function(b){URL.revokeObjectURL(url);resolve(b?new File([b],"ad.jpg",{type:"image/jpeg"}):file);},"image/jpeg",0.82);
+    }catch(e){resolve(file);}};
+    img.onerror=function(){resolve(file);};img.src=url;});}
+  if($("sponsored-apply"))$("sponsored-apply").addEventListener("click",async function(){
+    var ph=phoneVal();
+    if(!ph){status("Enter your WhatsApp number first.");$("sponsored-phone").focus();return;}
+    var biz=$("sponsored-business").value.trim(),txt=$("sponsored-text").value.trim(),f=$("sponsored-picture").files[0];
+    if(biz.length<2){status("Write your business name.");return;}
+    if(txt.length<5){status("Write a short ad — what you sell.");return;}
+    if(!f){status("Add a picture for your ad.");return;}
+    $("sponsored-apply").disabled=true;status("Sending application… ⏳");
+    try{
+      var pic=await resize(f);
+      var fd=new FormData();fd.append("phone",ph);fd.append("business",biz);fd.append("text",txt);fd.append("picture",pic);
+      var r=await fetch("/api/sponsored",{method:"POST",body:fd});
+      var j=await r.json().catch(function(){return{};});
+      if(r.ok){try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}status(j.message||"Application received ✅ Now pay and send proof.");}
+      else status(j.message||j.error||"Application failed, try again.");
+    }catch(e){status("Application failed — check connection and try again.");}
+    $("sponsored-apply").disabled=false;load();
+  });
+  if($("sponsored-paid"))$("sponsored-paid").addEventListener("click",async function(){
+    var ph=phoneVal();if(!ph){status("Enter your WhatsApp number first.");return;}
+    try{
+      var r=await fetch("/api/sponsored",{method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({action:"paid-claim",phone:ph})});
+      var j=await r.json().catch(function(){return{};});
+      status(r.ok?(j.message||"Payment claim received ✅"):(j.error||"Apply first, then pay."));
+    }catch(e){status("Failed — check connection and try again.");}
+  });
+  if($("sponsored-paystack"))$("sponsored-paystack").addEventListener("click",async function(){
+    var ph=phoneVal();if(!ph){status("Enter your WhatsApp number first.");return;}
+    status("Opening Paystack… ⏳");
+    try{
+      var r=await fetch("/api/paystack-init",{method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({phone:ph,purpose:"sponsored"})});
+      var j=await r.json().catch(function(){return{};});
+      if(r.ok&&j.authorization_url){location.href=j.authorization_url;return;}
+      status(j.message||j.error||"Paystack is coming soon — use OPay transfer above.");
+    }catch(e){status("Paystack failed — use OPay transfer above.");}
+  });
+  if($("sponsored-copy"))$("sponsored-copy").addEventListener("click",async function(){
+    try{await navigator.clipboard.writeText("6112434689");$("sponsored-copy").textContent="Copied ✅";}catch(e){}
+  });
+  load();
+  document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")load();});
 })();
 </script>
 </body>

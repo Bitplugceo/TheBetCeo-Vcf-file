@@ -6,7 +6,8 @@
 // charge.success >= ₦1,000 activates Premium for metadata.phone. Idempotent by reference.
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {ensureProofCode} from "./admin.js";
-import {activatePremiumAndNotify} from "./verified.js";
+import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
+import {ensureSponsoredTables} from "./sponsored.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
@@ -26,7 +27,8 @@ export async function onRequest({request,env}){
   if(!phone)return json({ok:true,ignored:"no phone in metadata"});
   if(d.status&&d.status!=="success")return json({ok:true,ignored:"not successful"});
   if(d.currency&&d.currency!=="NGN")return json({ok:true,ignored:"wrong currency"});
-  if((d.amount||0)<100000)return json({ok:true,ignored:"amount below ₦1,000"});
+  const sponsored=d.metadata?.purpose==="sponsored";
+  if(!sponsored&&(d.amount||0)<100000)return json({ok:true,ignored:"amount below ₦1,000"});
   if(!d.reference)return json({ok:true,ignored:"no reference"});
   await ensureTables(env.DB);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS paystack_payments (reference TEXT PRIMARY KEY, phone TEXT NOT NULL, amount INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
@@ -35,6 +37,17 @@ export async function onRequest({request,env}){
   if(seen)return json({ok:true,duplicate:true});
   try{await env.DB.prepare("INSERT INTO paystack_payments (reference,phone,amount) VALUES (?,?,?)").bind(ref,phone,d.amount).run();}
   catch(e){return json({ok:true,duplicate:true});} // concurrent retry won the race
+  if(sponsored){ // Sponsored ⭐ paid by Paystack: mark paid, TheBetCeo still approves the ad
+    await ensureSponsoredTables(env.DB);
+    const adId=+d.metadata?.adId||0;
+    const ad=adId?await env.DB.prepare("SELECT id,price_ngn FROM sponsored_ads WHERE id=? AND phone=? AND status='pending'").bind(adId,phone).first()
+      :await env.DB.prepare("SELECT id,price_ngn FROM sponsored_ads WHERE phone=? AND status='pending' ORDER BY id DESC LIMIT 1").bind(phone).first();
+    if(!ad)return json({ok:true,ignored:"no pending sponsored ad"});
+    if((d.amount||0)<(ad.price_ngn||2000)*100)return json({ok:true,ignored:"amount below sponsored price"});
+    await env.DB.prepare("UPDATE sponsored_ads SET paid=1,payment_method='paystack' WHERE id=?").bind(ad.id).run();
+    await notifyUserEvent(env,phone,"Sponsored ⭐ payment received ✅\nTheBetCeo will check your ad and put it at the very top.","/#sponsored");
+    return json({ok:true,sponsored:true,paid:true,adId:ad.id});
+  }
   const note=await activatePremiumAndNotify(env,phone,"paystack");
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   await ensureProofCode(env.DB,phone);

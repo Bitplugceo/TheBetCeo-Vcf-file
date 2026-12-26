@@ -7,6 +7,7 @@ import {normalizePhone,ensureTables,contactName} from "./contacts.js";
 import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan} from "./security.js";
 import {ensureTaskTables,deleteProof} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
+import {ensureSponsoredTables,sponsoredSettings,sweepExpired} from "./sponsored.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -49,7 +50,7 @@ export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
   let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
   try{
-    await ensureTables(env.DB);await ensureAdmin(env.DB);await ensureTaskTables(env.DB);
+    await ensureTables(env.DB);await ensureAdmin(env.DB);await ensureTaskTables(env.DB);await ensureSponsoredTables(env.DB);
     if(body.action==="setup"){
       if(!env.SEND_SECRET||request.headers.get("x-send-secret")!==env.SEND_SECRET)return json({error:"unauthorized"},401);
       const code=String(body.newCode||"");
@@ -113,8 +114,21 @@ export async function onRequest({request,env}){
       const taskQueue=(await env.DB.prepare(
         `SELECT t.id,t.phone,t.kind,t.mime,t.size,t.created_at,c.name,c.city,c.gender FROM task_submissions t
          LEFT JOIN contacts c ON c.phone=t.phone WHERE t.status='pending' ORDER BY t.created_at ASC`).all()).results;
+      await sweepExpired(env);
+      const sponsoredQueue=(await env.DB.prepare(
+        `SELECT a.id,a.phone,a.business,a.ad_text,a.paid,a.payment_method,a.price_ngn,a.days,a.created_at,c.name,c.city,
+           (a.image_data IS NOT NULL) AS has_image
+         FROM sponsored_ads a LEFT JOIN contacts c ON c.phone=a.phone
+         WHERE a.status='pending' ORDER BY a.created_at ASC`).all()).results;
+      const sponsoredLive=(await env.DB.prepare(
+        `SELECT a.id,a.phone,a.business,a.ad_text,a.paid,a.price_ngn,a.days,a.starts_at,a.ends_at,c.name,c.city,
+           (a.image_data IS NOT NULL) AS has_image
+         FROM sponsored_ads a LEFT JOIN contacts c ON c.phone=a.phone
+         WHERE a.status='live' ORDER BY a.ends_at ASC`).all()).results;
+      const sponsoredCfg=await sponsoredSettings(env.DB);
       const security=await securityOverview(env.DB);
-      return json({premium:results,pending,taskQueue,pendingCount:pending.length+taskQueue.length,unusedCodes:codes?.n??0,totalContacts:contacts?.n??0,security});
+      return json({premium:results,pending,taskQueue,sponsoredQueue,sponsoredLive,sponsoredCfg,
+        pendingCount:pending.length+taskQueue.length+sponsoredQueue.length,unusedCodes:codes?.n??0,totalContacts:contacts?.n??0,security});
     }
     if(body.action==="activate"||body.action==="deactivate"){
       const phone=normalizePhone(body.phone);
@@ -201,6 +215,63 @@ export async function onRequest({request,env}){
       }
       const total=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts").first();
       return json({ok:true,removed,notFound,totalContacts:total?.n??0});
+    }
+    if(body.action==="sponsored-image"){ // Diana previews the ad picture
+      const row=await env.DB.prepare("SELECT image_mime,image_data FROM sponsored_ads WHERE id=?").bind(+body.id||0).first();
+      if(!row||!row.image_data)return json({error:"no picture"},404);
+      return new Response(row.image_data,{headers:{"content-type":row.image_mime||"image/jpeg","cache-control":"no-store","x-content-type-options":"nosniff"}});
+    }
+    if(body.action==="sponsored-settings"){
+      const price=Math.round(+body.priceNgn),days=Math.round(+body.days),slots=Math.round(+body.maxSlots);
+      if(!(price>=100&&price<=1000000)||!(days>=1&&days<=365)||!(slots>=1&&slots<=50))
+        return json({error:"Price ₦100+, days 1-365, slots 1-50."},400);
+      await env.DB.prepare("UPDATE sponsored_settings SET price_ngn=?,days=?,max_slots=? WHERE id=1").bind(price,days,slots).run();
+      return json({ok:true,sponsoredCfg:{priceNgn:price,days,maxSlots:slots}});
+    }
+    if(["sponsored-approve","sponsored-reject","sponsored-extend","sponsored-remove"].includes(body.action)){
+      await sweepExpired(env);
+      const ad=await env.DB.prepare("SELECT * FROM sponsored_ads WHERE id=?").bind(+body.id||0).first();
+      if(!ad)return json({error:"ad not found"},404);
+      const cfg=await sponsoredSettings(env.DB);
+      if(body.action==="sponsored-approve"){
+        if(ad.status!=="pending")return json({error:"not waiting"},409);
+        const live=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
+        if((live?.n??0)>=cfg.maxSlots)
+          return json({error:`Top section is full (${cfg.maxSlots} slots). Wait for one to expire, remove one, or raise max slots.`},409);
+        const days=ad.days||cfg.days;
+        const ends=new Date(Date.now()+days*86400000).toISOString().slice(0,19).replace("T"," ");
+        await env.DB.prepare("UPDATE sponsored_ads SET status='live',starts_at=datetime('now'),ends_at=?,decided_at=datetime('now'),expired_notified=0 WHERE id=?")
+          .bind(ends,ad.id).run();
+        const pushSent=await notifyUserEvent(env,ad.phone,
+          `Sponsored ⭐ is LIVE\nYour ad \u201c${ad.business}\u201d is now at the very top of TheBetCeo 📲 for ${days} days.`,"/#sponsored");
+        return json({ok:true,id:ad.id,status:"live",endsAt:ends,pushSent});
+      }
+      if(body.action==="sponsored-reject"){
+        if(ad.status!=="pending")return json({error:"not waiting"},409);
+        await env.DB.prepare("UPDATE sponsored_ads SET status='rejected',decided_at=datetime('now') WHERE id=?").bind(ad.id).run();
+        const pushSent=await notifyUserEvent(env,ad.phone,
+          "Sponsored ⭐ not approved yet ❌\nCheck your payment proof / ad picture and message TheBetCeo on WhatsApp.","/#sponsored");
+        return json({ok:true,id:ad.id,status:"rejected",pushSent});
+      }
+      if(body.action==="sponsored-extend"){
+        const extra=Math.min(365,Math.max(1,Math.round(+body.days)||cfg.days));
+        const base=ad.status==="live"&&ad.ends_at&&new Date(ad.ends_at.replace(" ","T")+"Z")>new Date()
+          ?new Date(ad.ends_at.replace(" ","T")+"Z"):new Date();
+        const live=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live' AND id<>?").bind(ad.id).first();
+        if(ad.status!=="live"&&(live?.n??0)>=cfg.maxSlots)
+          return json({error:`Top section is full (${cfg.maxSlots} slots).`},409);
+        const ends=new Date(base.getTime()+extra*86400000).toISOString().slice(0,19).replace("T"," ");
+        await env.DB.prepare("UPDATE sponsored_ads SET status='live',starts_at=COALESCE(starts_at,datetime('now')),ends_at=?,expired_notified=0 WHERE id=?")
+          .bind(ends,ad.id).run();
+        const pushSent=await notifyUserEvent(env,ad.phone,
+          `Sponsored ⭐ extended\nYour ad \u201c${ad.business}\u201d stays at the top until ${ends.slice(0,10)}.`,"/#sponsored");
+        return json({ok:true,id:ad.id,status:"live",endsAt:ends,pushSent});
+      }
+      // remove
+      await env.DB.prepare("UPDATE sponsored_ads SET status='removed',decided_at=datetime('now') WHERE id=?").bind(ad.id).run();
+      const pushSent=await notifyUserEvent(env,ad.phone,
+        `Sponsored ⭐ removed\nYour ad \u201c${ad.business}\u201d has left the top of the page. Message TheBetCeo on WhatsApp if this is a mistake.`,"/#sponsored");
+      return json({ok:true,id:ad.id,status:"removed",pushSent});
     }
     if(body.action==="lift-ban"){
       await liftBan(env.DB,String(body.kind||""),String(body.keyHash||""));
