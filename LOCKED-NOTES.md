@@ -1,3 +1,8 @@
+# LOCKED — Premium tools hidden for free (Diana, 2026-12-27)
+Premium tools section hidden entirely for normal/free users;
+only verified Premium (server identity) sees it. Download button
+pre-launch free: "Next download On Sunday 8pm" + tiny countdown inside.
+
 # LOCKED — splash only first entry (Diana, 2026-12-27)
 Logo splash 2s only on first entry in a session (sessionStorage
 tbc-splash-shown); never on toggles, internal navigation, or

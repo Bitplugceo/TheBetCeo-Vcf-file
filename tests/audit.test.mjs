@@ -398,4 +398,9 @@ assert.strictEqual(r.status,201,"different number can still be added");
   assert.match(html,/LAUNCH — DOWNLOADS OPEN/,"launch countdown label");
   assert.match(panel,/Launch Sun 2026-12-27 8pm/,"Admin launch wording");
 }
+{const html=readPage("index.html");
+ assert.match(html,/id="premium-tools" hidden/,"premium tools hidden free");
+ assert.match(html,/tools\.hidden=!premiumNow/,"premium tools verified only");
+ assert.match(html,/Next download On Sunday 8pm/,"dl button next download");
+ assert.match(html,/font-size:12px[^"]*">.*dd/,"tiny countdown inside dl button");}
 console.log("audit tests pass");
