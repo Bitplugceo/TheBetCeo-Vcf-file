@@ -16,7 +16,6 @@
   <link rel="icon" type="image/png" sizes="192x192" href="https://thebetceo-basketball.pages.dev/icons/app-192.png">
   <link rel="manifest" href="manifest.json">
   <!-- Pinned version so a future breaking release can't kill the page -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <style>
     :root { --green:#25d366; --deep:#075e54; --ink:#111b21; --muted:#667781; --line:#e6eeea; --chip:#f4f7f6; }
     * { box-sizing:border-box; margin:0; padding:0; }
@@ -641,7 +640,6 @@ html { scroll-behavior:smooth; }
 
   <script>
     // ---------- config ----------
-    const NC = { url: "https://frvajexelqybambebyno.supabase.co", key: "sb_publishable_C4r6K4LxXccnppbVvYuqpA_AVmwl6vj" };
     const OWNER = "+2347069260719";
     const BATCH = 50;
     const featured = ["Lagos", "Oyo", "FCT"];
@@ -662,19 +660,12 @@ html { scroll-behavior:smooth; }
       set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }
     };
 
-    // ---------- backend ----------
-    const configured = !/YOUR/.test(NC.url + NC.key);
-    const db = configured && window.supabase ? window.supabase.createClient(NC.url, NC.key) : null;
-    const offline = configured && !db; // keys set, but the library failed to load
-    // Cloudflare D1 API first; Supabase kept only as fallback until D1 is bound + imported
+    // ---------- backend: Cloudflare D1 via /api/contacts ----------
     async function api(path, opts) {
       const r = await fetch("/api/contacts" + path, opts);
       if (!r.ok) { const e = new Error("api " + r.status); e.status = r.status; throw e; }
       return r.json();
     }
-    const localKey = "bitplug-contacts";
-    const localLoad = () => { try { return JSON.parse(store.get(localKey) || "[]"); } catch (e) { return []; } };
-    const localSave = (list) => store.set(localKey, JSON.stringify(list));
 
     // ---------- helpers ----------
     function notice(title, copy, extra) {
@@ -724,35 +715,12 @@ html { scroll-behavior:smooth; }
     }
 
     async function countFor(val) {
-      try { const j = await api("?action=count&state=" + encodeURIComponent(val)); return j.count; } catch (e) {}
-      if (!db) {
-        if (offline) return null;
-        const l = localLoad();
-        return val === "all" ? l.length : l.filter((c) => c.city === val).length;
-      }
-      let q = db.from("contacts").select("id", { count: "exact", head: true });
-      if (val !== "all") q = q.eq("city", val);
-      const { count, error } = await q;
-      return error ? null : (count || 0);
+      try { const j = await api("?action=count&state=" + encodeURIComponent(val)); return j.count; } catch (e) { return null; }
     }
 
     async function loadBatch() {
-      try { const j = await api("?action=list&state=" + encodeURIComponent(pick.value)); if (j.contacts && j.contacts.length) return j.contacts; throw new Error("empty"); } catch (e) {}
-      if (!db) {
-        if (offline) throw new Error("offline");
-        return localLoad().filter((c) => pick.value === "all" || c.city === pick.value);
-      }
-      let list = [];
-      for (let from = 0; ; from += 1000) {
-        let q = db.from("contacts").select("id,name,phone,city").order("id", { ascending: true }).range(from, from + 999);
-        if (pick.value !== "all") q = q.eq("city", pick.value);
-        const { data, error } = await q;
-        if (error) throw error; // never hand over a half-loaded file silently
-        if (!data || !data.length) break;
-        list = list.concat(data);
-        if (data.length < 1000) break;
-      }
-      return list;
+      const j = await api("?action=list&state=" + encodeURIComponent(pick.value));
+      return j.contacts || [];
     }
 
     // ---------- UI: counts, pills, batches ----------
@@ -950,39 +918,15 @@ html { scroll-behavior:smooth; }
         return;
       }
       const row = { name: phone === OWNER ? "TheBetCeo" : base + ".TBC", phone, city: city.value };
-      const local = phone.slice(4);
-      const variants = [phone, "234" + local, "0" + local, local];
       const btn = $("save-btn");
       btn.disabled = true;
       btn.textContent = "Saving…";
       try {
-        let apiDone = false;
         try {
           await api("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(row) });
-          apiDone = true;
         } catch (e) {
           if (e.status === 409) { notice("Contact already saved", "This number is already in the file."); return; }
-          if (e.status === 400) throw e;
-          // 503/network: fall through to Supabase fallback
-        }
-        if (apiDone) {
-          // saved in D1
-        } else if (db) {
-          const { data: existing, error: e1 } = await db.from("contacts").select("id").in("phone", variants).limit(1);
-          if (e1) throw e1;
-          if (existing && existing.length) { notice("Contact already saved", "This number is already in the file."); return; }
-          const { error: e2 } = await db.from("contacts").insert(row);
-          if (e2) {
-            if (e2.code === "23505") { notice("Contact already saved", "This number is already in the file."); return; }
-            throw e2;
-          }
-        } else if (offline) {
-          throw new Error("offline");
-        } else {
-          const list = localLoad();
-          if (list.some((c) => variants.includes(c.phone))) { notice("Contact already saved", "This number is already in the file."); return; }
-          list.push(row);
-          localSave(list);
+          throw e;
         }
         const keep = city.value;
         form.reset();
