@@ -1152,10 +1152,16 @@ html { scroll-behavior:smooth; }
       if (remember) store.set("bitplug-install-later", String(Date.now()));
       $("install-sheet").classList.remove("show");
     }
+    const INSTALL_SEEN_MS = 30 * 24 * 60 * 60 * 1000; // once per new browser; re-show only after 30 days / storage cleared
+    function installSeenRecently() {
+      const seenAt = Number(store.get("bitplug-install-later"));
+      return Number.isFinite(seenAt) && seenAt > 0 && (Date.now() - seenAt) < INSTALL_SEEN_MS;
+    }
     function maybeShowInstall(tries) {
       tries = tries || 0;
-      if (installStandalone()) return;
-      // Diana: install prompt is FIRST on website load, every time until installed.
+      if (installStandalone()) return; // never in the installed app
+      if (installSeenRecently()) return; // Maybe later / X / Install guide already seen in this browser
+      // Diana: install prompt is FIRST on website load, once per new browser.
       // Never stack over another modal/page: result notice, file page, picture viewer.
       if ($("overlay").classList.contains("show") || $("filebox").classList.contains("show") || $("viewer").classList.contains("show")) {
         if (tries < 10) { const rt = setTimeout(() => maybeShowInstall(tries + 1), 3000); if (rt && rt.unref) rt.unref(); }
@@ -1175,7 +1181,7 @@ html { scroll-behavior:smooth; }
         const promptEvent = deferredInstallPrompt;
         deferredInstallPrompt = null;
         hideInstall(false);
-        try { await promptEvent.prompt(); const choice = await promptEvent.userChoice; if (choice && choice.outcome === "accepted") { store.set("bitplug-setup-pending", "1"); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); } else store.set("bitplug-install-later", String(Date.now())); } catch (e) { store.set("bitplug-install-later", String(Date.now())); }
+        try { await promptEvent.prompt(); const choice = await promptEvent.userChoice; if (choice && choice.outcome === "accepted") { store.set("bitplug-install-later", String(Date.now())); store.set("bitplug-setup-pending", "1"); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); } else store.set("bitplug-install-later", String(Date.now())); } catch (e) { store.set("bitplug-install-later", String(Date.now())); }
         return;
       }
       // iPhone (and Android without a real prompt): open Diana's Share/Home Screen guide.
