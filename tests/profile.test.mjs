@@ -105,3 +105,7 @@ console.log("profile.test.mjs all pass");
 assert.match(profile,/tbc-photo-data-/);
 assert.match(profile,/x-proof-code/);
 assert.match(profile,/padding:calc\(52px \+ env\(safe-area-inset-top\)\)/);
+// Share sits fixed at bottom of profile screen, content padded clear
+assert.match(profile,/\.share-box\{position:fixed;left:4vw;right:4vw;bottom:calc\(10px \+ env\(safe-area-inset-bottom\)\)/);
+assert.match(profile,/body\.share-fixed \.card\{padding-bottom:calc\(270px \+ env\(safe-area-inset-bottom\)\)\}/);
+assert.match(profile,/classList\.toggle\("share-fixed",!!j\.premium\)/);

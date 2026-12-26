@@ -26,7 +26,7 @@ main{width:100%;max-width:none;margin:0;padding:0}
 .kicker{font-size:12px;letter-spacing:.18em;font-weight:900;color:#0a7a5c;text-align:center}
 h1{text-align:center;margin:6px 0 18px;font-size:30px}
 .card{background:#fff;border-radius:0;box-shadow:none;border:0;padding:26px 6vw 44px;text-align:center;width:100%;min-height:calc(100vh - 70px)}
-.avatar{width:92px;height:92px;margin:0 auto;border-radius:50%;background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#f5c542;display:grid;place-items:center;font-size:42px;font-weight:900;border:4px solid #d4af37;overflow:hidden}.avatar img{width:100%;height:100%;object-fit:cover;display:block}.photo-btn{margin-top:12px;background:#fff;color:#063f3a;border:2px solid #cdeeda;border-radius:999px;padding:9px 16px;font-weight:900;cursor:pointer}.share-box{margin-top:18px;background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:2px dashed #0a7a5c;border-radius:18px;padding:18px}.share-box h3{margin:0 0 8px}
+.avatar{width:92px;height:92px;margin:0 auto;border-radius:50%;background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#f5c542;display:grid;place-items:center;font-size:42px;font-weight:900;border:4px solid #d4af37;overflow:hidden}.avatar img{width:100%;height:100%;object-fit:cover;display:block}.photo-btn{margin-top:12px;background:#fff;color:#063f3a;border:2px solid #cdeeda;border-radius:999px;padding:9px 16px;font-weight:900;cursor:pointer}.share-box{position:fixed;left:4vw;right:4vw;bottom:calc(10px + env(safe-area-inset-bottom));z-index:55;background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:2px dashed #0a7a5c;border-radius:18px;padding:16px 18px;box-shadow:0 14px 40px rgba(4,63,56,.28)}.share-box h3{margin:0 0 6px}body.share-fixed .card{padding-bottom:calc(270px + env(safe-area-inset-bottom))}
 .name-row{display:flex;align-items:center;justify-content:center;gap:.18em;margin-top:16px;flex-wrap:wrap;font-size:27px}
 .name{font-size:27px;font-weight:900;line-height:1.15;word-break:break-word}
 .blue-badge{width:.72em;height:.72em;flex:none;vertical-align:-.08em;border-radius:50%}
@@ -182,7 +182,7 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
     }catch(e){}
     var gwrap=$("gender-settings");if(gwrap)gwrap.hidden=!(signedIn&&!genderSaved);
     var st=$("profile-status");
-    $("share-box").hidden=!j.premium;
+    $("share-box").hidden=!j.premium;document.body.classList.toggle("share-fixed",!!j.premium);
     // Verified = no Premium/Earn button ever again: server premium OR the
     // local verified flag both keep it hidden permanently.
     var localVerified=false;try{localVerified=localStorage.getItem("bitplug-premium")==="1";}catch(e){}
@@ -217,6 +217,7 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
     if(polling||document.visibilityState==="hidden")return;
     var ph=normalizePhone($("profile-phone").value)||storedPhone();
     if(!ph){
+      $("share-box").hidden=true;document.body.classList.remove("share-fixed");
       $("signin-form").hidden=false;$("change-account").hidden=true;
       $("profile-name").textContent="Enter your WhatsApp number";
       $("profile-sub").textContent="Then tap Show my profile";
