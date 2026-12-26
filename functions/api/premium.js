@@ -42,6 +42,11 @@ export async function onRequest({request,env}){
     }
     if(body.action==="hide"||body.action==="show"){
       if(!(await isPremium(env.DB,phone))) return json({error:"premium only"},403);
+      // Proof required: knowing a premium number is not enough to hide/show it.
+      const code=String(body.code||"").trim().toUpperCase();
+      let proof=admin||(env.PREMIUM_CODE&&code===String(env.PREMIUM_CODE).toUpperCase());
+      if(!proof&&code){const row=await env.DB.prepare("SELECT used_by FROM premium_codes WHERE code=?").bind(code).first(); proof=!!row&&row.used_by===phone;}
+      if(!proof) return json({error:"proof required",message:"Enter your activation code to hide/show, or message the owner on WhatsApp."},403);
       await env.DB.prepare("UPDATE premium SET hidden=? WHERE phone=?").bind(body.action==="hide"?1:0,phone).run();
       return json({ok:true,hidden:body.action==="hide"});
     }

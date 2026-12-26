@@ -793,7 +793,7 @@ html { scroll-behavior:smooth; }
         if (dropMeta && dropMeta.premium) msg += " · Premium ⭐ download anytime";
         else if (dropMeta && dropMeta.nextDrop) {
           const when = new Date(dropMeta.nextDrop).toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"short",hour:"numeric",minute:"2-digit"});
-          msg += " · Free download opens at the drop (" + when + " Lagos)" + (dropMeta.waitingCount ? " · " + dropMeta.waitingCount + " new waiting 🔒 Premium gets them now" : "");
+          msg += " · Free: released contacts download now, new ones at " + when + " Lagos" + (dropMeta.waitingCount ? " · " + dropMeta.waitingCount + " new waiting 🔒 Premium gets them now" : "");
         }
         $("count").textContent = msg;
       }
@@ -1360,9 +1360,9 @@ html { scroll-behavior:smooth; }
         const phone=normalizePhone(phoneEl.value); if(!phone) return;
         const hide=hideBtn.textContent.startsWith("Hide");
         try{
-          const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,action:hide?"hide":"show"})});
+          const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,action:hide?"hide":"show",code:codeEl.value.trim()})});
           if(r.ok){hideBtn.textContent=hide?"Show my number again":"Hide my number";setStatus(hide?"Your number is hidden from downloads.":"Your number is showing again.");}
-          else setStatus("Premium only — activate Premium first.");
+          else setStatus("Enter your activation code above to hide/show, or message the owner on WhatsApp.");
         }catch(e){setStatus("Could not update. Try again.");}
       });
       phoneEl.addEventListener("change",()=>{const ph=normalizePhone(phoneEl.value);if(ph)store.set("bitplug-my-phone",ph);});

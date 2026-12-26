@@ -50,7 +50,7 @@ export async function onRequest(ctx){
         const binds=[...(cutoff?[cutoff]:[]),...(state==="all"?[]:[state])];
         const row=await env.DB.prepare(q).bind(...binds).first();
         // how many new contacts are waiting for next drop (teaser count only, no numbers)
-        const w=premium?{n:0}:await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE created_at>?").bind(cutoff).first();
+        const w=premium?{n:0}:await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE created_at>? AND NOT EXISTS (SELECT 1 FROM premium p WHERE p.phone=contacts.phone AND p.hidden=1)").bind(cutoff).first();
         return json({count:row?.n??0,waitingCount:w?.n??0,...meta});
       }
       if(action==="by-state"){

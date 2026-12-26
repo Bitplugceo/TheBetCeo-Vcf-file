@@ -1,9 +1,5 @@
 // TheBetCeo VCF service worker.
-// Honest limit: without a push server (VAPID keys + a subscriptions table +
-// a scheduled sender Mon/Wed/Fri 20:00 Africa/Lagos), a static site cannot
-// wake a fully closed app on every phone. This worker enables notifications
-// when the app is opened / periodic sync runs where the browser supports it,
-// and is ready to receive true Web Push once a sender exists.
+// True Web Push: VAPID + D1 subscriptions + Mon/Wed/Fri 20:00 Africa/Lagos sender.
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('periodicsync', (e) => {
