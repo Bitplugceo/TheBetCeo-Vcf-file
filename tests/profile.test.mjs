@@ -56,7 +56,11 @@ assert.doesNotMatch(profile,/Activated by Diana|Approved by Diana|Diana verifies
 assert.match(profile,/\(pr\.verified\?BLUE_BADGE:""\)\+'<span class="name">'/); // badge front
 assert.match(profile,/Share the page to your loved ones/);
 assert.match(profile,/id="share-btn"/);
-assert.match(profile,/\$\("task-link"\)\.hidden=!!j\.premium/); // no task again
+assert.match(profile,/id="task-link"[^>]*hidden/); // hidden by default, never flashes for verified
+assert.match(profile,/\$\("task-link"\)\.hidden=!!j\.premium\|\|localVerified/); // server + local, permanent
+assert.match(profile,/main\{width:100%;max-width:none/); // full screen width, not slim card
+assert.match(profile,/id="gender-settings" hidden/); // gender settings hidden by default
+assert.match(profile,/tbc-gender-saved-/); // once saved, hidden forever
 assert.match(profile,/st\.hidden=seen/); // duplicate banner removed, share section kept
 assert.doesNotMatch(profile,/Premium ⭐ active forever · Verified account\. Share/);
 const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");

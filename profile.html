@@ -20,10 +20,10 @@ header{position:sticky;top:0;z-index:3;background:linear-gradient(100deg,#043f38
 .brand img{width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.35)}
 .brand small{display:block;font-size:10px;letter-spacing:.18em;color:#bff0d4}
 .home{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:9px 14px;font-size:14px;font-weight:800;text-decoration:none}
-main{max-width:560px;margin:0 auto;padding:22px 18px 40px}
+main{width:100%;max-width:none;margin:0;padding:0}
 .kicker{font-size:12px;letter-spacing:.18em;font-weight:900;color:#0a7a5c;text-align:center}
 h1{text-align:center;margin:6px 0 18px;font-size:30px}
-.card{background:#fff;border-radius:26px;box-shadow:0 18px 45px rgba(6,78,69,.14);border:1px solid #e2efe7;padding:24px 20px;text-align:center}
+.card{background:#fff;border-radius:0;box-shadow:none;border:0;padding:26px 6vw 44px;text-align:center;width:100%;min-height:calc(100vh - 70px)}
 .avatar{width:92px;height:92px;margin:0 auto;border-radius:50%;background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#f5c542;display:grid;place-items:center;font-size:42px;font-weight:900;border:4px solid #d4af37;overflow:hidden}.avatar img{width:100%;height:100%;object-fit:cover;display:block}.photo-btn{margin-top:12px;background:#fff;color:#063f3a;border:2px solid #cdeeda;border-radius:999px;padding:9px 16px;font-weight:900;cursor:pointer}.share-box{margin-top:18px;background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:2px dashed #0a7a5c;border-radius:18px;padding:18px}.share-box h3{margin:0 0 8px}
 .name-row{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;flex-wrap:wrap}
 .name{font-size:27px;font-weight:900;line-height:1.15;word-break:break-word}
@@ -98,7 +98,7 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
       <button type="button" class="btn" id="profile-check">Show my profile 👤</button>
     </div>
     <button type="button" class="photo-btn" id="change-account" hidden>Change account</button>
-    <a class="btn ghost" id="task-link" href="/#premium">Premium ⭐ / Earn free by task 🎁</a>
+    <a class="btn ghost" id="task-link" href="/#premium" hidden>Premium ⭐ / Earn free by task 🎁</a>
     <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">You are verified — no task again. Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
     <div class="settings" id="settings">
       <h2>⚙️ Settings</h2>
@@ -108,7 +108,8 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
         <input type="range" id="zoom-range" min="70" max="110" step="5" value="80" aria-label="Page zoom">
         <button type="button" id="zoom-normal">Normal</button>
       </div>
-      <div id="gender-prompt" class="gender-prompt" hidden>⚠️ Please add your gender below — so Male / Female downloads work perfectly.</div>
+      <div id="gender-settings" hidden>
+      <div id="gender-prompt" class="gender-prompt">⚠️ Please add your gender below — so Male / Female downloads work perfectly.</div>
       <label for="settings-gender">Your gender</label>
       <select id="settings-gender">
         <option value="">Select gender</option>
@@ -117,6 +118,7 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
       </select>
       <button type="button" class="btn" id="gender-save">Save gender</button>
       <p class="note" id="gender-status"></p>
+      </div>
     </div>
   </section>
 </main>
@@ -179,10 +181,20 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
       (pr.premium?'<div class="row"><span>How you got it</span><b>'+esc(method)+'</b></div>':"")+
       (pr.since?'<div class="row"><span>Verified since</span><b>'+esc(String(pr.since).slice(0,10))+'</b></div>':"");
     var gs=$("settings-gender");if(gs&&document.activeElement!==gs)gs.value=(pr.gender==="male"||pr.gender==="female")?pr.gender:"";
-    var gp=$("gender-prompt");if(gp)gp.hidden=!(signedIn&&!pr.gender);
+    // Gender once saved = forever: server value OR local saved flag hides
+    // the gender settings permanently (never asks again).
+    var genderSaved=pr.gender==="male"||pr.gender==="female";
+    try{
+      if(genderSaved)localStorage.setItem("tbc-gender-saved-"+ph,pr.gender);
+      else if(localStorage.getItem("tbc-gender-saved-"+ph))genderSaved=true;
+    }catch(e){}
+    var gwrap=$("gender-settings");if(gwrap)gwrap.hidden=!(signedIn&&!genderSaved);
     var st=$("profile-status");
     $("share-box").hidden=!j.premium;
-    $("task-link").hidden=!!j.premium;
+    // Verified = no Premium/Earn button ever again: server premium OR the
+    // local verified flag both keep it hidden permanently.
+    var localVerified=false;try{localVerified=localStorage.getItem("bitplug-premium")==="1";}catch(e){}
+    $("task-link").hidden=!!j.premium||localVerified;
     if(j.premium){
       st.className="status";
       var seen=false;try{seen=!!localStorage.getItem("tbc-verified-seen-"+ph);}catch(e){}
@@ -314,8 +326,9 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
         body:JSON.stringify({action:"set-gender",phone:ph,gender:g})});
       var j=await r.json().catch(function(){return{};});
       if(!r.ok)throw new Error(j.error||"save");
+      try{localStorage.setItem("tbc-gender-saved-"+ph,g);}catch(e){}
       st.textContent="Gender saved ✅ Male / Female downloads will find you perfectly.";
-      $("gender-prompt").hidden=true;lastPremium=null;load();
+      var gw=$("gender-settings");if(gw)gw.hidden=true;lastPremium=null;load();
     }catch(e){st.textContent="Could not save gender. Check connection and try again.";}
   });
   var initial=storedPhone();if(initial){$("profile-phone").value=initial;$("signin-form").hidden=true;$("change-account").hidden=false;}
