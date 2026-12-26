@@ -363,10 +363,7 @@ footer{padding:26px 5vw 38px}
 
   <!-- Sponsored ⭐ — paid ads, very top, first thing everybody sees -->
   <section id="sponsored" style="padding:18px 6vw 6px;background:linear-gradient(180deg,#fff8e1,#fff)">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-      <div class="kicker" style="color:#8a6d00">⭐ SPONSORED</div>
-      <div class="helper" id="sponsored-slots" style="margin:0"></div>
-    </div>
+    <div class="kicker" style="color:#8a6d00">⭐ SPONSORED</div>
     <h2 style="font-size:calc(24px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));margin:4px 0 4px">Sponsored ⭐ businesses</h2>
     <p class="helper" style="margin:0 0 12px">Paid ads from members. Tap <b>Chat on WhatsApp</b> to add them and buy. Want your business here, at the very top? <span id="sponsored-price">₦2,000 for 7 days</span> — only numbers already saved on this page can apply.</p>
     <div id="sponsored-list" aria-label="Sponsored businesses — swipe sideways" style="display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:2px 2px 10px;scrollbar-width:none"></div>
@@ -1937,7 +1934,6 @@ footer{padding:26px 5vw 38px}
     $("sponsored-price-2").textContent=priceText();
     $("sponsored-price-3").textContent=priceText();
     $("sponsored-days").textContent=settings.days+" days";
-    $("sponsored-slots").textContent=j.slotsLeft>0?j.slotsLeft+" top slot(s) free":"Top slots full — apply to join the queue";
     var ads=j.ads||[];
     if(!ads.length)ads=(j.examples&&j.examples.length)?j.examples:(j.example?[j.example]:[]);
     $("sponsored-empty").hidden=ads.length>0;
