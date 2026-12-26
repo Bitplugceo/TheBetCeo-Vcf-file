@@ -4,34 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>TheBetCeo 📲 Owner Admin</title>
+<title>⭐ Admin — TheBetCeo 📲</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/api/icon?size=180">
 <link rel="icon" type="image/png" sizes="32x32" href="/api/icon?size=32">
 <link rel="icon" type="image/png" sizes="192x192" href="/api/icon?size=192">
-<style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#000;min-height:100vh;padding:18px;color:#10201c}
-body.unlocked{background:linear-gradient(160deg,#063f3a,#0a7a5c)}
-.lock-wrap{min-height:92vh;display:flex;align-items:center;justify-content:center;padding:24px}
-.lock-card{position:relative;background:#17171a;border:1px solid #2b2b30;border-radius:14px;padding:28px 22px;width:100%;max-width:300px;text-align:center;color:#fff;box-shadow:0 10px 40px rgba(0,0,0,.5)}
-.lock-close{position:absolute;top:8px;right:8px;width:36px;height:36px;margin:0;padding:0;border-radius:999px;background:#26262c;color:#fff;font-size:18px;line-height:36px}
-.lock-card h1{font-size:16px;margin:0 0 6px;color:#fff;letter-spacing:.5px}
-.lock-card .sub{color:#9aa0a8;font-size:12px}
-.lock-card input{background:#0c0c0e;border:1px solid #3a3a40;color:#fff;text-align:center;letter-spacing:8px;font-size:22px !important;padding:12px 10px;border-radius:8px;margin-bottom:12px}
-.lock-card #login{background:#c91920;color:#fff;font-size:14px;padding:12px;border-radius:8px;margin-top:0}
+<style>*{box-sizing:border-box}
+:root{--fluid:.85;--teal:#063f3a;--green:#0a7a5c;--gold:#b8860b;--ink:#10201c;--mut:#5a6b66;--line:#e3ede9}
+@media(max-width:370px){:root{--fluid:.8}}@media(min-width:411px){:root{--fluid:.88}}
+html{font-size:clamp(13.5px,3.7vw,15px)}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#000;min-height:100vh;color:var(--ink)}
+body.unlocked{background:linear-gradient(160deg,#04231f,#0a7a5c 130%);background-attachment:fixed}
+.lock-wrap{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px}
+.lock-card{position:relative;background:#17171a;border:1px solid #2b2b30;border-radius:14px;padding:24px 20px;width:100%;max-width:300px;text-align:center;color:#fff;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.lock-close{position:absolute;top:8px;right:8px;width:34px;height:34px;margin:0;padding:0;border-radius:999px;background:#26262c;color:#fff;font-size:16px;line-height:34px}
+.lock-card h1{font-size:1rem;margin:0 0 6px;color:#fff;letter-spacing:.5px}
+.lock-card .sub{color:#9aa0a8;font-size:.8rem}
+.lock-card input{background:#0c0c0e;border:1px solid #3a3a40;color:#fff;text-align:center;letter-spacing:8px;font-size:20px !important;padding:11px 10px;border-radius:8px;margin-bottom:10px;width:100%}
+.lock-card #login{background:#c91920;color:#fff;font-size:.95rem;padding:11px;border-radius:8px;margin-top:0;width:100%}
 .lock-card #msg{color:#ff7b7b}
-.card{background:#fff;border-radius:20px;padding:20px;max-width:560px;margin:0 auto 16px;box-shadow:0 12px 32px rgba(0,0,0,.25)}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:0 0 10px}.sub{color:#5a6b66;margin:0 0 14px}
-label{display:block;font-weight:700;margin:12px 0 6px}
-input,select,textarea{width:100%;padding:14px;font-size:17px !important;-webkit-text-size-adjust:100%;border:2px solid #d7e3de;border-radius:12px}
-button{width:100%;padding:15px;font-size:17px;font-weight:800;border:0;border-radius:14px;background:#0a7a5c;color:#fff;margin-top:14px;cursor:pointer}
-button.gold{background:linear-gradient(160deg,#d4af37,#b8860b)}button.ghost{background:#e9f4f0;color:#063f3a}
-button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
-#msg{font-weight:700;margin-top:12px;min-height:22px}.ok{color:#0a7a5c}.err{color:#c0392b}
-.code{font-size:30px;font-weight:900;letter-spacing:.06em;text-align:center;background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:16px;margin-top:12px}
-.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #eef3f1}
-.row b{font-size:16px}.row small{display:block;color:#5a6b66}
-.stats{display:flex;gap:10px}.stat{flex:1;background:#e9f9ef;border-radius:14px;padding:12px;text-align:center}
-.stat b{font-size:24px;display:block}
+.topbar{position:sticky;top:0;z-index:60;background:linear-gradient(120deg,#04231f,#0a7a5c);color:#fff;
+ padding:calc(max(10px,env(safe-area-inset-top)) + 26px) clamp(14px,4vw,24px) 10px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.topbar .in{max-width:980px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.topbar img{width:34px;height:34px;border-radius:9px;background:#fff}
+.topbar h1{font-size:1.15rem;margin:0;line-height:1.1}.topbar small{opacity:.85;font-size:.72rem;letter-spacing:.08em}
+.topbar .sp{flex:1}
+.tabs{position:sticky;top:0;z-index:55;display:flex;gap:6px;overflow-x:auto;padding:8px clamp(12px,4vw,24px);
+ background:rgba(4,35,31,.92);backdrop-filter:blur(8px);scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.tabs button{width:auto;margin:0;flex:0 0 auto;padding:7px 13px;font-size:.85rem;border-radius:999px;background:rgba(255,255,255,.14);color:#fff}
+.tabs button.on{background:#fff;color:var(--teal)}
+.tabs .bdg{background:#e02424;color:#fff;border-radius:999px;padding:0 7px;font-size:.72rem;margin-left:4px}
+main{max-width:980px;margin:0 auto;padding:14px clamp(12px,4vw,24px) calc(40px + env(safe-area-inset-bottom))}
+.card{background:#fff;border-radius:16px;padding:calc(16px*var(--fluid));margin:0 0 12px;box-shadow:0 10px 28px rgba(0,0,0,.22)}
+h2{font-size:1.05rem;margin:0 0 8px}.sub{color:var(--mut);margin:0 0 10px;font-size:.92rem;line-height:1.45}
+label{display:block;font-weight:700;margin:10px 0 5px;font-size:.92rem}
+input,select,textarea{width:100%;padding:10px 12px;font-size:17px !important;-webkit-text-size-adjust:100%;border:2px solid #d7e3de;border-radius:11px;background:#fff;color:var(--ink)}
+button{width:100%;padding:11px;font-size:.98rem;font-weight:800;border:0;border-radius:12px;background:var(--green);color:#fff;margin-top:10px;cursor:pointer}
+button.gold{background:linear-gradient(160deg,#d4af37,#b8860b)}button.ghost{background:#e9f4f0;color:var(--teal)}
+button.danger{background:#c0392b}button.small{width:auto;padding:7px 12px;font-size:.85rem;margin:0}
+#msg{font-weight:700;margin-top:10px;min-height:20px}.ok{color:var(--green)}.err{color:#c0392b}
+.code{font-size:1.6rem;font-weight:900;letter-spacing:.06em;text-align:center;background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:14px;margin-top:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eef3f1}
+.row b{font-size:.98rem}.row small{display:block;color:var(--mut);font-size:.85rem;line-height:1.4}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
+.kpi{background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:1px solid var(--line);border-radius:14px;padding:11px;text-align:left}
+.kpi b{font-size:1.25rem;display:block;line-height:1.15}.kpi span{color:var(--mut);font-size:.78rem;font-weight:700;letter-spacing:.04em}
+.kpi.gold{background:linear-gradient(160deg,#fff3c4,#ffe9a8)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:560px){.grid2{grid-template-columns:1fr}}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:7px 6px;border-bottom:1px solid #eef3f1;text-align:left}
+th{color:var(--mut);font-size:.78rem;letter-spacing:.05em}td.r,th.r{text-align:right}
+.chart{display:flex;align-items:flex-end;gap:3px;height:110px;padding-top:8px}
+.chart .bar{flex:1;background:linear-gradient(180deg,#12b981,#0a7a5c);border-radius:4px 4px 0 0;min-height:2px;position:relative}
+.chart .bar.gold{background:linear-gradient(180deg,#f2c94c,#b8860b)}
+.chart-x{display:flex;gap:3px}.chart-x span{flex:1;text-align:center;font-size:.6rem;color:var(--mut);overflow:hidden}
+.switch{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eef3f1}
+.switch small{display:block;color:var(--mut);font-size:.82rem}
+.switch input{width:52px;height:30px;flex:0 0 auto;accent-color:var(--green)}
+.pill{display:inline-block;background:#e9f4f0;color:var(--teal);border-radius:999px;padding:2px 9px;font-size:.78rem;font-weight:800}
+section[data-tab]{display:none}section[data-tab].on{display:block}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -46,6 +76,34 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
 </div></div>
 
 <div id="panel" hidden>
+<header class="topbar"><div class="in"><img src="/api/icon?size=192" alt="">
+<div><h1>⭐ Admin</h1><small>THEBETCEO 📲 CONTROL ROOM</small></div><div class="sp"></div>
+<button class="small ghost" id="admin-refresh-top" type="button">↻ Refresh</button>
+<button class="small ghost" id="admin-home" type="button">⌂ Site</button></div></header>
+<nav class="tabs" id="admin-tabs">
+<button type="button" data-go="overview" class="on">📊 Overview</button>
+<button type="button" data-go="approvals">⏳ Approvals<span class="bdg" id="tab-pending-badge" hidden>0</span></button>
+<button type="button" data-go="sponsored">⭐ Sponsored</button>
+<button type="button" data-go="members">👥 Members</button>
+<button type="button" data-go="settings">⚙️ Settings</button>
+<button type="button" data-go="security">🛡️ Security</button>
+</nav>
+<main>
+<section data-tab="overview" class="on">
+  <div class="card"><h2>💰 Money made</h2><p class="sub" id="rev-note">Loading analytics…</p>
+    <div class="kpis" id="rev-kpis"></div>
+    <div style="overflow-x:auto"><table id="rev-table"></table></div></div>
+  <div class="card"><h2>📈 Revenue — last 14 days</h2><div class="chart" id="chart-daily"></div><div class="chart-x" id="chart-daily-x"></div>
+    <h2 style="margin-top:16px">🗓️ Revenue — last 12 months</h2><div class="chart" id="chart-monthly"></div><div class="chart-x" id="chart-monthly-x"></div></div>
+  <div class="card"><h2>👥 People &amp; growth</h2><div class="kpis" id="people-kpis"></div>
+    <div class="grid2" style="margin-top:10px"><div><h2>📍 Top states</h2><div id="states-list"></div></div>
+    <div><h2>🧾 By method / status</h2><div id="method-list"></div></div></div></div>
+  <div class="card"><h2>🕘 Latest activity</h2><div class="grid2">
+    <div><h2>⭐ New Premium</h2><div id="recent-premium"></div></div>
+    <div><h2>📲 New contacts</h2><div id="recent-contacts"></div></div></div>
+    <button class="ghost" id="export-analytics" type="button">⬇️ Export analytics (CSV)</button></div>
+</section>
+<section data-tab="approvals">
   <div class="card" id="pending-card">
     <h2>⏳ Waiting for approval <span id="pending-count" style="background:#e02424;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px" hidden>0</span></h2>
     <p class="sub">People who paid by transfer and sent proof. Approve = Premium ⭐ starts immediately.</p>
@@ -57,6 +115,8 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
     <div id="task-list"><p class="sub">Loading…</p></div>
   </div>
 
+</section>
+<section data-tab="sponsored">
   <div class="card" id="sponsored-card">
     <h2>⭐ Sponsored ads (top of page) <span id="sponsored-count" style="background:#e02424;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px" hidden>0</span></h2>
     <p class="sub">Paid ads at the very top. Approve = live immediately for the paid days, then it expires by itself. Only verified members can post ads.</p>
@@ -75,6 +135,8 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
     <h2 style="margin-top:18px">⭐ Live at the top</h2>
     <div id="sponsored-live"><p class="sub">Loading…</p></div>
   </div>
+</section>
+<section data-tab="members">
   <div class="card">
     <h2>⭐ Activate Premium</h2>
     <p class="sub">Buyer paid by OPay transfer? Enter their WhatsApp number — Premium starts immediately.</p>
@@ -100,6 +162,17 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
     <button id="refresh" class="ghost">Refresh list</button>
   </div>
 
+  <div class="card"><h2>🔎 Search members</h2>
+    <p class="sub">Everybody saved on the site — name, number, state, Premium or free.</p>
+    <div class="grid3" style="grid-template-columns:2fr 1fr auto;align-items:end">
+      <div><label for="member-search">Search</label><input id="member-search" type="search" placeholder="Name, number or state"></div>
+      <div><label for="member-filter">Filter</label><select id="member-filter">
+        <option value="all">All</option><option value="premium">Premium ⭐</option>
+        <option value="free">Free</option><option value="hidden">Hidden</option></select></div>
+      <button class="small" id="member-search-btn" type="button">Search</button></div>
+    <div id="member-results" style="margin-top:8px"></div>
+    <button class="ghost" id="export-members" type="button">⬇️ Export members shown (CSV)</button>
+    <button class="ghost" id="export-premium" type="button">⬇️ Export Premium members (CSV)</button></div>
   <div class="card">
     <h2>🗑️ Remove contacts</h2>
     <p class="sub">Search a name/number and remove it, or paste your list of numbers (one per line) and remove them all. Removed contacts disappear from every download.</p>
@@ -112,6 +185,30 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
     <button id="remove-list-btn">Remove these contacts 🗑️</button>
     <p class="sub" id="remove-status"></p>
   </div>
+</section>
+<section data-tab="settings">
+  <div class="card"><h2>⚙️ Site settings</h2>
+    <p class="sub">Changes save to the server and apply immediately — prices, drop schedule and on/off switches.</p>
+    <div class="grid3">
+      <div><label for="set-premium-price">Premium price ₦</label><input id="set-premium-price" type="number" min="100" step="100"></div>
+      <div><label for="set-drop-hour">Drop hour (Lagos)</label><input id="set-drop-hour" type="number" min="0" max="23"></div>
+      <div><label>Drop days</label><div id="set-drop-days" style="display:flex;gap:4px;flex-wrap:wrap"></div></div>
+    </div>
+    <div id="set-switches"></div>
+    <label for="set-announcement">Announcement banner (empty = none)</label>
+    <input id="set-announcement" type="text" maxlength="200" placeholder="e.g. New contacts drop tonight 8pm 🔥">
+    <button id="settings-save" class="gold" type="button">Save settings ✅</button>
+    <p class="sub" id="settings-status"></p></div>
+  <div class="card"><h2>📣 Send push notification</h2>
+    <p class="sub">Goes to everybody who turned notifications on (or Premium only).</p>
+    <label for="broadcast-text">Message</label>
+    <textarea id="broadcast-text" rows="3" maxlength="180" placeholder="New contacts are ready 🔥"></textarea>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:600">
+      <input id="broadcast-premium" type="checkbox" style="width:auto"> Premium members only ⭐</label>
+    <button id="broadcast-send" type="button">Send notification 📲</button>
+    <p class="sub" id="broadcast-status"></p></div>
+</section>
+<section data-tab="security">
   <div class="card">
     <h2>🛡️ Security</h2>
     <p class="sub">2 wrong admin PIN or activation-key trials = 24-hour ban. Alerts go to your email/push with a secure lift link. Lift any ban here immediately:</p>
@@ -126,6 +223,8 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
     <button id="change-code" class="ghost">Change my code</button>
     <button id="logout" class="ghost">Log out</button>
   </div>
+</section>
+</main>
 </div>
 
 <script>
@@ -145,7 +244,7 @@ async function api(body){
 async function loadList(){
   const j=await api({action:"list"});
   $("stat-premium").textContent=j.premium.length;
-  const pend=j.pending||[];
+  const pend=j.pending||[];const totalPend=(j.pendingCount||0);$("tab-pending-badge").hidden=!totalPend;$("tab-pending-badge").textContent=totalPend;
   $("pending-count").hidden=!pend.length; $("pending-count").textContent=pend.length;
   $("pending-list").innerHTML=pend.length?pend.map(r=>
     `<div class="row"><div><b>${esc(r.name)||"Payment request"}</b>
@@ -247,7 +346,7 @@ async function loadList(){
     await api({action:"deactivate",phone:b.dataset.remove});loadList();
   });
 }
-function showPanel(){$("login-card").hidden=true;$("panel").hidden=false;document.body.classList.add("unlocked");loadList().catch(e=>{msg(e.message);});}
+function showPanel(){$("login-card").hidden=true;$("panel").hidden=false;document.body.classList.add("unlocked");const h=(location.hash||"").slice(1);if(["overview","approvals","sponsored","members","settings","security"].includes(h))goTab(h);loadList().catch(e=>{msg(e.message);});loadAnalytics().catch(e=>{$("rev-note").textContent="Analytics failed: "+e.message;});}
 let loggingIn=false;
 async function doLogin(){
   if(loggingIn||!$("owner-code").value.trim())return; loggingIn=true;
@@ -330,6 +429,140 @@ $("change-code").onclick=async()=>{
   }catch(e){alert(e.message);}
 };
 $("logout").onclick=()=>{token="";try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/?owner=1";}};
+// ---------- Tabs / full-page admin ----------
+const tabBtns=[...document.querySelectorAll("#admin-tabs [data-go]")];
+function goTab(name){
+  tabBtns.forEach(b=>b.classList.toggle("on",b.dataset.go===name));
+  document.querySelectorAll("section[data-tab]").forEach(sec=>sec.classList.toggle("on",sec.dataset.tab===name));
+  try{history.replaceState(null,"","#"+name);}catch(e){}
+  window.scrollTo({top:0});
+}
+tabBtns.forEach(b=>b.onclick=()=>goTab(b.dataset.go));
+$("admin-home").onclick=()=>{try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/owner";}};
+$("admin-refresh-top").onclick=()=>{loadList().catch(e=>alert(e.message));loadAnalytics().catch(()=>{});};
+const ngn=n=>"₦"+Number(n||0).toLocaleString("en-NG");
+let lastAnalytics=null,lastMembers=[];
+function bars(el,xel,rows,key,label){
+  const max=Math.max(1,...rows.map(r=>r[key]||0));
+  el.innerHTML=rows.map(r=>`<div class="bar${key==="revenueNgn"?" gold":""}" title="${esc(r[label])}: ${key==="revenueNgn"?ngn(r[key]):r[key]}" style="height:${Math.max(2,Math.round((r[key]||0)/max*100))}%"></div>`).join("");
+  xel.innerHTML=rows.map(r=>`<span>${esc(String(r[label]).slice(5))}</span>`).join("");
+}
+async function loadAnalytics(){
+  const j=await api({action:"analytics"});const a=j.analytics;lastAnalytics=a;
+  const R=a.revenue;
+  $("rev-note").textContent="Premium "+ngn(a.premiumPriceNgn)+" once · Sponsored from real paid ads. Past Premium sales use today's price (old prices were not stored per sale). Downloads counted from now on.";
+  $("rev-kpis").innerHTML=[["Today",R.today],["This week",R.week],["This month",R.month],["This year",R.year],["Lifetime",R.lifetime]]
+    .map(([k,v],i)=>`<div class="kpi${i===4?" gold":""}"><span>${k.toUpperCase()}</span><b>${ngn(v.totalNgn)}</b><span>${v.premiumSales+v.codeSales} Premium · ${v.sponsoredSales} ads</span></div>`).join("");
+  const row=(k,v)=>`<tr><td><b>${k}</b></td><td class="r">${v.premiumSales}</td><td class="r">${ngn(v.premiumNgn)}</td>
+    <td class="r">${v.codeSales} (${ngn(v.codeNgn)})</td><td class="r">${v.taskFree} free</td>
+    <td class="r">${v.sponsoredSales}</td><td class="r">${ngn(v.sponsoredNgn)}</td><td class="r"><b>${ngn(v.totalNgn)}</b></td></tr>`;
+  $("rev-table").innerHTML=`<tr><th>Period</th><th class="r">Premium sales</th><th class="r">Premium ₦</th><th class="r">By code</th>
+    <th class="r">Task free</th><th class="r">Ads sold</th><th class="r">Ads ₦</th><th class="r">TOTAL</th></tr>`
+    +row("Today",R.today)+row("This week",R.week)+row("This month",R.month)+row("This year",R.year)+row("Lifetime",R.lifetime);
+  bars($("chart-daily"),$("chart-daily-x"),a.daily,"revenueNgn","date");
+  bars($("chart-monthly"),$("chart-monthly-x"),a.monthly,"revenueNgn","month");
+  const c=a.counts;
+  $("people-kpis").innerHTML=[
+    ["Contacts",c.contacts],["New today",c.contactsToday],["New this week",c.contactsWeek],["New this month",c.contactsMonth],
+    ["Premium ⭐",c.premium],["Free",c.free],["Conversion",c.conversionPct+"%"],["Hidden numbers",c.hidden],
+    ["Male",c.male],["Female",c.female],["Gender unknown",c.genderUnknown],["Push subscribers",c.pushSubs],
+    ["Downloads",c.downloads],["Downloads today",c.downloadsToday],["Downloads this week",c.downloadsWeek],
+    ["Unused codes",c.unusedCodes],["Used codes",c.usedCodes],["Paystack payments",a.paystack.payments+" ("+ngn(a.paystack.totalNgn)+")"],
+  ].map(([k,v])=>`<div class="kpi"><span>${k.toUpperCase()}</span><b>${typeof v==="number"?v.toLocaleString():v}</b></div>`).join("");
+  $("states-list").innerHTML=a.states.map(s=>`<div class="row"><b>${esc(s.city)}</b><span class="pill">${s.n.toLocaleString()}</span></div>`).join("")||'<p class="sub">No contacts yet.</p>';
+  const statRows=(title,rows)=>`<div class="row"><div><b>${title}</b><small>${rows.map(r=>esc(r.status||r.method)+": "+r.n).join(" · ")||"none"}</small></div></div>`;
+  $("method-list").innerHTML=
+    statRows("Premium by method",a.byMethod)+statRows("Task proofs",a.tasks)+
+    statRows("Sponsored ads",a.ads)+statRows("Payment requests",a.requests)+
+    `<div class="row"><div><b>Sponsored paid by</b><small>${a.adByMethod.map(r=>esc(r.method)+": "+r.n+" ("+ngn(r.total)+")").join(" · ")||"none yet"}</small></div></div>`;
+  $("recent-premium").innerHTML=a.recentPremium.map(p=>`<div class="row"><div><b>${esc(p.name)||"Premium member"}</b>
+    <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")} · ${String(p.activated_at||"").slice(0,16)}</small></div></div>`).join("")||'<p class="sub">None yet.</p>';
+  $("recent-contacts").innerHTML=a.recentContacts.map(p=>`<div class="row"><div><b>${esc(p.name)}</b>
+    <small>${esc(p.phone)} · ${esc(p.city||"")} ${esc(p.gender||"")} · ${String(p.created_at||"").slice(0,16)}</small></div></div>`).join("")||'<p class="sub">None yet.</p>';
+  renderSettings(a.settings);
+}
+const SWITCHES=[
+ ["registrationOpen","Registration open","New people can save their contact"],
+ ["premiumSalesOpen","Premium sales open","Pay / request Premium ⭐"],
+ ["taskOpen","Earn-by-task open","Upload screen-record proofs"],
+ ["sponsoredOpen","Sponsored ads open","Verified members can apply for the top"],
+ ["maintenance","Maintenance mode","Pauses registration, Premium, task and ads"],
+];
+function renderSettings(s){
+  if(!s)return;
+  if(document.activeElement?.id?.indexOf("set-")!==0){
+    $("set-premium-price").value=s.premiumPriceNgn;$("set-drop-hour").value=s.dropHourLagos;
+    $("set-announcement").value=s.announcement||"";
+  }
+  const days=new Set(String(s.dropDays).split(",").map(Number));
+  $("set-drop-days").innerHTML=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d,i)=>
+    `<button type="button" class="small ${days.has(i)?"":"ghost"}" data-drop-day="${i}" style="padding:6px 9px">${d}</button>`).join("");
+  document.querySelectorAll("[data-drop-day]").forEach(b=>b.onclick=()=>{
+    b.classList.toggle("ghost");});
+  $("set-switches").innerHTML=SWITCHES.map(([k,label,sub])=>
+    `<div class="switch"><div><b>${label}</b><small>${sub}</small></div>
+     <input type="checkbox" id="set-${k}" ${s[k]?"checked":""}></div>`).join("");
+}
+$("settings-save").onclick=async()=>{
+  const days=[...document.querySelectorAll("[data-drop-day]")].filter(b=>!b.classList.contains("ghost")).map(b=>b.dataset.dropDay).join(",");
+  const settings={premiumPriceNgn:+$("set-premium-price").value,dropHourLagos:+$("set-drop-hour").value,
+    dropDays:days,announcement:$("set-announcement").value};
+  for(const [k] of SWITCHES)settings[k]=$("set-"+k).checked;
+  try{const j=await api({action:"settings-save",settings});
+    $("settings-status").textContent="Saved ✅ Premium "+ngn(j.settings.premiumPriceNgn)+" · drops "+j.settings.dropDays+" at "+j.settings.dropHourLagos+":00 Lagos.";
+    loadAnalytics().catch(()=>{});
+  }catch(e){alert(e.message);}
+};
+$("broadcast-send").onclick=async()=>{
+  const text=$("broadcast-text").value.trim();if(!text){alert("Write the message first.");return;}
+  if(!confirm("Send this push notification now?"))return;
+  try{const j=await api({action:"broadcast-push",text,premiumOnly:$("broadcast-premium").checked});
+    $("broadcast-status").textContent="Sent 📲 to "+j.sent+" phone(s) of "+j.subscriptions+" subscribed.";
+    $("broadcast-text").value="";
+  }catch(e){alert(e.message);}
+};
+async function searchMembers(){
+  const j=await api({action:"members",query:$("member-search").value,filter:$("member-filter").value});
+  lastMembers=j.members;
+  $("member-results").innerHTML=j.members.length?j.members.map(m=>
+    `<div class="row"><div><b>${esc(m.name)}${m.method?" ⭐":""}</b>
+     <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"}${m.hidden?" · hidden":""} · joined ${String(m.created_at||"").slice(0,10)}</small></div>
+     ${m.method?`<button class="small ghost" data-member-remove="${esc(m.phone)}">Remove Premium</button>`:
+     `<button class="small" data-member-activate="${esc(m.phone)}">Verify ⭐</button>`}</div>`).join("")
+    :'<p class="sub">No member found.</p>';
+  document.querySelectorAll("[data-member-activate]").forEach(b=>b.onclick=async()=>{
+    const j=await api({action:"activate",phone:b.dataset.memberActivate});
+    alert("Verified ✅ "+j.phone);searchMembers();loadList();loadAnalytics().catch(()=>{});});
+  document.querySelectorAll("[data-member-remove]").forEach(b=>b.onclick=async()=>{
+    if(!confirm("Remove Premium from "+b.dataset.memberRemove+"?"))return;
+    await api({action:"deactivate",phone:b.dataset.memberRemove});searchMembers();loadList();});
+}
+$("member-search-btn").onclick=()=>searchMembers().catch(e=>alert(e.message));
+$("member-search").addEventListener("keydown",e=>{if(e.key==="Enter")searchMembers().catch(err=>alert(err.message));});
+function downloadCsv(name,rows){
+  const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+$("export-members").onclick=()=>{
+  if(!lastMembers.length){alert("Search members first.");return;}
+  downloadCsv("thebetceo-members.csv",[["name","phone","state","gender","premium","method","hidden","joined"],
+    ...lastMembers.map(m=>[m.name,m.phone,m.city,m.gender,m.method?"yes":"no",m.method||"",m.hidden?"yes":"no",m.created_at])]);
+};
+$("export-premium").onclick=async()=>{
+  const j=await api({action:"members",query:"",filter:"premium"});
+  downloadCsv("thebetceo-premium.csv",[["name","phone","state","gender","method","proof_code","activated"],
+    ...j.members.map(m=>[m.name,m.phone,m.city,m.gender,m.method,"",m.activated_at])]);
+};
+$("export-analytics").onclick=()=>{
+  if(!lastAnalytics){alert("Analytics still loading.");return;}
+  const a=lastAnalytics,R=a.revenue;
+  downloadCsv("thebetceo-analytics.csv",[
+    ["period","premium_sales","premium_ngn","code_sales","code_ngn","task_free","sponsored_sales","sponsored_ngn","total_ngn"],
+    ...["today","week","month","year","lifetime"].map(k=>[k,R[k].premiumSales,R[k].premiumNgn,R[k].codeSales,R[k].codeNgn,R[k].taskFree,R[k].sponsoredSales,R[k].sponsoredNgn,R[k].totalNgn]),
+    [],["date","revenue_ngn","new_contacts","downloads"],
+    ...a.daily.map(d=>[d.date,d.revenueNgn,d.newContacts,d.downloads])]);
+};
 // Secure lift link from email/push alert (?unlock=token, passed through owner app)
 (async()=>{try{const t=new URLSearchParams(location.search).get("unlock");
   if(t){const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"unlock-link",token:t})});

@@ -7,6 +7,7 @@
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
+import {getSettings} from "./settings.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_BYTES=15*1024*1024; // 15MB short screen record
 const TYPES={"video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","video/x-m4v":"m4v"};
@@ -56,6 +57,7 @@ export async function onRequest({request,env}){
         badge:premium?"✅ Verified — ✅ shows after your name in every downloaded file":null,proofCode});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
+    const ss=await getSettings(env.DB);if(ss.maintenance||!ss.taskOpen)return json({error:"Earn-by-task is paused right now ⏸️"},403);
     if(await rateLimited(env,request,"task-upload",5,3600))
       return json({error:"Too many uploads from this connection. Try again later."},429);
     let form;try{form=await request.formData();}catch{return json({error:"upload the screen record file"},400);}

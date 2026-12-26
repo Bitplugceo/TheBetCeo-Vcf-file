@@ -3,6 +3,7 @@
 const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
 const OWNER="+2347069260719";
 import {rateLimited} from "./security.js";
+import {getSettings,dropTimesFrom} from "./settings.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 // Every saved/downloaded name: exactly one .TBC suffix, verified badge
 // AFTER the name (Name ✅.TBC). Strips repeated ✅ / .TBC, never doubles.
@@ -45,9 +46,9 @@ export async function onRequest(ctx){
       if(state!=="all"&&!STATES.includes(state)) return json({error:"bad state"},400);
       const phone=normalizePhone(url.searchParams.get("phone")||"");
       const premium=await isPremium(env.DB,phone);
-      const {last,next}=dropTimes();
+      const siteSettings=await getSettings(env.DB);const {last,next}=dropTimesFrom(siteSettings);
       const LAUNCH=new Date("2026-12-26T08:15:00Z"); const cutoff=premium?null:sqlTime(last>LAUNCH?last:LAUNCH);
-      const meta={premium,nextDrop:next.toISOString(),lastDrop:last.toISOString(),waiting:!premium};
+      const meta={premium,nextDrop:next.toISOString(),lastDrop:last.toISOString(),waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance}};
       const gender=(url.searchParams.get("gender")||"all").toLowerCase();
       if(!["all","male","female"].includes(gender)) return json({error:"bad gender"},400);
       // Free: everyone (all states, all gender) but only contacts released at Mon/Wed/Fri 8pm drop.
@@ -78,6 +79,8 @@ export async function onRequest(ctx){
           ORDER BY is_premium DESC, contacts.id ASC LIMIT 50000`;
         const binds=[...(cutoff?[cutoff]:[]),...(state==="all"?[]:[state])];
         const {results}=await env.DB.prepare(q).bind(...binds).all();
+        try{await env.DB.prepare("CREATE TABLE IF NOT EXISTS download_events (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, premium INTEGER NOT NULL DEFAULT 0, state TEXT, gender TEXT, n INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+        await env.DB.prepare("INSERT INTO download_events (phone,premium,state,gender,n) VALUES (?,?,?,?,?)").bind(phone||null,premium?1:0,state,gender,results.length).run();}catch(e){}
         const contacts=results.map(c=>({...c,premium:!!c.is_premium,
           name:contactName(c.name,c.phone,!!c.is_premium)}));
         return json({contacts,...meta});
@@ -96,6 +99,9 @@ export async function onRequest(ctx){
         if(!r.meta?.changes) return json({error:"number not registered yet — save your contact first"},404);
         return json({ok:true,gender});
       }
+      const siteSettings=await getSettings(env.DB);
+      if(siteSettings.maintenance||!siteSettings.registrationOpen)
+        return json({error:"Registration is paused right now ⏸️ Please check back soon."},403);
       const city=String(body.city||"").trim();
       let name=String(body.name||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,80);
       if(!phone) return json({error:"bad phone"},400);

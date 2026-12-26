@@ -8,6 +8,7 @@ import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,lif
 import {ensureTaskTables,deleteProof} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired} from "./sponsored.js";
+import {getSettings,saveSettings} from "./settings.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -44,6 +45,97 @@ async function authed(env,request){
   if(!token)return false;
   const row=await env.DB.prepare("SELECT expires_at FROM admin_sessions WHERE token_hash=?").bind(await sha(token)).first();
   return !!row&&new Date(row.expires_at.replace(" ","T")+"Z")>new Date();
+}
+// ---------- Analytics (Diana's money + growth, from real D1 records) ----------
+// Premium revenue: paid methods at current premium price (historical price
+// changes are not stored per sale, so past sales use today's price — noted
+// in the UI). Task-earned = free. Code = counted separately.
+// Sponsored revenue: paid ads that were approved (live/expired/removed).
+const PAID_METHODS=["paystack","owner-approved","manual-proof","owner-admin"];
+async function analytics(env){
+  const db=env.DB;const settings=await getSettings(db);
+  const price=settings.premiumPriceNgn;
+  const one=async(sql,...b)=>(await db.prepare(sql).bind(...b).first())||{};
+  const all=async(sql,...b)=>(await db.prepare(sql).bind(...b).all()).results;
+  await db.prepare("CREATE TABLE IF NOT EXISTS download_events (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, premium INTEGER NOT NULL DEFAULT 0, state TEXT, gender TEXT, n INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS paystack_payments (reference TEXT PRIMARY KEY, phone TEXT NOT NULL, amount INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  // Period starts in Lagos time (UTC+1): today / this week (Mon) / month / year.
+  const lagos=new Date(Date.now()+3600000);
+  const startOf=(d)=>new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-3600000);
+  const today=startOf(lagos);
+  const dow=(lagos.getUTCDay()+6)%7; // Mon=0
+  const week=new Date(today.getTime()-dow*864e5);
+  const month=new Date(Date.UTC(lagos.getUTCFullYear(),lagos.getUTCMonth(),1)-3600000);
+  const year=new Date(Date.UTC(lagos.getUTCFullYear(),0,1)-3600000);
+  const sqlT=d=>d.toISOString().slice(0,19).replace("T"," ");
+  const periods={today:sqlT(today),week:sqlT(week),month:sqlT(month),year:sqlT(year),lifetime:"1970-01-01 00:00:00"};
+  const paidIn=PAID_METHODS.map(m=>"'"+m+"'").join(",");
+  const revenue={};
+  for(const [k,from] of Object.entries(periods)){
+    const prem=await one(`SELECT COUNT(*) AS n FROM premium WHERE method IN (${paidIn}) AND activated_at>=?`,from);
+    const code=await one("SELECT COUNT(*) AS n FROM premium WHERE method='code' AND activated_at>=?",from);
+    const task=await one("SELECT COUNT(*) AS n FROM premium WHERE method='task-earned' AND activated_at>=?",from);
+    const ads=await one("SELECT COUNT(*) AS n,COALESCE(SUM(price_ngn),0) AS total FROM sponsored_ads WHERE paid=1 AND status IN ('live','expired','removed') AND COALESCE(decided_at,created_at)>=?",from);
+    const premiumNgn=(prem.n||0)*price, sponsoredNgn=ads.total||0;
+    revenue[k]={premiumSales:prem.n||0,premiumNgn,codeSales:code.n||0,codeNgn:(code.n||0)*price,
+      taskFree:task.n||0,sponsoredSales:ads.n||0,sponsoredNgn,
+      totalNgn:premiumNgn+(code.n||0)*price+sponsoredNgn};
+  }
+  const byMethod=await all("SELECT COALESCE(method,'unknown') AS method,COUNT(*) AS n FROM premium GROUP BY method ORDER BY n DESC");
+  const adByMethod=await all("SELECT COALESCE(payment_method,'unpaid') AS method,COUNT(*) AS n,COALESCE(SUM(price_ngn),0) AS total FROM sponsored_ads WHERE paid=1 GROUP BY payment_method");
+  const paystack=await one("SELECT COUNT(*) AS n,COALESCE(SUM(amount),0) AS kobo FROM paystack_payments");
+  const counts={
+    contacts:(await one("SELECT COUNT(*) AS n FROM contacts")).n||0,
+    contactsToday:(await one("SELECT COUNT(*) AS n FROM contacts WHERE created_at>=?",periods.today)).n||0,
+    contactsWeek:(await one("SELECT COUNT(*) AS n FROM contacts WHERE created_at>=?",periods.week)).n||0,
+    contactsMonth:(await one("SELECT COUNT(*) AS n FROM contacts WHERE created_at>=?",periods.month)).n||0,
+    premium:(await one("SELECT COUNT(*) AS n FROM premium")).n||0,
+    premiumWeek:(await one("SELECT COUNT(*) AS n FROM premium WHERE activated_at>=?",periods.week)).n||0,
+    premiumMonth:(await one("SELECT COUNT(*) AS n FROM premium WHERE activated_at>=?",periods.month)).n||0,
+    hidden:(await one("SELECT COUNT(*) AS n FROM premium WHERE hidden=1")).n||0,
+    male:(await one("SELECT COUNT(*) AS n FROM contacts WHERE gender='male'")).n||0,
+    female:(await one("SELECT COUNT(*) AS n FROM contacts WHERE gender='female'")).n||0,
+    genderUnknown:(await one("SELECT COUNT(*) AS n FROM contacts WHERE gender IS NULL")).n||0,
+    pushSubs:(await one("SELECT COUNT(*) AS n FROM push_subscriptions")).n||0,
+    downloads:(await one("SELECT COUNT(*) AS n FROM download_events")).n||0,
+    downloadsToday:(await one("SELECT COUNT(*) AS n FROM download_events WHERE created_at>=?",periods.today)).n||0,
+    downloadsWeek:(await one("SELECT COUNT(*) AS n FROM download_events WHERE created_at>=?",periods.week)).n||0,
+    unusedCodes:(await one("SELECT COUNT(*) AS n FROM premium_codes WHERE used_by IS NULL")).n||0,
+    usedCodes:(await one("SELECT COUNT(*) AS n FROM premium_codes WHERE used_by IS NOT NULL")).n||0,
+  };
+  counts.free=Math.max(0,counts.contacts-counts.premium);
+  counts.conversionPct=counts.contacts?Math.round(counts.premium/counts.contacts*1000)/10:0;
+  const states=await all("SELECT city,COUNT(*) AS n FROM contacts GROUP BY city ORDER BY n DESC LIMIT 10");
+  const tasks=await all("SELECT status,COUNT(*) AS n FROM task_submissions GROUP BY status");
+  const ads=await all("SELECT status,COUNT(*) AS n FROM sponsored_ads GROUP BY status");
+  const requests=await all("SELECT status,COUNT(*) AS n FROM premium_requests GROUP BY status");
+  // Charts: last 14 days (Lagos) revenue + new contacts; last 12 months revenue.
+  const daily=[];
+  for(let i=13;i>=0;i--){
+    const d=new Date(today.getTime()-i*864e5),next=new Date(d.getTime()+864e5);
+    const prem=await one(`SELECT COUNT(*) AS n FROM premium WHERE method IN (${paidIn},'code') AND activated_at>=? AND activated_at<?`,sqlT(d),sqlT(next));
+    const ad=await one("SELECT COALESCE(SUM(price_ngn),0) AS total FROM sponsored_ads WHERE paid=1 AND status IN ('live','expired','removed') AND COALESCE(decided_at,created_at)>=? AND COALESCE(decided_at,created_at)<?",sqlT(d),sqlT(next));
+    const reg=await one("SELECT COUNT(*) AS n FROM contacts WHERE created_at>=? AND created_at<?",sqlT(d),sqlT(next));
+    const dl=await one("SELECT COUNT(*) AS n FROM download_events WHERE created_at>=? AND created_at<?",sqlT(d),sqlT(next));
+    daily.push({date:new Date(d.getTime()+3600000).toISOString().slice(0,10),
+      revenueNgn:(prem.n||0)*price+(ad.total||0),newContacts:reg.n||0,downloads:dl.n||0});
+  }
+  const monthly=[];
+  for(let i=11;i>=0;i--){
+    const m=new Date(Date.UTC(lagos.getUTCFullYear(),lagos.getUTCMonth()-i,1)-3600000);
+    const next=new Date(Date.UTC(lagos.getUTCFullYear(),lagos.getUTCMonth()-i+1,1)-3600000);
+    const prem=await one(`SELECT COUNT(*) AS n FROM premium WHERE method IN (${paidIn},'code') AND activated_at>=? AND activated_at<?`,sqlT(m),sqlT(next));
+    const ad=await one("SELECT COALESCE(SUM(price_ngn),0) AS total FROM sponsored_ads WHERE paid=1 AND status IN ('live','expired','removed') AND COALESCE(decided_at,created_at)>=? AND COALESCE(decided_at,created_at)<?",sqlT(m),sqlT(next));
+    monthly.push({month:new Date(m.getTime()+3600000).toISOString().slice(0,7),
+      revenueNgn:(prem.n||0)*price+(ad.total||0)});
+  }
+  const recentPremium=await all(`SELECT p.phone,p.method,p.activated_at,c.name,c.city FROM premium p LEFT JOIN contacts c ON c.phone=p.phone ORDER BY p.activated_at DESC LIMIT 10`);
+  const recentContacts=await all("SELECT name,phone,city,gender,created_at FROM contacts ORDER BY id DESC LIMIT 10");
+  return {settings,premiumPriceNgn:price,revenue,byMethod,adByMethod,
+    paystack:{payments:paystack.n||0,totalNgn:Math.round((paystack.kobo||0)/100)},
+    counts,states,tasks,ads,requests,daily,monthly,recentPremium,recentContacts,
+    generatedAt:new Date().toISOString()};
 }
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:"database not bound yet"},503);
@@ -102,6 +194,35 @@ export async function onRequest({request,env}){
     const ownerSecret=env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET;
     if(!(await authed(env,request))&&!(ownerSecret&&["remove-contacts","search-contacts"].includes(body.action)))
       return json({error:"login first"},401);
+
+    if(body.action==="analytics"){return json({ok:true,analytics:await analytics(env)});}
+    if(body.action==="settings-get"){return json({ok:true,settings:await getSettings(env.DB),sponsoredCfg:await sponsoredSettings(env.DB)});}
+    if(body.action==="settings-save"){
+      try{const settings=await saveSettings(env.DB,body.settings||{});
+        return json({ok:true,settings});}catch(e){return json({error:e.message},400);}
+    }
+    if(body.action==="members"){
+      const q="%"+String(body.query||"").trim().slice(0,60)+"%";
+      const filter=["all","premium","free","hidden"].includes(body.filter)?body.filter:"all";
+      const where=filter==="premium"?"AND p.phone IS NOT NULL":filter==="free"?"AND p.phone IS NULL":filter==="hidden"?"AND p.hidden=1":"";
+      const {results}=await env.DB.prepare(
+        `SELECT c.name,c.phone,c.city,c.gender,c.created_at,p.method,p.hidden,p.activated_at
+         FROM contacts c LEFT JOIN premium p ON p.phone=c.phone
+         WHERE (c.name LIKE ? OR c.phone LIKE ? OR c.city LIKE ?) ${where}
+         ORDER BY c.id DESC LIMIT 200`).bind(q,q,q).all();
+      return json({ok:true,members:results});
+    }
+    if(body.action==="broadcast-push"){
+      const text=String(body.text||"").trim().slice(0,180);
+      if(!text)return json({error:"Write the notification first"},400);
+      if(!env.SEND_SECRET)return json({error:"Push sender secret not set"},503);
+      const r=await fetch(new URL("/api/send-push",request.url),{method:"POST",
+        headers:{"content-type":"application/json","x-send-secret":env.SEND_SECRET},
+        body:JSON.stringify({body:text,premiumOnly:!!body.premiumOnly})});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok)return json({error:j.error||"push failed"},502);
+      return json({ok:true,sent:j.sent||0,subscriptions:j.subscriptions||0});
+    }
     if(body.action==="list"){
       const {results}=await env.DB.prepare(
         `SELECT p.phone,p.method,p.hidden,p.activated_at,c.name,c.city,c.gender,(SELECT code FROM premium_codes WHERE used_by=p.phone LIMIT 1) AS proof_code

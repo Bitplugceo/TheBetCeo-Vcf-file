@@ -7,6 +7,7 @@
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {securityStatus,recordFail,clearFails,rateLimited,sha256} from "./security.js";
 import {activatePremiumAndNotify,VERIFIED_MESSAGE} from "./verified.js";
+import {getSettings} from "./settings.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(!env.DB) return json({error:"database not bound yet"},503);
@@ -40,6 +41,7 @@ export async function onRequest({request,env}){
     const phone=normalizePhone(body.phone);
     if(!phone) return json({error:"bad phone"},400);
     if(body.action==="request"){ // manual payment proof submission -> pending queue for owner
+      const ss=await getSettings(env.DB);if(ss.maintenance||!ss.premiumSalesOpen)return json({error:"Premium sales are paused right now ⏸️"},403);
       if(await rateLimited(env,request,"premium-request",10,3600)) return json({error:"too many requests, try again later"},429);
       if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
       const ex=await env.DB.prepare("SELECT id FROM premium_requests WHERE phone=? AND status='pending'").bind(phone).first();

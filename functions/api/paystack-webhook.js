@@ -8,6 +8,7 @@ import {normalizePhone,ensureTables} from "./contacts.js";
 import {ensureProofCode} from "./admin.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables} from "./sponsored.js";
+import {getSettings} from "./settings.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
@@ -28,7 +29,8 @@ export async function onRequest({request,env}){
   if(d.status&&d.status!=="success")return json({ok:true,ignored:"not successful"});
   if(d.currency&&d.currency!=="NGN")return json({ok:true,ignored:"wrong currency"});
   const sponsored=d.metadata?.purpose==="sponsored";
-  if(!sponsored&&(d.amount||0)<100000)return json({ok:true,ignored:"amount below ₦1,000"});
+  const premiumPrice=env.DB?(await getSettings(env.DB)).premiumPriceNgn:1000;
+  if(!sponsored&&(d.amount||0)<premiumPrice*100)return json({ok:true,ignored:"amount below Premium price"});
   if(!d.reference)return json({ok:true,ignored:"no reference"});
   await ensureTables(env.DB);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS paystack_payments (reference TEXT PRIMARY KEY, phone TEXT NOT NULL, amount INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();

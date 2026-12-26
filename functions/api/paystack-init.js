@@ -3,6 +3,7 @@
 // secret are set, returns 503 and the page falls back to OPay manual transfer.
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {ensureSponsoredTables,sponsoredSettings} from "./sponsored.js";
+import {getSettings} from "./settings.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
@@ -12,7 +13,8 @@ export async function onRequest({request,env}){
   if(!phone)return json({error:"Enter your WhatsApp number first"},400);
   const sponsored=body.purpose==="sponsored";
   let amountKobo=100000,adId=null;
-  if(env.DB){await ensureTables(env.DB);
+  if(env.DB){await ensureTables(env.DB);const ss=await getSettings(env.DB);amountKobo=ss.premiumPriceNgn*100;
+    if(ss.maintenance||(!sponsored&&!ss.premiumSalesOpen)||(sponsored&&!ss.sponsoredOpen))return json({error:"Payments are paused right now ⏸️"},403);
     if(sponsored){await ensureSponsoredTables(env.DB);
       const ad=await env.DB.prepare("SELECT id,price_ngn FROM sponsored_ads WHERE phone=? AND status='pending' ORDER BY id DESC LIMIT 1").bind(phone).first();
       if(!(await isPremium(env.DB,phone)))return json({error:"verified only",verified:false,message:"Only verified members can post Sponsored ads ⭐ Get verified first, then come back."},403);

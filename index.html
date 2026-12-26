@@ -363,6 +363,7 @@ footer{padding:26px 5vw 38px}
     </div>
   </div>
 
+  <div id="site-announcement" hidden role="status" style="background:linear-gradient(90deg,#b8860b,#f5c542);color:#063f3a;font-weight:900;text-align:center;padding:10px 16px"></div>
   <!-- Sponsored ⭐ — paid ads, very top, first thing everybody sees -->
   <section id="sponsored" style="padding:18px 6vw 6px;background:linear-gradient(180deg,#fff8e1,#fff)">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
@@ -1765,9 +1766,10 @@ footer{padding:26px 5vw 38px}
   var isOwner=!!window.__tbcOwner; // star only via /owner (?owner=1); normal / never
   if(!isOwner) return; // normal users keep Contact owner, no star
   var a=document.getElementById("header-owner"); if(!a) return;
-  a.href="#admin"; a.textContent="⭐ Admin";
+  a.textContent="⭐ Admin";
+  // Admin is its own full page now (analytics + massive controls), not an overlay.
+  a.href="/admin-panel.html"+(new URLSearchParams(location.search).get("unlock")?"?unlock="+encodeURIComponent(new URLSearchParams(location.search).get("unlock")):"");
   var ov=document.getElementById("admin-overlay"),fr=document.getElementById("admin-frame");
-  a.addEventListener("click",function(e){e.preventDefault();fr.src="/admin-panel.html"+(new URLSearchParams(location.search).get("unlock")?"?unlock="+encodeURIComponent(new URLSearchParams(location.search).get("unlock")):"");ov.hidden=false;ov.style.display="flex";document.body.style.overflow="hidden";});
   document.getElementById("admin-close").addEventListener("click",function(){ov.hidden=true;ov.style.display="none";fr.src="about:blank";document.body.style.overflow="";refresh();});
   var badge=document.createElement("span"); badge.className="admin-badge"; badge.hidden=true; a.appendChild(badge);
   function refresh(){fetch("/api/premium?pending=1").then(function(r){return r.json();}).then(function(j){
@@ -2061,6 +2063,21 @@ footer{padding:26px 5vw 38px}
   load();setInterval(load,60000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")load();});
 })();
+</script>
+<script>
+// Admin-controlled settings: announcement/maintenance banner + Premium price text.
+fetch("/api/settings").then(r=>r.json()).then(j=>{
+  const s=j.settings||{};const b=document.getElementById("site-announcement");
+  const text=s.maintenance?"⏸️ Maintenance — registration & payments are paused for a short time. Downloads still work.":
+    (s.announcement||"");
+  if(text&&b){b.textContent=text;b.hidden=false;}
+  const price="₦"+Number(s.premiumPriceNgn||1000).toLocaleString("en-NG");
+  if(price!=="₦1,000"){
+    const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+    const nodes=[];while(walk.nextNode())nodes.push(walk.currentNode);
+    nodes.forEach(n=>{if(n.nodeValue.includes("₦1,000"))n.nodeValue=n.nodeValue.split("₦1,000").join(price);});
+  }
+}).catch(()=>{});
 </script>
 </body>
 </html>

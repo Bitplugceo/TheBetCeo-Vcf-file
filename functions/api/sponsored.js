@@ -7,6 +7,7 @@
 import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {notifyUserEvent} from "./verified.js";
+import {getSettings} from "./settings.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_AD_IMAGE=600*1024;
 export async function ensureSponsoredTables(db){
@@ -153,6 +154,7 @@ export async function onRequest({request,env}){
       await env.DB.prepare("UPDATE sponsored_ads SET paid=1,payment_method='opay-claim' WHERE id=?").bind(ad.id).run();
       return json({ok:true,message:"Payment claim received ✅ Send your proof on WhatsApp — TheBetCeo will check and put your ad at the top."});
     }
+    const ss=await getSettings(env.DB);if(ss.maintenance||!ss.sponsoredOpen)return json({error:"Sponsored ads are paused right now ⏸️"},403);
     // Apply (multipart): verified (Premium) members only — server enforced.
     if(await rateLimited(env,request,"sponsored-apply",5,3600))
       return json({error:"Too many applications from this connection. Try again later."},429);
