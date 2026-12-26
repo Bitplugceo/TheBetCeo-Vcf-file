@@ -396,7 +396,7 @@ assert.match(html,/nav-sponsored/);
     "apply FormData carries exactly the expected fields");
   assert.strictEqual(doc.getElementById("sponsored-status").textContent,
     "Application received ✅ Now pay and send proof.");
-  assert.strictEqual(doc.getElementById("sponsored-apply").disabled,false,
-    "apply button re-enabled after submission");
+  assert.strictEqual(doc.getElementById("sponsored-apply").disabled,true,
+    "apply button stays disabled after successful submission (no double submit)");
 }
 console.log("sponsored.test.mjs all pass");

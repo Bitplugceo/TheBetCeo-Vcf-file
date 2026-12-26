@@ -401,6 +401,7 @@ workflows permission). Parent must browser-push all three:
 
 ## Per issue
 
+- **DOUBLE-SUBMIT LATCH (Diana 2026-12-27):** receipt “I have paid”, task proof upload, Sponsored apply/paid-claim buttons stay disabled after a successful send (pending approval) — never re-enable for a double submit. Only an error re-enables; choosing a new receipt/screenshots or changing the number resets the latch. Save-contact submit is guarded while sending.
 - **139 CI** — new `.github/workflows/tests.yml`: push to main + PRs,
   `permissions: contents: read`, concurrency per ref (cancel PRs only),
   10-min timeout, Node 24, syntax-checks functions + sw.js, runs every

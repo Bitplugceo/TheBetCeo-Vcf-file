@@ -1625,6 +1625,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       const phone = normalizePhone(phoneEl.value);
       if (!phone) { fieldError(phoneEl,"Enter a valid Nigerian WhatsApp number, e.g. 08031234567."); return; }
       const btn = $("save-btn");
+      if (btn.disabled) return; // no double submit
       btn.disabled = true;
       btn.textContent = "Checking…";
       try {
@@ -2528,17 +2529,21 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         if(j.pending){try{localStorage.setItem("tbc-pending-approval-"+ph,"1");}catch(e){}if(window.__verifiedPollNow)window.__verifiedPollNow();}
         return j;
       }).catch(function(){return null;});}
-  var receipt=document.getElementById("premium-receipt");
+  var receipt=document.getElementById("premium-receipt"),submitted=false,sending=false;
   function syncReceiptBtn(){if(btn){var has=!!(receipt&&receipt.files&&receipt.files[0]);
     var closed=window.__tbcMaintenance||(window.__tbcSiteSettings&&window.__tbcSiteSettings.premiumSalesOpen===false);
-    btn.disabled=!has||!!closed;btn.setAttribute("aria-disabled",btn.disabled?"true":"false");
+    btn.disabled=!has||!!closed||submitted||sending;btn.setAttribute("aria-disabled",btn.disabled?"true":"false");
     var rs=document.getElementById("premium-request-reason");if(rs)rs.textContent=closed?"Premium sales are paused for a short time — try again soon.":has?"Receipt ready ✅ Tap I have paid — request approval.":"Upload your transfer receipt screenshot above first — then this button turns on.";}}
-  if(receipt)receipt.addEventListener("change",syncReceiptBtn);
+  if(receipt)receipt.addEventListener("change",function(){submitted=false;syncReceiptBtn();});
+  var ppEl=document.getElementById("premium-phone");if(ppEl)ppEl.addEventListener("input",function(){submitted=false;syncReceiptBtn();});
   document.addEventListener("tbc-settings",syncReceiptBtn); syncReceiptBtn();
   if(btn)btn.addEventListener("click",async function(){
     var st=document.getElementById("premium-status");
     if(!phone()){st.textContent="Enter your WhatsApp number above first.";document.getElementById("premium-phone").focus();return;}
-    btn.disabled=true; var j=await send(); syncReceiptBtn();
+    if(sending||submitted)return; sending=true; btn.disabled=true;
+    var j; try{j=await send();}finally{sending=false;}
+    if(j&&(j.pending||j.premium))submitted=true; // sent: never re-enable for a double submit; new receipt/number resets
+    syncReceiptBtn();
     st.textContent=j&&j.premium?"Premium ⭐ already active on your number.":
       j&&j.pending?"Request + receipt sent ✅ TheBetCeo has been notified and will approve you. Keep this page open — Premium ⭐ starts here by itself.":
       (j&&j.error)||"Could not send request. Check connection and try again.";
@@ -2683,7 +2688,10 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     var st=$("earn-status"); if(st&&!ok)st.textContent="Copy did not work on this browser. Long-press the link text above, tap Copy, then share it to at least 2 group chats.";
     var t=setTimeout(function(){btn.textContent=label;},5000); if(t&&t.unref)t.unref();
   });
+  var taskSending=false,taskSubmitted=false;
+  if($("earn-file"))$("earn-file").addEventListener("change",function(){taskSubmitted=false;if($("earn-upload"))$("earn-upload").disabled=false;});
   if($("earn-upload"))$("earn-upload").addEventListener("click",async function(){
+    if(taskSending||taskSubmitted)return;
     var ph=phone(),st=$("earn-status"),files=Array.prototype.slice.call($("earn-file").files||[]);
     if(window.__tbcMaintenance||(window.__tbcSiteSettings&&window.__tbcSiteSettings.taskOpen===false)){st.textContent="Earn-by-task is paused for a short time. Try again soon.";return;}
     if(!ph){st.textContent="Enter your WhatsApp number above first.";$("premium-phone").focus();return;}
@@ -2694,16 +2702,16 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     if(files.some(function(x){return x.type&&x.type.indexOf("video/")===0;})){st.textContent="Screenshots only — no screen recording. Upload screenshot pictures clearly showing the link in at least 2 group chats, or it will be rejected.";return;}
     var fd=new FormData();fd.append("phone",ph);fd.append("kind","group");
     files.forEach(function(f){fd.append("proof",f);});
-    $("earn-upload").disabled=true;st.textContent="Uploading proof… ⏳";
+    taskSending=true;$("earn-upload").disabled=true;st.textContent="Uploading proof… ⏳";
     try{
       var r=await (globalThis.__tbcFetch||fetch)("/api/task",{method:"POST",body:fd});
       var j=await r.json().catch(function(){return{};});
       if(r.ok&&j.claim){try{localStorage.setItem(claimKey(ph),j.claim);}catch(e){}}
       if(r.ok&&j.deviceToken){try{localStorage.setItem("tbc-device-token-"+ph,j.deviceToken);}catch(e){}}
       st.textContent=r.ok?"Proof received ⏳ Keep this page open or turn on notifications — the moment TheBetCeo verifies you, you will get the message here: You have been verified ✅":(j.error||"Upload failed, try again.");
-      if(r.ok){lastPremium=false;try{localStorage.setItem("tbc-pending-approval-"+ph,"1");}catch(e){}tagPushPhone(ph);await check();}
+      if(r.ok){taskSubmitted=true;lastPremium=false;try{localStorage.setItem("tbc-pending-approval-"+ph,"1");}catch(e){}tagPushPhone(ph);await check();}
     }catch(e){st.textContent="Upload failed — check connection and try again.";}
-    finally{$("earn-upload").disabled=false;}
+    finally{taskSending=false;$("earn-upload").disabled=taskSubmitted;} // success stays disabled (no double submit); error re-enables
   });
   if($("share-loved-btn"))$("share-loved-btn").addEventListener("click",async function(){
     var btn=$("share-loved-btn"),label=btn.textContent;
@@ -2870,7 +2878,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     if(biz.length<2){status("Write your business name.");return;}
     if(txt.length<5){status("Write a short ad — what you sell.");return;}
     if(!f){status("Add a picture for your ad.");return;}
-    $("sponsored-apply").disabled=true;status("Sending application… ⏳");
+    if($("sponsored-apply").disabled)return;$("sponsored-apply").disabled=true;var applyOk=false;status("Sending application… ⏳");
     try{
       var pic=await resize(f);
       if(!pic){status("That picture could not be used — choose a JPG, PNG or WebP picture under 15MB and try again.");return;}
@@ -2878,23 +2886,23 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       var pf=proofFields(ph);Object.keys(pf).forEach(function(k){fd.append(k,pf[k]);});
       var r=await (globalThis.__tbcFetch||fetch)("/api/sponsored",{method:"POST",body:fd});
       var j=await r.json().catch(function(){return{};});
-      if(r.ok){try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-my-phone",ph);status(j.message||"Application received ✅ Now pay and tap I have paid.");}
+      if(r.ok){applyOk=true;try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-my-phone",ph);status(j.message||"Application received ✅ Now pay and tap I have paid.");}
       else{status(j.message||j.error||"Application failed, try again.");correctVerifiedFalse(j);}
     }catch(e){status("Application failed — check connection and try again.");}
-    finally{$("sponsored-apply").disabled=false;load();}
+    finally{$("sponsored-apply").disabled=applyOk;load();} // sent stays disabled; error re-enables
   });
   if($("sponsored-paid"))$("sponsored-paid").addEventListener("click",async function(){
     if(sponsoredClosed()){status("Sponsored is paused for a short time. Try again soon.");return;}
     var ph=phoneVal();if(!ph){status("Enter your WhatsApp number first.");return;}
-    var btn=$("sponsored-paid");if(btn.disabled)return;btn.disabled=true;
+    var btn=$("sponsored-paid");if(btn.disabled)return;btn.disabled=true;var paidOk=false;
     try{
       var r=await (globalThis.__tbcFetch||fetch)("/api/sponsored",{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify(Object.assign({action:"paid-claim",phone:ph},proofFields(ph)))});
       var j=await r.json().catch(function(){return{};});
-      status(r.ok?(j.message||"Payment claim received ✅"):(j.error||"Apply first, then pay."));
+      paidOk=!!r.ok;status(r.ok?(j.message||"Payment claim received ✅"):(j.error||"Apply first, then pay."));
       if(!r.ok)correctVerifiedFalse(j);
     }catch(e){status("Failed — check connection and try again.");}
-    finally{btn.disabled=false;load();}
+    finally{btn.disabled=paidOk;load();} // claim sent stays disabled; error re-enables
   });
   if($("sponsored-paystack"))$("sponsored-paystack").addEventListener("click",async function(){
     if(sponsoredClosed()){status("Sponsored is paused for a short time. Try again soon.");return;}

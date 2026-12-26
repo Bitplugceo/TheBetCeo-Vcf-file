@@ -420,4 +420,13 @@ assert.strictEqual(r.status,201,"different number can still be added");
  assert.match(html,/id="dl-reason"/,"disabled download reason");
  assert.match(html,/id="premium-request-reason"/,"disabled premium request reason");
  assert.match(html,/placeholder="e\.g\. TheBetCeo"/,"placeholder clearly an example");}
+// Double-submit latch: sent receipt/task/sponsored stays disabled; only error re-enables
+{const html=readPage("index.html");
+ assert.match(html,/if\(sending\|\|submitted\)return/,"receipt double-submit guard");
+ assert.match(html,/btn\.disabled=!has\|\|!!closed\|\|submitted\|\|sending/,"receipt sent stays disabled");
+ assert.match(html,/if\(taskSending\|\|taskSubmitted\)return/,"task double-submit guard");
+ assert.match(html,/\$\("earn-upload"\)\.disabled=taskSubmitted/,"task sent stays disabled, error re-enables");
+ assert.match(html,/\$\("sponsored-apply"\)\.disabled=applyOk/,"sponsored apply sent stays disabled");
+ assert.match(html,/btn\.disabled=paidOk/,"sponsored paid claim sent stays disabled");
+ assert.match(html,/if \(btn\.disabled\) return; \/\/ no double submit/,"save double-submit guard");}
 console.log("audit tests pass");
