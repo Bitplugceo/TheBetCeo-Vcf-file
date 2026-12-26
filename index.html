@@ -130,6 +130,48 @@ html { scroll-behavior:smooth; }
     footer > * { max-width:760px; margin-left:auto; margin-right:auto; }
     footer .links { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:14px 0; }
     @media (max-width:800px) { .steps { grid-template-columns:1fr; } .shots { grid-template-columns:repeat(2,1fr); } .batches { grid-template-columns:1fr; } section { padding:28px 5vw; } h2 { font-size:28px; } }
+
+    /* Competitor-informed redesign layer: Diana design/guides/Refresh kept */
+    .hero-sub { color:var(--muted); font-size:18px; line-height:1.5; margin:16px auto 0; max-width:640px; }
+    .hero-ctas { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:24px auto 0; max-width:640px; }
+    .hero-ctas .btn { min-height:56px; font-size:17px; }
+    .trust-line { text-align:center; color:var(--muted); font-size:14px; margin:14px auto 0; }
+    .stat-strip { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:22px auto 0; max-width:760px; }
+    .stat { background:#fff; border:1px solid var(--line); border-radius:18px; padding:16px 10px; text-align:center; }
+    .stat b { display:block; color:var(--deep); font-size:24px; line-height:1.1; }
+    .stat span { display:block; color:var(--muted); font-size:12px; margin-top:5px; line-height:1.35; }
+    .helper { color:var(--muted); font-size:13px; line-height:1.45; margin:6px 2px 0; }
+    .faq-list { display:grid; gap:10px; max-width:760px; margin:0 auto; }
+    details.faq { background:#fff; border:1px solid var(--line); border-radius:16px; padding:0 18px; }
+    details.faq summary { cursor:pointer; font-weight:800; padding:16px 0; list-style:none; }
+    details.faq summary::-webkit-details-marker { display:none; }
+    details.faq summary::after { content:"+"; float:right; color:var(--deep); font-size:20px; }
+    details.faq[open] summary::after { content:"–"; }
+    details.faq p { color:var(--muted); line-height:1.55; padding:0 0 16px; }
+    .final-cta { background:linear-gradient(135deg,var(--deep),#128c7e); color:#fff; border-radius:26px; padding:32px 22px; text-align:center; max-width:760px; margin:0 auto; }
+    .final-cta h2 { color:#fff; }
+    .final-cta p { color:#dff5ea; line-height:1.55; margin:0 auto 20px; max-width:560px; }
+    .final-cta .hero-ctas { margin-top:0; }
+    .final-cta .btn.ghost { background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.5); }
+    .legal { display:flex; gap:16px; justify-content:center; flex-wrap:wrap; margin:18px auto 0; font-size:14px; }
+    .legal a { color:var(--deep); font-weight:700; }
+    .legal-box { text-align:left; max-width:760px; margin:14px auto 0; background:#fff; border:1px solid var(--line); border-radius:16px; padding:0 18px; }
+    .legal-box summary { cursor:pointer; font-weight:800; padding:14px 0; }
+    .legal-box p { color:var(--muted); line-height:1.55; padding:0 0 14px; font-size:14px; }
+    .install-backdrop { position:fixed; inset:0; z-index:15; background:rgba(17,27,33,.48); display:none; align-items:flex-end; justify-content:center; padding:14px; padding-bottom:calc(14px + env(safe-area-inset-bottom)); }
+    .install-backdrop.show { display:flex; }
+    .install-sheet { width:min(520px,100%); background:#fff; border-radius:28px; overflow:hidden; box-shadow:0 18px 50px rgba(0,0,0,.28); animation:installUp .28s ease-out; }
+    @keyframes installUp { from { transform:translateY(28px); opacity:.4; } to { transform:none; opacity:1; } }
+    .install-head { position:relative; background:linear-gradient(135deg,#075e54,#25d366); color:#fff; padding:26px 24px 24px; }
+    .install-head .kicker { color:#c9f5da; }
+    .install-head h3 { font-size:30px; line-height:1.05; letter-spacing:-.5px; margin:8px 44px 10px 0; }
+    .install-head p { color:#eafff2; line-height:1.5; }
+    .install-x { position:absolute; top:16px; right:16px; width:42px; height:42px; border:0; border-radius:50%; background:rgba(255,255,255,.92); color:var(--ink); font-size:22px; cursor:pointer; }
+    .install-body { padding:20px 22px 24px; }
+    .install-actions { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .install-actions .btn { min-height:54px; font-size:17px; }
+    .install-note { color:var(--muted); line-height:1.5; margin-top:16px; font-size:15px; }
+    @media (max-width:520px) { .hero-ctas { grid-template-columns:1fr; } .stat b { font-size:20px; } .install-actions { grid-template-columns:1fr 1fr; } }
   </style>
 </head>
 <body>
@@ -141,6 +183,17 @@ html { scroll-behavior:smooth; }
 
   <section class="hero">
     <h1>Numbers sorted by states</h1>
+    <p class="hero-sub">Save your WhatsApp contact, download contacts from your state, save them to your phone — and grow your status views with everybody else.</p>
+    <div class="hero-ctas">
+      <button type="button" class="btn step-link" data-go="add">Save my contact</button>
+      <button type="button" class="btn ghost step-link" data-go="download">Download contacts</button>
+    </div>
+    <p class="trust-line">Free to join · Sorted by state · New contacts Mon, Wed &amp; Fri 8pm</p>
+    <div class="stat-strip" aria-label="TheBetCeo contact gain at a glance">
+      <div class="stat"><b id="stat-contacts">…</b><span id="stat-contacts-label">Contacts saved</span></div>
+      <div class="stat"><b>37</b><span>States + FCT covered</span></div>
+      <div class="stat"><b>Mon · Wed · Fri</b><span>Next drops at 8pm Nigeria time</span></div>
+    </div>
     <div class="pills-wrap">
       <div class="pills" id="pills">
         <button type="button" class="pill" data-state="Lagos">Lagos</button>
@@ -166,10 +219,13 @@ html { scroll-behavior:smooth; }
         <p class="viral">SAVE YOUR CONTACT FIRST<br>if you don't save yours, nobody can save you back ⚠️</p>
         <label for="name">Your name</label>
         <input id="name" name="name" placeholder="TheBetCeo" maxlength="40" autocomplete="name" required>
+        <p class="helper">The name people will save you as. We add “.TBC” so contact-gain contacts are easy to recognise.</p>
         <label for="phone">Your WhatsApp number</label>
         <input id="phone" name="phone" type="tel" inputmode="tel" placeholder="07069260719" autocomplete="tel" required>
+        <p class="helper">Use your active WhatsApp number. Only save a number you are happy for other members to download and save.</p>
         <label for="city">Your state</label>
         <select id="city"></select>
+        <p class="helper">Your number joins this state’s batch, so people near you can save you back.</p>
         <div class="actions"><button class="btn big" id="save-btn" type="submit">Save my contact</button></div>
         <p class="privacy">By saving, your name and number go into the contact file that other people download and save — that is how the views grow. Only save a number you are happy to share. To remove your number later, message the owner.</p>
       </form>
@@ -190,6 +246,7 @@ html { scroll-behavior:smooth; }
         </div>
         <label for="pick">State</label>
         <select id="pick"></select>
+        <p class="helper">Pick one state, or All for everybody. “New contacts” never makes you download the same people twice.</p>
         <p class="count" id="count">Checking contacts…</p>
         <button type="button" class="btn ghost retry" id="retry-btn">Try again</button>
         <div class="warnbox" id="whole-warn">⚠️ Whole file includes people you may already have saved. Saving it twice creates duplicates on your phone. Only use it if you lost your contacts.</div>
@@ -271,10 +328,44 @@ html { scroll-behavior:smooth; }
   <section id="batches-section">
     <div class="kicker">BATCHES</div>
     <h2>How the files split.</h2>
+    <p class="copy">Live batch progress — each batch holds 50 contacts. Tap a state to choose it above.</p>
     <div class="batches" id="batches">
       <article class="card batch" data-batch="Lagos"><b>Lagos</b><p class="copy">Loading…</p><div class="bar"><span style="width:0%"></span></div></article>
       <article class="card batch" data-batch="Oyo"><b>Oyo</b><p class="copy">Loading…</p><div class="bar"><span style="width:0%"></span></div></article>
       <article class="card batch" data-batch="FCT"><b>FCT</b><p class="copy">Loading…</p><div class="bar"><span style="width:0%"></span></div></article>
+    </div>
+  </section>
+
+  <section id="channel">
+    <div class="stack"><div class="card">
+      <div class="kicker">WHATSAPP CHANNEL</div>
+      <h2>WhatsApp contact gain</h2>
+      <p class="copy">The channel announces new drops and shows what to do, step by step. Contacts themselves stay here on the site — download them above, then save them to your phone.</p>
+      <div class="actions"><button type="button" class="btn ghost" id="channel-share-btn">Share this page</button></div>
+    </div></div>
+  </section>
+
+  <section id="faq">
+    <div class="kicker">QUESTIONS</div>
+    <h2>Before you download</h2>
+    <div class="faq-list">
+      <details class="faq"><summary>Is it free?</summary><p>Yes. Save your contact, download the file, and save the contacts to your phone. There is no payment on this page.</p></details>
+      <details class="faq"><summary>Will I get spam?</summary><p>Your number goes into the contact file other members download, so only save a number you are happy to share. Saving contacts does not send anybody a message by itself.</p></details>
+      <details class="faq"><summary>Will people save me back?</summary><p>That is the idea: save your contact first, then download and save everybody else. The more people save, the more status views everybody gets.</p></details>
+      <details class="faq"><summary>How do I save the contacts on iPhone or Android?</summary><p>Use the picture guides above. Choose iPhone or Android once — both guides follow your choice, and you can slide each picture to the next one.</p></details>
+      <details class="faq"><summary>When do new contacts drop?</summary><p>New-contact reminders are Monday, Wednesday and Friday at 8pm Nigeria time. “New contacts” gives you everything you missed since your last download, not just today.</p></details>
+      <details class="faq"><summary>How do I remove my number?</summary><p>Message the owner with the number you saved and ask for it to be removed from future files. Contacts already saved on other people’s phones cannot be pulled back.</p></details>
+    </div>
+  </section>
+
+  <section id="final-cta">
+    <div class="final-cta">
+      <h2>Ready for more status views?</h2>
+      <p>Save your contact first so nobody misses you, then download the newest contacts and save them to your phone.</p>
+      <div class="hero-ctas">
+        <button type="button" class="btn step-link" data-go="add">Save my contact</button>
+        <button type="button" class="btn ghost step-link" data-go="download">Download contacts</button>
+      </div>
     </div>
   </section>
 
@@ -286,8 +377,32 @@ html { scroll-behavior:smooth; }
       <a class="btn ghost" href="https://wa.me/2347069260719">Contact owner</a>
     </div>
     <p class="privacy">WhatsApp Channel “WhatsApp contact gain” announces new drops and how to use them. Contacts are only on this site. To remove your number, message the owner.</p>
+    <nav class="legal" aria-label="Legal and contact">
+      <a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="https://wa.me/2347069260719">Contact</a>
+    </nav>
+    <details class="legal-box" id="privacy"><summary>Privacy</summary><p>When you save your contact, your name, WhatsApp number and state go into the contact file other people download and save. Only save a number you are happy to share. This page keeps your download choices on your own phone so “New contacts” can skip people you already downloaded.</p></details>
+    <details class="legal-box" id="terms"><summary>Terms</summary><p>Use the contacts respectfully for WhatsApp status views and genuine business networking. Do not use them for scams, harassment or bulk spam. To remove your number from future files, message the owner.</p></details>
     <div class="actions"><button type="button" class="link" id="reset-btn">Reset my downloads</button></div>
   </footer>
+
+  <!-- Install prompt: Diana liked the forced app sheet on load -->
+  <div class="install-backdrop" id="install-sheet" role="dialog" aria-modal="true" aria-labelledby="install-title">
+    <div class="install-sheet">
+      <div class="install-head">
+        <button type="button" class="install-x" id="install-close" aria-label="Close install prompt">×</button>
+        <div class="kicker">THEBETCEO 📲</div>
+        <h3 id="install-title">TheBetCeo 📲 app</h3>
+        <p>Install once and open faster on Android, iPhone, and PC. Never miss new contacts.</p>
+      </div>
+      <div class="install-body">
+        <div class="install-actions">
+          <button type="button" class="btn" id="install-btn">Install</button>
+          <button type="button" class="btn ghost" id="install-later">Maybe later</button>
+        </div>
+        <p class="install-note" id="install-note">On iPhone, open Share and choose Add to Home Screen.</p>
+      </div>
+    </div>
+  </div>
 
   <!-- Result notice -->
   <div class="overlay" id="overlay">
@@ -483,7 +598,7 @@ html { scroll-behavior:smooth; }
     }));
     pick.addEventListener("change", () => { if (pick.value !== "all") city.value = pick.value; syncPills(); showCount(); });
     city.addEventListener("change", () => { if (city.value) { pick.value = city.value; syncPills(); showCount(); } });
-    $("retry-btn").addEventListener("click", () => { showCount(); renderBatches(); });
+    $("retry-btn").addEventListener("click", () => { showCount(); renderBatches(); updateStats(); });
     document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
       tab = b.dataset.tab;
       document.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("on", x === b));
@@ -524,6 +639,14 @@ html { scroll-behavior:smooth; }
         copy.textContent = "Batch " + batchNo + " · " + inBatch + " of " + BATCH;
         bar.style.width = Math.round(inBatch / BATCH * 100) + "%";
       }
+    }
+    async function updateStats() {
+      const el = $("stat-contacts"), label = $("stat-contacts-label");
+      if (!el) return;
+      const n = await countFor("all");
+      if (n === null) { el.textContent = "—"; if (label) label.textContent = "Contacts (couldn't load — tap Refresh)"; return; }
+      el.textContent = n.toLocaleString("en-NG");
+      if (label) label.textContent = n === 1 ? "Contact saved" : "Contacts saved";
     }
     document.querySelectorAll("[data-batch]").forEach((card) => card.addEventListener("click", () => {
       choose(card.dataset.batch);
@@ -662,6 +785,7 @@ html { scroll-behavior:smooth; }
         notice("Saved successfully", "The number is in that state’s batch.", "Next: download your contacts below 👍"); pendingScroll="download";
         showCount();
         renderBatches();
+        updateStats();
       } catch (err) {
         notice("Couldn't save", "Check your connection and try again. Your details are still in the form.");
       } finally {
@@ -807,6 +931,11 @@ html { scroll-behavior:smooth; }
       checkNewContacts(true);
     }
     $("notify-btn").addEventListener("click",enableNotify);
+    const channelShareBtn=$("channel-share-btn");
+    if(channelShareBtn) channelShareBtn.addEventListener("click", async () => {
+      const data={title:"TheBetCeo 📲",text:"Save contacts, get more WhatsApp status views 🔥",url:"https://thebetceo-vcf-file.pages.dev"};
+      try{ if(navigator.share) await navigator.share(data); else if(navigator.clipboard) { await navigator.clipboard.writeText(data.url); channelShareBtn.textContent="Link copied ✅"; } }catch(e){}
+    });
     const shareBtn=$("share-btn");
     if(shareBtn) shareBtn.addEventListener("click", async () => {
       const data={title:"TheBetCeo 📲",text:"Save contacts, get more WhatsApp status views 🔥",url:"https://thebetceo-vcf-file.pages.dev"};
@@ -815,8 +944,57 @@ html { scroll-behavior:smooth; }
     if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
     setTimeout(()=>checkNewContacts(false),1500);
 
+
+    // ---------- install bottom sheet on load ----------
+    let deferredInstallPrompt = null;
+    window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstallPrompt = e; });
+    window.addEventListener("appinstalled", () => { store.set("bitplug-install-later", String(Date.now())); $("install-sheet").classList.remove("show"); });
+    function installStandalone() {
+      try { return !!((window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true); } catch (e) { return false; }
+    }
+    function hideInstall(remember) {
+      if (remember) store.set("bitplug-install-later", String(Date.now()));
+      $("install-sheet").classList.remove("show");
+    }
+    function maybeShowInstall(tries) {
+      tries = tries || 0;
+      if (installStandalone()) return;
+      const later = Number(store.get("bitplug-install-later") || 0);
+      if (later && Date.now() - later < 7 * 24 * 60 * 60 * 1000) return;
+      // Never stack over another modal/page: result notice, file page, picture viewer.
+      if ($("overlay").classList.contains("show") || $("filebox").classList.contains("show") || $("viewer").classList.contains("show")) {
+        if (tries < 10) { const rt = setTimeout(() => maybeShowInstall(tries + 1), 3000); if (rt && rt.unref) rt.unref(); }
+        return;
+      }
+      const isAndroid = /Android/i.test(navigator.userAgent);
+      $("install-note").textContent = isAndroid
+        ? "Tap Install. If your phone does not show an install box, we will open the picture guide."
+        : "On iPhone, open Share and choose Add to Home Screen. Tap Install and we will show you the pictures.";
+      $("install-sheet").classList.add("show");
+    }
+    $("install-close").addEventListener("click", () => hideInstall(true));
+    $("install-later").addEventListener("click", () => hideInstall(true));
+    $("install-sheet").addEventListener("click", (e) => { if (e.target === $("install-sheet")) hideInstall(true); });
+    $("install-btn").addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        const promptEvent = deferredInstallPrompt;
+        deferredInstallPrompt = null;
+        hideInstall(false);
+        try { await promptEvent.prompt(); const choice = await promptEvent.userChoice; if (!choice || choice.outcome !== "accepted") store.set("bitplug-install-later", String(Date.now())); } catch (e) { store.set("bitplug-install-later", String(Date.now())); }
+        return;
+      }
+      // iPhone (and Android without a real prompt): open Diana's Share/Home Screen guide.
+      hideInstall(true);
+      setOS(/Android/i.test(navigator.userAgent) ? "android" : "iphone");
+      const d = $("app-details"); if (d) d.open = true;
+      const t = $("app-guide"); if (t) t.scrollIntoView({ behavior: "smooth" });
+    });
+    const installTimer = setTimeout(() => maybeShowInstall(0), 900); if (installTimer && installTimer.unref) installTimer.unref();
+
     showCount();
     renderBatches();
+    updateStats();
+    window.__tbcForegroundData = () => { showCount(); renderBatches(); updateStats(); };
     /* REFRESH-ON-OPEN START */
     /* Design: opening the home-screen app, or coming back to it after a minute
        away, asks for the newest copy by itself. The page reloads once only when
