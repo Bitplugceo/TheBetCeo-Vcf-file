@@ -138,7 +138,10 @@ export async function onRequest({request,env}){
       const ends=ads.map(a=>a.endsAt).filter(Boolean).sort();
       // Preview: examples count as full (5/5) until admin switches to Live.
       const preview=settings.previewFull&&examples.length>0;
-      return json({ads,example:examples[0]||null,examples,settings,preview,
+      // Hide examples = whole Sponsored section gone, unless a real ad is
+      // live. Preview only exists while examples are visible.
+      const visible=ads.length>0||examples.length>0;
+      return json({ads,example:examples[0]||null,examples,settings,preview,visible,
         slotsLeft:preview?0:Math.max(0,settings.maxSlots-ads.length),
         full:preview||ads.length>=settings.maxSlots,
         nextSlotAt:preview?settings.previewEndsAt:(ends[0]||null),mine});

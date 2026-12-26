@@ -366,7 +366,7 @@ footer{padding:26px 5vw 38px}
 
   <div id="site-announcement" hidden role="status" style="background:linear-gradient(90deg,#b8860b,#f5c542);color:#063f3a;font-weight:900;text-align:center;padding:10px 16px"></div>
   <!-- Sponsored ⭐ — paid ads, very top, first thing everybody sees -->
-  <section id="sponsored" style="padding:18px 6vw 6px;background:linear-gradient(180deg,#fff8e1,#fff)">
+  <section id="sponsored" hidden style="padding:18px 6vw 6px;background:linear-gradient(180deg,#fff8e1,#fff)">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
       <div class="kicker" style="color:#8a6d00">⭐ SPONSORED · TOP 5 ONLY</div>
       <div id="sponsored-slots" aria-live="polite" style="font-weight:900;color:#b45309;background:#fef3c7;border:1px solid #f59e0b;border-radius:999px;padding:4px 10px;font-size:calc(12px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">🔥 5/5 left hurry!</div>
@@ -413,7 +413,7 @@ footer{padding:26px 5vw 38px}
   </section>
 
   <nav class="section-nav" aria-label="Page sections">
-    <a href="#sponsored">⭐ Sponsored</a><a href="#add">1 · Save</a><a href="#download">2 · Download</a><a href="#save-guide">3 · Save to phone</a><a href="#app-guide">App</a><a href="#notify">Reminders</a><a href="#premium" id="nav-premium">Premium ⭐</a><a href="#batches-section">Batches</a><a href="#channel">Channel</a><a href="#faq">FAQ</a>
+    <a href="#sponsored" id="nav-sponsored" hidden>⭐ Sponsored</a><a href="#add">1 · Save</a><a href="#download">2 · Download</a><a href="#save-guide">3 · Save to phone</a><a href="#app-guide">App</a><a href="#notify">Reminders</a><a href="#premium" id="nav-premium">Premium ⭐</a><a href="#batches-section">Batches</a><a href="#channel">Channel</a><a href="#faq">FAQ</a>
   </nav>
 
   <section class="hero">
@@ -1302,7 +1302,22 @@ footer{padding:26px 5vw 38px}
       const data={title:"TheBetCeo 📲",text:"Save contacts, get more WhatsApp status views 🔥",url:"https://thebetceo-vcf-file.pages.dev"};
       try{ if(navigator.share) await navigator.share(data); else if(navigator.clipboard) { await navigator.clipboard.writeText(data.url); shareBtn.textContent="Link copied ✅"; } }catch(e){}
     });
-    if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
+    if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").then(async(reg)=>{
+      // Refresh this phone's push subscription on every open (permission
+      // already granted only): re-adding the Home Screen app creates a new
+      // subscription, and stale ones silently swallow broadcasts.
+      try{
+        if(!("PushManager" in window)||!("Notification" in window)||Notification.permission!=="granted")return;
+        await navigator.serviceWorker.ready;
+        const key=Uint8Array.from(atob("BFHLPNmVWJN72wrCXDoKBGwevINeYEGFhP6mCvY65f1NDLNcVuX1an254SsbdvEP7nsSmbBY3-3asdjAZ6N6EMU".replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+        let sub=await reg.pushManager.getSubscription();
+        if(sub){const cur=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
+          if(!cur||cur.length!==key.length||cur.some((v,i)=>v!==key[i])){await sub.unsubscribe();sub=null;}}
+        if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+        await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},
+          body:JSON.stringify({...sub.toJSON(),phone:myPhone()||undefined,refresh:true})});
+      }catch(e){}
+    }).catch(()=>{}); }
     setTimeout(()=>checkNewContacts(false),1500);
 
 
@@ -1963,6 +1978,11 @@ footer{padding:26px 5vw 38px}
   }
   function render(j){
     settings=j.settings||settings;
+    var _ads=j.ads||[],_ex=(j.examples&&j.examples.length)?j.examples:(j.example?[j.example]:[]);
+    var sponsoredVisible=(j.visible!=null?!!j.visible:(_ads.length>0||_ex.length>0));
+    if($("sponsored"))$("sponsored").hidden=!sponsoredVisible;
+    if($("nav-sponsored"))$("nav-sponsored").hidden=!sponsoredVisible;
+    if(!sponsoredVisible){if(countdownTimer){clearInterval(countdownTimer);countdownTimer=null;}return;}
     var durationText=settings.days===7?"a week":settings.days%7===0?(settings.days/7)+" weeks":settings.days+" days";
     $("sponsored-price").textContent=priceText()+" for "+durationText;
     $("sponsored-price-2").textContent=priceText();

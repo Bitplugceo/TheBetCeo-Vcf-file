@@ -4,6 +4,7 @@ const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content
 export async function ensureSubs(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   try{await db.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
+  try{await db.prepare("ALTER TABLE push_subscriptions ADD COLUMN last_seen TEXT").run();}catch(e){}
 }
 export async function onRequest({request,env}){
   if(!env.DB) return json({error:"database not bound yet"},503);
@@ -23,7 +24,7 @@ export async function onRequest({request,env}){
     // Owner number can only be tagged from authenticated admin, never here:
     // otherwise anyone could receive Diana's security alerts + unlock link.
     const phone=/^\+234[789]\d{9}$/.test(String(body.phone||""))&&String(body.phone)!=="+2347069260719"?String(body.phone):null;
-    await env.DB.prepare("INSERT INTO push_subscriptions (endpoint,p256dh,auth,phone) VALUES (?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, phone=COALESCE(excluded.phone,push_subscriptions.phone)")
+    await env.DB.prepare("INSERT INTO push_subscriptions (endpoint,p256dh,auth,phone,last_seen) VALUES (?,?,?,?,datetime('now')) ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, phone=COALESCE(excluded.phone,push_subscriptions.phone), last_seen=datetime('now')")
       .bind(endpoint,p256dh,auth,phone).run();
     return json({ok:true},201);
   }catch(e){ return json({error:"server error"},500); }

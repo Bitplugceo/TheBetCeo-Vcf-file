@@ -120,9 +120,11 @@ r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 j=await r.json();assert.equal(j.ads.length,0);assert.equal(j.examples.length,5);
 assert.match(j.examples[0].business,/TheBetCeo/);assert.ok(j.examples.every(a=>/wa\.me/.test(a.whatsapp)));
 r=await admin({request:req({action:"sponsored-example",show:false},{"x-admin-token":token}),env});
-assert.equal((await r.json()).showExample,false);
+j=await r.json();assert.equal(j.showExample,false);assert.equal(j.previewFull,false); // preview dies with examples
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 j=await r.json();assert.equal(j.example,null);assert.deepEqual(j.examples,[]);
+// hide examples + no real ad = whole Sponsored section hidden, no preview/full
+assert.equal(j.visible,false);assert.equal(j.preview,false);assert.equal(j.full,false);
 r=await admin({request:req({action:"sponsored-example",show:true},{"x-admin-token":token}),env});
 assert.equal((await r.json()).showExample,true);
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
@@ -177,4 +179,10 @@ assert.match(panel,/Sponsored ads \(top of page\)/);
 assert.match(panel,/Max slots/);
 assert.match(panel,/sponsored-approve/);assert.match(panel,/sponsored-settings/);
 assert.match(panel,/sponsored-preview-toggle/);assert.match(panel,/Switch to Live/);assert.match(panel,/PREVIEW ON/);
+assert.match(panel,/whole Sponsored section hidden unless a real ad is live/);
+assert.match(panel,/Preview OFF — it only works while EXAMPLES are visible/);
+assert.match(html,/id="sponsored" hidden/); // no flash before API decides
+assert.match(html,/id="nav-sponsored" hidden/);
+assert.match(html,/sponsoredVisible/);
+assert.match(html,/nav-sponsored/);
 console.log("sponsored.test.mjs all pass");

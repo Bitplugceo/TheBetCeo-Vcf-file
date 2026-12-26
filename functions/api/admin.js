@@ -213,13 +213,22 @@ export async function onRequest({request,env}){
          ORDER BY c.id DESC LIMIT 200`).bind(q,q,q).all();
       return json({ok:true,members:results});
     }
+    if(body.action==="push-diagnostics"){
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      try{await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
+      try{await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN last_seen TEXT").run();}catch(e){}
+      const {results}=await env.DB.prepare("SELECT endpoint,phone,created_at,last_seen FROM push_subscriptions ORDER BY created_at").all();
+      return json({ok:true,configured:!!(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY),
+        subscriptions:results.map(r=>({host:(()=>{try{return new URL(r.endpoint).host}catch{return "bad"}})(),
+          tagged:!!r.phone,owner:r.phone==="+2347069260719",createdAt:r.created_at,lastSeen:r.last_seen||null}))});
+    }
     if(body.action==="broadcast-push"){
       const text=String(body.text||"").trim().slice(0,180);
       if(!text)return json({error:"Write the notification first"},400);
       const j=await notifyBroadcast(env,{key:`admin-broadcast:${Date.now()}:${Math.random().toString(36).slice(2,8)}`,
         audience:body.premiumOnly?"premium":"all",body:text,url:"/"});
       if(j.error)return json({error:j.error},502);
-      return json({ok:true,sent:j.sent||0,subscriptions:j.subscriptions||0});
+      return json({ok:true,sent:j.sent||0,failed:j.failed||0,removed:j.removed||0,subscriptions:j.subscriptions||0,statuses:j.statuses||[]});
     }
     if(body.action==="list"){
       const {results}=await env.DB.prepare(
@@ -353,15 +362,18 @@ export async function onRequest({request,env}){
       const cfg=await sponsoredSettings(env.DB);
       const ends=on?new Date(Date.now()+(cfg.days||7)*864e5).toISOString().slice(0,19).replace("T"," "):null;
       await env.DB.prepare("UPDATE sponsored_settings SET preview_full=?,preview_ends_at=? WHERE id=1").bind(on,ends).run();
-      if(!on){const live=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
+      if(!on&&cfg.showExample){const live=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
         await notifySlotFree(env,{key:`slot-free:preview-live:${Date.now()}`,
           slotsLeft:cfg.maxSlots-(live?.n||0),maxSlots:cfg.maxSlots});}
       return json({ok:true,previewFull:!!on,previewEndsAt:ends});
     }
     if(body.action==="sponsored-example"){
       const show=body.show?1:0;
-      await env.DB.prepare("UPDATE sponsored_settings SET show_example=? WHERE id=1").bind(show).run();
-      return json({ok:true,showExample:!!show});
+      // Hide EXAMPLES = entire Sponsored section/nav/apply hidden unless a
+      // real ad is live; Preview only exists with EXAMPLES visible.
+      if(show)await env.DB.prepare("UPDATE sponsored_settings SET show_example=1 WHERE id=1").run();
+      else await env.DB.prepare("UPDATE sponsored_settings SET show_example=0,preview_full=0,preview_ends_at=NULL WHERE id=1").run();
+      return json({ok:true,showExample:!!show,previewFull:false});
     }
     if(["sponsored-approve","sponsored-reject","sponsored-extend","sponsored-remove"].includes(body.action)){
       await sweepExpired(env);

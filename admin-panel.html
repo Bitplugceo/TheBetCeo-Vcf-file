@@ -210,7 +210,9 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
     <label style="display:flex;gap:8px;align-items:center;font-weight:600">
       <input id="broadcast-premium" type="checkbox" style="width:auto"> Premium members only ⭐</label>
     <button id="broadcast-send" type="button">Send notification 📲</button>
-    <p class="sub" id="broadcast-status"></p></div>
+    <p class="sub" id="broadcast-status"></p>
+    <button id="owner-push-btn" class="ghost" type="button">🔔 Turn on notifications on THIS owner phone</button>
+    <p class="sub" id="owner-push-status">Checking this phone's notification subscription…</p></div>
 </section>
 <section data-tab="security">
   <div class="card">
@@ -295,11 +297,13 @@ async function loadList(){
     $("sponsored-price").value=cfg.priceNgn||2000;$("sponsored-days").value=cfg.days||7;$("sponsored-slots").value=cfg.maxSlots||5;}
   $("sponsored-count").hidden=!sq.length;$("sponsored-count").textContent=sq.length;
   const exOn=cfg.showExample!==false;
-  $("sponsored-example-state").textContent=exOn?(sl.length?"Hidden now — a real ad is live. It returns if the top empties.":"Showing at the top until a real ad goes live."):"Removed — not showing.";
+  $("sponsored-example-state").textContent=exOn?(sl.length?"Hidden now — a real ad is live. It returns if the top empties.":"Showing at the top until a real ad goes live."):"Removed — whole Sponsored section hidden unless a real ad is live.";
   $("sponsored-example-toggle").textContent=exOn?"Remove EXAMPLES":"Show EXAMPLES again";
   $("sponsored-example-toggle").onclick=async()=>{try{await api({action:"sponsored-example",show:!exOn});loadList();}catch(e){alert(e.message);}};
-  const pvOn=cfg.previewFull!==false;
-  $("sponsored-preview-state").textContent=pvOn?
+  const pvOn=exOn&&cfg.previewFull!==false;
+  $("sponsored-preview-state").textContent=!exOn?
+    "Preview OFF — it only works while EXAMPLES are visible. Show EXAMPLES first.":
+    pvOn?
     "PREVIEW ON — EXAMPLES count as 5/5: Slots Full, countdown, apply/payment removed."+(cfg.previewEndsAt?" Ends "+String(cfg.previewEndsAt).slice(0,10)+".":""):
     "LIVE — real slots count, apply & payment open.";
   $("sponsored-preview-toggle").textContent=pvOn?"Switch to Live":"Switch to Preview";
@@ -351,6 +355,37 @@ async function loadList(){
   });
 }
 function showPanel(){$("login-card").hidden=true;$("panel").hidden=false;document.body.classList.add("unlocked");const h=(location.hash||"").slice(1);if(["overview","approvals","sponsored","members","settings","security"].includes(h))goTab(h);loadList().catch(e=>{msg(e.message);});loadAnalytics().catch(e=>{$("rev-note").textContent="Analytics failed: "+e.message;});}
+// Owner phone must itself be subscribed (and tagged owner) or broadcasts
+// and security alerts never reach Diana. Auto-subscribe when permission is
+// already granted; otherwise show the button to tap (permission needs a tap).
+async function ensureOwnerPush(ask){
+  const st=$("owner-push-status"),btn=$("owner-push-btn");
+  const say=t=>{if(st)st.textContent=t;};
+  try{
+    if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){
+      say("⚠️ This browser cannot do push. Open the ⭐ Admin Home Screen app and try again.");return;}
+    const reg=await navigator.serviceWorker.register("/sw.js",{scope:"/"});
+    await navigator.serviceWorker.ready;
+    let perm=Notification.permission;
+    if(perm!=="granted"&&ask)perm=await Notification.requestPermission();
+    if(perm!=="granted"){
+      say(perm==="denied"
+        ?"⚠️ Notifications are BLOCKED for this app on this phone. iPhone: Settings → Notifications → TheBetCeo ⭐ Admin → Allow. Then tap the button again."
+        :"⚠️ Notifications not on yet for this owner phone — tap the button above and Allow.");
+      if(btn)btn.hidden=false;return;}
+    const key=Uint8Array.from(atob("BFHLPNmVWJN72wrCXDoKBGwevINeYEGFhP6mCvY65f1NDLNcVuX1an254SsbdvEP7nsSmbBY3-3asdjAZ6N6EMU".replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+    let sub=await reg.pushManager.getSubscription();
+    if(sub){const cur=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
+      if(!cur||cur.length!==key.length||cur.some((v,i)=>v!==key[i])){await sub.unsubscribe();sub=null;}}
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    const r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(sub.toJSON())});
+    if(!r.ok)throw new Error("subscribe server "+r.status);
+    await api({action:"tag-owner-push",endpoint:sub.endpoint});
+    say("✅ This owner phone is subscribed — broadcasts, slot alerts and security alerts will reach it.");
+    if(btn)btn.textContent="🔔 Owner notifications ON ✅ (tap to re-check)";
+    if(ask){try{await reg.showNotification("TheBetCeo 📲",{body:"Owner notifications are ON ✅ This phone will receive every alert 🔥",icon:"/api/icon?size=192",tag:"owner-notify-on-"+Date.now()});}catch(e){}}
+  }catch(e){say("⚠️ Owner subscription failed ("+(e.message||e)+"). Close/reopen the ⭐ Admin app, then tap the button again.");}
+}
 let loggingIn=false;
 async function doLogin(){
   if(loggingIn||!$("owner-code").value.trim())return; loggingIn=true;
@@ -359,8 +394,7 @@ async function doLogin(){
     const j=await api({action:"login",code,deviceId});
     token=j.token; try{localStorage.setItem("tbc-admin-device","1");localStorage.setItem("tbc-admin-code-len",String(code.length));}catch(e){}
     $("owner-code").value="";showPanel();
-    try{const reg=await navigator.serviceWorker?.getRegistration();const sub=await reg?.pushManager?.getSubscription();
-      if(sub)await api({action:"tag-owner-push",endpoint:sub.endpoint});}catch(e){}
+    ensureOwnerPush(false);
   }catch(e){msg(e.message);$("owner-code").value="";}
   loggingIn=false;
 }
@@ -517,11 +551,12 @@ $("settings-save").onclick=async()=>{
     loadAnalytics().catch(()=>{});
   }catch(e){alert(e.message);}
 };
+$("owner-push-btn").onclick=()=>ensureOwnerPush(true);
 $("broadcast-send").onclick=async()=>{
   const text=$("broadcast-text").value.trim();if(!text){alert("Write the message first.");return;}
   if(!confirm("Send this push notification now?"))return;
   try{const j=await api({action:"broadcast-push",text,premiumOnly:$("broadcast-premium").checked});
-    $("broadcast-status").textContent="Sent 📲 to "+j.sent+" phone(s) of "+j.subscriptions+" subscribed.";
+    $("broadcast-status").textContent="Accepted by push service 📲 for "+j.sent+" phone(s) of "+j.subscriptions+" subscribed"+(j.failed?" · "+j.failed+" failed":"")+(j.statuses&&j.statuses.length?" ("+j.statuses.map(x=>x.host+" "+x.status).join(", ")+")":"")+". If a phone shows nothing, open the app on that phone once (subscription refreshes), check notifications are allowed for the app, then send again.";
     $("broadcast-text").value="";
   }catch(e){alert(e.message);}
 };

@@ -1,4 +1,4 @@
-// TheBetCeo VCF service worker.
+// TheBetCeo VCF service worker. v2026-12-26b push-fix
 // True Web Push: VAPID + D1 subscriptions + Mon/Wed/Fri 20:00 Africa/Lagos sender.
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -14,13 +14,14 @@ self.addEventListener('periodicsync', (e) => {
 self.addEventListener('push', (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch (_) {}
-  e.waitUntil(self.registration.showNotification(data.title || 'TheBetCeo 📲', {
-    body: data.body || 'New contacts are ready\nDownload is now available for everyone',
-    icon: '/api/icon?size=192',
-    badge: '/api/icon?size=192',
-    tag: data.tag || ('tbc-' + Date.now()), renotify: true, silent: false,
-    data:{url:data.url||'./#download'}
-  }));
+  const title=data.title || 'TheBetCeo 📲';
+  const opts={body:data.body || 'New contacts are ready\nDownload is now available for everyone',
+    icon:'/api/icon?size=192', tag:data.tag || ('tbc-' + Date.now()),
+    data:{url:data.url||'./#download'}};
+  // Minimal fallback: some phones reject extra options and would show
+  // nothing at all — a plain notification must always appear.
+  e.waitUntil(self.registration.showNotification(title,opts)
+    .catch(()=>self.registration.showNotification(title,{body:opts.body,data:opts.data})));
 });
 self.addEventListener('pushsubscriptionchange', (e) => {
   e.waitUntil((async () => {
