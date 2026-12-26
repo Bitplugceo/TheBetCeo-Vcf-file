@@ -99,7 +99,7 @@ export async function onRequest({request,env}){
         {example:true,business:"TheBetCeo 📲",emoji:"📲",color:"linear-gradient(135deg,#06231f,#0a7a5c)",
          text:"This is how your business will look at the very top ⭐ Everybody who opens this page sees you first.",
          name:"TheBetCeo ✅",city:"Nigeria",
-         image:"https://thebetceo-basketball.pages.dev/apple-touch-icon.png",whatsapp:exampleWa("TheBetCeo")},
+         image:"/api/icon?size=full",whatsapp:exampleWa("TheBetCeo")},
         {example:true,business:"Ada Fashion Store",emoji:"👗",color:"linear-gradient(135deg,#7c2d12,#db2777)",
          text:"Quality clothes & shoes 👠 New arrivals every week — Lagos delivery, pay on delivery.",
          name:"Ada ✅",city:"Lagos",whatsapp:exampleWa("Ada Fashion Store")},

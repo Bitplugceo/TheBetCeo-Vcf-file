@@ -6,7 +6,7 @@ self.addEventListener('periodicsync', (e) => {
   if (e.tag === 'new-contacts') {
     e.waitUntil(self.registration.showNotification('TheBetCeo 📲', {
       body: 'New contacts are ready\nDownload is now available for everyone',
-      icon: 'https://thebetceo-basketball.pages.dev/icons/app-192.png',
+      icon: '/api/icon?size=192',
       tag: 'new-contacts'
     }));
   }
@@ -16,8 +16,8 @@ self.addEventListener('push', (e) => {
   try { data = e.data ? e.data.json() : {}; } catch (_) {}
   e.waitUntil(self.registration.showNotification(data.title || 'TheBetCeo 📲', {
     body: data.body || 'New contacts are ready\nDownload is now available for everyone',
-    icon: 'https://thebetceo-basketball.pages.dev/icons/app-192.png',
-    badge: 'https://thebetceo-basketball.pages.dev/icons/app-192.png',
+    icon: '/api/icon?size=192',
+    badge: '/api/icon?size=192',
     tag: 'new-contacts-' + Date.now(), renotify: true, silent: false,
     data:{url:data.url||'./#download'}
   }));
