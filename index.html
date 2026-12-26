@@ -14,7 +14,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="apple-touch-icon" sizes="180x180" href="https://thebetceo-basketball.pages.dev/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="https://thebetceo-basketball.pages.dev/icons/app-192.png">
-  <link rel="manifest" href="manifest.json">
+  <link rel="manifest" href="manifest.json" id="app-manifest">
+  <script>(function(){try{var q=new URLSearchParams(location.search);if(q.get("owner")==="1")localStorage.setItem("tbc-owner-mode","1");if(q.get("owner")==="0"){localStorage.removeItem("tbc-owner-mode");localStorage.removeItem("tbc-admin-device");}var owner=localStorage.getItem("tbc-owner-mode")==="1"||localStorage.getItem("tbc-admin-device")==="1";if(owner){document.getElementById("app-manifest").href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";}}catch(e){}})();</script>
   <!-- Pinned version so a future breaking release can't kill the page -->
   <style>
     :root { --green:#25d366; --deep:#075e54; --ink:#111b21; --muted:#667781; --line:#e6eeea; --chip:#f4f7f6; }
@@ -1555,12 +1556,19 @@ html { scroll-behavior:smooth; }
         catch(e){var t=document.createElement('textarea');t.value=n;document.body.appendChild(t);t.select();try{document.execCommand('copy');st.textContent='Copied ✅ '+n;}catch(_){st.textContent='Copy this number: '+n;}t.remove();}
       });
   </script>
+<div id="admin-overlay" hidden style="position:fixed;inset:0;z-index:9999;background:#063f3a;flex-direction:column">
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;color:#fff;font-weight:800"><span>⭐ Admin</span><button type="button" id="admin-close" style="background:#fff;color:#063f3a;border:0;border-radius:999px;padding:10px 18px;font-weight:800;font-size:16px">Close ✕</button></div>
+  <iframe id="admin-frame" title="Owner admin" style="flex:1;width:100%;border:0;background:#063f3a"></iframe>
+</div>
 <script>
 (function adminHeader(){
-  var isOwner=false; try{isOwner=localStorage.getItem("tbc-admin-device")==="1";}catch(e){}
-  if(!isOwner) return; // normal users keep Contact owner
+  var isOwner=false; try{isOwner=localStorage.getItem("tbc-owner-mode")==="1"||localStorage.getItem("tbc-admin-device")==="1";}catch(e){}
+  if(!isOwner) return; // normal users keep Contact owner, no star
   var a=document.getElementById("header-owner"); if(!a) return;
-  a.href="/admin"; a.textContent="⭐ Admin";
+  a.href="#admin"; a.textContent="⭐ Admin";
+  var ov=document.getElementById("admin-overlay"),fr=document.getElementById("admin-frame");
+  a.addEventListener("click",function(e){e.preventDefault();fr.src="/admin-panel.html";ov.hidden=false;ov.style.display="flex";document.body.style.overflow="hidden";});
+  document.getElementById("admin-close").addEventListener("click",function(){ov.hidden=true;ov.style.display="none";fr.src="about:blank";document.body.style.overflow="";refresh();});
   var badge=document.createElement("span"); badge.className="admin-badge"; badge.hidden=true; a.appendChild(badge);
   function refresh(){fetch("/api/premium?pending=1").then(function(r){return r.json();}).then(function(j){
     var n=j.pending||0; badge.textContent=n>99?"99+":n; badge.hidden=!n;
