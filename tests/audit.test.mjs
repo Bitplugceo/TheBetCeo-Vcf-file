@@ -374,20 +374,27 @@ assert.strictEqual(r.status,201,"different number can still be added");
 {const src=await import("node:fs").then(fs=>fs.readFileSync(new URL("../functions/api/contacts.js",import.meta.url),"utf8"));
  assert.match(src,/contacts-count",600/,"carrier-NAT-safe anonymous count limit");
  assert.doesNotMatch(src,/contacts-count",120/,"old 120/hr count limit gone");}
-// Downloads locked until Diana unlocks: server + UI, everybody.
+// Sunday launch: free locked till launch, opens at launch; Premium anytime (server gate is !premium).
 {
   const env3={DB:mockDB()};
-  await saveSettings(env3.DB,{downloadsOpen:false});
+  await saveSettings(env3.DB,{downloadsOpen:false,launchAt:new Date(Date.now()+3600e3).toISOString()});
   let rr=await contacts({request:get("https://x/api?action=list&state=all"),env:env3});
-  assert.strictEqual(rr.status,403,"locked: no file");
-  assert.match((await rr.json()).message,/Downloads are locked/);
+  assert.strictEqual(rr.status,403,"pre-launch free: no file");
+  assert.match((await rr.json()).message,/Sunday 8pm/);
   rr=await contacts({request:get("https://x/api?action=count"),env:env3});
-  assert.strictEqual(rr.status,200,"count still shows while locked");
-  await saveSettings(env3.DB,{downloadsOpen:true});
+  assert.strictEqual(rr.status,200,"count still shows pre-launch");
+  const src=await import("node:fs").then(fs=>fs.readFileSync(new URL("../functions/api/contacts.js",import.meta.url),"utf8"));
+  assert.match(src,/!premium&&Date\.now\(\)<launchAt/,"Premium bypasses launch lock");
+  await saveSettings(env3.DB,{launchAt:new Date(Date.now()-1000).toISOString()});
   rr=await contacts({request:get("https://x/api?action=list&state=all"),env:env3});
-  assert.strictEqual(rr.status,200,"Diana unlocks in Admin: downloads work");
+  assert.strictEqual(rr.status,200,"at/after launch free downloads open");
+  const {dropTimesFrom}=await import("../functions/api/settings.js");
+  const sun=dropTimesFrom({dropDays:"1,3,5",dropHourLagos:20,launchAt:"2026-12-27T19:00:00.000Z"},new Date("2026-12-27T00:00:00Z"));
+  assert.strictEqual(sun.next.toISOString(),"2026-12-27T19:00:00.000Z","countdown targets Sunday launch");
+  const mon=dropTimesFrom({dropDays:"1,3,5",dropHourLagos:20,launchAt:"2026-12-27T19:00:00.000Z"},new Date("2026-12-28T20:00:00Z"));
+  assert.strictEqual(mon.last.toISOString(),"2026-12-28T19:00:00.000Z","Monday normal drop after launch");
   const html=readPage("index.html"),panel=readPage("admin-panel.html");
-  assert.match(html,/id="dl-btn"[^>]*disabled>Downloads locked/,"UI locked by default");
-  assert.match(panel,/downloadsOpen/,"Admin unlock switch exists");
+  assert.match(html,/LAUNCH — DOWNLOADS OPEN/,"launch countdown label");
+  assert.match(panel,/Launch Sun 2026-12-27 8pm/,"Admin launch wording");
 }
 console.log("audit tests pass");

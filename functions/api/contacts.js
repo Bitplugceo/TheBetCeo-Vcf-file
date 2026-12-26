@@ -301,18 +301,20 @@ export async function onRequest(ctx){
       const {last,next}=dropTimesFrom(siteSettings);
       const LAUNCH=new Date("2026-12-26T08:15:00Z"); const cutoff=premium?null:sqlTime(last>LAUNCH?last:LAUNCH);
       const meta={premium,nextDrop:next.toISOString(),lastDrop:last.toISOString(),
-waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance,downloadsOpen:!!siteSettings.downloadsOpen}};
+waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance,downloadsOpen:!!siteSettings.downloadsOpen||Date.now()>=new Date(siteSettings.launchAt||0).getTime(),launchAt:siteSettings.launchAt}};
       const gender=(url.searchParams.get("gender")||"all").toLowerCase();
       if(!["all","male","female"].includes(gender)) return json({error:"bad gender"},400);
       // Free: everyone (all states, all gender) but only contacts released at Mon/Wed/Fri 8pm drop.
       // Premium: anytime + specific state + gender filter.
       // Same rule for list, count AND by-state (Issue 89): filtered
       // counts are part of the Premium value, not a free leak.
-      // LOCKED downloads (Diana 2026-12-27): NO file for anybody —
-      // free, Premium, owner, admin preview — until Diana unlocks
-      // downloadsOpen in Admin Settings. Counts still show.
-      if(action==="list"&&!siteSettings.downloadsOpen)
-        return json({error:"downloads locked",message:"Downloads are locked for now 🔒 TheBetCeo will unlock them soon.",...meta},403);
+      // LAUNCH (Diana 2026-12-27): free downloads locked until Sunday
+      // 2026-12-27 20:00 Lagos; Premium downloads anytime, always.
+      // At launch free opens for everybody (extra drop), then normal
+      // Mon/Wed/Fri. New seen excludes Sunday downloads on Monday.
+      const launchAt=new Date(siteSettings.launchAt||"2026-12-27T19:00:00.000Z");
+      if(action==="list"&&!premium&&Date.now()<launchAt.getTime())
+        return json({error:"downloads locked",message:"Downloads open Sunday 8pm Nigeria time 🔒 Premium ⭐ can download anytime.",...meta},403);
       if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||amount||action==="directory"))
         return json({error:"premium batch",message:"Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: Premium-only file, multiple states, Male/Female filter, verified directory, download anytime, anyday.",...meta},403);
       if(action==="directory"){

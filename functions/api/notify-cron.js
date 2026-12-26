@@ -97,11 +97,11 @@ export async function notifyTick(env,now=new Date()){
     if(next&&next-now>0&&next-now<=3600e3)
       fired.push({event:"drop-reminder",...(await notifyBroadcast(env,{
         key:`drop-reminder:${next.toISOString()}`,audience:"all",
-        body:"New contacts drop in 1 hour ⏰\nSave your contact now so you are inside the file when it opens!",url:"/#download"}))});
+        body:(settings.launchAt&&next.toISOString()===new Date(settings.launchAt).toISOString()?"Launch drops in 1 hour 🚀\nSunday 8pm — downloads open for everybody. Save your contact now!":"New contacts drop in 1 hour ⏰\nSave your contact now so you are inside the file when it opens!"),url:"/#download"}))});
     if(last&&now-last>=0&&now-last<=24*3600e3)
       fired.push({event:"drop-live",...(await notifyBroadcast(env,{
         key:`drop-live:${last.toISOString()}`,audience:"all",
-        body:"New contacts are ready\nDownload is now available for everyone",url:"/#download"}))});
+        body:(settings.launchAt&&last.toISOString()===new Date(settings.launchAt).toISOString()?"We are LIVE 🚀\nDownloads are now open for everyone — download your contacts now!":"New contacts are ready\nDownload is now available for everyone"),url:"/#download"}))});
   });
   // 5) Premium new-contacts COUNT — drop days only (Diana 2026-12-26:
   //    no push for every new joiner, no hourly digest spam). Once on

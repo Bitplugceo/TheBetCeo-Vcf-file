@@ -90,6 +90,7 @@ export function mockDB(){
   // Tests simulate Diana having unlocked downloads; live default is LOCKED.
   db.prepare("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)").run();
   db.prepare("INSERT INTO site_settings (key,value) VALUES ('downloadsOpen','true')").run();
+  db.prepare("INSERT INTO site_settings (key,value) VALUES ('launchAt','\"2020-01-01T00:00:00.000Z\"')").run(); // tests: launch already passed unless a test sets it future
   const conv=v=>v instanceof Uint8Array?Buffer.from(v.buffer,v.byteOffset,v.byteLength)
     :v instanceof ArrayBuffer?Buffer.from(v):v;
   const outRow=row=>{

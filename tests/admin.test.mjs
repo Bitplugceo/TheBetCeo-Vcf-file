@@ -69,7 +69,7 @@ assert.ok(a.states.some(s=>s.city==="Lagos"&&s.n===2));
 // pair changes the saved object; asserted whole, then round-tripped.
 const savedSettings={premiumPriceNgn:1500,dropDays:"2,4",dropHourLagos:21,
   registrationOpen:false,premiumSalesOpen:true,taskOpen:false,
-  sponsoredOpen:true,downloadsOpen:true,maintenance:false,announcement:"Hello 🔥"};
+  sponsoredOpen:true,downloadsOpen:true,launchAt:"2026-12-20T19:00:00.000Z",maintenance:false,announcement:"Hello 🔥"};
 r=await admin({request:req({action:"settings-save",settings:savedSettings},H),env});
 let j=await r.json();
 assert.deepStrictEqual(j.settings,savedSettings,

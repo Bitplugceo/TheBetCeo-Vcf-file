@@ -1,9 +1,9 @@
-# LOCKED — downloads locked until Diana unlocks (2026-12-27)
-downloadsOpen defaults OFF: server refuses every contact file
-(action=list 403) for free/Premium/owner/admin-preview, UI download
-button disabled "Downloads locked 🔒" incl. Download again. Diana
-unlocks only via Admin Settings → Downloads open switch + Save.
-Counts/registration/Premium/task/sponsored unaffected.
+# LOCKED — Sunday launch (Diana, 2026-12-27)
+Launch Sunday 2026-12-27 20:00 Lagos (launchAt 19:00Z, extra drop):
+free downloads locked till then with countdown, Premium downloads
+anytime always (even before launch). At 8pm free opens for everybody
++ launch push; then normal Mon/Wed/Fri 8pm. Monday New excludes
+Sunday-downloaded seen — only unseen/new since, no duplicates.
 
 # LOCKED — no early 6pm wording (Diana, 2026-12-27)
 Premium downloads anytime, anyday — early 6pm is redundant and must

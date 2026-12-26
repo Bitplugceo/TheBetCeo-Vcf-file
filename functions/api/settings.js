@@ -9,7 +9,8 @@ export const SETTING_DEFAULTS={
   premiumSalesOpen:true,
   taskOpen:true,
   sponsoredOpen:true,
-  downloadsOpen:false,           // LOCKED until Diana unlocks in Admin (2026-12-27)
+  downloadsOpen:false,           // pre-launch lock; launchAt auto-opens free downloads
+  launchAt:"2026-12-27T19:00:00.000Z", // Sunday 8pm Lagos launch (extra drop)
   announcement:"",               // optional banner text (empty = none)
   maintenance:false,             // maintenance banner + blocks registration/premium/task/sponsored
 };
@@ -96,6 +97,7 @@ function validateSetting(key,v){
     return b===null?undefined:b;
   }
   if(key==="announcement")return cleanAnnouncement(v);
+  if(key==="launchAt"){const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():undefined;}
   return undefined;
 }
 export async function saveSettings(db,patch){
@@ -133,6 +135,7 @@ export async function saveSettings(db,patch){
     if(b===null)throw new Error(k+" must be true or false");
     entries[k]=b;
   }
+  if(patch.launchAt!=null){const d=new Date(patch.launchAt);if(!Number.isFinite(d.getTime()))throw new Error("launchAt must be a date");entries.launchAt=d.toISOString();}
   if(patch.announcement!=null){
     const a=cleanAnnouncement(patch.announcement);
     if(a===undefined)throw new Error("Announcement must be text");
@@ -166,6 +169,8 @@ export function dropTimesFrom(settings,now=new Date()){
     const lagosDay=new Date(d.getTime()+3600000).getUTCDay();
     if(days.includes(lagosDay))drops.push(d);
   }
+  const launch=settings?.launchAt?new Date(settings.launchAt):null;
+  if(launch&&Number.isFinite(launch.getTime())&&!drops.some(d=>d.getTime()===launch.getTime()))drops.push(launch);
   drops.sort((a,b)=>a-b);
   const last=[...drops].reverse().find(d=>d<=now)||drops[0];
   const next=drops.find(d=>d>now);
