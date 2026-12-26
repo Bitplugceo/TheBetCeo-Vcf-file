@@ -151,20 +151,19 @@ ledger=db.prepare(
   "SELECT amount_ngn FROM revenue_events WHERE phone='+2348031115555'").get();
 assert.strictEqual(ledger.amount_ngn,1500,
   "ticked approve without amount charges the settings price");
-// codes: free = ₦0, ticked = exact amount, code row really exists
-r=await admin({request:req({action:"make-code"},H),env});assert.strictEqual(r.status,201);
-const freeCode=(await r.json()).code;
-assert.ok(db.prepare("SELECT code FROM premium_codes WHERE code=? AND used_by IS NULL").get(freeCode));
+// Activation keys removed: make-code is refused, creates no code/revenue.
+r=await admin({request:req({action:"make-code"},H),env});
+assert.strictEqual(r.status,400,"make-code removed");
 r=await admin({request:req({action:"make-code",paymentCollected:true,amountNgn:1500},H),env});
-j=await r.json();assert.strictEqual(j.paymentCollected,true);
-ledger=db.prepare("SELECT kind,method,amount_ngn FROM revenue_events WHERE ref LIKE ?")
-  .get("code:"+j.code+":%");
-assert.deepStrictEqual({...ledger},{kind:"premium",method:"code",amount_ngn:1500});
+assert.strictEqual(r.status,400,"make-code with tick also removed");
+assert.strictEqual(db.prepare(
+  "SELECT COUNT(*) n FROM revenue_events WHERE method='code'").get().n,0,
+  "no code revenue recorded");
 {
   const stable=await analyticsStable(env,H);a=stable.analytics;
   assert.strictEqual(a.revenue.lifetime.premiumNgn,2500); // 1000 + 1500 default
-  assert.strictEqual(a.revenue.lifetime.codeNgn,1500);
-  assert.strictEqual(a.revenue.lifetime.totalNgn,4000);
+  assert.strictEqual(a.revenue.lifetime.codeNgn,0);
+  assert.strictEqual(a.revenue.lifetime.totalNgn,2500);
   // Today/daily[13] exact from ledger timestamps vs the stable Lagos
   // boundary — asserted even if midnight flipped since the approvals.
   const todayTotal=db.prepare(

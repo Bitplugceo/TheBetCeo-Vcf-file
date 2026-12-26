@@ -1,3 +1,15 @@
+# LOCKED — NO activation key, direct Admin verify, task = 2 groups (Diana, 2026-12-26)
+Activation key UI REMOVED entirely (main input/button, Admin generate,
+unused-codes stats) and generation/redemption endpoints removed — old
+keys grant nothing. Diana verifies directly in Admin; Paystack automatic;
+manual transfer = receipt + Admin approval. Premium order: WhatsApp
+number → bank account → Paystack → receipt + "I have paid" (disabled
+until receipt chosen). Earn-by-task: share the LINK to at least 2
+WhatsApp group chats (not status, not "post this site"), screen-record
+proof, Admin reviews. Internal proof codes/device tokens are silent
+ownership proof only — never shown as a key to type. This supersedes
+the short single-use code lock below.
+
 # LOCKED — premium digest, short single-use codes, receipt gate (Diana, 2026-12-26)
 Premium users get NO push for every new joiner and NO hourly digest.
 Replacement benefit: ONE Premium-only new-contacts COUNT on drop days

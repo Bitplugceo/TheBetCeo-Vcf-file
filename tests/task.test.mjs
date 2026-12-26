@@ -16,7 +16,7 @@ assert.strictEqual(r.status,201);
 const mp4=(size=600000,seed=7)=>{const b=new Uint8Array(size);
   b.set([0,0,0,24],0);b.set([..."ftypisom"].map(c=>c.charCodeAt(0)),4);
   for(let i=12;i<size;i++)b[i]=(i*31+seed)%251;return b;};
-let ipN=2;async function upload(file,kind="status",phone="08031234567"){
+let ipN=2;async function upload(file,kind="group",phone="08031234567"){
  const fd=new FormData();fd.append("phone",phone);fd.append("kind",kind);fd.append("proof",file);
  return task({request:new Request("https://x/api/task",{method:"POST",
    headers:{"cf-connecting-ip":"2.2.2."+(ipN++)},body:fd}),env});}
@@ -24,6 +24,9 @@ let ipN=2;async function upload(file,kind="status",phone="08031234567"){
 r=await upload(new File([new Uint8Array(100)],"x.mp4",{type:"video/mp4"}));assert.strictEqual(r.status,415);
 r=await upload(new File([mp4()],"x.txt",{type:"text/plain"}));assert.strictEqual(r.status,415);
 r=await upload(new File([mp4()],"proof.mp4",{type:"video/mp4"}),"bad-kind");assert.strictEqual(r.status,400);
+r=await upload(new File([mp4()],"proof.mp4",{type:"video/mp4"}),"status");
+assert.strictEqual(r.status,400,"status task removed: share link to at least 2 group chats only");
+assert.match((await r.json()).error,/at least 2 WhatsApp group chats/);
 // oversize rejected before storage, no submission row left (158)
 r=await upload(new File([mp4(MAX_BYTES+1)],"big.mp4",{type:"video/mp4"}));
 assert.strictEqual(r.status,413,"oversize proof rejected");
@@ -63,7 +66,7 @@ assert.strictEqual((await r.json()).pending,1);
 r=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"diana"}),env});
 const token=(await r.json()).token;assert.ok(token);
 r=await admin({request:req({action:"list"},{"x-admin-token":token}),env});
-j=await r.json();assert.strictEqual(j.taskQueue.length,1);assert.strictEqual(j.taskQueue[0].kind,"status");
+j=await r.json();assert.strictEqual(j.taskQueue.length,1);assert.strictEqual(j.taskQueue[0].kind,"group");
 const id=j.taskQueue[0].id;
 r=await admin({request:req({action:"task-proof",id}),env});assert.strictEqual(r.status,401); // private
 r=await admin({request:req({action:"task-proof",id},{"x-admin-token":token}),env});
@@ -120,7 +123,7 @@ assert.strictEqual(r.status,201);
 // by uploading alone.
 {
   const env2={DB:mockDB()};
-  const fd=new FormData();fd.append("phone","08037770001");fd.append("kind","status");
+  const fd=new FormData();fd.append("phone","08037770001");fd.append("kind","group");
   fd.append("proof",new File([mp4(1000)],"p.mp4",{type:"video/mp4"}));
   let rr=await task({request:new Request("https://x/api/task",
     {method:"POST",headers:{"cf-connecting-ip":"3.3.3.3"},body:fd}),env:env2});

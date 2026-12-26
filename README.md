@@ -25,10 +25,12 @@ WhatsApp number is their identity):
 - Apply for Sponsored ⭐ (top 5 only) as a verified member
 - No install prompt for Premium members
 
-Ways to get Premium: Paystack (automatic approval) or OPay manual transfer
-(owner approves from the paid list), or earn it free by task — post the
-site on WhatsApp status or in a group chat and upload a short screen
-recording for owner review. Proof videos are private to the owner and are
+Ways to get Premium (no activation key anywhere): bank transfer +
+receipt upload (owner verifies directly in Admin), Paystack (automatic),
+or earn it free by task — share the link to at least 2 WhatsApp group
+chats and upload a short screen recording for owner review. Premium
+section order: WhatsApp number, bank account, Paystack, then
+"I have paid" with the receipt upload. Proof videos are private to the owner and are
 deleted after approval/rejection. Revenue in Admin → Overview counts
 collected money only.
 

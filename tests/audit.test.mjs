@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,ownerPhone,sqlTime,makePush,validPngBytes} from "./helpers.test.mjs";
+import {mockDB,ownerPhone,sqlTime,makePush,validPngBytes,readPage} from "./helpers.test.mjs";
 import {onRequest as contacts, dropTimes, normalizePhone} from "../functions/api/contacts.js";
 import {onRequest as premium} from "../functions/api/premium.js";
 import {onRequest as admin} from "../functions/api/admin.js";
@@ -232,20 +232,26 @@ assert.strictEqual(env.DB._db.prepare(
 // bad signature rejected
 r=await webhook({request:new Request("https://x/api",{method:"POST",headers:{"x-paystack-signature":"00"},body:"{}"}),env});
 assert.strictEqual(r.status,401);
-// code single-use across phones, reread both sides (144)
+// Activation keys removed entirely (Diana 2026-12-26): no generation,
+// no redemption, old keys grant nothing; direct Admin verify only.
 r=await admin({request:req({action:"make-code"},"9.9.9.9",{"x-admin-token":token}),env});
-const code=(await r.json()).code; assert.match(code,/^TBC[A-Z2-9]{5}$/,"short TBC+5 code");
-r=await premium({request:req({phone:"08036660001",code,deviceId:"u1"},"2.2.2.2"),env}); assert.strictEqual(r.status,200);
-assert.ok(premiumRow("+2348036660001"),"code redeem created premium");
-r=await premium({request:req({phone:"08036660002",code,deviceId:"u2"},"3.3.3.3"),env}); assert.strictEqual(r.status,403);
-assert.strictEqual(premiumRow("+2348036660002"),undefined,
-  "second phone with same code got no premium");
-// Single-use: expired the moment it verified — even same number again,
-// and the stored row is revoked (never a reusable proof/activation).
-r=await premium({request:req({phone:"08036660001",code,deviceId:"u1"}, "2.2.2.2"),env});
-assert.strictEqual(r.status,200); // already premium: code not consumed check path
-assert.strictEqual(env.DB._db.prepare("SELECT revoked FROM premium_codes WHERE code=?").get(code).revoked,1,
-  "activation code expired on verification");
+assert.strictEqual(r.status,400,"make-code removed");
+r=await premium({request:req({phone:"08036660001",code:"TBCXXXXX",deviceId:"u1"},"2.2.2.2"),env});
+assert.strictEqual(r.status,410,"code redemption removed");
+assert.strictEqual(premiumRow("+2348036660001"),undefined,"old key granted no premium");
+{
+  const html=readPage("index.html"),panel=readPage("admin-panel.html");
+  for(const gone of ["premium-code","premium-activate","earn-kind","Post this site"])
+    assert.ok(!html.includes(gone),"index has no "+gone);
+  for(const gone of ["make-code","new-code","stat-codes","Generate activation code"])
+    assert.ok(!panel.includes(gone),"admin has no "+gone);
+  const order=["premium-phone","premium-bank","paystack-pay","premium-receipt","premium-request"]
+    .map(id=>html.indexOf('id="'+id+'"'));
+  assert.ok(order.every((v,i)=>v>=0&&(i===0||v>order[i-1])),
+    "premium order: number, bank, Paystack, receipt, I've paid");
+  assert.match(html,/Share the link to at least <b>2 WhatsApp group chats<\/b>/);
+  assert.match(panel,/Shared the link to at least 2 WhatsApp group chats/);
+}
 
 // ---- 144+161: mixed population, exact filter sets, drop release ----
 {

@@ -46,7 +46,6 @@ button{width:100%;padding:11px;font-size:.98rem;font-weight:800;border:0;border-
 button.gold{background:linear-gradient(160deg,#d4af37,#b8860b)}button.ghost{background:#e9f4f0;color:var(--teal)}
 button.danger{background:#c0392b}button.small{width:auto;padding:7px 12px;font-size:.85rem;margin:0}
 #msg{font-weight:700;margin-top:10px;min-height:20px}.ok{color:var(--green)}.err{color:#c0392b}
-.code{font-size:1.6rem;font-weight:900;letter-spacing:.06em;text-align:center;background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:14px;margin-top:10px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eef3f1}
 .row b{font-size:.98rem}.row small{display:block;color:var(--mut);font-size:.85rem;line-height:1.4}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
@@ -128,7 +127,7 @@ button:disabled{opacity:.55;cursor:wait}
   </div>
   <div class="card" id="task-card">
     <h2>🎁 Earn-by-task proofs <span id="task-count" style="background:#e02424;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px" hidden>0</span></h2>
-    <p class="sub">Posted on status / group and uploaded a screen record. Watch the proof, then <b>Verify account ✅</b> = Premium ⭐ forever + Verified ✅ badge starts immediately. Video is private and deleted after you decide.</p>
+    <p class="sub">Shared the link to at least 2 WhatsApp group chats and uploaded a screen record. Watch the proof, then <b>Verify account ✅</b> = Premium ⭐ forever + Verified ✅ badge starts immediately. Video is private and deleted after you decide.</p>
     <div id="task-list"><p class="sub">Loading…</p></div>
   </div>
 
@@ -161,18 +160,14 @@ button:disabled{opacity:.55;cursor:wait}
       <input id="activate-collected" type="checkbox" style="width:auto"> 💰 Payment collected (counts in Money made)</label>
     <label for="activate-amount">Amount collected ₦</label>
     <input id="activate-amount" type="number" min="0" step="100" value="1000">
-    <button id="activate">Activate Premium ⭐</button>
-    <button id="make-code" class="gold">Generate activation code instead</button>
-    <div class="code" id="new-code" hidden></div>
-    <p class="sub" id="code-note" hidden>Send this code only to that buyer on WhatsApp — it is made for their number above.</p>
-    <p class="sub">Code uses the same tick above: ticked = money counted, unticked = free code, ₦0.</p>
+    <button id="activate">Verify directly — Activate Premium ⭐</button>
+    <p class="sub">No activation key: you verify the buyer directly here and Premium starts immediately.</p>
   </div>
 
   <div class="card">
     <div class="stats">
       <div class="stat"><b id="stat-premium">–</b>Premium</div>
       <div class="stat"><b id="stat-contacts">–</b>Contacts</div>
-      <div class="stat"><b id="stat-codes">–</b>Unused codes</div>
     </div>
   </div>
 
@@ -239,7 +234,7 @@ button:disabled{opacity:.55;cursor:wait}
 <section data-tab="security">
   <div class="card">
     <h2>🛡️ Security</h2>
-    <p class="sub">2 wrong admin PIN or activation-key trials = 24-hour ban. Alerts go to your email/push with a secure lift link. Lift any ban here immediately:</p>
+    <p class="sub">2 wrong admin PIN or security-proof trials = 24-hour ban. Alerts go to your email/push with a secure lift link. Lift any ban here immediately:</p>
     <div id="security-list"><p class="sub">Loading…</p></div>
     <h2 style="margin-top:16px">Recent security events</h2>
     <div id="security-events"></div>
@@ -331,11 +326,10 @@ function lockPanel(reason){
     "set-announcement","sponsored-price","sponsored-days","sponsored-slots",
     "set-premium-price","set-drop-hour"])
     {const el=$(id);if(el)el.value="";}
-  for(const id of ["stat-premium","stat-contacts","stat-codes"]){const el=$(id);if(el)el.textContent="–";}
+  for(const id of ["stat-premium","stat-contacts"]){const el=$(id);if(el)el.textContent="–";}
   for(const id of ["tab-pending-badge","tab-sponsored-badge","tab-reviews-badge",
-    "pending-count","task-count","sponsored-count","reviews-count","new-code","code-note"])
+    "pending-count","task-count","sponsored-count","reviews-count"])
     {const el=$(id);if(el)el.hidden=true;}
-  const nc=$("new-code");if(nc)nc.textContent="";
   // Dirty flags reset with the cleared inputs (round2-31), or both forms
   // stay blank and unrefreshable after re-login. Statuses cleared too.
   settingsDirty=false;sponsoredDirty=false;priceKnown=false;lastPendingTotal=null;
@@ -564,7 +558,7 @@ async function loadList(){
   $("task-count").hidden=!tasks.length; $("task-count").textContent=tasks.length;
   $("task-list").innerHTML=tasks.length?tasks.map(t=>
     `<div class="row" style="align-items:flex-start"><div><b>${esc(t.name)||"Task proof"}</b>
-     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · posted: ${t.kind==="group"?"group chat":"WhatsApp status"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
+     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · shared link: ${t.kind==="group"?"at least 2 group chats":"WhatsApp status (old task)"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
      <video controls playsinline preload="none" style="width:100%;max-width:320px;border-radius:12px;margin-top:8px;background:#000" data-task-video="${Number(t.id)||0}"></video></div>
      <span style="display:flex;flex-direction:column;gap:6px">
      <button class="small ghost" data-task-watch="${Number(t.id)||0}">▶ Watch proof</button>
@@ -684,7 +678,7 @@ async function loadList(){
   const sec=j.security||{bans:[],events:[]};
   const bans=Array.isArray(sec.bans)?sec.bans:[];
   $("security-list").innerHTML=bans.length?bans.map(b=>
-    `<div class="row"><div><b>🚫 ${b.kind==="admin"?"Admin PIN":"Activation key"} ban</b><small>Locked until ${esc(String(b.locked_until||"").slice(0,16))} UTC</small></div>
+    `<div class="row"><div><b>🚫 ${b.kind==="admin"?"Admin PIN":"Security proof"} ban</b><small>Locked until ${esc(String(b.locked_until||"").slice(0,16))} UTC</small></div>
      <button class="small" data-lift="${esc(b.kind)}|${esc(b.key_hash)}">Lift ban</button></div>`).join("")
     :'<p class="sub">No bans ✅</p>';
   document.querySelectorAll("[data-lift]").forEach(b=>b.onclick=guard(b,async()=>{
@@ -692,10 +686,9 @@ async function loadList(){
   $("security-events").innerHTML=(Array.isArray(sec.events)?sec.events:[]).slice(0,10).map(e=>
     `<div class="row"><div><b>${esc(e.kind)}</b><small>${esc(e.detail)} · ${esc(String(e.created_at||"").slice(0,16))}</small></div></div>`).join("")||'<p class="sub">No events.</p>';
   $("stat-contacts").textContent=j.totalContacts;
-  $("stat-codes").textContent=j.unusedCodes;
   $("list").innerHTML=premium.length?premium.map(p=>
     `<div class="row"><div><b>${esc(p.name)||"Premium member"}</b>
-     <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")}${p.proof_code?" · proof "+esc(p.proof_code):""} · ${esc(String(p.activated_at||"").slice(0,10))}${p.hidden?" · hidden":""}</small></div>
+     <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")} · ${esc(String(p.activated_at||"").slice(0,10))}${p.hidden?" · hidden":""}</small></div>
      <button class="small ghost" data-remove="${esc(p.phone)}">Remove</button></div>`).join("")
     :'<p class="sub">No Premium members yet.</p>';
   document.querySelectorAll("[data-remove]").forEach(b=>b.onclick=guard(b,async()=>{
@@ -842,20 +835,6 @@ $("activate").onclick=guard($("activate"),async()=>{
   const j=await api({action:"activate",phone,...pay});
   alert("Verified ✅ Premium ⭐ active on "+j.phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));
   $("buyer-phone").value="";await refreshAfterAction();
-});
-$("make-code").onclick=guard($("make-code"),async()=>{
-  // The code is made FOR the buyer number above and sent to the server so
-  // it can be bound to that buyer; no number = no code.
-  const buyer=normalizePhone($("buyer-phone").value);
-  if(!buyer)
-    throw new Error("Enter the buyer's valid Nigerian WhatsApp number first (e.g. 0803 123 4567) — the code is made for that number.");
-  if($("activate-collected").checked&&!priceKnown)
-    throw new Error("Premium price is unknown — tap Refresh first, so the collected amount is never a stale default.");
-  const pay=validAmount($("activate-collected").checked,$("activate-amount").value);
-  if(!confirm("Generate an activation code for "+buyer+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+"?"))return;
-  const j=await api({action:"make-code",phone:buyer,buyerPhone:buyer,...pay});
-  $("new-code").textContent=j.code;$("new-code").hidden=false;$("code-note").hidden=false;
-  await refreshAfterAction();
 });
 for(const id of ["sponsored-price","sponsored-days","sponsored-slots"])
   $(id).addEventListener("input",()=>{sponsoredDirty=true;});
@@ -1004,7 +983,7 @@ async function loadAnalytics(){
     ["Premium ⭐",c.premium],["Free",c.free],["Conversion",c.conversionPct+"%"],["Hidden numbers",c.hidden],
     ["Male",c.male],["Female",c.female],["Gender unknown",c.genderUnknown],["Push subscribers",c.pushSubs],
     ["Downloads",c.downloads],["Downloads today",c.downloadsToday],["Downloads this week",c.downloadsWeek],
-    ["Unused codes",c.unusedCodes],["Used codes",c.usedCodes],["Paystack payments",a.paystack.payments+" ("+ngn(a.paystack.totalNgn)+")"],
+["Paystack payments",a.paystack.payments+" ("+ngn(a.paystack.totalNgn)+")"],
   ].map(([k,v])=>`<div class="kpi"><span>${esc(k.toUpperCase())}</span><b>${esc(typeof v==="number"?v.toLocaleString():v)}</b></div>`).join("");
   $("states-list").innerHTML=(a.states||[]).map(s=>`<div class="row"><b>${esc(s.city)}</b><span class="pill">${(Number(s.n)||0).toLocaleString()}</span></div>`).join("")||'<p class="sub">No contacts yet.</p>';
   const statRows=(title,rows)=>`<div class="row"><div><b>${esc(title)}</b><small>${(rows||[]).map(r=>esc(r.status||r.method)+": "+(Number(r.n)||0)).join(" · ")||"none"}</small></div></div>`;

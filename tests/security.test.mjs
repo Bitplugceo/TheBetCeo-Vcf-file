@@ -117,32 +117,17 @@ try{
   r=await login("SecretPin9","1.2.3.4","d1");
   assert.strictEqual(r.status,200,"login succeeds after ban expiry");
 
-  // Activation guessing: same scope/duration/status rules (155).
+  // Activation keys removed: guessing/redeeming grants nothing and
+  // creates no premium (direct Admin verify / Paystack / receipt only).
   env.PREMIUM_CODE="TBC-GOOD99";
   const activate=(code,ip,deviceId,phone="08031234567")=>
     premium({request:req({phone,code,deviceId},ip),env});
-  r=await activate("TBC-BAD111","5.5.5.5","a1");assert.strictEqual(r.status,403);
-  j=await r.json();assert.strictEqual(j.triesLeft,1);assert.strictEqual(j.locked,false);
-  r=await activate("TBC-BAD222","5.5.5.5","a1");assert.strictEqual(r.status,403);
-  j=await r.json();assert.strictEqual(j.locked,true);
-  r=await activate("TBC-GOOD99","5.5.5.5","a1");assert.strictEqual(r.status,429,
-    "correct code blocked while banned");
-  r=await activate("TBC-GOOD99","6.6.6.6","a1");assert.strictEqual(r.status,429,
-    "activation ban follows the device");
-  r=await activate("TBC-GOOD99","5.5.5.5","fresh-device");assert.strictEqual(r.status,200,
-    "clean device on shared IP can activate");
-  assert.ok(env.DB._db.prepare(
-    "SELECT phone FROM premium WHERE phone='+2348031234567'").get(),
-    "activation actually granted premium");
-  // Activation ban expiry.
-  await activate("TBC-BAD111","5.5.5.9","a2","08039876543");
-  r=await activate("TBC-BAD222","5.5.5.9","a2","08039876543");
-  assert.strictEqual((await r.json()).locked,true);
-  env.DB._db.prepare(
-    "UPDATE security_attempts SET locked_until=? WHERE kind='activation'")
-    .run(sqlTime(new Date(Date.now()-1000)));
-  r=await activate("TBC-GOOD99","5.5.5.9","a2","08039876543");
-  assert.strictEqual(r.status,200,"activation works after ban expiry");
+  r=await activate("TBC-BAD111","5.5.5.5","a1");assert.strictEqual(r.status,410);
+  r=await activate("TBC-GOOD99","5.5.5.5","a1");assert.strictEqual(r.status,410,
+    "even the old env code cannot activate");
+  assert.strictEqual(env.DB._db.prepare(
+    "SELECT phone FROM premium WHERE phone='+2348031234567'").get(),undefined,
+    "code attempt granted no premium");
   // IP hard lock: 10 wrong trials from one IP across rotating device
   // ids escalates to an IP ban even for a clean device.
   for(let i=0;i<10;i++)await login("wrong"+i,"8.8.8.8","rot-"+i);
@@ -150,9 +135,9 @@ try{
   assert.strictEqual(r.status,429,"IP hard-locked after 10 failures");
   r=await login("SecretPin9","7.7.7.7","clean-device");
   assert.strictEqual(r.status,200,"clean device on another IP unaffected");
-  // Alert rows logged for both kinds.
+  // Alert rows logged.
   const alertRows=env.DB._db.prepare(
     "SELECT kind,detail FROM security_events WHERE detail LIKE 'alert%'").all();
-  assert.ok(alertRows.length>=2,"alerts logged: "+JSON.stringify(alertRows));
+  assert.ok(alertRows.length>=1,"alerts logged: "+JSON.stringify(alertRows));
 }finally{stub.restore();}
 console.log("security tests pass");

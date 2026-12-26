@@ -26,7 +26,7 @@ try{
   // Ada task approve -> verified push to Ada only, VAPID verified (160)
   const mp4=new Uint8Array(1000);
   mp4.set([0,0,0,24],0);mp4.set([..."ftypisom"].map(c=>c.charCodeAt(0)),4);
-  const fd=new FormData();fd.append("phone","08031234567");fd.append("kind","status");
+  const fd=new FormData();fd.append("phone","08031234567");fd.append("kind","group");
   fd.append("proof",new File([mp4],"proof.mp4",{type:"video/mp4"}));
   let r=await task({request:new Request("https://x/api/task",
     {method:"POST",headers:{"cf-connecting-ip":"2.2.2.2"},body:fd}),env});
@@ -54,9 +54,13 @@ try{
     {"x-admin-token":token}),env});
   j=await r.json();assert.strictEqual(j.newlyVerified,false);
   assert.strictEqual(j.pushSent,0);assert.strictEqual(stub.calls.length,1);
-  // Code redeem (Bob) -> push to Bob, headers verified
+  // Activation keys removed: old code grants nothing; Diana verifies
+  // Bob directly in Admin -> push to Bob, headers verified.
   await env.DB.prepare("INSERT INTO premium_codes (code) VALUES ('TBC-TESTKEY123')").run();
   r=await premium({request:req({phone:"08039876543",code:"TBC-TESTKEY123",deviceId:"bob"}),env});
+  assert.strictEqual(r.status,410,"activation key redemption removed");
+  r=await admin({request:req({action:"activate",phone:"08039876543"},
+    {"x-admin-token":token}),env});
   j=await r.json();
   assert.strictEqual(j.premium,true);assert.strictEqual(j.verified,true);
   assert.strictEqual(j.newlyVerified,true);assert.strictEqual(j.pushSent,1);

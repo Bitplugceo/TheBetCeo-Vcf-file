@@ -375,7 +375,7 @@ export async function onRequest(ctx){
         if(!adminProof){
           if(proofPresented(body)){
             const st=await securityStatus(env,request,"activation",body.deviceId);
-            if(st.locked)return json({error:"Banned for 24 hours after 2 wrong activation keys. Message the owner on WhatsApp.",locked:true,lockedUntil:st.until},429);
+            if(st.locked)return json({error:"Banned for 24 hours after 2 wrong security proofs. Message the owner on WhatsApp.",locked:true,lockedUntil:st.until},429);
             if(!(await strictPhoneProof(env,phone,body))){
               const f=await recordFail(env,request,"activation",body.deviceId,phone);
               return json({error:"proof required",message:"Your gender is already saved. Message TheBetCeo on WhatsApp to change it.",triesLeft:f.triesLeft,locked:f.locked},403);
@@ -412,7 +412,7 @@ export async function onRequest(ctx){
       // a banned guesser cannot use a correct guess to slip past the ban.
       if(proofPresented(body)&&!adminProof){
         const st=await securityStatus(env,request,"activation",body.deviceId);
-        if(st.locked)return json({error:"Banned for 24 hours after 2 wrong activation keys. Message the owner on WhatsApp.",locked:true,lockedUntil:st.until},429);
+        if(st.locked)return json({error:"Banned for 24 hours after 2 wrong security proofs. Message the owner on WhatsApp.",locked:true,lockedUntil:st.until},429);
       }
       const proven=adminProof||(proofPresented(body)&&await strictPhoneProof(env,phone,body));
       if(!correcting){

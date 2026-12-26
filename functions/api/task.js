@@ -1,5 +1,5 @@
-// /api/task — earn Premium ⭐ free by task: post TheBetCeo on WhatsApp status
-// or in a group chat, upload a short screen-record proof. TheBetCeo reviews each
+// /api/task — earn Premium ⭐ free by task: share the link to at
+// least 2 WhatsApp group chats, upload a short screen-record proof. TheBetCeo reviews each
 // one in admin; approve = Premium forever + verified ✅ badge (automatic in
 // the vCard) + a proof code shown only to the uploader (claim token).
 // Proof video is private: R2 bucket binding PROOFS if bound, else chunked
@@ -246,7 +246,7 @@ export async function onRequest({request,env}){
     const phone=normalizePhone(form.get("phone"));
     if(!phone)return json({error:"Enter your WhatsApp number first."},400);
     const kind=String(form.get("kind")||"");
-    if(!["status","group"].includes(kind))return json({error:"Choose: posted on my status, or posted in a group chat."},400);
+    if(kind!=="group")return json({error:"Share the link to at least 2 WhatsApp group chats, then upload your screen-record proof."},400);
     if(await isPremium(env.DB,phone))return json({ok:true,premium:true,message:"Premium ⭐ already active on your number — verified ✅ badge is on."});
     await sweepStaleUploads(env);
     const pending=await env.DB.prepare(

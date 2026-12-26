@@ -14,7 +14,6 @@ import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 import {ensureReviewTables} from "./reviews.js";
 import {storedBytes} from "./profile-photo.js";
 import {issueDeviceToken,deviceCookie,revokeDeviceTokens,ensureDeviceTokens} from "./device-token.js";
-import {insertFreshActivationCode} from "./activation-code.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -70,7 +69,8 @@ async function ensureAdminOnce(db){
   try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN proof_data BLOB").run();}catch(e){}
   await db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
-  // Additive: activation code bound to its buyer at generation time.
+  // premium_codes now holds only internal ownership proof codes
+    // (never shown/typed); activation keys were removed 2026-12-26.
   try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN bound_phone TEXT").run();}catch(e){}
   // Additive: per-activation id so ticked revenue is keyed to THIS
   // activation and a retry after a mid-step failure records it once
@@ -88,7 +88,7 @@ async function ensureAdminOnce(db){
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_push_phone ON push_subscriptions(phone)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_requests_status ON premium_requests(status)").run();
 }
-// Revoke every proof/activation code for a phone (deactivate/remove,
+// Revoke every internal proof code for a phone (deactivate/remove,
 // Issue 80): old proof must never reactivate Premium for free.
 async function revokeCodes(db,phone){
   // Columns ensured once by ensureAdmin (Issue 100).
@@ -642,7 +642,7 @@ export async function onRequest({request,env}){
       await env.DB.prepare("UPDATE premium_requests SET status=?,decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'")
         .bind(body.action==="approve"?"approved":"rejected",phone).run();
       if(body.action==="reject")await notifyUserEvent(env,phone,
-        "Payment not approved yet ❌\nSend clear proof on WhatsApp, or earn Premium free by task.","/#premium");
+        "Payment not approved yet ❌\nUpload a clear receipt screenshot on the site, or earn Premium free by task.","/#premium");
       const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
       return json({ok:true,phone,premium:body.action==="approve",pendingCount:left?.n??0,
         revenueRecorded:rev.recorded,
@@ -1139,32 +1139,6 @@ export async function onRequest({request,env}){
         "UPDATE push_subscriptions SET phone=NULL WHERE endpoint=? AND phone='+2347069260719'")
         .bind(endpoint).run();
       return json({ok:true,applied:!!r.meta?.changes,untagged:!!r.meta?.changes});
-    }
-    if(body.action==="make-code"){
-      // Buyer binding: admin panel sends phone/buyerPhone — the code then
-      // redeems ONLY on that number (premium.js checks bound_phone). No
-      // buyer supplied = legacy unbound code; a supplied-but-invalid
-      // buyer is a 400 and creates nothing (no code, no revenue).
-      const buyerRaw=body.buyerPhone??body.phone;
-      const boundPhone=buyerRaw===undefined||buyerRaw===null||buyerRaw===""
-        ?null:normalizePhone(buyerRaw);
-      if(buyerRaw&&!boundPhone)
-        return json({error:"Enter the buyer's correct WhatsApp number — the code is made for that number."},400);
-      // Validate the tick first, then insert code + revenue in ONE
-      // batch (Issue 80): a failure can never leave a live code whose
-      // collected money is missing from the ledger, or vice versa.
-      const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
-      if(pay.error)return json({error:pay.error},400);
-      // Short TBC+5 single-use code (Diana 2026-12-26), always
-      // generatable: collisions retry, an old used/expired key that
-      // comes up again is reset fresh. Revenue ref is unique per
-      // generation so a recycled key never swallows collected money.
-      if(pay.collected)await ensureRevenueTables(env.DB);
-      const code=await insertFreshActivationCode(env.DB,boundPhone,
-        pay.collected?(c=>[env.DB.prepare(
-          "INSERT OR IGNORE INTO revenue_events (ref,kind,method,phone,ad_id,amount_ngn) VALUES (?,?,?,?,NULL,?)")
-          .bind(`code:${c}:${Date.now()}:${[...crypto.getRandomValues(new Uint8Array(4))].map(x=>x.toString(16).padStart(2,"0")).join("")}`,"premium","code",boundPhone,pay.amountNgn)]):null);
-      return json({code,boundPhone,paymentCollected:pay.collected,amountNgn:pay.amountNgn},201);
     }
     if(body.action==="change-code"){
       if(env.ADMIN_KEY||env.ADMIN_CODE)return json({error:"Admin PIN is set in Cloudflare secret ADMIN_KEY. Change it there (Pages > Settings > Variables and secrets), then redeploy."},400);

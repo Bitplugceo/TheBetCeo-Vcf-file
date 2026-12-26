@@ -1,4 +1,4 @@
-// Shared brute-force protection: admin password + activation keys.
+// Shared brute-force protection: admin password + security proofs.
 // 2 wrong trials -> 24h ban for that device (and IP when no device id).
 // Diana lifts via secure email/push unlock link, or Security section in
 // admin (other device).
@@ -104,7 +104,7 @@ export async function securityStatus(env,request,kind,deviceId){
 }
 async function alertOwner(env,kind,detail,unlockUrl){
   const title="🚨 TheBetCeo security alert";
-  const body="🚨 Security alert\n"+(kind==="admin"?"Someone is guessing your ADMIN password.":"Someone is guessing an ACTIVATION key.")
+  const body="🚨 Security alert\n"+(kind==="admin"?"Someone is guessing your ADMIN password.":"Someone is guessing a security proof.")
     +" They are banned for 24 hours."+(unlockUrl?" Tap to lift the ban if it was you.":"");
   let email="not-configured",push=0;
   if(env.RESEND_API_KEY){
