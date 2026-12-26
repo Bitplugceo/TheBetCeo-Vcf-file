@@ -98,7 +98,9 @@ export async function onRequest({request,env}){
       if(stmts.length){const res=await env.DB.batch(stmts);for(const r of res)inserted+=(r.meta&&r.meta.changes)||0;}
       return json({ok:true,received:list.length,inserted,duplicates:stmts.length-inserted,invalid});
     }
-    if(!(await authed(env,request)))return json({error:"login first"},401);
+    const ownerSecret=env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET;
+    if(!(await authed(env,request))&&!(ownerSecret&&["remove-contacts","search-contacts"].includes(body.action)))
+      return json({error:"login first"},401);
     if(body.action==="list"){
       const {results}=await env.DB.prepare(
         `SELECT p.phone,p.method,p.hidden,p.activated_at,c.name,c.city,c.gender,(SELECT code FROM premium_codes WHERE used_by=p.phone LIMIT 1) AS proof_code
@@ -178,7 +180,13 @@ export async function onRequest({request,env}){
     if(body.action==="remove-contacts"){
       // Diana's removal list: phones array or pasted text, one per line.
       const raw=Array.isArray(body.phones)?body.phones:String(body.text||"").split(/[\s,;]+/);
-      const phones=[...new Set(raw.map(x=>normalizePhone(x)).filter(Boolean))].slice(0,500);
+      let phones=[...new Set(raw.map(x=>normalizePhone(x)).filter(Boolean))].slice(0,500);
+      if(Array.isArray(body.names)&&body.names.length){
+        const wanted=new Set(body.names.map(n=>String(n).trim().toLowerCase()));
+        const {results}=await env.DB.prepare("SELECT name,phone FROM contacts").all();
+        const base=n=>String(n||"").replace(/^(?:✅\s*)+/,"").replace(/(?:\.TBC)+$/i,"").trim().toLowerCase();
+        phones=[...new Set([...phones,...results.filter(c=>wanted.has(base(c.name))).map(c=>c.phone)])];
+      }
       if(!phones.length)return json({error:"no valid numbers"},400);
       let removed=0;const notFound=[];
       for(const phone of phones){
