@@ -637,8 +637,8 @@ footer{padding:26px 5vw 38px}
       <div class="kicker">REMINDERS</div>
       <h2>Never miss new contacts</h2>
         <div class="warnbox" id="new-banner" role="status"></div>
-        <div class="actions"><button type="button" class="btn ghost" id="notify-btn">🔔 Notify me Mon, Wed &amp; Fri 8pm</button></div>
-        <p class="privacy" id="notify-note">New-contact reminders: Monday, Wednesday and Friday at 8pm (Nigeria time), when new contacts are waiting since your last download.</p>
+        <div class="actions"><button type="button" class="btn ghost" id="notify-btn" aria-pressed="false">🔔 Notifications: OFF — tap to turn ON</button></div>
+        <p class="privacy" id="notify-note">Installed app asks once on first open. Tap Allow on your phone and notifications turn on by themselves — new contacts Mon, Wed &amp; Fri 8pm, new Sponsored ads and free slots. You can turn them off here anytime.</p>
     </div></div>
   </section>
 
@@ -818,6 +818,24 @@ footer{padding:26px 5vw 38px}
           <button type="button" class="btn ghost" id="install-later">Maybe later</button>
         </div>
         <p class="install-note" id="install-note">On iPhone, open Share and choose Add to Home Screen.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notifications: installed app asks ONCE on first open; never again once on/subscribed (or after Later) -->
+  <div class="install-backdrop" id="notify-prompt" role="dialog" aria-modal="true" aria-labelledby="notify-prompt-title" style="z-index:31">
+    <div class="install-sheet">
+      <div class="install-head">
+        <div class="kicker">THEBETCEO 📲</div>
+        <h3 id="notify-prompt-title">🔔 Turn on notifications</h3>
+        <p>So you never miss new contacts, new Sponsored businesses and free ad slots — even when the app is closed.</p>
+      </div>
+      <div class="install-body">
+        <div class="install-actions">
+          <button type="button" class="btn" id="notify-prompt-allow">Allow notifications ✅</button>
+          <button type="button" class="btn ghost" id="notify-prompt-later">Maybe later</button>
+        </div>
+        <p class="install-note" id="notify-prompt-note">Your phone will ask you to tap <b>Allow</b> — that one tap is required by iPhone/Android, nobody can skip it. After that, notifications stay on by themselves. Turn them off anytime in Reminders / Profile settings.</p>
       </div>
     </div>
   </div>
@@ -1321,41 +1339,131 @@ footer{padding:26px 5vw 38px}
           body:JSON.stringify({...sub.toJSON(),phone:ph})});
       }catch(e){}
     };
-    async function enableNotify(){
-      const note=$("notify-note");
-      if(!("Notification" in window)){ note.textContent="This browser cannot show notifications. Add TheBetCeo 📲 to your Home Screen, then open it Mon, Wed & Fri after 8pm — new contacts will show here."; return; }
+    // ---------- notifications: auto-on for the installed app ----------
+    // Diana rule: installed app asks ONCE on first open, never again once
+    // on/subscribed (or after Maybe later). Browsers require the user's own
+    // Allow tap — that cannot be bypassed. If permission is already granted,
+    // subscribe/refresh silently on every open. Settings toggle (here +
+    // Profile) can turn off/on anytime; OFF is respected forever until the
+    // user turns it back on themselves.
+    const NOTIFY_OFF_KEY="tbc-notifications-off", NOTIFY_PROMPTED_KEY="tbc-notify-prompted-once";
+    const notificationsOff=()=>store.get(NOTIFY_OFF_KEY)==="1";
+    function updateNotifyToggle(on){
+      const btn=$("notify-btn"); if(!btn)return;
+      const perm=("Notification" in window)?Notification.permission:"unsupported";
+      const isOn=!!on&&!notificationsOff()&&perm==="granted";
+      btn.setAttribute("aria-pressed",isOn?"true":"false");
+      btn.textContent=isOn?"🔔 Notifications: ON ✅ — tap to turn OFF"
+        :notificationsOff()?"🔕 Notifications: OFF — tap to turn ON"
+        :perm==="denied"?"🔕 Notifications blocked — tap for help"
+        :"🔔 Notifications: OFF — tap to turn ON";
+      return isOn;
+    }
+    async function subscribePush(showConfirm){
+      const reg=await navigator.serviceWorker.ready;
+      const key=Uint8Array.from(atob("BFHLPNmVWJN72wrCXDoKBGwevINeYEGFhP6mCvY65f1NDLNcVuX1an254SsbdvEP7nsSmbBY3-3asdjAZ6N6EMU".replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+      let sub=await reg.pushManager.getSubscription();
+      if(sub){ const cur=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
+        if(!cur||cur.length!==key.length||cur.some((v,i)=>v!==key[i])){ await sub.unsubscribe(); sub=null; } }
+      if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+      const r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...sub.toJSON(),phone:myPhone()||undefined,refresh:true})});
+      if(!r.ok) throw new Error("server "+r.status);
+      store.set(NOTIFY_PROMPTED_KEY,"1"); // on/subscribed: never prompt again
+      updateNotifyToggle(true);
+      if(showConfirm){ try{ await reg.showNotification("TheBetCeo 📲",{body:"Notifications are ON ✅ New contacts, new Sponsored ads and free slots will reach you 🔥",icon:"/api/icon?size=192",tag:"notify-on-"+Date.now()}); }catch(e){} }
+      return true;
+    }
+    async function disableNotify(){
+      store.set(NOTIFY_OFF_KEY,"1"); store.set(NOTIFY_PROMPTED_KEY,"1");
       try{
-        if("serviceWorker" in navigator){
-          const reg=await navigator.serviceWorker.register("sw.js");
-          if(reg.periodicSync){
-            try{ await reg.periodicSync.register("new-contacts",{minInterval:12*60*60*1000}); }catch(e){}
-          }
+        if("serviceWorker" in navigator&&"PushManager" in window){
+          const reg=await navigator.serviceWorker.ready;
+          const sub=await reg.pushManager.getSubscription();
+          if(sub){ try{ await fetch("/api/subscribe",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({endpoint:sub.endpoint})}); }catch(e){}
+            await sub.unsubscribe(); }
         }
       }catch(e){}
-      const perm=await Notification.requestPermission();
-      store.set("bitplug-notify",perm);
-      let pushOk=false, pushErr="";
-      if(perm==="granted" && "serviceWorker" in navigator && "PushManager" in window){
-        try{
-          const reg=await navigator.serviceWorker.ready;
-          const key=Uint8Array.from(atob("BFHLPNmVWJN72wrCXDoKBGwevINeYEGFhP6mCvY65f1NDLNcVuX1an254SsbdvEP7nsSmbBY3-3asdjAZ6N6EMU".replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
-          let sub=await reg.pushManager.getSubscription();
-          if(sub){ const cur=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
-            if(!cur||cur.length!==key.length||cur.some((v,i)=>v!==key[i])){ await sub.unsubscribe(); sub=null; } }
-          if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-          const r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...sub.toJSON(),phone:myPhone()||undefined})});
-          pushOk=r.ok; if(!r.ok) pushErr="server "+r.status;
-          if(pushOk){ try{ await reg.showNotification("TheBetCeo 📲",{body:"Notifications are ON ✅ This is how Mon, Wed & Fri 8pm will look 🔥",icon:"/api/icon?size=192",tag:"notify-on-"+Date.now()}); }catch(e){} }
-        }catch(e){ pushErr=String(e&&e.message||e); }
-      }
-      note.textContent = perm!=="granted"
-        ? "Notifications not allowed. You can still open TheBetCeo 📲 Mon, Wed & Fri after 8pm — new contacts will show here."
-        : pushOk
-        ? "Notifications on ✅ Mon, Wed & Fri 8pm when new contacts are waiting. Real push is on — it will pop up Mon, Wed & Fri 8pm even when the app is closed."
-        : "Permission allowed, but push setup failed ("+pushErr+"). Close and reopen the app, then tap Notify again.";
-      checkNewContacts(true);
+      updateNotifyToggle(false);
+      $("notify-note").textContent="Notifications OFF. You will not get drop, Sponsored ad or slot alerts. Tap the button above anytime to turn them back ON.";
+      return false;
     }
-    $("notify-btn").addEventListener("click",enableNotify);
+    async function enableNotify(){
+      const note=$("notify-note");
+      if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
+        note.textContent="This browser cannot show notifications. Add TheBetCeo 📲 to your Home Screen, open the app, and notifications will ask once there.";
+        updateNotifyToggle(false); return false;
+      }
+      // Turning ON is the user's choice: clear any previous OFF first.
+      try{localStorage.removeItem(NOTIFY_OFF_KEY);}catch(e){}
+      try{
+        const reg=await navigator.serviceWorker.register("sw.js");
+        if(reg.periodicSync){ try{ await reg.periodicSync.register("new-contacts",{minInterval:12*60*60*1000}); }catch(e){} }
+      }catch(e){}
+      let perm=Notification.permission;
+      if(perm!=="granted") perm=await Notification.requestPermission();
+      store.set("bitplug-notify",perm);
+      if(perm!=="granted"){
+        store.set(NOTIFY_PROMPTED_KEY,"1"); // asked once — never auto-ask again
+        updateNotifyToggle(false);
+        note.textContent=perm==="denied"
+          ?"Notifications are blocked for this app. iPhone: Settings → Notifications → TheBetCeo 📲 → Allow. Android: Settings → Apps → TheBetCeo 📲 → Notifications → Allow. Then tap the button above."
+          :"Notifications not allowed yet. Tap the button above and choose Allow — that one tap is required by your phone.";
+        return false;
+      }
+      try{
+        await subscribePush(true);
+        note.textContent="Notifications ON ✅ New contacts Mon, Wed & Fri 8pm, new Sponsored businesses and free slots — even when the app is closed.";
+        checkNewContacts(true);
+        return true;
+      }catch(e){
+        updateNotifyToggle(false);
+        note.textContent="Permission allowed, but push setup failed ("+String(e&&e.message||e)+"). Close and reopen the app — it will subscribe by itself.";
+        return false;
+      }
+    }
+    // Settings toggle: ON -> tap turns OFF; OFF/blocked -> tap turns ON.
+    $("notify-btn").addEventListener("click",async()=>{
+      if(!notificationsOff()&&"Notification" in window&&Notification.permission==="granted"){
+        let hasSub=false;
+        try{ const reg=await navigator.serviceWorker.ready; hasSub=!!(await reg.pushManager.getSubscription()); }catch(e){}
+        if(hasSub){ await disableNotify(); return; }
+      }
+      await enableNotify();
+    });
+    function hideNotifyPrompt(){ const s=$("notify-prompt"); if(s)s.classList.remove("show"); }
+    $("notify-prompt-later").addEventListener("click",()=>{
+      store.set(NOTIFY_PROMPTED_KEY,"1"); // once only — never auto-ask again
+      hideNotifyPrompt();
+      updateNotifyToggle(false);
+    });
+    $("notify-prompt-allow").addEventListener("click",async()=>{
+      const ok=await enableNotify(); // this tap = user gesture for Allow
+      if(ok) hideNotifyPrompt();
+      else{
+        store.set(NOTIFY_PROMPTED_KEY,"1");
+        const n=$("notify-prompt-note");
+        if(n)n.innerHTML="Notifications were not allowed. You can turn them on anytime in <b>Reminders</b> below or <b>Profile settings</b> — we will not ask again.";
+        $("notify-prompt-allow").textContent="Close";
+        $("notify-prompt-allow").onclick=hideNotifyPrompt;
+      }
+    });
+    // First open of the INSTALLED app only: ask once. Waits for the setup
+    // wizard / other sheets so prompts never stack. Already granted ->
+    // subscribe silently (below) and never show this. OFF -> never show.
+    function maybeAutoNotifyPrompt(tries){
+      tries=tries||0;
+      try{
+        if(!installStandalone())return; // website: install sheet first, no notify prompt
+        if(notificationsOff()||store.get(NOTIFY_PROMPTED_KEY)==="1")return; // once only
+        if(store.get("bitplug-notify")){ store.set(NOTIFY_PROMPTED_KEY,"1"); return; } // already asked before (setup/old button)
+        if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
+        if(Notification.permission==="granted"){ store.set(NOTIFY_PROMPTED_KEY,"1"); return; } // on: never prompt
+        const busy=["setup-wizard","overlay","filebox","viewer","install-sheet","iphone-install"]
+          .some(id=>{const el=$(id);return el&&el.classList.contains("show");});
+        if(busy){ if(tries<60){ const t=setTimeout(()=>maybeAutoNotifyPrompt(tries+1),3000); if(t&&t.unref)t.unref(); } return; }
+        const sheet=$("notify-prompt"); if(sheet)sheet.classList.add("show");
+      }catch(e){}
+    }
     const channelShareBtn=$("channel-share-btn");
     if(channelShareBtn) channelShareBtn.addEventListener("click", async () => {
       const data={title:"TheBetCeo 📲",text:"Save contacts, get more WhatsApp status views 🔥",url:"https://thebetceo-vcf-file.pages.dev"};
@@ -1367,21 +1475,20 @@ footer{padding:26px 5vw 38px}
       try{ if(navigator.share) await navigator.share(data); else if(navigator.clipboard) { await navigator.clipboard.writeText(data.url); shareBtn.textContent="Link copied ✅"; } }catch(e){}
     });
     if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").then(async(reg)=>{
-      // Refresh this phone's push subscription on every open (permission
-      // already granted only): re-adding the Home Screen app creates a new
-      // subscription, and stale ones silently swallow broadcasts.
+      // Auto-on: permission already granted + not turned OFF -> subscribe /
+      // refresh silently on every open, never prompt again. Re-adding the
+      // Home Screen app creates a new subscription; stale ones swallow pushes.
       try{
-        if(!("PushManager" in window)||!("Notification" in window)||Notification.permission!=="granted")return;
-        await navigator.serviceWorker.ready;
-        const key=Uint8Array.from(atob("BFHLPNmVWJN72wrCXDoKBGwevINeYEGFhP6mCvY65f1NDLNcVuX1an254SsbdvEP7nsSmbBY3-3asdjAZ6N6EMU".replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
-        let sub=await reg.pushManager.getSubscription();
-        if(sub){const cur=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
-          if(!cur||cur.length!==key.length||cur.some((v,i)=>v!==key[i])){await sub.unsubscribe();sub=null;}}
-        if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-        await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},
-          body:JSON.stringify({...sub.toJSON(),phone:myPhone()||undefined,refresh:true})});
-      }catch(e){}
+        if(notificationsOff()){ updateNotifyToggle(false); return; }
+        if(!("PushManager" in window)||!("Notification" in window)){ updateNotifyToggle(false); return; }
+        if(Notification.permission!=="granted"){ updateNotifyToggle(false); return; }
+        await subscribePush(false);
+        const note=$("notify-note");
+        if(note)note.textContent="Notifications ON ✅ New contacts Mon, Wed & Fri 8pm, new Sponsored businesses and free slots — even when the app is closed.";
+      }catch(e){ updateNotifyToggle(false); }
     }).catch(()=>{}); }
+    updateNotifyToggle(false);
+    { const t=setTimeout(()=>maybeAutoNotifyPrompt(0),1200); if(t&&t.unref)t.unref(); }
     setTimeout(()=>checkNewContacts(false),1500);
 
 

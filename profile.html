@@ -125,6 +125,10 @@ img,video{max-width:100%}
     <a class="btn ghost" id="task-link" href="/#premium" hidden>Premium ⭐ / Earn free by task 🎁</a><script>try{if(localStorage.getItem("bitplug-premium")==="1")document.getElementById("task-link").remove();}catch(e){}</script>
     <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
     <div class="settings" id="settings">
+      <h2>🔔 Notifications</h2>
+      <p class="note">New contacts Mon, Wed &amp; Fri 8pm, new Sponsored businesses and free ad slots — even when the app is closed. The installed app asks once on first open; after your Allow tap they stay on by themselves.</p>
+      <button type="button" class="btn ghost" id="notify-toggle" aria-pressed="false">🔔 Notifications: OFF — tap to turn ON</button>
+      <p class="note" id="notify-status"></p>
       <div id="gender-settings" hidden>
       <div id="gender-prompt" class="gender-prompt">⚠️ Please add your gender below — so Male / Female downloads work perfectly.</div>
       <label for="settings-gender">Your gender</label>
@@ -228,16 +232,85 @@ img,video{max-width:100%}
     else $("proof-code").hidden=true;
   }
 
+  // Notifications settings toggle — same keys as main page. Auto-on:
+  // permission granted + not OFF -> subscribe silently, never prompt here.
+  var NOTIFY_OFF_KEY="tbc-notifications-off",NOTIFY_PROMPTED_KEY="tbc-notify-prompted-once";
+  function notificationsOff(){try{return localStorage.getItem(NOTIFY_OFF_KEY)==="1";}catch(e){return false;}}
+  function updateNotifyToggle(on){
+    var btn=$("notify-toggle");if(!btn)return;
+    var perm=("Notification" in window)?Notification.permission:"unsupported";
+    var isOn=!!on&&!notificationsOff()&&perm==="granted";
+    btn.setAttribute("aria-pressed",isOn?"true":"false");
+    btn.textContent=isOn?"🔔 Notifications: ON ✅ — tap to turn OFF"
+      :notificationsOff()?"🔕 Notifications: OFF — tap to turn ON"
+      :perm==="denied"?"🔕 Notifications blocked — tap for help"
+      :"🔔 Notifications: OFF — tap to turn ON";
+    return isOn;
+  }
+  async function subscribePushProfile(ph){
+    var reg=await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    var key=Uint8Array.from(atob("BFHLPNmVWJN72wrCXDoKBGwevINeYEGFhP6mCvY65f1NDLNcVuX1an254SsbdvEP7nsSmbBY3-3asdjAZ6N6EMU".replace(/-/g,"+").replace(/_/g,"/")),function(c){return c.charCodeAt(0);});
+    var sub=await reg.pushManager.getSubscription();
+    if(sub){var cur=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
+      if(!cur||cur.length!==key.length||cur.some(function(v,i){return v!==key[i];})){await sub.unsubscribe();sub=null;}}
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    var body=Object.assign({},sub.toJSON(),{refresh:true}); if(ph)body.phone=ph;
+    var r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+    if(!r.ok)throw new Error("server "+r.status);
+    try{localStorage.setItem(NOTIFY_PROMPTED_KEY,"1");}catch(e){}
+    updateNotifyToggle(true);
+    return reg;
+  }
   async function tagPush(ph){
     try{
+      if(notificationsOff()){updateNotifyToggle(false);return;}
       if(!("serviceWorker" in navigator)||!("PushManager" in window))return;
-      if(!("Notification" in window)||Notification.permission!=="granted")return;
-      var reg=await navigator.serviceWorker.register("sw.js");
-      var sub=await reg.pushManager.getSubscription();if(!sub)return;
-      await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},
-        body:JSON.stringify(Object.assign({},sub.toJSON(),{phone:ph}))});
-    }catch(e){}
+      if(!("Notification" in window)||Notification.permission!=="granted"){updateNotifyToggle(false);return;}
+      await subscribePushProfile(ph); // auto subscribe/refresh, no prompt
+    }catch(e){updateNotifyToggle(false);}
   }
+  $("notify-toggle").addEventListener("click",async function(){
+    var st=$("notify-status");
+    try{
+      if(!notificationsOff()&&"Notification" in window&&Notification.permission==="granted"
+         &&"serviceWorker" in navigator&&"PushManager" in window){
+        var reg0=await navigator.serviceWorker.ready;
+        var sub0=await reg0.pushManager.getSubscription();
+        if(sub0){ // turn OFF
+          try{localStorage.setItem(NOTIFY_OFF_KEY,"1");localStorage.setItem(NOTIFY_PROMPTED_KEY,"1");}catch(e){}
+          try{await fetch("/api/subscribe",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({endpoint:sub0.endpoint})});}catch(e){}
+          await sub0.unsubscribe();
+          updateNotifyToggle(false);
+          st.textContent="Notifications OFF. Tap above anytime to turn them back ON.";
+          return;
+        }
+      }
+      if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
+        st.textContent="This browser cannot show notifications. Open the installed TheBetCeo 📲 app and turn them on there.";
+        return;
+      }
+      try{localStorage.removeItem(NOTIFY_OFF_KEY);}catch(e){}
+      var perm=Notification.permission;
+      if(perm!=="granted")perm=await Notification.requestPermission();
+      try{localStorage.setItem(NOTIFY_PROMPTED_KEY,"1");}catch(e){}
+      if(perm!=="granted"){
+        updateNotifyToggle(false);
+        st.textContent=perm==="denied"
+          ?"Notifications are blocked for this app. iPhone: Settings → Notifications → TheBetCeo 📲 → Allow. Android: Settings → Apps → TheBetCeo 📲 → Notifications → Allow. Then tap above."
+          :"Notifications not allowed yet. Tap above and choose Allow — that one tap is required by your phone.";
+        return;
+      }
+      var reg=await subscribePushProfile(storedPhone()||ownPhone()||"");
+      st.textContent="Notifications ON ✅ New contacts, Sponsored ads and free slots will reach you.";
+      try{await reg.showNotification("TheBetCeo 📲",{body:"Notifications are ON ✅",icon:"/api/icon?size=192",tag:"notify-on-"+Date.now()});}catch(e){}
+    }catch(e){
+      updateNotifyToggle(false);
+      st.textContent="Push setup failed ("+String(e&&e.message||e)+"). Close and reopen the app — it will subscribe by itself.";
+    }
+  });
+  updateNotifyToggle(false);
+  tagPush(storedPhone()||ownPhone()||"");
   async function load(){
     if(polling||document.visibilityState==="hidden")return;
     var ph=normalizePhone($("profile-phone").value)||storedPhone();
