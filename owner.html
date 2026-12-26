@@ -22,16 +22,16 @@
   var unlock=new URLSearchParams(location.search).get("unlock");
   var standalone=false;
   try{standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);}catch(e){}
-  // Installed owner app (or a secure lift link): go straight to the full
-  // site in owner mode. /owner stays the saved Home Screen address, so
-  // every launch re-sets the flag inside the app's own storage — iPhone
-  // apps do not share Safari's localStorage, which is why the star was lost.
-  if(standalone||unlock){
+  // /owner ALWAYS opens the full site in owner mode (⭐ Admin, never
+  // Contact owner) — browser tab and installed app alike. The ?owner=1
+  // address is what Add to Home Screen saves, and the flag above is
+  // re-set in the app's own storage on every launch, so the star
+  // persists even after in-app navigation drops the query.
+  // Only /owner?install=1 stays here, for the install instructions.
+  var install=new URLSearchParams(location.search).get("install")==="1";
+  if(!install){
     location.replace("/?owner=1"+(unlock?"&unlock="+encodeURIComponent(unlock):""));
   }
-  // In a browser tab we stay on /admin on purpose: iPhone Add to Home
-  // Screen saves THIS address, not the manifest start_url. Redirecting
-  // instantly made the phone save the normal page instead.
 })();
 </script>
 <style>
@@ -49,7 +49,7 @@
   <img src="/api/icon?size=192" alt="Contact Gain logo">
   <h1>TheBetCeo ⭐ Admin</h1>
   <p>Your personal owner app — the full site, with <b>⭐ Admin</b> at the top instead of Contact owner.</p>
-  <p><b>Install it from this exact page:</b></p>
+  <p><b>To install:</b> open the owner app, then Share → Add to Home Screen from there — or install from this page:</p>
   <ol>
     <li>Tap <b>Share</b> ⬆️ below</li>
     <li>Tap <b>Add to Home Screen</b></li>

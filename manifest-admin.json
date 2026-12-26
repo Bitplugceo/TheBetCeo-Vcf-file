@@ -1,7 +1,7 @@
 {
   "name": "TheBetCeo ⭐ Admin",
   "short_name": "TheBetCeo ⭐ Admin",
-  "start_url": "/owner",
+  "start_url": "/?owner=1",
   "scope": "/",
   "display": "standalone",
   "background_color": "#063f3a",
