@@ -8,6 +8,7 @@ import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {securityStatus,recordFail,clearFails,rateLimited,sha256} from "./security.js";
 import {activatePremiumAndNotify,VERIFIED_MESSAGE} from "./verified.js";
 import {getSettings} from "./settings.js";
+import {notifyOwner} from "./notify.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(!env.DB) return json({error:"database not bound yet"},503);
@@ -45,7 +46,9 @@ export async function onRequest({request,env}){
       if(await rateLimited(env,request,"premium-request",10,3600)) return json({error:"too many requests, try again later"},429);
       if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
       const ex=await env.DB.prepare("SELECT id FROM premium_requests WHERE phone=? AND status='pending'").bind(phone).first();
-      if(!ex) await env.DB.prepare("INSERT INTO premium_requests (phone) VALUES (?)").bind(phone).run();
+      if(!ex){await env.DB.prepare("INSERT INTO premium_requests (phone) VALUES (?)").bind(phone).run();
+        await notifyOwner(env,{key:`premium-request:${phone}:${new Date().toISOString().slice(0,10)}`,
+          body:"New Premium ⭐ payment waiting ⏳\nCheck the proof and approve in Admin.",url:"/owner"});}
       return json({ok:true,pending:true});
     }
     if(body.action==="hide"||body.action==="show"){

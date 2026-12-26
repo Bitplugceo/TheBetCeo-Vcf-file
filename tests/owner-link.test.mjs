@@ -21,7 +21,7 @@ function run({ search = '', pathname = '/', standalone = false, stored = false, 
   const titleEl = { content: '' };
   const ctx = {
     URLSearchParams, console,
-    location: { search, pathname },
+    location: { search, pathname }, history:{replaceState:(a,b,u)=>{ctx.__replaced=u;}},
     navigator: { standalone },
     localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
     document: {
@@ -52,11 +52,26 @@ assert.equal(r.store['tbc-owner-mode'], '1');
 assert.equal(r.manifestEl.href, 'manifest-admin.json');
 assert.match(r.title, /⭐ Admin/);
 
-// /owner and /admin always open full site owner mode (install page only on ?install=1)
-assert.match(owner, /if\(!install\)\{\s*location\.replace\("\/\?owner=1"/);
-assert.match(owner, /install.*==="1"/);
-assert.match(admin, /location\.replace\("\/\?owner=1"/);
-assert.doesNotMatch(admin, /location\.replace\("\/owner"/);
-// Installed app launches straight into owner mode
-assert.equal(manifest.start_url, '/?owner=1');
+// PERMANENT home-screen fix: /owner serves the site directly (middleware,
+// no redirect), so iOS saves /owner + admin title/manifest. Installed app
+// storage is separate from Safari, so pathname itself must carry owner mode.
+const mw = read('functions/_middleware.js');
+assert.match(mw, /url\.pathname==="\/owner"/);
+assert.match(mw, /manifest-admin\.json/);
+assert.match(mw, /apple-mobile-web-app-title" content="TheBetCeo ⭐ Admin"/);
+assert.doesNotMatch(owner, /location\.replace/, 'owner install page never redirects');
+assert.match(owner, /href="\/owner"/);
+assert.match(admin, /location\.replace\("\/owner"/);
+// ?owner=1 rewrites address bar to /owner before Add to Home Screen
+assert.match(index, /history\.replaceState\(null,"","\/owner"/);
+// Installed app launches /owner itself; distinct id from normal app
+assert.equal(manifest.start_url, '/owner');
+assert.equal(manifest.id, '/owner');
+assert.equal(manifest.scope, '/');
+const normal = JSON.parse(read('manifest.json'));
+assert.equal(normal.start_url, '/');assert.notEqual(normal.id, manifest.id);
+// README link + install steps
+const readme = read('README.md');
+assert.match(readme, /thebetceo-vcf-file\.pages\.dev\/owner/);
+assert.match(readme, /delete any old TheBetCeo icon/i);
 console.log('owner-link.test.mjs OK');

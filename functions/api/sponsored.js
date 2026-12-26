@@ -7,6 +7,7 @@
 import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {notifyUserEvent} from "./verified.js";
+import {notifySlotFree,notifyOwner} from "./notify.js";
 import {getSettings} from "./settings.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_AD_IMAGE=600*1024;
@@ -57,8 +58,13 @@ export async function sweepExpired(env){
   for(const ad of results){
     const r=await env.DB.prepare(
       "UPDATE sponsored_ads SET status='expired',expired_notified=1 WHERE id=? AND status='live'").bind(ad.id).run();
-    if(r.meta?.changes)await notifyUserEvent(env,ad.phone,
-      `Sponsored ⭐ finished\nYour ad “${ad.business}” has ended and left the top of the page. Apply again to come back.`,"/#sponsored");
+    if(r.meta?.changes){
+      await notifyUserEvent(env,ad.phone,
+        `Sponsored ⭐ finished\nYour ad “${ad.business}” has ended and left the top of the page. Apply again to come back.`,"/#sponsored");
+      const cfg=await sponsoredSettings(env.DB);
+      const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
+      await notifySlotFree(env,{key:`slot-free:expired:${ad.id}`,slotsLeft:cfg.maxSlots-(left?.n||0),maxSlots:cfg.maxSlots});
+    }
   }
   return results.length;
 }
@@ -193,6 +199,8 @@ export async function onRequest({request,env}){
     const ins=await env.DB.prepare(
       "INSERT INTO sponsored_ads (phone,business,ad_text,image_mime,image_data,price_ngn,days) VALUES (?,?,?,?,?,?,?)")
       .bind(phone,business,adText,mime,bytes,settings.priceNgn,settings.days).run();
+    await notifyOwner(env,{key:`ad-apply:${ins.meta?.last_row_id}`,
+      body:`New Sponsored ⭐ application ⏳\n“${business}” wants the top — check payment and approve in Admin.`,url:"/owner"});
     return json({ok:true,id:ins.meta?.last_row_id,status:"pending",
       priceNgn:settings.priceNgn,days:settings.days,
       message:`Application received ✅ Pay ₦${settings.priceNgn.toLocaleString("en-NG")} (OPay below or Paystack), send proof on WhatsApp — TheBetCeo approves and your ad goes to the very top for ${settings.days===7?"a week":settings.days+" days"}.`},201);

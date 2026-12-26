@@ -3,6 +3,7 @@
 // notification to their own subscribed phone + a message the page can show
 // live / on next open. Never activate silently again.
 import {sendUserPush} from "./send-push.js";
+import {notifyOwner} from "./notify.js";
 
 export const VERIFIED_TITLE="TheBetCeo 📲";
 export const VERIFIED_BODY="You have been verified ✅\nPremium ⭐ is now active forever. Download anytime, any state, Male/Female.";
@@ -28,6 +29,8 @@ export async function activatePremiumAndNotify(env,phone,method){
   let pushSent=0;
   if(newly){
     try{pushSent=await sendUserPush(env,phone,{title:VERIFIED_TITLE,body:EVENT_BODY[method]||VERIFIED_BODY,url:"/profile"});}catch(e){}
+    await notifyOwner(env,{key:`premium-new:${phone}`,
+      body:"New Premium ⭐ member verified ✅\nOpen Admin to see your members and money.",url:"/owner"});
   }
   return {newlyVerified:newly,pushSent,verified:true,message:VERIFIED_MESSAGE};
 }

@@ -9,6 +9,7 @@ import {ensureTaskTables,deleteProof} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired} from "./sponsored.js";
 import {getSettings,saveSettings} from "./settings.js";
+import {notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -215,12 +216,9 @@ export async function onRequest({request,env}){
     if(body.action==="broadcast-push"){
       const text=String(body.text||"").trim().slice(0,180);
       if(!text)return json({error:"Write the notification first"},400);
-      if(!env.SEND_SECRET)return json({error:"Push sender secret not set"},503);
-      const r=await fetch(new URL("/api/send-push",request.url),{method:"POST",
-        headers:{"content-type":"application/json","x-send-secret":env.SEND_SECRET},
-        body:JSON.stringify({body:text,premiumOnly:!!body.premiumOnly})});
-      const j=await r.json().catch(()=>({}));
-      if(!r.ok)return json({error:j.error||"push failed"},502);
+      const j=await notifyBroadcast(env,{key:`admin-broadcast:${Date.now()}:${Math.random().toString(36).slice(2,8)}`,
+        audience:body.premiumOnly?"premium":"all",body:text,url:"/"});
+      if(j.error)return json({error:j.error},502);
       return json({ok:true,sent:j.sent||0,subscriptions:j.subscriptions||0});
     }
     if(body.action==="list"){
@@ -355,6 +353,9 @@ export async function onRequest({request,env}){
       const cfg=await sponsoredSettings(env.DB);
       const ends=on?new Date(Date.now()+(cfg.days||7)*864e5).toISOString().slice(0,19).replace("T"," "):null;
       await env.DB.prepare("UPDATE sponsored_settings SET preview_full=?,preview_ends_at=? WHERE id=1").bind(on,ends).run();
+      if(!on){const live=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
+        await notifySlotFree(env,{key:`slot-free:preview-live:${Date.now()}`,
+          slotsLeft:cfg.maxSlots-(live?.n||0),maxSlots:cfg.maxSlots});}
       return json({ok:true,previewFull:!!on,previewEndsAt:ends});
     }
     if(body.action==="sponsored-example"){
@@ -379,7 +380,9 @@ export async function onRequest({request,env}){
           .bind(ends,ad.id).run();
         const pushSent=await notifyUserEvent(env,ad.phone,
           `Sponsored ⭐ is LIVE\nYour ad \u201c${ad.business}\u201d is now at the very top of TheBetCeo 📲 for ${days===7?"a week":days+" days"}.`,"/#sponsored");
-        return json({ok:true,id:ad.id,status:"live",endsAt:ends,pushSent});
+        const nowLive=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
+        const broadcast=await notifyNewAdLive(env,{...ad,ends_at:ends},{liveCount:nowLive?.n||0,maxSlots:cfg.maxSlots});
+        return json({ok:true,id:ad.id,status:"live",endsAt:ends,pushSent,broadcast});
       }
       if(body.action==="sponsored-reject"){
         if(ad.status!=="pending")return json({error:"not waiting"},409);
@@ -401,10 +404,16 @@ export async function onRequest({request,env}){
           .bind(ends,ad.id).run();
         const pushSent=await notifyUserEvent(env,ad.phone,
           `Sponsored ⭐ extended\nYour ad \u201c${ad.business}\u201d stays at the top until ${ends.slice(0,10)}.`,"/#sponsored");
+        if(ad.status!=="live"){const nowLive=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
+          await notifyNewAdLive(env,{...ad,ends_at:ends},{liveCount:nowLive?.n||0,maxSlots:cfg.maxSlots});}
         return json({ok:true,id:ad.id,status:"live",endsAt:ends,pushSent});
       }
       // remove
+      const wasLive=ad.status==="live";
       await env.DB.prepare("UPDATE sponsored_ads SET status='removed',decided_at=datetime('now') WHERE id=?").bind(ad.id).run();
+      if(wasLive){const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
+        await notifySlotFree(env,{key:`slot-free:removed:${ad.id}:${Date.now()}`,
+          slotsLeft:cfg.maxSlots-(left?.n||0),maxSlots:cfg.maxSlots});}
       const pushSent=await notifyUserEvent(env,ad.phone,
         `Sponsored ⭐ removed\nYour ad \u201c${ad.business}\u201d has left the top of the page. Message TheBetCeo on WhatsApp if this is a mistake.`,"/#sponsored");
       return json({ok:true,id:ad.id,status:"removed",pushSent});

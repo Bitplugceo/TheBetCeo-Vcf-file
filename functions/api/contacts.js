@@ -4,6 +4,8 @@ const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue",
 const OWNER="+2347069260719";
 import {rateLimited} from "./security.js";
 import {getSettings,dropTimesFrom} from "./settings.js";
+import {notifyBroadcast} from "./notify.js";
+import {maybeNotifyTick} from "./notify-cron.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 // Every saved/downloaded name: exactly one .TBC suffix, verified badge
 // AFTER the name (Name ✅.TBC). Strips repeated ✅ / .TBC, never doubles.
@@ -40,7 +42,7 @@ export async function onRequest(ctx){
   const url=new URL(request.url);
   try{
     await ensureTables(env.DB);
-    if(request.method==="GET"){
+    if(request.method==="GET"){ maybeNotifyTick(env,ctx);
       const action=url.searchParams.get("action")||"count";
       const state=url.searchParams.get("state")||"all";
       if(state!=="all"&&!STATES.includes(state)) return json({error:"bad state"},400);
@@ -113,12 +115,10 @@ export async function onRequest(ctx){
       try{ await env.DB.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES (?,?,?,?)").bind(name,phone,city,gender).run(); }
       catch(e){ if(/UNIQUE|constraint/i.test(String(e?.message||e))) return json({error:"exists"},409); throw e; }
       // Premium instant notification: new contact just joined
-      if(env.SEND_SECRET){
-        const p=fetch(new URL("/api/send-push",request.url),{method:"POST",
-          headers:{"content-type":"application/json","x-send-secret":env.SEND_SECRET},
-          body:JSON.stringify({premiumOnly:true,body:"New contact just joined 🔥\nPremium: download anytime, no waiting"})}).catch(()=>{});
-        if(ctx.waitUntil) ctx.waitUntil(p); else await p;
-      }
+      // (deduped to one push per 10 minutes so a rush never spams).
+      const p=notifyBroadcast(env,{key:`new-contact-premium:${Math.floor(Date.now()/600e3)}`,
+        audience:"premium",body:"New contact just joined 🔥\nPremium: download anytime, no waiting",url:"/#download"}).catch(()=>{});
+      if(ctx.waitUntil)ctx.waitUntil(p);else await p;
       return json({ok:true},201);
     }
     return json({error:"method not allowed"},405);

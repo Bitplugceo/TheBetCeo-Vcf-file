@@ -28,10 +28,8 @@
   // re-set in the app's own storage on every launch, so the star
   // persists even after in-app navigation drops the query.
   // Only /owner?install=1 stays here, for the install instructions.
-  var install=new URLSearchParams(location.search).get("install")==="1";
-  if(!install){
-    location.replace("/?owner=1"+(unlock?"&unlock="+encodeURIComponent(unlock):""));
-  }
+  // No redirect: /owner itself is the owner app (middleware serves the
+  // full site there). This page is only the ?install=1 instructions.
 })();
 </script>
 <style>
@@ -49,14 +47,14 @@
   <img src="/api/icon?size=192" alt="Contact Gain logo">
   <h1>TheBetCeo ⭐ Admin</h1>
   <p>Your personal owner app — the full site, with <b>⭐ Admin</b> at the top instead of Contact owner.</p>
-  <p><b>To install:</b> open the owner app, then Share → Add to Home Screen from there — or install from this page:</p>
+  <p><b>To install:</b> open the owner app, then Share → Add to Home Screen from there (the address must say /owner):</p>
   <ol>
     <li>Tap <b>Share</b> ⬆️ below</li>
     <li>Tap <b>Add to Home Screen</b></li>
     <li>Name shows <b>TheBetCeo ⭐ Admin</b> — tap <b>Add</b></li>
   </ol>
   <p class="small">Already have an old TheBetCeo icon without the star? Delete that icon first, then add this one — the old one opens the normal site.</p>
-  <a class="btn" href="/?owner=1">Open owner app now ⭐</a>
+  <a class="btn" href="/owner">Open owner app now ⭐</a>
 </main>
 </body>
 </html>

@@ -8,6 +8,7 @@ import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
 import {getSettings} from "./settings.js";
+import {notifyOwner} from "./notify.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_BYTES=15*1024*1024; // 15MB short screen record
 const TYPES={"video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","video/x-m4v":"m4v"};
@@ -98,6 +99,8 @@ export async function onRequest({request,env}){
       await env.DB.prepare("DELETE FROM task_chunks WHERE sub_id=?").bind(id).run().catch(()=>{});
       return json({error:"Upload failed, try again."},500);
     }
+    await notifyOwner(env,{key:`task-new:${id}`,
+      body:"New earn-by-task proof 🎬\nWatch it in Admin and approve or reject.",url:"/owner"});
     return json({ok:true,status:"pending",claim,
       message:"Proof received ⏳ TheBetCeo will review it. If approved, Premium ⭐ + verified ✅ badge start automatically — come back here and tap Check my task."},201);
   }catch(e){return json({error:"server error"},500);}

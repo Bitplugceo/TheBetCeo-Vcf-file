@@ -39,12 +39,12 @@ export async function encryptPayload(sub,payload){
 // Push to ONE user's own subscribed phone(s), tagged with their WhatsApp
 // number when they turned notifications on. Used for the immediate
 // "You have been verified ✅" message the moment Diana approves them.
-export async function sendUserPush(env,phone,{title,body,url}){
+export async function sendUserPush(env,phone,{title,body,url,tag}){
   if(!env.DB||!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY||!phone)return 0;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   try{await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
   const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE phone=?").bind(phone).all();
-  const payload=JSON.stringify({title,body,url:url||"/#premium"});
+  const payload=JSON.stringify({title,body,url:url||"/#premium",tag:tag||undefined});
   let sent=0;
   for(const sub of results){
     try{
@@ -63,31 +63,22 @@ export async function sendUserPush(env,phone,{title,body,url}){
 export async function sendOwnerPush(env,{title,body,url}){
   return sendUserPush(env,"+2347069260719",{title,body,url:url||"/admin"});
 }
-export async function onRequest({request,env}){
-  if(request.method!=="POST") return json({error:"method not allowed"},405);
-  if(!env.DB) return json({error:"database not bound yet"},503);
-  let body={}; try{body=await request.json();}catch{}
+
+// Broadcast to everyone (audience "all") or Premium members only
+// (audience "premium"). Returns {sent,failed,removed,subscriptions}.
+export async function sendBroadcastPush(env,{audience="all",title,body,url,tag}={}){
+  if(!env.DB||!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY)return {sent:0,failed:0,removed:0,subscriptions:0,configured:false};
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-  const cnt=await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first();
-  const configured=Boolean(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY&&env.SEND_SECRET);
-  if(body.dry) return json({dry:true,configured,subscriptions:cnt?.n??0});
-  if(!configured) return json({error:"push secrets not set yet",configured:false,subscriptions:cnt?.n??0},503);
-  if(request.headers.get("x-send-secret")!==env.SEND_SECRET) return json({error:"unauthorized"},401);
-  const contacts=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts").first().catch(()=>({n:0}));
-  const payload=JSON.stringify({
-    title:"TheBetCeo 📲",
-    body:body.body||"New contacts are ready\nDownload is now available for everyone",
-    url:"/#download"
-  });
+  try{await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
   let results;
-  if(body.premiumOnly){
+  if(audience==="premium"){
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium (phone TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0, method TEXT, activated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-    try{await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
     ({results}=await env.DB.prepare("SELECT s.endpoint,s.p256dh,s.auth FROM push_subscriptions s JOIN premium p ON p.phone=s.phone").all());
   }else{
     ({results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions").all());
   }
-  let sent=0,failed=0,removed=0; const statuses=[];
+  const payload=JSON.stringify({title:title||"TheBetCeo 📲",body,url:url||"/",tag:tag||undefined});
+  let sent=0,failed=0,removed=0;const statuses=[];
   for(const sub of results){
     const host=(()=>{try{return new URL(sub.endpoint).host}catch{return "bad"}})();
     try{
@@ -99,8 +90,24 @@ export async function onRequest({request,env}){
       const respText=(await r.text().catch(()=>"")).slice(0,200);
       statuses.push({host,status:r.status,resp:respText});
       if(r.status===404||r.status===410){await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(sub.endpoint).run();removed++;}
-      else if(r.ok||r.status===201) sent++; else failed++;
+      else if(r.ok||r.status===201)sent++;else failed++;
     }catch(e){failed++;statuses.push({host,status:0,resp:String(e).slice(0,200)});}
   }
-  return json({ok:true,sent,failed,removed,subscriptions:results.length,statuses});
+  return {sent,failed,removed,subscriptions:results.length,statuses,configured:true};
+}
+export async function onRequest({request,env}){
+  if(request.method!=="POST") return json({error:"method not allowed"},405);
+  if(!env.DB) return json({error:"database not bound yet"},503);
+  let body={}; try{body=await request.json();}catch{}
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  const cnt=await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first();
+  const configured=Boolean(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY&&env.SEND_SECRET);
+  if(body.dry) return json({dry:true,configured,subscriptions:cnt?.n??0});
+  if(!configured) return json({error:"push secrets not set yet",configured:false,subscriptions:cnt?.n??0},503);
+  if(request.headers.get("x-send-secret")!==env.SEND_SECRET) return json({error:"unauthorized"},401);
+  const r=await sendBroadcastPush(env,{audience:body.premiumOnly?"premium":"all",
+    title:body.title||"TheBetCeo 📲",
+    body:body.body||"New contacts are ready\nDownload is now available for everyone",
+    url:body.url||"/#download",tag:body.tag});
+  return json({ok:true,sent:r.sent,failed:r.failed,removed:r.removed,subscriptions:r.subscriptions,statuses:r.statuses});
 }

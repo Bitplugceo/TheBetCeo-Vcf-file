@@ -18,7 +18,7 @@ self.addEventListener('push', (e) => {
     body: data.body || 'New contacts are ready\nDownload is now available for everyone',
     icon: '/api/icon?size=192',
     badge: '/api/icon?size=192',
-    tag: 'new-contacts-' + Date.now(), renotify: true, silent: false,
+    tag: data.tag || ('tbc-' + Date.now()), renotify: true, silent: false,
     data:{url:data.url||'./#download'}
   }));
 });
