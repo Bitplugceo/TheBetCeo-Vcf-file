@@ -309,10 +309,13 @@ assert.strictEqual(premiumRow("+2348036660001"),undefined,"old key granted no pr
   rr=await contacts({request:get("https://x/api?action=count"),env:env2});
   j=await rr.json();assert.strictEqual(j.count,6);assert.strictEqual(j.waitingCount,0);
 }
-// Logo splash (Diana): main/profile/admin/owner, minimum 2 seconds, then hides when DOM ready
+// Logo splash (Diana): main/profile/owner only (NO splash on admin panel), minimum 2 seconds, then hides when DOM ready
 {
   const fs=await import("node:fs");
-  for(const f of ["index.html","profile.html","admin-panel.html","owner.html"]){
+  const adminHtml=fs.readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
+  assert.ok(!adminHtml.includes('id="tbc-splash"'),"admin panel must have NO splash");
+  assert.ok(!adminHtml.includes('tbc-splash-spin'),"admin panel must have NO splash spinner");
+  for(const f of ["index.html","profile.html","owner.html"]){
     const h=fs.readFileSync(new URL("../"+f,import.meta.url),"utf8");
     assert.ok(h.includes('id="tbc-splash"'),f+" splash");
     assert.ok(h.includes('/api/icon?size=192'),f+" logo");

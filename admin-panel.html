@@ -74,16 +74,6 @@ button:disabled{opacity:.55;cursor:wait}
 </style>
 </head>
 <body>
-<div id="tbc-splash" role="status" aria-label="Loading TheBetCeo" style="position:fixed;inset:0;z-index:2147483647;background:linear-gradient(160deg,#04231f,#063f3a 55%,#0a7a5c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;padding:24px">
-<img src="/api/icon?size=192" alt="Contact Gain logo" width="112" height="112" style="width:112px;height:112px;border-radius:28px;box-shadow:0 18px 50px rgba(0,0,0,.35)">
-<div style="font-size:26px;font-weight:900">TheBetCeo 📲</div>
-<div aria-hidden="true" style="width:38px;height:38px;border-radius:50%;border:4px solid rgba(255,255,255,.28);border-top-color:#f5c542;animation:tbc-splash-spin .8s linear infinite"></div>
-<div style="font-size:16px;font-weight:800;opacity:.92">Loading…</div>
-<style>@keyframes tbc-splash-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#tbc-splash [aria-hidden]{animation:none!important}}</style>
-</div>
-<noscript><style>#tbc-splash{display:none!important}</style></noscript>
-<script>(function(){var start=Date.now(),done=false,ready=false;function hide(){if(done)return;done=true;var s=document.getElementById("tbc-splash");if(s)s.remove();}function maybe(){if(!ready||done)return;var wait=2000-(Date.now()-start);if(wait>0)setTimeout(maybe,wait);else hide();}function onReady(){ready=true;maybe();}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",onReady,{once:true});else onReady();setTimeout(onReady,4000);})();</script>
-
 <div class="lock-wrap" id="login-card"><div class="lock-card"><button type="button" class="lock-close" id="lock-close" aria-label="Close">✕</button>
   <h1>🔒 TheBetCeo ⚡</h1>
   <p class="sub" style="margin-bottom:6px">Enter PIN to unlock</p>

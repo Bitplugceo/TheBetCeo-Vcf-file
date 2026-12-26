@@ -11,10 +11,11 @@ Premium; counts stay 60s edge-cached keyed by states+premiumOnly;
 amount downloads ask D1 only amount+seen rows.
 
 # LOCKED — logo splash loading (Diana, 2026-12-26)
-Main/profile/admin/owner open with green Contact Gain logo splash +
+Main/profile/owner open with green Contact Gain logo splash +
 spinner + Loading; stays a minimum of exactly 2 seconds, then
 disappears once DOM is ready (4s failsafe only). Owner = index owner
-mode + owner page.
+mode + owner page. ADMIN PANEL HAS NO SPLASH (Diana, 2026-12-26):
+admin opens straight to PIN/panel, no loading screen.
 
 # LOCKED — task proof screenshots only (Diana, 2026-12-26)
 Earn-by-task proof = SCREENSHOT(S) only, NO screen recording/video
