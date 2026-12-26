@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,makeDocument,makeStorage,flush,readPage,paymentAccount,ownerPhone,scriptContaining} from "./helpers.test.mjs";
+import {mockDB,makeDocument,makeStorage,flush,readPage,paymentAccount,ownerPhone,scriptContaining,validJpegBytes} from "./helpers.test.mjs";
 import {readFileSync} from "node:fs";
 import {onRequest as sponsored} from "../functions/api/sponsored.js";
 import {onRequest as admin} from "../functions/api/admin.js";
@@ -8,7 +8,7 @@ import {onRequest as premium} from "../functions/api/premium.js";
 const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9"};
 const req=(body,headers={})=>new Request("https://x/api",{method:"POST",
  headers:{"content-type":"application/json","cf-connecting-ip":"1.1.1.1",...headers},body:JSON.stringify(body)});
-const jpgBytes=new Uint8Array([0xff,0xd8,0xff,0xe0,1,2,3,4,5]);
+const jpgBytes=validJpegBytes();
 const jpg=()=>new File([jpgBytes],"ad.jpg",{type:"image/jpeg"});
 const PROOFS={"08031234567":"TBC-ADAPROOF99","08039876543":"TBC-BOBPROOF99"};
 let ipN=2;
@@ -54,6 +54,10 @@ const adId=j.id;
 // duplicate pending blocked; not public yet; image not public while pending
 r=await apply("08031234567");assert.strictEqual(r.status,409);
 r=await sponsored({request:new Request("https://x/api/sponsored?phone=08031234567"),env});
+j=await r.json();assert.strictEqual(j.mine,null,
+  "mine is private: knowing the number alone returns null");
+r=await sponsored({request:new Request("https://x/api/sponsored?phone=08031234567",
+  {headers:{"x-proof-code":PROOFS["08031234567"]}}),env});
 j=await r.json();assert.strictEqual(j.ads.length,0);assert.strictEqual(j.mine.status,"pending");assert.strictEqual(j.mine.paid,false);
 r=await sponsored({request:new Request("https://x/api/sponsored?image="+adId),env});
 assert.strictEqual(r.status,404);
@@ -71,7 +75,7 @@ r=await admin({request:req({action:"list"},{"x-admin-token":token}),env});
 j=await r.json();assert.strictEqual(j.sponsoredQueue.length,1);assert.strictEqual(j.sponsoredQueue[0].paid,1);
 assert.strictEqual(j.pendingCount,1);
 r=await admin({request:req({action:"sponsored-settings",priceNgn:3000,days:14,maxSlots:1},{"x-admin-token":token}),env});
-j=await r.json();assert.deepStrictEqual(j.sponsoredCfg,{priceNgn:3000,days:14,maxSlots:1});
+j=await r.json();assert.deepStrictEqual(j.sponsoredCfg,{priceNgn:3000,days:14,maxSlots:1,showExample:true,sectionVisible:true,previewFull:false,previewEndsAt:null});
 const approveStart=Date.now();
 r=await admin({request:req({action:"sponsored-approve",id:adId,
   paymentCollected:true,amountNgn:2000},{"x-admin-token":token}),env});
@@ -87,7 +91,8 @@ j=await r.json();assert.strictEqual(j.status,"live");assert.ok(j.endsAt);
   assert.strictEqual(ledger.kind,"sponsored");
 }
 // public top: sponsored label data, WhatsApp button link, picture served
-r=await sponsored({request:new Request("https://x/api/sponsored?phone=08031234567"),env});
+r=await sponsored({request:new Request("https://x/api/sponsored?phone=08031234567",
+  {headers:{"x-proof-code":PROOFS["08031234567"]}}),env});
 j=await r.json();assert.strictEqual(j.ads.length,1);assert.strictEqual(j.ads[0].business,"Ada Fashion");
 assert.match(j.ads[0].whatsapp,/^https:\/\/wa\.me\/2348031234567\?text=/);
 assert.strictEqual(j.ads[0].hasImage,true);assert.strictEqual(j.example,null);assert.deepStrictEqual(j.examples,[]); // EXAMPLES replaced when a real ad is live
@@ -119,7 +124,8 @@ assert.strictEqual(j.endsAt,
     .toISOString().slice(0,19).replace("T"," "),
   "extend adds exactly 7 days to the previous end");
 env.DB._db.prepare("UPDATE sponsored_ads SET ends_at=datetime('now','-1 hour') WHERE id=?").run(adId);
-r=await sponsored({request:new Request("https://x/api/sponsored?phone=08031234567"),env});
+r=await sponsored({request:new Request("https://x/api/sponsored?phone=08031234567",
+  {headers:{"x-proof-code":PROOFS["08031234567"]}}),env});
 j=await r.json();assert.strictEqual(j.ads.length,0);assert.strictEqual(j.mine.status,"expired");
 // can apply again after expiry; admin remove takes it off
 r=await apply("08031234567","Ada Fashion 2","New stock just landed");
@@ -268,7 +274,7 @@ assert.match(html,/nav-sponsored/);
   const timeouts=[];
   new Function("document","localStorage","window","navigator","fetch",
     "setInterval","clearInterval","setTimeout","location","Date","Image",script)(
-    doc,makeStorage(),{},{clipboard:{writeText:async t=>{copied.push(t);}}},
+    doc,makeStorage(),{__tbcCopyText:async t=>{copied.push(t);return true;}},{clipboard:{writeText:async t=>{copied.push(t);}}},
     async()=>{fetchCount++;return new Response(JSON.stringify(payload),
       {status:200,headers:{"content-type":"application/json"}});},
     (fn,ms)=>{const id=nextTimer++;intervals.set(id,{fn,ms});return id;},
@@ -305,5 +311,92 @@ assert.match(html,/nav-sponsored/);
   await doc.getElementById("sponsored-copy").click();await flush();
   assert.deepStrictEqual(copied,[paymentAccount()],
     "copy writes the account shown on the page");
+}
+// Round-2 issue 142: render EVERY slots-left state (0,1,4,5 of 5)
+// through the real script and assert exact pill/urgency/visibility —
+// an inverted partial count (1 left shown as 4/5) fails. Then execute
+// the apply submission and assert the exact FormData sent.
+{
+  const script=scriptContaining(html,"sponsored-countdown");
+  async function renderSlots(left){
+    const doc=makeDocument(html);
+    const payload={ads:[],examples:[],example:null,visible:true,
+      slotsLeft:left,full:left===0,
+      nextSlotAt:new Date(Date.now()+864e5).toISOString().slice(0,19).replace("T"," "),
+      settings:{priceNgn:2000,days:7,maxSlots:5,sectionVisible:true},mine:null};
+    const posts=[];
+    const storage=makeStorage({"bitplug-my-phone":"+2348031234567",
+      "tbc-proof-code-+2348031234567":"TBC-ADAPROOF99"});
+    new Function("document","localStorage","window","navigator","fetch",
+      "setInterval","clearInterval","setTimeout","location","Date","Image",script)(
+      doc,storage,{},{clipboard:{writeText:async()=>{}}},
+      async(url,opts={})=>{
+        if(opts.method==="POST"){
+          posts.push({url,body:opts.body});
+          return new Response(JSON.stringify(
+            {message:"Application received ✅ Now pay and send proof."}),
+            {status:201,headers:{"content-type":"application/json"}});
+        }
+        return new Response(JSON.stringify(payload),
+          {status:200,headers:{"content-type":"application/json"}});
+      },
+      ()=>1,()=>{},(fn,ms)=>{const t=setTimeout(fn,ms);if(t.unref)t.unref();return t;},
+      {href:""},Date,class{});
+    await flush();
+    return {doc,posts,storage};
+  }
+  for(const left of [0,1,4,5]){
+    const {doc}=await renderSlots(left);
+    assert.strictEqual(doc.getElementById("sponsored").hidden,false,
+      left+" left: section visible");
+    assert.strictEqual(doc.getElementById("sponsored-slots").textContent,
+      left===0?"⛔ Slots Full — Check back next week"
+        :"🔥 "+left+"/5 left hurry!",
+      left+" left: exact slots pill");
+    assert.strictEqual(doc.getElementById("sponsored-urgency").textContent,
+      left===0?"Slots Full — Check back next week ⏳"
+        :"Top 5 only Hurry to secure the slot for a week 🤝",
+      left+" left: exact urgency text");
+    assert.strictEqual(doc.getElementById("sponsored-apply-box").hidden,
+      left===0,left+" left: apply box hidden only when full");
+    assert.strictEqual(doc.getElementById("sponsored-verify-first").hidden,
+      left===0,left+" left: verify-first hidden only when full");
+    assert.strictEqual(doc.getElementById("sponsored-countdown").hidden,
+      left!==0,left+" left: countdown shown only when full");
+  }
+  // Apply submission wiring executed: validation first, then exact
+  // FormData (normalised phone, business, text, picture, proof).
+  const {doc,posts}=await renderSlots(1);
+  doc.getElementById("sponsored-phone").value="08031234567";
+  doc.getElementById("sponsored-business").value="  ";
+  doc.getElementById("sponsored-text").value="Quality clothes, DM to order";
+  doc.getElementById("sponsored-picture").files=[jpg()];
+  await doc.getElementById("sponsored-apply").click();await flush();
+  assert.strictEqual(posts.length,0,"blank business sends nothing");
+  assert.strictEqual(doc.getElementById("sponsored-status").textContent,
+    "Write your business name.");
+  doc.getElementById("sponsored-business").value="Ada Fashion";
+  await doc.getElementById("sponsored-apply").click();await flush();
+  assert.strictEqual(posts.length,1,"apply POST sent exactly once");
+  assert.strictEqual(posts[0].url,"/api/sponsored");
+  const fd=posts[0].body;
+  assert.ok(fd instanceof FormData,"apply body is FormData");
+  assert.strictEqual(fd.get("phone"),"+2348031234567",
+    "apply phone normalised exactly");
+  assert.strictEqual(fd.get("business"),"Ada Fashion");
+  assert.strictEqual(fd.get("text"),"Quality clothes, DM to order");
+  assert.strictEqual(fd.get("proofCode"),"TBC-ADAPROOF99",
+    "apply carries the ownership proof");
+  const pic=fd.get("picture");
+  assert.strictEqual(pic.name,"ad.jpg","apply picture file exact");
+  assert.strictEqual(pic.type,"image/jpeg");
+  assert.strictEqual(pic.size,jpgBytes.length);
+  assert.deepStrictEqual([...fd.keys()].sort(),
+    ["business","phone","picture","proofCode","text"],
+    "apply FormData carries exactly the expected fields");
+  assert.strictEqual(doc.getElementById("sponsored-status").textContent,
+    "Application received ✅ Now pay and send proof.");
+  assert.strictEqual(doc.getElementById("sponsored-apply").disabled,false,
+    "apply button re-enabled after submission");
 }
 console.log("sponsored.test.mjs all pass");

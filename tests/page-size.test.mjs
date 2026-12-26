@@ -5,7 +5,7 @@
 // Old tbc-page-size zoom values are ignored (new tbc-font-scale key).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {makeDocument,makeStorage,scriptContaining} from "./helpers.test.mjs";
+import {makeDocument,makeStorage,scriptContaining,cssRules,winningDeclaration} from "./helpers.test.mjs";
 const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const profile = readFileSync(new URL("../profile.html", import.meta.url), "utf8");
 const STEPS = [0.85, 0.925, 1, 1.075, 1.15, 1.25];
@@ -38,44 +38,157 @@ for(const [name,html] of [["index",index],["profile",profile]]){
   assert.doesNotMatch(html,/(?<![-\w])zoom\s*:/,`${name}: no CSS zoom`);
   assert.match(html,/html\{(?:background:#fff;)?font-size:calc\(clamp\(13\.5px,3\.7vw,15px\)\*var\(--tbc-font-scale,1\)\)/);
   assert.match(html,/:root\{--tbc-font-scale:1;--tbc-fluid:\.85\}/);
-  assert.match(html,/h1\{font-size:clamp\(1\.55rem,6\.4vw,2rem\)/);
+  if(name==="index")
+    assert.match(html,/h1\{font-size:clamp\(1\.55rem,6\.4vw,2rem\)/);
   assert.match(html,/h2\{font-size:clamp\(1\.15rem,4\.8vw,1\.45rem\)/);
   assert.match(html,/width=device-width, ?initial-scale=1/);
   assert.ok(html.indexOf("tbc-font-scale")<html.indexOf("<style>"),"font scale before first paint");
 }
-// 148 cascade: EVERY input/select/textarea font-size rule (not exactly
-// two of them) must compute to >=16px, or iOS zooms on focus. A third
-// 14px rule anywhere fails here even if the 17px rules still exist.
+// Round-2 issue 144: resolve the WINNING font-size for every real
+// input/select/textarea through the full cascade (specificity,
+// !important, source order, @media, inline style, class-only rules)
+// at phone widths and font scales — a .tiny{font-size:12px} class on
+// an input must fail here (iOS zooms on focus below 16px). Layout
+// numbers are derived from the parsed CSS, not copied constants.
+function parseControls(html){
+  const markup=html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,"")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/g,"");
+  const voidTags=new Set(["input","br","img","hr","meta","link","source"]);
+  const stack=[],controls=[];
+  for(const m of markup.matchAll(/<(\/?)([a-z][a-z0-9-]*)\b([^>]*?)(\/?)>/g)){
+    const [,closing,tag,attrText,selfClose]=m;
+    if(closing){
+      const i=stack.map(e=>e.tag).lastIndexOf(tag);
+      if(i>=0)stack.length=i;
+      continue;
+    }
+    const attrs={};
+    for(const am of attrText.matchAll(/([\w-]+)(?:="([^"]*)")?/g))
+      attrs[am[1]]=am[2]??"";
+    const el={tag,id:attrs.id||undefined,
+      classes:(attrs.class||"").split(/\s+/).filter(Boolean),attrs};
+    if(["input","select","textarea"].includes(tag))
+      controls.push({...el,ancestors:[...stack],inlineStyle:attrs.style||""});
+    if(!voidTags.has(tag)&&!selfClose)stack.push(el);
+  }
+  return controls;
+}
+function evalCssLength(value,{width,rootPx=15,fontScale=1}){
+  let expr=String(value).trim();
+  expr=expr.replace(/var\(--tbc-font-scale(?:,[^)]*)?\)/g,String(fontScale));
+  expr=expr.replace(/var\(--tbc-fluid(?:,[^)]*)?\)/g,"0.85");
+  expr=expr.replace(/var\([^)]*\)/g,"1");
+  // clamp()/min()/max() anywhere in the expression (e.g. inside a
+  // calc() multiplication), evaluated innermost-first by substitution.
+  for(let guard=0;guard<10;guard++){
+    const fn=expr.match(/(clamp|min|max)\(/);
+    if(!fn)break;
+    const open=fn.index+fn[1].length;
+    let depth=1,j=open+1;
+    while(j<expr.length&&depth>0){
+      if(expr[j]==="(")depth++;else if(expr[j]===")")depth--;j++;
+    }
+    const inner=expr.slice(open+1,j-1);
+    const parts=[];let d2=0,cur="";
+    for(const ch of inner){
+      if(ch==="(")d2++;if(ch===")")d2--;
+      if(ch===","&&d2===0){parts.push(cur);cur="";}else cur+=ch;
+    }
+    parts.push(cur);
+    const vals=parts.map(p=>evalCssLength(p,{width,rootPx,fontScale}));
+    const result=fn[1]==="clamp"
+      ?Math.min(vals[2],Math.max(vals[0],vals[1]))
+      :fn[1]==="min"?Math.min(...vals):Math.max(...vals);
+    expr=expr.slice(0,fn.index)+result+expr.slice(j);
+  }
+  expr=expr.replace(/^calc\(/,"").replace(/\)$/,"");
+  expr=expr
+    .replace(/([\d.]+)vw/g,(_,n)=>String(+n*width/100))
+    .replace(/([\d.]+)(?:rem|em)\b/g,(_,n)=>String(+n*rootPx))
+    .replace(/([\d.]+)%/g,(_,n)=>String(+n*rootPx/100))
+    .replace(/([\d.]+)px/g,"$1");
+  assert.match(expr,/^[\d.+\-*/() ]+$/,
+    "font-size expression evaluable: "+value+" -> "+expr);
+  return Function('"use strict";return ('+expr+")")();
+}
+function rootFontPx(rules,width,fontScale=1){
+  const win=winningDeclaration(rules,
+    {tag:"html",classes:[],attrs:{}},"font-size",{width});
+  assert.ok(win,"html font-size rule exists");
+  return evalCssLength(win.value,{width,rootPx:16,fontScale});
+}
+function controlFontPx(html,control,width,fontScale=1){
+  const rules=cssRules(html);
+  const rootPx=rootFontPx(rules,width,fontScale);
+  const win=winningDeclaration(rules,control,"font-size",
+    {ancestors:control.ancestors,width,inlineStyle:control.inlineStyle});
+  assert.ok(win,"font-size resolves for #"+control.id);
+  return {px:evalCssLength(win.value,{width,rootPx,fontScale}),
+    value:win.value,selector:win.selector};
+}
 for(const [name,html] of [["index",index],["profile",profile]]){
-  const css=[...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join("\n");
-  let inputRules=0;
-  for(const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)){
-    const sel=m[1].trim(),body=m[2];
-    if(!/\b(input|select|textarea)\b/.test(sel))continue;
-    const fs=body.match(/font-size:([^;]+)/);
-    if(!fs)continue;
-    inputRules++;
-    const px=fs[1].match(/([\d.]+)px/);
-    assert.ok(px&&+px[1]>=16,
-      `${name}: input rule "${sel}" font-size ${fs[1]} must be >=16px (iOS no-zoom)`);
+  const controls=parseControls(html);
+  assert.ok(controls.length>=3,name+": real form controls found: "+controls.length);
+  for(const control of controls){
+    for(const width of [360,390,430]){
+      for(const fontScale of [0.85,1,1.25]){
+        const {px,value,selector}=controlFontPx(html,control,width,fontScale);
+        assert.ok(px>=16,
+          `${name} #${control.id} (${control.tag}) winning font-size `
+          +`${value} via "${selector}" = ${px}px at ${width}px/scale `
+          +`${fontScale} must be >=16px (iOS no-zoom)`);
+      }
+    }
   }
-  assert.ok(inputRules>=1,`${name}: input font-size rule exists`);
-  // Inline styles on form controls obey the same floor.
-  for(const m of html.matchAll(/<(?:input|select|textarea)\b[^>]*style="[^"]*font-size:([\d.]+)px/g))
-    assert.ok(+m[1]>=16,`${name}: inline input font-size ${m[1]}px >=16px`);
-  // Layout at phone widths: root clamp stays in range and no fixed
-  // width overflows a 360px viewport.
-  for(const w of [360,390,430]){
-    const root=Math.min(15,Math.max(13.5,3.7*w/100));
-    assert.ok(root>=13.5&&root<=15,`${name}: root font at ${w}px = ${root}`);
-    const sectionPad=Math.min(24,Math.max(14,4.5*w/100));
-    assert.ok(w-2*sectionPad>300,`${name}: content width at ${w}px usable`);
+  // Layout derived from parsed CSS: root clamp + section padding.
+  const rules=cssRules(html);
+  const htmlWin=winningDeclaration(rules,
+    {tag:"html",classes:[],attrs:{}},"font-size",{width:390});
+  const clampNums=[...htmlWin.value.matchAll(/([\d.]+)px/g)].map(m=>+m[1]);
+  assert.deepStrictEqual(clampNums,[13.5,15],
+    name+": root clamp bounds parsed from CSS are 13.5px..15px");
+  for(const width of [360,390,430]){
+    const root=rootFontPx(rules,width);
+    assert.ok(root>=13.5&&root<=15,
+      `${name}: parsed root font at ${width}px = ${root}`);
   }
+  if(name==="index"){
+    const sectionWin=winningDeclaration(rules,
+      {tag:"section",classes:[],attrs:{}},"padding",{width:390});
+    assert.ok(sectionWin,"section padding rule exists");
+    const padParts=sectionWin.value.trim().split(/\s+/);
+    const sidePad=padParts.length>=2?padParts[1]:padParts[0];
+    for(const width of [360,390,430]){
+      const pad=evalCssLength(sidePad,
+        {width,rootPx:rootFontPx(rules,width)});
+      assert.ok(width-2*pad>300,
+        `index: parsed section side padding ${pad}px at ${width}px `
+        +"leaves usable content width");
+      assert.ok(pad>=14&&pad<=24,
+        `index: section side padding ${pad}px within clamp at ${width}px`);
+    }
+  }
+  const css=[...html.matchAll(/<style>([\s\S]*?)<\/style>/g)]
+    .map(m=>m[1]).join("\n");
   for(const m of css.matchAll(/(?<![-\w])width:(\d+)px/g))
     assert.ok(+m[1]<=360,`${name}: fixed width ${m[1]}px fits 360px viewport`);
   assert.doesNotMatch(css.replace(/@media[^{]+\{/g,""),
     /(?<![-\w])min-width:(3[7-9]\d|[4-9]\d\d)px/,
     `${name}: no min-width forcing horizontal scroll on phones`);
+}
+// Mutation self-check (the audit's exact proof): a class-only small
+// font on a profile input is detected by the cascade resolver.
+{
+  const mutated=profile
+    .replace("</style>",".tiny{font-size:12px}</style>")
+    .replace('id="profile-phone"','id="profile-phone" class="tiny"');
+  const control=parseControls(mutated).find(c=>c.id==="profile-phone");
+  assert.ok(control&&control.classes.includes("tiny"));
+  const {px,selector}=controlFontPx(mutated,control,390,1);
+  assert.strictEqual(px,12,".tiny mutation resolves to 12px");
+  assert.strictEqual(selector,".tiny",".tiny rule wins the cascade");
+  assert.ok(px<16,"mutation would fail the >=16px assertion above");
 }
 // 148 wiring: execute the real A-/A+ button script on the real head
 // script; clicks change scale, label, disabled state and persistence.

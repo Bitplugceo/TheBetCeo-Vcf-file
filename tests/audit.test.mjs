@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,ownerPhone,sqlTime} from "./helpers.test.mjs";
+import {mockDB,ownerPhone,sqlTime,makePush} from "./helpers.test.mjs";
 import {onRequest as contacts, dropTimes, normalizePhone} from "../functions/api/contacts.js";
 import {onRequest as premium} from "../functions/api/premium.js";
 import {onRequest as admin} from "../functions/api/admin.js";
@@ -15,6 +15,50 @@ const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9",SEND_SECRET:"s3cret",PAYSTACK_SECR
 const {next,last}=dropTimes(new Date("2026-12-26T10:00:00Z"));
 assert.strictEqual(next.toISOString(),"2026-12-28T19:00:00.000Z");
 assert.strictEqual(last.toISOString(),"2026-12-25T19:00:00.000Z");
+// Round-2 issue 146: the drop INSTANT itself is released (last), not
+// still waiting (next) — asserted at exactly 19:00:00Z on a drop day
+// (Mon 2026-12-28 20:00 Lagos) and one second before/after, for the
+// fixed schedule and custom dropTimesFrom schedules incl. hour 0.
+{
+  const {dropTimesFrom}=await import("../functions/api/settings.js");
+  const at=(iso)=>dropTimes(new Date(iso));
+  let d=at("2026-12-28T18:59:59Z");
+  assert.strictEqual(d.last.toISOString(),"2026-12-25T19:00:00.000Z",
+    "1s before drop: last is Friday");
+  assert.strictEqual(d.next.toISOString(),"2026-12-28T19:00:00.000Z",
+    "1s before drop: next is the imminent Monday drop");
+  d=at("2026-12-28T19:00:00Z");
+  assert.strictEqual(d.last.toISOString(),"2026-12-28T19:00:00.000Z",
+    "at the drop instant: released (last = now)");
+  assert.strictEqual(d.next.toISOString(),"2026-12-30T19:00:00.000Z",
+    "at the drop instant: next is Wednesday");
+  d=at("2026-12-28T19:00:01Z");
+  assert.strictEqual(d.last.toISOString(),"2026-12-28T19:00:00.000Z",
+    "1s after drop: last is the Monday drop");
+  assert.strictEqual(d.next.toISOString(),"2026-12-30T19:00:00.000Z");
+  const custom=(settings,iso)=>dropTimesFrom(settings,new Date(iso));
+  // Custom Tue/Thu 21:00 Lagos = 20:00 UTC.
+  let c=custom({dropDays:"2,4",dropHourLagos:21},"2026-12-29T19:59:59Z");
+  assert.strictEqual(c.next.toISOString(),"2026-12-29T20:00:00.000Z");
+  assert.strictEqual(c.last.toISOString(),"2026-12-24T20:00:00.000Z");
+  c=custom({dropDays:"2,4",dropHourLagos:21},"2026-12-29T20:00:00Z");
+  assert.strictEqual(c.last.toISOString(),"2026-12-29T20:00:00.000Z",
+    "custom schedule: instant itself released");
+  assert.strictEqual(c.next.toISOString(),"2026-12-31T20:00:00.000Z");
+  c=custom({dropDays:"2,4",dropHourLagos:21},"2026-12-29T20:00:01Z");
+  assert.strictEqual(c.last.toISOString(),"2026-12-29T20:00:00.000Z");
+  // Hour 0 Lagos (midnight) Monday = Sunday 23:00 UTC.
+  c=custom({dropDays:"1",dropHourLagos:0},"2026-12-27T22:59:59Z");
+  assert.strictEqual(c.next.toISOString(),"2026-12-27T23:00:00.000Z",
+    "hour-0 drop is 23:00 UTC the day before (Lagos Monday)");
+  assert.strictEqual(c.last.toISOString(),"2026-12-20T23:00:00.000Z");
+  c=custom({dropDays:"1",dropHourLagos:0},"2026-12-27T23:00:00Z");
+  assert.strictEqual(c.last.toISOString(),"2026-12-27T23:00:00.000Z",
+    "hour-0 instant itself released");
+  assert.strictEqual(c.next.toISOString(),"2027-01-03T23:00:00.000Z");
+  c=custom({dropDays:"1",dropHourLagos:0},"2026-12-27T23:00:01Z");
+  assert.strictEqual(c.last.toISOString(),"2026-12-27T23:00:00.000Z");
+}
 assert.strictEqual(normalizePhone("08031234567"),"+2348031234567");
 assert.strictEqual(normalizePhone("+23408031234567"),"+2348031234567");
 assert.strictEqual(normalizePhone("123"),"");
@@ -32,7 +76,9 @@ r=await contacts({request:get("https://x/api?action=list&state=Lagos"),env}); as
 r=await contacts({request:get("https://x/api?action=list&gender=female"),env}); assert.strictEqual(r.status,403);
 // subscribe cannot tag owner number (security-alert hijack), even with a
 // claimed proof; unproven normal number stays anonymous too.
-const sub={endpoint:"https://web.push.apple.com/abc123",keys:{p256dh:"A".repeat(87),auth:"B".repeat(22)},phone:ownerPhone()};
+const pushKeys=await (await makePush()).receiver();
+const sub={endpoint:"https://web.push.apple.com/abc123",
+  keys:{p256dh:pushKeys.p256dh,auth:pushKeys.authB64},phone:ownerPhone()};
 r=await subscribe({request:req(sub),env}); assert.strictEqual(r.status,201);
 let row=env.DB._db.prepare("SELECT phone FROM push_subscriptions WHERE endpoint=?").get(sub.endpoint);
 assert.strictEqual(row.phone,null,"owner number never tagged via public subscribe");

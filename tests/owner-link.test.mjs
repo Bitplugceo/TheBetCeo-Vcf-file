@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import {readPage,siteDomain} from "./helpers.test.mjs";
 import {onRequest as middleware} from "../functions/_middleware.js";
+import {onRequestGet as icon} from "../functions/api/icon.js";
 const index=readPage("index.html"),owner=readPage("owner.html"),admin=readPage("admin.html");
 const manifest=JSON.parse(readPage("manifest-admin.json"));
 const normal=JSON.parse(readPage("manifest.json"));
@@ -84,8 +85,8 @@ for(const path of ["/owner","/admin","/owner/"]){
   assert.match(body,/<title>TheBetCeo ⭐ Admin<\/title>/,path+" admin title");
   assert.match(body,/apple-mobile-web-app-title" content="TheBetCeo ⭐ Admin"/,
     path+" apple title");
-  assert.match(body,new RegExp("og:url\" content=\"https://"+siteDomain().replace(/\./g,"\\.")+"/owner\""),
-    path+" og:url points at /owner");
+  assert.match(body,/og:url" content="https:\/\/x\/owner"/,
+    path+" og:url derived from request origin + /owner");
   assert.strictEqual(res.headers.get("cache-control"),"no-store");
   assert.match(res.headers.get("x-robots-tag")||"",/noindex/);
   assert.strictEqual(res.headers.get("x-owner-rewrite"),"ok",
@@ -109,6 +110,43 @@ assert.strictEqual(manifest.display,"standalone");
 assert.deepStrictEqual(manifest.icons.map(i=>i.sizes).sort(),
   ["192x192","512x512","512x512"],"admin icon sizes");
 assert.ok(manifest.icons.every(i=>i.type==="image/png"&&i.src.startsWith("/api/icon")));
+// Round-2 issue 149: manifest icon sizes are FETCHED from the real
+// icon handler and the served PNG IHDR dimensions asserted exactly —
+// a 32px payload served as 192/512 fails here. Owner + normal
+// manifests, maskable included, plus ETag/304 and unknown-size 404.
+for(const [name,man] of [["owner",manifest],["normal",normal]]){
+  assert.ok(man.icons.length>=2,name+" manifest has icons");
+  for(const entry of man.icons){
+    const [w,h]=entry.sizes.split("x").map(Number);
+    const res=await icon({request:new Request("https://x"+entry.src)});
+    assert.strictEqual(res.status,200,name+" icon "+entry.src+" served");
+    assert.strictEqual(res.headers.get("content-type"),"image/png",
+      name+" icon "+entry.sizes+" content-type");
+    assert.strictEqual(res.headers.get("cache-control"),
+      "public, max-age=604800",name+" icon cache-control exact");
+    assert.strictEqual(res.headers.get("x-content-type-options"),"nosniff");
+    const etag=res.headers.get("etag");
+    assert.ok(etag&&etag.startsWith('"icon-'),name+" icon etag present");
+    const bytes=new Uint8Array(await res.arrayBuffer());
+    assert.deepStrictEqual([...bytes.slice(0,8)],
+      [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a],
+      name+" icon "+entry.sizes+" is a real PNG");
+    assert.strictEqual(new TextDecoder().decode(bytes.slice(12,16)),"IHDR");
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    assert.strictEqual(view.getUint32(16),w,
+      name+" icon IHDR width exact "+w+" (purpose "+(entry.purpose||"any")+")");
+    assert.strictEqual(view.getUint32(20),h,
+      name+" icon IHDR height exact "+h);
+    const cached=await icon({request:new Request("https://x"+entry.src,
+      {headers:{"if-none-match":etag}})});
+    assert.strictEqual(cached.status,304,name+" icon revalidates with ETag");
+  }
+}
+{
+  const res=await icon({request:new Request("https://x/api/icon?size=999")});
+  assert.strictEqual(res.status,404,"unknown icon size is a real 404");
+  assert.strictEqual(res.headers.get("cache-control"),"no-store");
+}
 assert.strictEqual(normal.start_url,"/");
 assert.notStrictEqual(normal.id,manifest.id,"owner app distinct from normal app");
 assert.notStrictEqual(normal.name,manifest.name);

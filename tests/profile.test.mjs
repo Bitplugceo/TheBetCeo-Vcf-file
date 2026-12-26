@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import {mockDB,makeDocument,makeStorage,flush,readPage,ownerPhone,ownerLocal} from "./helpers.test.mjs";
+import {mockDB,makeDocument,makeStorage,flush,readPage,ownerPhone,ownerLocal,validJpegBytes,validPngBytes,validWebpBytes} from "./helpers.test.mjs";
 import {onRequest as photo,MAX_PHOTO_BYTES} from "../functions/api/profile-photo.js";
 import {onRequest as contacts,contactName} from "../functions/api/contacts.js";
 import {onRequest as admin} from "../functions/api/admin.js";
 
 const env={DB:mockDB()};
-const jpegA=new Uint8Array([0xff,0xd8,0xff,0xe0,1,2,3,4,5,6,7,8]);
-const jpegB=new Uint8Array([0xff,0xd8,0xff,0xe1,9,9,9,9,9,9,9]);
-const png=new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,1,2,3]);
-const webp=new Uint8Array([... "RIFF"].map(c=>c.charCodeAt(0))
-  .concat([16,0,0,0],[... "WEBP"].map(c=>c.charCodeAt(0)),[1,2,3]));
+const jpegA=validJpegBytes(0x11);
+const jpegB=validJpegBytes(0x44);
+const png=validPngBytes();
+const webp=validWebpBytes();
 const PROOF="TBC-PROOF1234";
 const up=(phone,bytes,type="image/jpeg",headers={})=>{const fd=new FormData();
  fd.append("phone",phone);fd.append("photo",new File([bytes],"p.jpg",{type}));
@@ -231,31 +230,36 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ✅");
   assert.ok(fnText,"applyPremiumView extractable");
   const doc=makeDocument(html);
   const card=doc.getElementById("premium-card"),keep=doc.getElementById("verified-keep");
-  const selling=doc.getElementById("selling-section");
-  for(const id of ["profile-card","share-loved","premium-hide","open-profile"]){
+  const selling=doc.getElementById("premium-compare");
+  for(const id of ["profile-card","share-loved","open-profile"]){
     const el=doc.getElementById(id);el.dataset.populated="1";card.appendChild(el);
   }
   card.appendChild(keep);card.appendChild(selling);
   const nav=doc.getElementById("nav-premium");
   doc.body.appendChild(nav);
-  const hideBtn=doc.getElementById("premium-hide");
+  // Diana order: Hide my number is removed from MAIN (profile keeps
+  // it) — no hide control may exist on index at all.
+  assert.strictEqual(doc.getElementById("premium-hide"),null,
+    "no premium-hide element on main");
+  assert.doesNotMatch(html,/Hide my number|Show my number again/,
+    "no hide-number wording on main");
   const window={};
-  new Function("$","document","window","hideBtn",
+  new Function("$","document","window","resetPremiumPickers","store",
     fnText[0]+"\nreturn applyPremiumView;")(
-    id=>doc.getElementById(id),doc,window,hideBtn);
+    id=>doc.getElementById(id),doc,window,()=>{},
+    {get:()=>null,set:()=>{}});
   const apply=window.__applyPremiumView;
   assert.strictEqual(typeof apply,"function");
   // Free: selling sections stay
   apply(false);
   assert.ok(card.children.includes(selling),"free view keeps selling sections");
   assert.strictEqual(keep.hidden,true);
-  // Verified: selling removed, keep visible, nav gone, hide shown
+  // Verified: selling removed, keep visible, nav gone
   apply(true);
   assert.ok(!card.children.includes(selling),"verified view removes selling sections");
   assert.strictEqual(keep.hidden,false);
   assert.ok(keep.children.includes(doc.getElementById("profile-card")));
   assert.strictEqual(nav.removed,true,"premium nav removed for verified");
-  assert.strictEqual(hideBtn.hidden,false);
   assert.ok(doc.documentElement.classList.contains("verified-member"));
   // Revoked/stale: everything restored without reload
   apply(false);

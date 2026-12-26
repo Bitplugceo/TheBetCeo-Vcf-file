@@ -122,6 +122,76 @@ assert.throws(()=>new Function("$","localStorage","doLogin","setTimeout","clearT
 }
 assert.match(admin,/id="owner-code"[^>]*inputmode="numeric"/);
 
+// Round-2 issue 147: execute the real login success/failure and
+// PIN-change writes of tbc-admin-code-len, assert the EXACT stored
+// length, then feed that stored value back into the scheduler.
+{
+  const loginSrc=admin.match(/async function doLogin\([^)]*\)\{[\s\S]*?\n\}/);
+  assert.ok(loginSrc,"doLogin extractable");
+  async function runLogin({code,apiOk,preset,auto=false}){
+    const store={...(preset?{"tbc-admin-code-len":preset}:{})};
+    const el={value:code};
+    const calls=[];
+    const doLogin=new Function("$","api","deviceId","showPanel","msg",
+      "localStorage","let loggingIn=false;"+loginSrc[0]+"\nreturn doLogin;")(
+      id=>{assert.strictEqual(id,"owner-code");return el;},
+      async body=>{calls.push(body);
+        if(!apiOk)throw new Error("Wrong PIN");
+        return {ok:true,token:"tok-test"};},
+      "device-test",()=>{},()=>{},
+      {getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v);},
+       removeItem:k=>{delete store[k];}});
+    await doLogin(auto);
+    return {store,calls,el};
+  }
+  const ok6=await runLogin({code:"123456",apiOk:true});
+  assert.deepStrictEqual(ok6.calls,
+    [{action:"login",code:"123456",deviceId:"device-test"}],
+    "login sends the exact typed code");
+  assert.strictEqual(ok6.store["tbc-admin-code-len"],"6",
+    "successful 6-digit login stores length 6 exactly (not 5 or 7)");
+  const ok8=await runLogin({code:"12345678",apiOk:true,preset:"6"});
+  assert.strictEqual(ok8.store["tbc-admin-code-len"],"8",
+    "successful 8-digit login overwrites stored length to 8");
+  const bad=await runLogin({code:"7654321",apiOk:false,preset:"6"});
+  assert.strictEqual(bad.store["tbc-admin-code-len"],"6",
+    "wrong-PIN login does not overwrite the stored length");
+  const badAuto=await runLogin({code:"123456",apiOk:false,preset:"6",auto:true});
+  assert.strictEqual(badAuto.store["tbc-admin-code-len"],undefined,
+    "failed auto-submit at stored length forgets the stale length");
+  const badFresh=await runLogin({code:"7654321",apiOk:false});
+  assert.strictEqual(badFresh.store["tbc-admin-code-len"],undefined,
+    "wrong-PIN first login stores no length");
+  // Feed the stored value back: instant at exactly that many digits,
+  // pause-only one digit short.
+  const storedLen=+ok6.store["tbc-admin-code-len"];
+  let h2=harness({value:"12345",knownLen:storedLen});
+  h2.schedule();
+  assert.strictEqual(h2.logins,0,"one digit short of stored length: no instant");
+  assert.strictEqual(h2.pending.length,1,"pause fallback armed");
+  h2.el.value="123456";h2.schedule();
+  assert.strictEqual(h2.logins,1,"stored length reached: instant submit");
+  assert.strictEqual(h2.pending.length,0);
+  // PIN-change write: same exact-length rule.
+  const changeSrc=admin.match(
+    /\$\("change-code"\)\.onclick=guard\(\$\("change-code"\),async\(\)=>[\s\S]*?\n\}\);/);
+  assert.ok(changeSrc,"change-code handler extractable");
+  const store2={"tbc-admin-code-len":"6"};
+  const els={"new-owner-code":{value:"1234567"},
+    "new-owner-code-confirm":{value:"1234567"},"change-code":{}};
+  const apiCalls=[];
+  new Function("$","guard","api","alert","localStorage","confirm","lockPanel",changeSrc[0])(
+    id=>{assert.ok(els[id],"unexpected id "+id);return els[id];},
+    (el,fn)=>fn,
+    async body=>{apiCalls.push(body);return {ok:true};},
+    ()=>{},
+    {getItem:k=>store2[k]??null,setItem:(k,v)=>{store2[k]=String(v);}},()=>true,()=>{});
+  await els["change-code"].onclick();
+  assert.deepStrictEqual(apiCalls,[{action:"change-code",newCode:"1234567"}]);
+  assert.strictEqual(store2["tbc-admin-code-len"],"7",
+    "PIN change stores the new length 7 exactly");
+}
+
 // Close button halved, moved down from the top edge (safe-area + 24px), easy tap target.
 assert.match(index,/padding:calc\(max\(12px,env\(safe-area-inset-top\)\) \+ 24px\) 16px 12px/);
 assert.match(index,/id="admin-close"[^>]*padding:5px 9px;font-weight:800;font-size:8px;min-width:64px;min-height:32px">Close ✕/);

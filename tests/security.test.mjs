@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,makePush,ownerPhone,sqlTime} from "./helpers.test.mjs";
+import {mockDB,makePush,ownerPhone,ownerEmail,siteDomain,sqlTime} from "./helpers.test.mjs";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as premium} from "../functions/api/premium.js";
 import {useUnlockToken,securityStatus,sha256} from "../functions/api/security.js";
@@ -53,16 +53,26 @@ try{
   assert.strictEqual(emails.length,1,"one security email sent");
   assert.strictEqual(emails[0].headers.authorization,"Bearer re_test_key");
   const emailBody=JSON.parse(emails[0].body);
-  assert.strictEqual(emailBody.to.length,1,"email to exactly one recipient");
-  assert.match(emailBody.to[0],/@/);
+  // Round-2 issue 145: exact recipient list (derived owner email),
+  // exact sender, and the unlock link host is the site domain — the
+  // ban-lift link must never be emailable to anyone else.
+  assert.deepStrictEqual(emailBody.to,[ownerEmail()],
+    "security email to exactly the owner address");
+  assert.strictEqual(emailBody.from,"TheBetCeo <onboarding@resend.dev>",
+    "security email sender exact");
   assert.match(emailBody.subject,/security alert/i);
   const unlockMatch=emailBody.text.match(/unlock=([0-9a-f]{32,})/);
   assert.ok(unlockMatch,"email carries the unlock link");
   const unlockToken=unlockMatch[1];
+  const unlockUrl=emailBody.text.match(/https:\/\/[^\s]+unlock=[0-9a-f]{32,}/);
+  assert.ok(unlockUrl,"email carries a full unlock URL");
+  assert.strictEqual(new URL(unlockUrl[0]).host,siteDomain(),
+    "unlock URL host is the site domain");
+  assert.strictEqual(new URL(unlockUrl[0]).protocol,"https:");
   const pushes=stub.calls.filter(c=>c.url.includes("push.example"));
   assert.deepStrictEqual(pushes.map(c=>c.url),["https://push.example/owner"],
     "security push only to the owner subscription");
-  await push.assertVapid(pushes[0]);
+  await push.assertVapid(pushes[0],86400);
   const payload=await push.decrypt(ownerRec,pushes[0].body);
   assert.match(payload.title,/security alert/i);
   assert.ok(payload.url.includes("unlock="+unlockToken),

@@ -1,82 +1,274 @@
-// Workflow lint + repo-wide test guards.
-// 139 CI runs tests · 141 strict asserts only · 162/163/164 workflow
-// hardening · 166 success log only at true end · 167 no hardcoded
-// production identifiers in tests.
+// Workflow structure guards + repo-wide test guards.
+// Round-2 issues 150/151: workflows are PARSED as YAML and exact
+// values asserted (failure propagation, endpoint URL, secret header
+// and sources, timeout ceilings, SHA-pinned actions, Node >=24);
+// the suite guard pins the exact test-file list, bans coercive
+// asserts in every spelling, scans for production-identifier
+// fragments, and floors the total assertion count.
 import assert from "node:assert/strict";
 import {readFileSync,readdirSync} from "node:fs";
-import {ownerPhone,ownerLocal,paymentAccount,siteDomain} from "./helpers.test.mjs";
+import {ownerPhone,ownerLocal,ownerEmail,paymentAccount,siteDomain}
+  from "./helpers.test.mjs";
 
+// ---- Minimal YAML subset parser (maps, lists, block scalars) ----
+function parseYaml(text){
+  const lines=text.split("\n");
+  let i=0;
+  const indentOf=l=>l.match(/^ */)[0].length;
+  function scalar(v){
+    v=v.trim();
+    if(v==="{}")return {};
+    if(v==="[]")return [];
+    if(v.startsWith("[")&&v.endsWith("]"))
+      return v.slice(1,-1).split(",").map(x=>scalar(x)).filter(x=>x!=="");
+    if(/^".*"$/.test(v)||/^'.*'$/.test(v)){
+      try{return JSON.parse(v.replace(/^'/,'"').replace(/'$/,'"'));}
+      catch{return v.slice(1,-1);}
+    }
+    if(v==="true")return true;
+    if(v==="false")return false;
+    if(/^-?\d+$/.test(v))return Number(v);
+    return v;
+  }
+  function parseBlock(minIndent){
+    // Skip blank/comment lines.
+    while(i<lines.length&&(/^\s*$/.test(lines[i])
+        ||/^\s*#/.test(lines[i])))i++;
+    if(i>=lines.length)return null;
+    const indent=indentOf(lines[i]);
+    if(indent<minIndent)return null;
+    if(lines[i].slice(indent).startsWith("- ")){
+      const list=[];
+      while(i<lines.length){
+        while(i<lines.length&&(/^\s*$/.test(lines[i])
+            ||/^\s*#/.test(lines[i])))i++;
+        if(i>=lines.length||indentOf(lines[i])!==indent
+            ||!lines[i].slice(indent).startsWith("- "))break;
+        const rest=lines[i].slice(indent+2);
+        if(rest.includes(": ")||rest.endsWith(":")){
+          // Inline first key of a map item: rewrite as a map line.
+          lines[i]=" ".repeat(indent+2)+rest;
+          list.push(parseBlock(indent+2));
+        }else{
+          list.push(scalar(rest));i++;
+        }
+      }
+      return list;
+    }
+    const map={};
+    while(i<lines.length){
+      while(i<lines.length&&(/^\s*$/.test(lines[i])
+          ||/^\s*#/.test(lines[i])))i++;
+      if(i>=lines.length||indentOf(lines[i])!==indent)break;
+      const line=lines[i].slice(indent);
+      const km=line.match(/^([^:]+):(?:\s+(.*))?$/);
+      assert.ok(km,"YAML line parses: "+line);
+      const key=km[1].trim(),rest=(km[2]||"").trim();
+      i++;
+      if(rest==="|"||rest==="|-"||rest===">"||rest===">-"){
+        const block=[];
+        let blockIndent=null;
+        while(i<lines.length){
+          if(/^\s*$/.test(lines[i])){block.push("");i++;continue;}
+          const ind=indentOf(lines[i]);
+          if(blockIndent===null)blockIndent=ind;
+          if(ind<blockIndent)break;
+          block.push(lines[i].slice(blockIndent));i++;
+        }
+        while(block.length&&block[block.length-1]==="")block.pop();
+        map[key]=block.join("\n")+"\n";
+      }else if(rest===""){
+        map[key]=parseBlock(indent+1);
+      }else{
+        // Strip a trailing comment outside quotes/expressions.
+        map[key]=scalar(rest.replace(/\s+#\s.*$/,""));
+      }
+    }
+    return map;
+  }
+  return parseBlock(0);
+}
 const wf=name=>readFileSync(
   new URL("../.github/workflows/"+name,import.meta.url),"utf8");
+const stepsOf=doc=>Object.values(doc.jobs).flatMap(j=>j.steps||[]);
+const runOf=(doc,needle)=>{
+  const step=stepsOf(doc).find(s=>s.run&&s.run.includes(needle));
+  assert.ok(step,"workflow step containing "+needle);
+  return step;
+};
 
-// 139: CI on push to main + PRs runs every test file.
-const ci=wf("tests.yml");
-assert.match(ci,/^on:/m);
-assert.match(ci,/push:\s*\n\s+branches: \[main\]/,"CI runs on push to main");
-assert.match(ci,/pull_request:/,"CI runs on pull requests");
-assert.match(ci,/tests\/\*\.test\.mjs/,"CI runs the whole test suite");
-assert.match(ci,/actions\/checkout@/);
-assert.match(ci,/node-version: (2[2-9]|[3-9]\d)/,"Node new enough for node:sqlite");
-assert.match(ci,/permissions:\s*\n\s+contents: read/,"least-privilege token");
-assert.match(ci,/timeout-minutes: \d+/,"CI job has a timeout");
-assert.match(ci,/concurrency:/,"CI runs do not pile up");
+// ---- tests.yml (150 + 154) ----
+{
+  const raw=wf("tests.yml"),doc=parseYaml(raw);
+  assert.deepStrictEqual(doc.on.push.branches,["main"],
+    "CI runs on push to main exactly");
+  assert.ok("pull_request" in doc.on,"CI runs on pull requests");
+  assert.deepStrictEqual(doc.permissions,{contents:"read"},
+    "least-privilege token exact");
+  const job=doc.jobs.test;
+  assert.strictEqual(job["runs-on"],"ubuntu-latest");
+  assert.ok(job["timeout-minutes"]>=1&&job["timeout-minutes"]<=10,
+    "CI timeout ceiling 10, got "+job["timeout-minutes"]);
+  const uses=stepsOf(doc).filter(s=>s.uses).map(s=>s.uses);
+  assert.strictEqual(uses.length,2,"exactly checkout + setup-node actions");
+  for(const u of uses)
+    assert.match(u,/^actions\/(checkout|setup-node)@[0-9a-f]{40}$/,
+      "action pinned by full SHA, not a mutable tag: "+u);
+  const checkout=stepsOf(doc).find(s=>s.uses?.startsWith("actions/checkout@"));
+  assert.strictEqual(checkout.with["persist-credentials"],false,
+    "checkout credentials are not persisted");
+  const setupNode=stepsOf(doc).find(s=>s.uses?.startsWith("actions/setup-node@"));
+  assert.ok(Number(setupNode.with["node-version"])>=24,
+    "Node >=24 (node:sqlite unflagged), got "+setupNode.with["node-version"]);
+  const syntax=runOf(doc,"node --check").run;
+  assert.match(syntax,/functions\/api\/\*\.js/);
+  assert.match(syntax,/sw\.js/);
+  const inline=runOf(doc,"inline scripts syntax-checked").run;
+  for(const page of ["index.html","profile.html","admin-panel.html",
+      "owner.html","admin.html"])
+    assert.ok(inline.includes('"'+page+'"'),
+      "inline syntax check covers "+page);
+  assert.match(inline,/vm\.Script/,"inline scripts are really parsed");
+  assert.match(inline,/process\.exit\(1\)/,
+    "inline syntax failure fails the job");
+  const suite=runOf(doc,"tests/*.test.mjs").run;
+  assert.match(suite,/fail=0/);
+  assert.match(suite,/node "\$f" \|\| fail=1/,
+    "test loop records failure per file");
+  assert.match(suite,/exit \$fail/,"test loop propagates failure");
+  assert.doesNotMatch(suite,/\|\|\s*true/,
+    "test loop never swallows failure with || true");
+  assert.match(raw,/DEPLOY GATE/,
+    "deploy-gate settings documented in the workflow");
+}
 
-// 162: notify tick hardening.
-const notify=wf("notify-engine.yml");
-assert.match(notify,/permissions: \{\}/,"notify needs no token permissions");
-assert.match(notify,/concurrency:[\s\S]*?cancel-in-progress: false/,
-  "notify ticks never overlap and are not cancelled mid-send");
-assert.match(notify,/timeout-minutes: [1-9]\b/,"notify job timeout is minutes, not 6h");
-assert.match(notify,/curl [^\n]*--max-time \d+/,"curl has a max time");
-assert.match(notify,/--connect-timeout \d+/);
-assert.match(notify,/--retry [1-9]/,"transient failure is retried");
-assert.match(notify,/cron: "\*\/15 \* \* \* \*"/,"15-minute tick kept");
+// ---- notify-engine.yml (150 + 153) ----
+{
+  const doc=parseYaml(wf("notify-engine.yml"));
+  assert.deepStrictEqual(doc.permissions,{},"notify needs no token permissions");
+  assert.strictEqual(doc.concurrency["cancel-in-progress"],false,
+    "notify ticks never overlap and are not cancelled mid-send");
+  assert.deepStrictEqual(doc.on.schedule,[{cron:"*/15 * * * *"}],
+    "15-minute tick exact");
+  const job=doc.jobs.tick;
+  assert.ok(job["timeout-minutes"]>=1&&job["timeout-minutes"]<=5,
+    "notify timeout ceiling 5, got "+job["timeout-minutes"]);
+  const step=runOf(doc,"notify-cron");
+  assert.strictEqual(step.env.SEND_SECRET,"${{ secrets.PUSH_SEND_SECRET }}",
+    "notify secret source exact");
+  const run=step.run;
+  assert.ok(run.includes(
+    "https://"+siteDomain()+"/api/notify-cron"),
+    "notify endpoint URL exact on the site domain");
+  assert.match(run,/-H "x-send-secret: \$SEND_SECRET"/,
+    "notify secret header name exact");
+  assert.match(run,/--connect-timeout 10/);
+  assert.match(run,/--max-time 30/);
+  assert.doesNotMatch(run,/--retry-all-errors/,
+    "permanent errors are not retried");
+  assert.match(run,/429\|5\*\|000\)/,
+    "retries only transient statuses (429/5xx/network)");
+  assert.match(run,/body\.get\("ok"\) is not True or errors/,
+    "job fails when tick body reports ok!=true or errors non-empty");
+  assert.match(run,/sys\.exit\(1\)/);
+  const report=stepsOf(doc).find(s=>s.if==="failure()");
+  assert.ok(report,"failure-report step exists");
+}
 
-// 163+164: admin-key sync rotation, redeploy, preview isolation.
-const sync=wf("sync-admin-key.yml");
-assert.match(sync,/workflow_dispatch:/,"manual rotation trigger exists");
-assert.match(sync,/ROTATION PROCEDURE/,"rotation procedure documented in workflow");
-assert.match(sync,/permissions: \{\}/,"sync needs no token permissions");
-assert.match(sync,/concurrency:[\s\S]*?cancel-in-progress: false/,
-  "syncs queue instead of racing (older cannot overwrite newer)");
-assert.match(sync,/timeout-minutes: \d+/,"sync job has a timeout");
-assert.match(sync,/urlopen\(req,timeout=30\)/,"every API call has a timeout");
-assert.match(sync,/preview_dummy="preview-disabled-"\+secrets\.token_hex/,
-  "preview gets a random throwaway PIN, never the real one");
-const previewBlock=sync.match(/"preview":\{"env_vars":\{"ADMIN_KEY":\s*\n?\s*\{"type":"secret_text","value":([^}]+)\}/);
-assert.ok(previewBlock,"preview ADMIN_KEY block found");
-assert.strictEqual(previewBlock[1].trim(),"preview_dummy",
-  "preview value is the dummy, not the production secret");
-assert.match(sync,/deployments\/\{latest\['id'\]\}\/retry/,
-  "production is redeployed after sync so the new PIN goes live");
-assert.match(sync,/Redeploy verified/,"redeploy success is verified, not assumed");
-assert.match(sync,/env vars lost in sync/,"other env vars/bindings proven preserved");
-assert.doesNotMatch(sync,/print\([^)]*environ/,
-  "secret value is never printed");
+// ---- sync-admin-key.yml (150 + 152) ----
+{
+  const doc=parseYaml(wf("sync-admin-key.yml"));
+  assert.deepStrictEqual(doc.permissions,{},"sync needs no token permissions");
+  assert.strictEqual(doc.concurrency["cancel-in-progress"],false,
+    "syncs queue instead of racing");
+  assert.ok("workflow_dispatch" in doc.on,"manual rotation trigger exists");
+  assert.deepStrictEqual(doc.on.push.branches,["main"]);
+  const job=doc.jobs.sync;
+  assert.ok(job["timeout-minutes"]>=1&&job["timeout-minutes"]<=10,
+    "sync timeout ceiling 10, got "+job["timeout-minutes"]);
+  const step=runOf(doc,"deployment_configs");
+  assert.strictEqual(step.env.CF_TOKEN,"${{ secrets.CLOUDFLARE_API_TOKEN }}");
+  assert.strictEqual(step.env.CF_ACCOUNT,"${{ secrets.CLOUDFLARE_ACCOUNT_ID }}");
+  assert.strictEqual(step.env.ADMIN_KEY,"${{ secrets.ADMIN_KEY }}",
+    "sync secret source exact");
+  assert.strictEqual(step.env.EXPECTED_SHA,"${{ github.sha }}",
+    "sync verifies against the current main commit");
+  const run=step.run;
+  assert.match(run,/urlopen\(req,timeout=30\)/,"every API call has a timeout");
+  assert.match(run,/"production":\{"env_vars":\{"ADMIN_KEY":\s*\n?\s*\{"type":"secret_text","value":os\.environ\["ADMIN_KEY"\]\}\}/,
+    "production value is the real ADMIN_KEY secret");
+  assert.match(run,/preview_dummy="preview-disabled-"\+secrets\.token_hex/,
+    "preview gets a random throwaway PIN, never the real one");
+  const previewBlock=run.match(
+    /"preview":\{"env_vars":\{"ADMIN_KEY":\s*\n?\s*\{"type":"secret_text","value":([^}]+)\}/);
+  assert.ok(previewBlock,"preview ADMIN_KEY block found");
+  assert.strictEqual(previewBlock[1].trim(),"preview_dummy",
+    "preview value is the dummy, not the production secret");
+  assert.match(run,/configs_without_admin_key/,
+    "full deployment_configs snapshot compared, not env names only");
+  assert.match(run,/assert after==before/,
+    "any binding/config change beyond ADMIN_KEY fails the sync");
+  assert.match(run,/prod\.sort\(key=lambda d:d\.get\("created_on"\)/,
+    "latest production deployment chosen by created_on, not list order");
+  assert.match(run,/latest_stage.*deploy.*success|\(d\.get\("latest_stage"\) or \{\}\)\.get\("status"\)=="success"/,
+    "only successful deployments are redeploy targets");
+  assert.match(run,/commit_of\(latest\)!=expected_sha/,
+    "redeploy target commit must match current main");
+  assert.match(run,/deployments\/\{latest\['id'\]\}\/retry/,
+    "production is redeployed after sync");
+  assert.ok(run.includes("https://"+siteDomain()),
+    "site probe targets the real site domain");
+  assert.match(run,/PIN probe verified/,
+    "new PIN acceptance is probed, not assumed");
+  assert.doesNotMatch(run,/print\([^)]*environ/,
+    "secret value is never printed");
+}
 
-// Guards over every test file.
+// ---- Suite guard (151) ----
+const EXPECTED_TEST_FILES=[
+  "admin.test.mjs","audit.test.mjs","helpers.test.mjs",
+  "notifications-auto.test.mjs","notify.test.mjs","owner-link.test.mjs",
+  "page-size.test.mjs","pin-instant.test.mjs","profile.test.mjs",
+  "reviews.test.mjs","security.test.mjs","sponsored.test.mjs",
+  "task.test.mjs","verified.test.mjs","workflows.test.mjs"];
 const testFiles=readdirSync(new URL(".",import.meta.url))
   .filter(f=>f.endsWith(".test.mjs")).sort();
-assert.ok(testFiles.length>=13,"test suite present: "+testFiles.join(","));
-const bannedEqual=new RegExp("assert\\."+"(equal|deepEqual)\\(");
-const bannedImport=new RegExp("from \"node:assert\"");
-const secrets=[ownerPhone(),ownerPhone().slice(1),ownerLocal(),
-  paymentAccount(),siteDomain()];
+assert.deepStrictEqual(testFiles,EXPECTED_TEST_FILES,
+  "exact test-file list (deleting/renaming a test fails here)");
+// Coercive asserts in every spelling: dot, bracket, spaced, aliased
+// import of the non-strict module.
+const bannedCoercive=new RegExp(
+  "assert\\s*(?:\\.\\s*(?:equal|deepEqual)\\b"
+  +"|\\[\\s*[\"'`]\\s*(?:equal|deepEqual)\\s*[\"'`]\\s*\\])\\s*\\(");
+const bannedImport=/from\s+["']node:assert["']|require\(\s*["'](?:node:)?assert["']\s*\)/;
+// Production identifiers, including split/concatenated/reformatted
+// fragments: normalise away separators/quotes/plus signs, then search.
+const identifiers=[ownerPhone(),ownerPhone().slice(1),ownerLocal(),
+  paymentAccount(),siteDomain(),ownerEmail()];
+const fragments=identifiers.map(id=>id.replace(/[^0-9a-z]/gi,"").toLowerCase());
+let totalAsserts=0;
 for(const f of testFiles){
   const src=readFileSync(new URL(f,import.meta.url),"utf8");
-  // 141: strict assertions only.
-  assert.doesNotMatch(src,bannedEqual,f+": coercive assert banned, use strictEqual");
+  assert.doesNotMatch(src,bannedCoercive,
+    f+": coercive assert banned in every spelling, use strictEqual");
   assert.doesNotMatch(src,bannedImport,f+": import node:assert/strict");
-  // 167: no production identifier literals (derived at runtime instead).
-  for(const secret of secrets)
-    assert.ok(!src.includes(secret),
-      f+": hardcoded production identifier found (derive it, issue 167)");
-  // 166: exactly one success log, as the last non-empty line, so a
-  // late failure can never print "all pass" first.
+  const normalised=src.replace(/[^0-9a-z]/gi,"").toLowerCase();
+  for(let i=0;i<identifiers.length;i++){
+    assert.ok(!src.includes(identifiers[i]),
+      f+": hardcoded production identifier found (derive it)");
+    assert.ok(!normalised.includes(fragments[i]),
+      f+": production identifier fragment (split/reformatted) found");
+  }
+  totalAsserts+=(src.match(/assert\./g)||[]).length;
   const logs=[...src.matchAll(/console\.log\(/g)];
   assert.strictEqual(logs.length,1,f+": exactly one success log");
   const lines=src.trimEnd().split("\n");
   assert.match(lines[lines.length-1],/console\.log\(/,
     f+": success log is the final line");
 }
+// Assertion-count floor: coverage cannot silently shrink. Raise this
+// deliberately when tests grow; never lower it to make a deletion pass.
+const ASSERT_FLOOR=1000;
+assert.ok(totalAsserts>=ASSERT_FLOOR,
+  "total assertions "+totalAsserts+" below floor "+ASSERT_FLOOR);
 console.log("workflows.test.mjs OK");

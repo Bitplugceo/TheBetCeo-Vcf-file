@@ -42,7 +42,7 @@ try{
   assert.match(j.message,/You have been verified ✅/);
   assert.strictEqual(stub.calls.length,1,"only Ada pushed");
   assert.strictEqual(stub.calls[0].url,"https://push.example/ada");
-  await push.assertVapid(stub.calls[0]);
+  await push.assertVapid(stub.calls[0],86400,"mailto:test@example.com");
   let payload=await push.decrypt(ada,stub.calls[0].body);
   assert.strictEqual(payload.title,"TheBetCeo 📲");
   assert.match(payload.body,/You have been verified ✅/);
@@ -62,7 +62,7 @@ try{
   assert.strictEqual(j.newlyVerified,true);assert.strictEqual(j.pushSent,1);
   assert.strictEqual(stub.calls.length,2);
   assert.strictEqual(stub.calls[1].url,"https://push.example/bob");
-  await push.assertVapid(stub.calls[1]);
+  await push.assertVapid(stub.calls[1],86400,"mailto:test@example.com");
   assert.match((await push.decrypt(bob,stub.calls[1].body)).body,/You have been verified ✅/);
   // Manual admin approve/activate (Cara, paid path) -> push to Cara (160)
   r=await admin({request:req({action:"activate",phone:"08035550101"},
@@ -71,7 +71,7 @@ try{
   assert.strictEqual(j.newlyVerified,true);assert.strictEqual(j.pushSent,1);
   assert.strictEqual(stub.calls.length,3);
   assert.strictEqual(stub.calls[2].url,"https://push.example/cara");
-  await push.assertVapid(stub.calls[2]);
+  await push.assertVapid(stub.calls[2],86400,"mailto:test@example.com");
   assert.match((await push.decrypt(cara,stub.calls[2].body)).body,/You have been verified ✅/);
   // Status endpoints carry verified message + since
   r=await task({request:new Request("https://x/api/task?phone=08031234567"),env});

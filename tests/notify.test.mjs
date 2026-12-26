@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import {mockDB,makePush,sqlTime} from "./helpers.test.mjs";
-import {notifyBroadcast,notifyNewAdLive,notifySlotFree,claimEvent,NOTIFY_TITLE} from "../functions/api/notify.js";
+import {mockDB,makePush,sqlTime,ownerPhone} from "./helpers.test.mjs";
+import {notifyBroadcast,notifyPhone,notifyOwner,notifyNewAdLive,notifySlotFree,claimEvent,NOTIFY_TITLE} from "../functions/api/notify.js";
 import {notifyTick} from "../functions/api/notify-cron.js";
 import {ensureSponsoredTables} from "../functions/api/sponsored.js";
 import {ensureTables} from "../functions/api/contacts.js";
@@ -45,7 +45,7 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     assert.deepStrictEqual(stub.calls.map(c=>c.url).sort(),
       ["https://push.example/ada","https://push.example/bob","https://push.example/carol"],
       "all-audience reaches every subscriber exactly once");
-    for(const call of stub.calls)await push.assertVapid(call);
+    for(const call of stub.calls)await push.assertVapid(call,7200);
     let got=await payloads();
     for(const g of got)assert.deepStrictEqual(g.payload,
       {title:NOTIFY_TITLE,body:"hello all",url:"/#download",tag:"b1"},
@@ -115,6 +115,8 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     assert.ok(t.fired.some(f=>f.event==="drop-reminder"),"reminder at 18:00 UTC");
     assert.strictEqual(stub.calls.length,2,"reminder to all subscribers");
     let got=await payloads();
+    assert.strictEqual(got[0].headers.ttl,"3600",
+      "drop-reminder TTL exact 1h (urgent, never a day late)");
     assert.deepStrictEqual(got[0].payload,{title:NOTIFY_TITLE,
       body:"New contacts drop in 1 hour ⏰\nSave your contact now so you are inside the file when it opens!",
       url:"/#download",tag:"drop-reminder:2026-12-28T19:00:00.000Z"});
@@ -127,6 +129,7 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     got=await payloads();
     const live=got.filter(g=>g.payload.body.startsWith("New contacts are ready"));
     assert.strictEqual(live.length,2);
+    assert.strictEqual(live[0].headers.ttl,"7200","drop-live TTL exact 2h");
     assert.deepStrictEqual(live[0].payload,{title:NOTIFY_TITLE,
       body:"New contacts are ready\nDownload is now available for everyone",
       url:"/#download",tag:"drop-live:2026-12-28T19:00:00.000Z"});
@@ -172,6 +175,7 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     assert.strictEqual(digests[0].payload.body,
       "2 new contacts joined 🔥\n1 new Premium ⭐ member\nOpen the app — download the newest file!",
       "digest body exact counts");
+    assert.strictEqual(digests[0].headers.ttl,"7200","digest TTL exact 2h");
     assert.strictEqual(digests[0].payload.title,NOTIFY_TITLE);
     assert.strictEqual(digests[0].payload.url,"/#download");
     assert.ok(!/SecretName|803999/.test(digests[0].payload.body),
@@ -208,10 +212,14 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     let got=await payloads();
     const countdown=got.filter(g=>g.payload.body.includes("slot opens in under 1 hour"));
     assert.strictEqual(countdown.length,2,"countdown broadcast to all");
+    assert.strictEqual(countdown[0].headers.ttl,"3600",
+      "slot-countdown-1h TTL exact 1h");
     const expiry=got.filter(g=>g.payload.body.includes("ending soon"));
     assert.deepStrictEqual(expiry.map(g=>g.name),["ada"],
       "expiry warning only to the advertiser's phone");
     assert.match(expiry[0].payload.body,/Biz0/);
+    assert.strictEqual(expiry[0].headers.ttl,"3600",
+      "ad-expiry-1h TTL exact 1h");
     // Expire Biz0: sweep marks it, slot-free broadcast claimed + sent.
     db.prepare("UPDATE sponsored_ads SET ends_at=? WHERE business='Biz0'")
       .run(sqlTime(new Date(Date.now()-60000)));
@@ -226,7 +234,51 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     got=await payloads();
     const free=got.slice(before).filter(g=>g.payload.body.includes("slot is FREE"));
     assert.strictEqual(free.length,2,"slot-free push delivered to all");
+    assert.strictEqual(free[0].headers.ttl,"3600","slot-free TTL exact 1h");
     assert.strictEqual(ev.sent,2,"slot-free sent count recorded");
+  }finally{stub.restore();}
+}
+// Round-2 issue 148: exact TTL per event-key class + audience, driven
+// through the real notify entry points (not just tick scenarios).
+{
+  const {env,stub}=await scenario([ADA]);
+  try{
+    const ownerRec=await push.receiver();
+    await push.seedSub(env,"https://push.example/owner",ownerRec,ownerPhone());
+    const cases=[
+      ["drop-reminder:ttl",3600],["drop-live:ttl",7200],
+      ["digest:ttl",7200],["slot-free:ttl",3600],
+      ["slot-countdown-1h:ttl",3600],["slot-countdown-24h:ttl",7200],
+      ["ad-expiry-1h:ttl",3600],["ad-expiry-24h:ttl",7200],
+      ["ad-live:ttl",7200],["slots-full:ttl",7200],
+      ["generic-broadcast:ttl",7200]];
+    for(const [key,ttl] of cases){
+      const before=stub.calls.length;
+      const r=await notifyBroadcast(env,{key,audience:"all",body:"ttl "+key});
+      assert.strictEqual(r.sent,2,key+" sent to both subscribers");
+      for(const call of stub.calls.slice(before))
+        assert.strictEqual(call.headers.ttl,String(ttl),
+          key+" TTL exact "+ttl);
+    }
+    let before=stub.calls.length;
+    let r=await notifyPhone(env,{key:"private:ttl",phone:"+2348031234567",
+      body:"private"});
+    assert.strictEqual(r.sent,1);
+    assert.strictEqual(stub.calls[before].headers.ttl,"86400",
+      "private phone push TTL exact 24h");
+    before=stub.calls.length;
+    r=await notifyOwner(env,{key:"owner:ttl",body:"owner"});
+    assert.strictEqual(r.sent,1);
+    assert.deepStrictEqual(stub.calls.slice(before).map(c=>c.url),
+      ["https://push.example/owner"],"owner push only to owner sub");
+    assert.strictEqual(stub.calls[before].headers.ttl,"86400",
+      "owner push TTL exact 24h");
+    // Explicit ttlSeconds override is honoured exactly, not clamped away.
+    before=stub.calls.length;
+    r=await notifyBroadcast(env,{key:"override:ttl",audience:"all",
+      body:"override",ttlSeconds:1800});
+    assert.strictEqual(stub.calls[before].headers.ttl,"1800",
+      "explicit TTL override exact");
   }finally{stub.restore();}
 }
 console.log("notify.test.mjs OK");

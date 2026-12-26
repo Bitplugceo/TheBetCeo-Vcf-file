@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,makeDocument,makeElement,makeStorage,flush,readPage} from "./helpers.test.mjs";
+import {mockDB,makeDocument,makeElement,makeStorage,flush,readPage,cssRules,winningDeclaration} from "./helpers.test.mjs";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
 import {getSettings,dropTimesFrom} from "../functions/api/settings.js";
@@ -7,8 +7,30 @@ import {ensureSponsoredTables} from "../functions/api/sponsored.js";
 const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9"};
 const req=(body,headers={})=>new Request("https://x/api",{method:"POST",
  headers:{"content-type":"application/json","cf-connecting-ip":"1.1.1.1",...headers},body:JSON.stringify(body)});
-// 165: Lagos-day boundary guard for "today" assertions.
-const lagosDay=()=>new Date(Date.now()+3600000).toISOString().slice(0,10);
+// Lagos period starts (UTC+1), computed independently of the server:
+// today / this week (Mon) / month / year, as UTC instants.
+const lagosStarts=(now=new Date())=>{
+  const lagos=new Date(now.getTime()+3600000);
+  const today=new Date(Date.UTC(lagos.getUTCFullYear(),lagos.getUTCMonth(),
+    lagos.getUTCDate())-3600000);
+  const dow=(lagos.getUTCDay()+6)%7; // Mon=0
+  return {today,week:new Date(today.getTime()-dow*864e5),
+    month:new Date(Date.UTC(lagos.getUTCFullYear(),lagos.getUTCMonth(),1)-3600000),
+    year:new Date(Date.UTC(lagos.getUTCFullYear(),0,1)-3600000)};
+};
+const sqlT=d=>d.toISOString().slice(0,19).replace("T"," ");
+// Analytics with Lagos boundaries stable across the call (retry on a
+// midnight flip instead of silently skipping "today" assertions).
+async function analyticsStable(envArg,headers){
+  for(let i=0;i<5;i++){
+    const before=lagosStarts();
+    const rr=await admin({request:req({action:"analytics"},headers),env:envArg});
+    const analytics=(await rr.json()).analytics;
+    if(JSON.stringify(lagosStarts())===JSON.stringify(before))
+      return {analytics,starts:before};
+  }
+  throw new Error("Lagos boundary kept flipping during analytics");
+}
 // seed contacts + premium sales (paid, code, task) + sponsored paid live
 for(const [name,phone,city,gender] of [["Ada","08031234567","Lagos","female"],["Bob","08039876543","Oyo","male"],["Cee","08035554444","Lagos","female"]]){
   const r=await contacts({request:req({name,phone,city,gender}),env});assert.strictEqual(r.status,201);
@@ -41,13 +63,21 @@ assert.strictEqual(a.daily.length,14);assert.strictEqual(a.monthly.length,12);
 assert.strictEqual(a.daily[13].revenueNgn,0);
 assert.ok(a.states.some(s=>s.city==="Lagos"&&s.n===2));
 // settings save + enforcement: price, drop schedule, registration closed
-r=await admin({request:req({action:"settings-save",settings:{premiumPriceNgn:1500,dropDays:"2,4",dropHourLagos:21,registrationOpen:false,announcement:"Hello 🔥"}},H),env});
-let j=await r.json();assert.strictEqual(j.settings.premiumPriceNgn,1500);
-assert.strictEqual(j.settings.dropDays,"2,4");assert.strictEqual(j.settings.registrationOpen,false);
+// Round-2 issue 140: distinct switch pattern (F/T/F/T/F) so any swapped
+// pair changes the saved object; asserted whole, then round-tripped.
+const savedSettings={premiumPriceNgn:1500,dropDays:"2,4",dropHourLagos:21,
+  registrationOpen:false,premiumSalesOpen:true,taskOpen:false,
+  sponsoredOpen:true,maintenance:false,announcement:"Hello 🔥"};
+r=await admin({request:req({action:"settings-save",settings:savedSettings},H),env});
+let j=await r.json();
+assert.deepStrictEqual(j.settings,savedSettings,
+  "settings-save returns the exact distinct-pattern object");
 const s=await getSettings(env.DB);assert.strictEqual(s.announcement,"Hello 🔥");
 assert.strictEqual(s.premiumPriceNgn,1500,"settings reread from DB, not just response");
 r=await admin({request:req({action:"settings-get"},H),env});
-j=await r.json();assert.strictEqual(j.settings.dropHourLagos,21);
+j=await r.json();
+assert.deepStrictEqual(j.settings,savedSettings,
+  "settings-get round-trips the exact saved object");
 const {next,last}=dropTimesFrom(s,new Date("2026-12-26T10:00:00Z")); // Sat
 assert.strictEqual(next.toISOString(),"2026-12-29T20:00:00.000Z",
   "next drop exact: Tue 21:00 Lagos");
@@ -74,13 +104,19 @@ r=await admin({request:req({action:"members",query:"Bob",filter:"all"},H),env});
 j=await r.json();assert.strictEqual(j.members.length,1);
 assert.strictEqual(j.members[0].phone,"+2348039876543");
 assert.strictEqual(j.members[0].method,"task-earned");
-// download tracking: list fetch records an event
-const dayBefore=lagosDay();
+// download tracking: list fetch records an event; downloadsToday
+// asserted unconditionally from the recorded event time vs the Lagos
+// today boundary stable across the analytics call (issue 138).
 r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=08031234567"),env});
 assert.strictEqual(r.status,200);
-r=await admin({request:req({action:"analytics"},H),env});a=(await r.json()).analytics;
-assert.strictEqual(a.counts.downloads,1);
-if(lagosDay()===dayBefore)assert.strictEqual(a.counts.downloadsToday,1);
+{
+  const stable=await analyticsStable(env,H);a=stable.analytics;
+  assert.strictEqual(a.counts.downloads,1);
+  const eventAt=db.prepare("SELECT created_at FROM download_events").get().created_at;
+  assert.strictEqual(a.counts.downloadsToday,
+    eventAt>=sqlT(stable.starts.today)?1:0,
+    "downloadsToday exact for the recorded event");
+}
 // Approve flows: unticked = ₦0 but premium really granted (142 reread)
 db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Dee2','+2348031113333','Lagos','female')").run();
 db.prepare("INSERT INTO premium_requests (phone) VALUES ('+2348031113333')").run();
@@ -98,7 +134,6 @@ assert.strictEqual(a.counts.premium,4,"premium count reread includes new approva
 // ticked + explicit amount: charged amount exact in ledger
 db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Efe','+2348031114444','Lagos','male')").run();
 db.prepare("INSERT INTO premium_requests (phone) VALUES ('+2348031114444')").run();
-const approveDay=lagosDay();
 r=await admin({request:req({action:"approve",phone:"08031114444",paymentCollected:true,amountNgn:1000},H),env});
 assert.strictEqual(r.status,200);
 assert.ok(db.prepare("SELECT phone FROM premium WHERE phone='+2348031114444'").get());
@@ -125,35 +160,212 @@ j=await r.json();assert.strictEqual(j.paymentCollected,true);
 ledger=db.prepare("SELECT kind,method,amount_ngn FROM revenue_events WHERE ref=?")
   .get("code:"+j.code);
 assert.deepStrictEqual({...ledger},{kind:"premium",method:"code",amount_ngn:1500});
-r=await admin({request:req({action:"analytics"},H),env});a=(await r.json()).analytics;
-assert.strictEqual(a.revenue.lifetime.premiumNgn,2500); // 1000 + 1500 default
-assert.strictEqual(a.revenue.lifetime.codeNgn,1500);
-assert.strictEqual(a.revenue.lifetime.totalNgn,4000);
-if(lagosDay()===approveDay){
-  assert.strictEqual(a.revenue.today.totalNgn,4000);
-  assert.strictEqual(a.daily[13].revenueNgn,4000);
-}
-// 165: period maths with backdated ledger rows (deterministic ages)
 {
+  const stable=await analyticsStable(env,H);a=stable.analytics;
+  assert.strictEqual(a.revenue.lifetime.premiumNgn,2500); // 1000 + 1500 default
+  assert.strictEqual(a.revenue.lifetime.codeNgn,1500);
+  assert.strictEqual(a.revenue.lifetime.totalNgn,4000);
+  // Today/daily[13] exact from ledger timestamps vs the stable Lagos
+  // boundary — asserted even if midnight flipped since the approvals.
+  const todayTotal=db.prepare(
+    "SELECT COALESCE(SUM(amount_ngn),0) AS t FROM revenue_events WHERE created_at>=?")
+    .get(sqlT(stable.starts.today)).t;
+  assert.strictEqual(a.revenue.today.totalNgn,todayTotal,
+    "revenue today exact (no silent skip on a day flip)");
+  assert.strictEqual(a.daily[13].revenueNgn,todayTotal,
+    "daily[13] is exactly today's revenue");
+  assert.strictEqual(a.daily[13].date,
+    new Date(stable.starts.today.getTime()+3600000).toISOString().slice(0,10),
+    "daily[13] is the Lagos today date");
+}
+// Round-2 issue 138: EXACT period boundaries. Rows sit on the last
+// second before and the first second of Lagos today/week/month/year
+// with power-of-two amounts, so every period total identifies exactly
+// which rows were included — lifetime-as-year, a 60-day month, or a
+// month excluding today all change a total and fail. If a Lagos
+// boundary flips mid-scenario the whole scenario retries with fresh
+// boundaries instead of silently skipping the assertions.
+async function revenueBoundaryScenario(){
   const env2={DB:mockDB(),ADMIN_CODE:"OwnerPin9"};
-  r=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"d"}),env:env2});
-  const H2={"x-admin-token":(await r.json()).token};
+  let rr=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"d"}),env:env2});
+  const H2={"x-admin-token":(await rr.json()).token};
   await admin({request:req({action:"analytics"},H2),env:env2}); // create tables
-  const db2=env2.DB._db,now=Date.now();
-  const seed=(ref,amount,ageMs)=>db2.prepare(
-    "INSERT INTO revenue_events (ref,kind,method,amount_ngn,created_at) VALUES (?,?,?,?,?)")
-    .run(ref,"premium","manual",amount,
-      new Date(now-ageMs).toISOString().slice(0,19).replace("T"," "));
-  const day0=lagosDay();
-  seed("p-now",100,0);seed("p-40d",700,40*864e5);seed("p-400d",9000,400*864e5);
-  r=await admin({request:req({action:"analytics"},H2),env:env2});
-  const rev=(await r.json()).analytics.revenue;
-  assert.strictEqual(rev.lifetime.totalNgn,9800,"lifetime sums all ages");
-  assert.strictEqual(rev.lifetime.premiumSales,3);
-  if(lagosDay()===day0)assert.strictEqual(rev.today.totalNgn,100,
-    "today excludes backdated rows");
-  assert.ok(rev.year.totalNgn>=800&&rev.year.totalNgn<=9800);
-  assert.ok(rev.month.totalNgn<=800,"month excludes 40-day-old row");
+  const db2=env2.DB._db;
+  const starts=lagosStarts();
+  const sec=1000,day=864e5;
+  // [ref, kind, method, amount, timestamp]
+  const rows=[
+    ["y-before","premium","manual",1,new Date(starts.year-sec)],
+    ["y-first","premium","manual",2,starts.year],
+    ["m-before","premium","manual",4,new Date(starts.month-sec)],
+    ["m-first","premium","manual",8,starts.month],
+    ["w-before","premium","manual",16,new Date(starts.week-sec)],
+    ["w-first","premium","manual",32,starts.week],
+    ["t-before","premium","manual",64,new Date(starts.today-sec)],
+    ["t-first","premium","manual",128,starts.today],
+    ["code-month","premium","code",256,starts.month],
+    ["ad-year","sponsored","collected",512,starts.year],
+    ["daily-first","premium","manual",1024,new Date(starts.today-13*day)],
+    ["daily-before","premium","manual",2048,new Date(starts.today-14*day)],
+  ];
+  for(const [ref,kind,method,amount,at] of rows)
+    db2.prepare("INSERT INTO revenue_events (ref,kind,method,amount_ngn,created_at) VALUES (?,?,?,?,?)")
+      .run(ref,kind,method,amount,sqlT(at));
+  // Task-earned premium activated at week start / before month start.
+  db2.prepare("INSERT INTO premium (phone,method,activated_at) VALUES ('+2348000000001','task-earned',?)")
+    .run(sqlT(starts.week));
+  db2.prepare("INSERT INTO premium (phone,method,activated_at) VALUES ('+2348000000002','task-earned',?)")
+    .run(sqlT(new Date(starts.month-sec)));
+  rr=await admin({request:req({action:"analytics"},H2),env:env2});
+  const analytics=(await rr.json()).analytics;
+  if(JSON.stringify(lagosStarts())!==JSON.stringify(starts))return null; // flipped: retry
+  const inPeriod=(at,from)=>at.getTime()>=from.getTime();
+  const expectedPeriod=from=>{
+    const sel=rows.filter(([, , , ,at])=>from===null||inPeriod(at,from));
+    const prem=sel.filter(([,k,m])=>k==="premium"&&m!=="code");
+    const code=sel.filter(([,k,m])=>k==="premium"&&m==="code");
+    const ads=sel.filter(([,k])=>k==="sponsored");
+    const sum=list=>list.reduce((t,[, , ,amt])=>t+amt,0);
+    const taskFrom=from===null?new Date(0):from;
+    return {premiumSales:prem.length,premiumNgn:sum(prem),
+      codeSales:code.length,codeNgn:sum(code),
+      taskFree:[starts.week,new Date(starts.month-sec)]
+        .filter(at=>at>=taskFrom).length,
+      sponsoredSales:ads.length,sponsoredNgn:sum(ads),
+      totalNgn:sum(prem)+sum(code)+sum(ads)};
+  };
+  for(const [name,from] of [["today",starts.today],["week",starts.week],
+      ["month",starts.month],["year",starts.year],["lifetime",null]])
+    assert.deepStrictEqual(analytics.revenue[name],expectedPeriod(from),
+      "revenue."+name+" exact at Lagos boundaries");
+  // Daily[0..13] and monthly[0..11] values exact, bucketed by Lagos
+  // calendar day/month independently of the server queries.
+  const lagosDate=at=>new Date(at.getTime()+3600000).toISOString().slice(0,10);
+  const expectedDaily=Array.from({length:14},(_,i)=>{
+    const dayStart=new Date(starts.today-(13-i)*day);
+    const date=lagosDate(dayStart);
+    return {date,
+      revenueNgn:rows.filter(([, , , ,at])=>lagosDate(at)===date)
+        .reduce((t,[, , ,amt])=>t+amt,0),
+      newContacts:0,downloads:0};
+  });
+  assert.deepStrictEqual(analytics.daily,expectedDaily,
+    "daily chart exact for all 14 Lagos days");
+  const lagosMonth=at=>new Date(at.getTime()+3600000).toISOString().slice(0,7);
+  const lagosNow=new Date(Date.now()+3600000);
+  const expectedMonthly=Array.from({length:12},(_,i)=>{
+    const mStart=new Date(Date.UTC(lagosNow.getUTCFullYear(),
+      lagosNow.getUTCMonth()-(11-i),1)-3600000);
+    const month=lagosMonth(mStart);
+    return {month,
+      revenueNgn:rows.filter(([, , , ,at])=>lagosMonth(at)===month)
+        .reduce((t,[, , ,amt])=>t+amt,0)};
+  });
+  assert.deepStrictEqual(analytics.monthly,expectedMonthly,
+    "monthly chart exact for all 12 Lagos months");
+  return true;
+}
+{
+  let done=null;
+  for(let attempt=0;attempt<5&&!done;attempt++)
+    done=await revenueBoundaryScenario();
+  assert.strictEqual(done,true,"revenue boundary scenario ran (no silent skip)");
+}
+
+// Round-2 issue 139: EVERY analytics count asserted exactly against a
+// seeded mixed population, including premium-but-unregistered and a
+// hidden contact, so premium != premiumContacts and conversion maths
+// is pinned. Distinct byMethod counts pin the ordering too.
+async function countsScenario(){
+  const env3={DB:mockDB(),ADMIN_CODE:"OwnerPin9"};
+  let rr=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"d"}),env:env3});
+  const H3={"x-admin-token":(await rr.json()).token};
+  await admin({request:req({action:"analytics"},H3),env:env3}); // create tables
+  const db3=env3.DB._db,starts=lagosStarts(),sec=1000;
+  const contact=(name,phone,city,gender,at)=>db3.prepare(
+    "INSERT INTO contacts (name,phone,city,gender,created_at) VALUES (?,?,?,?,?)")
+    .run(name,phone,city,gender,sqlT(at));
+  contact("Ada","+2348031234567","Lagos","female",starts.today);
+  contact("Bob","+2348039876543","Oyo","male",starts.week);
+  contact("Cee","+2348035554444","Lagos","female",new Date(starts.week-sec));
+  contact("Dee","+2348031112222","Abuja",null,new Date(starts.month-sec));
+  contact("Efe","+2348031113333","Lagos","male",new Date(starts.year-sec));
+  const premium=(phone,method,hidden,at)=>db3.prepare(
+    "INSERT INTO premium (phone,method,hidden,activated_at) VALUES (?,?,?,?)")
+    .run(phone,method,hidden,sqlT(at));
+  premium("+2348031234567","paystack",0,starts.today);
+  premium("+2348039876543","paystack",1,starts.week); // hidden contact
+  premium("+2348035554444","code",0,new Date(starts.month-sec));
+  premium("+2348099998888","manual",0,starts.month); // premium, unregistered
+  premium("+2348099997777","paystack",0,new Date(starts.year-sec)); // unregistered
+  db3.prepare("INSERT INTO premium_codes (code,used_by) VALUES ('TBC-FREE1',NULL)").run();
+  db3.prepare("INSERT INTO premium_codes (code,used_by) VALUES ('TBC-FREE2',NULL)").run();
+  db3.prepare("INSERT INTO premium_codes (code,used_by) VALUES ('TBC-USED1','+2348031234567')").run();
+  for(const [endpoint,phone] of [["https://push.example/a","+2348031234567"],
+      ["https://push.example/b",null],["https://push.example/c","+2348039876543"]])
+    db3.prepare("INSERT INTO push_subscriptions (endpoint,p256dh,auth,phone) VALUES (?,'p','a',?)")
+      .run(endpoint,phone);
+  for(const at of [starts.today,starts.week,new Date(starts.week-sec),
+      new Date(starts.month-sec)])
+    db3.prepare("INSERT INTO download_events (phone,created_at) VALUES ('+2348031234567',?)")
+      .run(sqlT(at));
+  db3.prepare("INSERT INTO revenue_events (ref,kind,method,amount_ngn,created_at) VALUES ('ps1','premium','paystack',1000,?)")
+    .run(sqlT(starts.today));
+  db3.prepare("INSERT INTO revenue_events (ref,kind,method,amount_ngn,created_at) VALUES ('ps2','premium','paystack',1500,?)")
+    .run(sqlT(new Date(starts.year-sec)));
+  db3.prepare("INSERT INTO revenue_events (ref,kind,method,amount_ngn,created_at) VALUES ('ad1','sponsored','collected',2000,?)")
+    .run(sqlT(starts.month));
+  db3.prepare("INSERT INTO revenue_events (ref,kind,method,amount_ngn,created_at) VALUES ('ad2','sponsored','opay-claim',3000,?)")
+    .run(sqlT(starts.month));
+  rr=await admin({request:req({action:"analytics"},H3),env:env3});
+  const analytics=(await rr.json()).analytics;
+  if(JSON.stringify(lagosStarts())!==JSON.stringify(starts))return null;
+  const since=(list,from)=>list.filter(at=>at>=from).length;
+  const contactAts=[starts.today,starts.week,new Date(starts.week-sec),
+    new Date(starts.month-sec),new Date(starts.year-sec)];
+  const premiumAts=[starts.today,starts.week,new Date(starts.month-sec),
+    starts.month,new Date(starts.year-sec)];
+  const downloadAts=[starts.today,starts.week,new Date(starts.week-sec),
+    new Date(starts.month-sec)];
+  assert.deepStrictEqual(analytics.counts,{
+    contacts:5,
+    contactsToday:since(contactAts,starts.today),
+    contactsWeek:since(contactAts,starts.week),
+    contactsMonth:since(contactAts,starts.month),
+    premium:5,
+    premiumWeek:since(premiumAts,starts.week),
+    premiumMonth:since(premiumAts,starts.month),
+    hidden:1,male:2,female:2,genderUnknown:1,
+    pushSubs:3,downloads:4,
+    downloadsToday:since(downloadAts,starts.today),
+    downloadsWeek:since(downloadAts,starts.week),
+    unusedCodes:2,usedCodes:1,
+    premiumContacts:3,premiumUnregistered:2,free:2,conversionPct:60,
+  },"every analytics count exact for the seeded population");
+  assert.deepStrictEqual(analytics.byMethod[0],{method:"paystack",n:3},
+    "byMethod top method exact");
+  assert.deepStrictEqual(
+    [...analytics.byMethod].sort((x,y)=>x.method.localeCompare(y.method)),
+    [{method:"code",n:1},{method:"manual",n:1},{method:"paystack",n:3}],
+    "byMethod exact (paystack 3, code 1, manual 1)");
+  assert.deepStrictEqual(
+    [...analytics.adByMethod].sort((x,y)=>x.method.localeCompare(y.method)),
+    [{method:"collected",n:1,total:2000},
+     {method:"opay-claim",n:1,total:3000}],
+    "adByMethod exact totals");
+  assert.deepStrictEqual(analytics.paystack,{payments:2,totalNgn:2500},
+    "paystack totals exact");
+  assert.deepStrictEqual(
+    [...analytics.states].sort((x,y)=>x.city.localeCompare(y.city)),
+    [{city:"Abuja",n:1},{city:"Lagos",n:3},{city:"Oyo",n:1}],
+    "states exact");
+  return true;
+}
+{
+  let done=null;
+  for(let attempt=0;attempt<5&&!done;attempt++)
+    done=await countsScenario();
+  assert.strictEqual(done,true,"counts scenario ran (no silent skip)");
 }
 
 // ---- 143: execute the real admin page script with a fake DOM ----
@@ -163,20 +375,32 @@ for(const t of ["overview","approvals","sponsored","members","reviews","settings
 assert.match(page,/clamp\(13\.5px,3\.7vw,15px\)/);
 assert.match(page,/--fluid:\.85/);
 assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'));
-// Cascade: tab sections hidden unless .on, and no later rule overrides.
+// Round-2 issue 141: tab display by full cascade (specificity +
+// !important + source order over every matching rule, @media
+// included) — a later #panel section{display:block} must fail here.
 {
-  const css=[...page.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join("\n");
-  const rules=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .map(m=>({sel:m[1].trim(),body:m[2]}));
-  const plain=rules.filter(x=>x.sel==="section[data-tab]");
-  const on=rules.filter(x=>x.sel==="section[data-tab].on");
-  assert.ok(plain.length&&/display:none/.test(plain[plain.length-1].body),
-    "inactive tab sections are display:none (last rule wins)");
-  assert.ok(on.length&&/display:block/.test(on[on.length-1].body),
-    "active tab section is display:block");
-  assert.ok(css.indexOf("section[data-tab].on")>css.indexOf("section[data-tab]{"),
-    ".on rule comes after the hiding rule");
-  assert.match(css,/\[hidden\]\{display:none!important\}/);
+  const rules=cssRules(page);
+  const ancestors=[{tag:"body",classes:[],attrs:{}},
+    {tag:"div",id:"panel",classes:[],attrs:{}},
+    {tag:"main",classes:[],attrs:{}}];
+  for(const tab of ["overview","approvals","sponsored","members",
+      "reviews","settings","security"]){
+    const plain={tag:"section",classes:[],attrs:{"data-tab":tab}};
+    const on={tag:"section",classes:["on"],attrs:{"data-tab":tab}};
+    for(const width of [360,430,800]){
+      assert.strictEqual(
+        winningDeclaration(rules,plain,"display",{ancestors,width})?.value,
+        "none",tab+" tab hidden without .on at "+width+"px");
+      assert.strictEqual(
+        winningDeclaration(rules,on,"display",{ancestors,width})?.value,
+        "block",tab+" tab shown with .on at "+width+"px");
+    }
+  }
+  const hiddenWin=winningDeclaration(rules,
+    {tag:"div",id:"panel",classes:[],attrs:{hidden:""}},"display",
+    {ancestors:[ancestors[0]]});
+  assert.strictEqual(hiddenWin?.value,"none","[hidden] wins display:none");
+  assert.strictEqual(hiddenWin?.important,true,"[hidden] rule is !important");
 }
 {
   const doc=makeDocument(page);
@@ -201,7 +425,7 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
     daily:Array.from({length:14},(_,i)=>({date:"2026-12-"+String(i+10),revenueNgn:i*100,newContacts:i,downloads:0})),
     monthly:Array.from({length:12},(_,i)=>({month:"2026-"+String(i+1).padStart(2,"0"),revenueNgn:i*1000})),
     settings:{premiumPriceNgn:1500,dropDays:"1,3,5",dropHourLagos:20,announcement:"",
-      registrationOpen:true,premiumSalesOpen:true,taskOpen:true,sponsoredOpen:true,maintenance:false}};
+      registrationOpen:true,premiumSalesOpen:false,taskOpen:true,sponsoredOpen:false,maintenance:true}};
   const list={premium:[],pending:[{phone:"+2348031114444",name:"Efe",city:"Lagos",
       gender:"male",created_at:"2026-12-26 10:00:00"}],
     taskQueue:[],sponsoredQueue:[],sponsoredLive:[],
@@ -277,22 +501,57 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   assert.deepStrictEqual(sections.filter(s=>s.classList.contains("on")).map(s=>s.dataset.tab),
     ["members"],"only the members section is on");
   assert.strictEqual(replaced[replaced.length-1],"#members");
-  // Settings save sends the edited form values.
+  // Round-2 issue 140: rendered switches are bound label->key with the
+  // distinct stub pattern T/F/T/F/T; drop-day buttons show exactly
+  // Mon/Wed/Fri selected. Then save the inverse pattern plus a changed
+  // day set and assert the WHOLE settings object exactly — swapped
+  // switches or truncated dropDays cannot pass.
+  {
+    const expectedSwitches=[
+      ["registrationOpen","Registration open",true],
+      ["premiumSalesOpen","Premium sales open",false],
+      ["taskOpen","Earn-by-task open",true],
+      ["sponsoredOpen","Sponsored ads open",false],
+      ["maintenance","Maintenance mode",true]];
+    const switchesHtml=doc.getElementById("set-switches").innerHTML;
+    for(const [key,label,checked] of expectedSwitches){
+      const seg=switchesHtml.match(new RegExp(
+        "<b>"+label+"</b>[\\s\\S]*?id=\"set-"+key+"\"([^>]*)>"));
+      assert.ok(seg,label+" label is bound to set-"+key);
+      assert.strictEqual(/\bchecked\b/.test(seg[1]),checked,
+        label+" rendered checked="+checked);
+      assert.strictEqual(doc.getElementById("set-"+key).checked,checked,
+        label+" switch element checked="+checked);
+    }
+    const dayBtns=doc.querySelectorAll("[data-drop-day]")
+      .sort((x,y)=>+x.dataset.dropDay-+y.dataset.dropDay);
+    assert.deepStrictEqual(dayBtns.map(b=>b.dataset.dropDay),
+      ["0","1","2","3","4","5","6"],"seven drop-day buttons rendered");
+    assert.deepStrictEqual(
+      dayBtns.map(b=>b.classList.contains("ghost")),
+      [true,false,true,false,true,false,true],
+      "exactly Mon/Wed/Fri (1,3,5) selected, others ghost");
+    // Change the day set: Fri off, Sat on -> "1,3,6".
+    dayBtns[5].onclick();dayBtns[6].onclick();
+    assert.deepStrictEqual(
+      dayBtns.map(b=>b.classList.contains("ghost")),
+      [true,false,true,false,true,true,false],
+      "day toggles flip exactly Fri/Sat");
+  }
   doc.getElementById("set-premium-price").value="2000";
   doc.getElementById("set-drop-hour").value="21";
   doc.getElementById("set-announcement").value="Hello";
-  for(const k of ["registrationOpen","premiumSalesOpen","taskOpen","sponsoredOpen"])
-    doc.getElementById("set-"+k).checked=true;
-  doc.getElementById("set-maintenance").checked=false;
+  for(const [k,v] of [["registrationOpen",false],["premiumSalesOpen",true],
+      ["taskOpen",false],["sponsoredOpen",true],["maintenance",false]])
+    doc.getElementById("set-"+k).checked=v;
   await doc.getElementById("settings-save").click();await flush();
   const saveCall=calls.find(c=>c.action==="settings-save");
   assert.ok(saveCall,"settings-save fetch sent (dead handler would fail)");
-  assert.strictEqual(saveCall.settings.premiumPriceNgn,2000);
-  assert.strictEqual(saveCall.settings.dropHourLagos,21);
-  assert.strictEqual(saveCall.settings.announcement,"Hello");
-  assert.strictEqual(saveCall.settings.registrationOpen,true);
-  assert.strictEqual(saveCall.settings.maintenance,false);
-  assert.match(saveCall.settings.dropDays,/1/);
+  assert.deepStrictEqual(saveCall.settings,{
+    premiumPriceNgn:2000,dropHourLagos:21,dropDays:"1,3,6",
+    announcement:"Hello",registrationOpen:false,premiumSalesOpen:true,
+    taskOpen:false,sponsoredOpen:true,maintenance:false},
+    "settings-save sends the exact inverse-pattern object + full dropDays");
   // Broadcast sends exact text/audience and reports the result.
   doc.getElementById("broadcast-text").value="New contacts tonight";
   doc.getElementById("broadcast-premium").checked=true;

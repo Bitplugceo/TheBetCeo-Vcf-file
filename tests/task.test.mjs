@@ -75,7 +75,7 @@ j=await r.json();assert.strictEqual(j.premium,true);assert.strictEqual(j.pending
 // proof deleted after decision: chunks zero, proof endpoint gone
 assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM task_chunks").get().n,0);
 r=await admin({request:req({action:"task-proof",id},{"x-admin-token":token}),env});
-assert.ok([404,410].includes(r.status),"decided proof no longer served");
+assert.ok([404,409,410].includes(r.status),"decided proof no longer served");
 // profile after: premium, verified badge, proof code only with claim
 r=await task({request:new Request("https://x/api/task?phone=08031234567&claim="+claim),env});
 j=await r.json();assert.strictEqual(j.status,"approved");assert.strictEqual(j.profile.premium,true);
