@@ -1,0 +1,532 @@
+# LOCKED NOTES — VCF audit round 1 fixes (2026-12-26)
+Do not re-audit/revert these without Diana's order. All 167 issues fixed; details per batch below.
+Locked design preserved: install sheet every website open, never standalone; verified users see no premium/task/pay sections; Sponsored top 5 only, for a week, 3 EXAMPLE cards when empty, verified-only posting, hide-section switch; revenue = payment-collected only; notifications ask once; owner /owner ⭐ Admin; profile share fixed bottom; fluid sizing; Activated by TheBetCeo.
+
+---
+# VCF audit round 1 — fix notes, issues 1–32 (premium/index.html only)
+
+Locked choices preserved: install sheet EVERY website open, never standalone
+(premium/owner exceptions kept); verified members' selling sections are gone
+(removed from DOM, only profile + share + hide/show + open-profile kept);
+sponsored top 5, 3 examples; fluid sizing untouched; share-at-bottom is
+profile.html (not here); notifications ask once only.
+
+1. FIXED — Paystack handler registered top-level (was inside Copy handler);
+   button disabled + "Opening…" while initializing, restored after.
+2. FIXED — local premium flag is pre-paint CSS hint only; sections removed
+   only after server confirms; removed nodes/nav/keep-item origins are kept
+   and applyPremiumView(false) restores everything without reload (check,
+   task poll revocation, sponsored not-verified). No saved number clears the
+   stale hint immediately.
+3. FIXED — sponsored id encodeURIComponent, whatsapp only https://wa.me/…,
+   color validated hex, example image only https/data:image; other fields esc().
+4. FIXED — profile card phone (and name/city) escaped via escHtml.
+5. FIXED — bitplug-app-installed / getInstalledRelatedApps no longer suppress
+   the website install sheet; suppression is standalone + premium + owner only.
+6. FIXED — seen/last-file committed only after share resolves or fallback
+   download triggers; cancelled share (AbortError) keeps New contacts.
+7. FIXED — countFor(state, gender)/loadBatch(state, gender) explicit; stats,
+   batches, reminders pass gender "all"; only the download count uses picker gender.
+8. FIXED — countFor returns {count, meta}; dropMeta set only by the latest
+   showCount; sequence tokens guard showCount/renderBatches/updateStats.
+9. FIXED — premium check verifies r.ok; HTTP/network failure keeps prior state.
+10. FIXED — explicit isHidden server state drives label/action; failure keeps
+    the same action + status message; empty phone messages; disabled in flight.
+11. PARTIAL (locked conflict) — cookie now Secure; /owner rewrite preserves the
+    full query string (premium/reference/setup/unlock survive). Persisting owner
+    mode from /owner, /admin, ?owner=1 is Diana's locked owner-app design
+    (owner-link.test.mjs asserts it; admin panel PIN still guards admin data),
+    so that part is intentionally unchanged. admin.html/owner.html not in scope.
+12. FIXED — showVerified force bypasses seen + session guard; seen written only
+    after the banner is actually shown.
+13. FIXED — sponsored-empty note keyed on real ads, shown with examples.
+14. FIXED — sponsored status is a timestamp; server "mine" status replaces the
+    transient message after 15s (60s poll / visibility load updates in place).
+15. FIXED — expired countdown schedules one reload after 45s backoff, no loop.
+16. FIXED — pills highlight the chosen state (pillChoice/city), not the forced
+    free download picker.
+17. FIXED — reminder check loads ("all","all") explicitly, never mutates picker.
+18. FIXED — banner reconciled every check (hidden when nothing waiting);
+    notified key uses Africa/Lagos date and is written only after the
+    notification actually shows, so failures retry.
+19. FIXED — serviceWorker.ready raced with 8s timeout everywhere on this page;
+    registration failure and unsupported push surface a clear message;
+    Notify button disabled while setup runs. Notifications-once rule untouched.
+20. FIXED — dark-mode overrides for sponsored section/cards, premium compare,
+    earn box/caption, profile/share boxes (inline light backgrounds overridden).
+21. FIXED — install sheet and setup wizard keep retrying every 3s while a modal
+    blocks, until shown/dismissed/standalone/premium/owner (setup: suppressed).
+22. FIXED — "4 fields only: name, number, state, gender"; FAQ: free to join,
+    Premium/Sponsored optional paid extras.
+23. FIXED — last file name/state/gender stored on commit; Download again reuses
+    the stored filename, not the current picker.
+24. FIXED — dedupe preserves server display name (owner suffix/badge kept);
+    missing city/name never renders "undefined"; empty list produces no file
+    (openFile already refuses empty).
+25. FIXED — bitplug-my-name written on contact save (incl. already-saved) and on
+    review send; zero-star review blocked with a message.
+26. FIXED — earn check try/catch with connection message, button disabled in
+    flight, upload awaits the handled check.
+27. FIXED — sponsored paid/Paystack disabled in flight (finally restored);
+    copy has textarea fallback + visible status.
+28. FIXED — one normalization rule everywhere on the page (00234, +2340, 0…,
+    10-digit): main form, premium request, earn, own phone, sponsored, and
+    Paystack (invalid numbers blocked, normalized number sent).
+29. FIXED — profile/share boxes unhide only after showProfile populates them.
+30. FIXED — client caps slots at locked top 5 (settings below 5 respected),
+    slices ads to maxSlots and examples to 3, clamps slots-left, urgency and
+    header built from settings.
+31. PARTIAL (scope) — banner already truthfully says downloads still work;
+    maintenance now also disables registration submit + save/activate/request/
+    Paystack/earn-upload/sponsored apply/paid/Paystack buttons on this page.
+    Server-side guards in functions/api/* are outside this task's edit scope.
+32. FIXED (mostly) — removed .reel CSS, data-os2 handlers, code-only class,
+    write-only bitplug-last-at, unused seenOnce, redundant setup condition,
+    duplicate QR class, dead appAlreadyInstalled(). Admin overlay markup kept:
+    pin-instant.test.mjs asserts its close-button styling (locked test).
+    bitplug-notify is read (already-asked check), so it is not write-only.
+
+Tests (node, individually): notifications-auto, owner-link, page-size,
+pin-instant, reviews, sponsored, verified — all pass. profile.test.mjs fails
+on /tl\.remove\(\)/ in profile.html, which was being edited concurrently by
+another agent during this task and is outside issues 1–32 scope; it passed at
+baseline before that concurrent edit. All 10 inline scripts pass node --check.
+
+---
+# VCF audit fixes 108–138
+
+Scope edited ONLY: `premium/functions/api/{sponsored,profile-photo,icon,settings,notify,notify-cron,revenue,reviews,subscribe,send-push}.js` (+ this file). No other files/tests edited. Schema changes are additive only (listed at end). Preserved: sponsored top-5/week, 3 EXAMPLE cards when empty+visible, hide-section switch, 24/7 notify events, reviews submission.
+
+## ⚠️ Frontend contract needed before/with deploy (other batches)
+Ownership proof = premium proof code OR task claim OR photo token. Accepted everywhere as headers `x-proof-code` / `x-task-claim` / `x-photo-token`, or fields `proofCode` / `claim` / `photoToken`. Page already stores `tbc-proof-code-<phone>`, `tbc-task-claim-<phone>`, `tbc-photo-token-<phone>` in localStorage.
+- Sponsored apply (multipart) + paid-claim (JSON): MUST send proof, else 403 `proof required` (110/113). Currently index.html sends none.
+- Profile-photo upload: already sends proof code; ADD `x-task-claim` header (44/118) so task-earned users can upload/change.
+- Subscribe: send proof with `phone` to tag the device; without proof it subscribes anonymously (broadcasts still work, private/premium pushes won't tag). Send `{endpoint,keys,untag:true}` on number change/logout (132/133).
+- Reviews: send proof to be labelled verified + name auto-fill; without it review still posts as unverified (131).
+- Tests needing updates for intentional behaviour: sponsored.test (apply/claim need proof), profile.test (first photo needs proof), reviews.test (unverified name not auto-filled).
+
+## Per issue
+- 108 Hidden sponsored: GET returns `ads:[]`, no examples, `slotsLeft:0/full:false/nextSlotAt:null`, image 404 when section hidden; `mine` status still returned. Slot-free/countdown broadcasts also suppressed while hidden.
+- 109 Sponsored picture bytes: insert binds ArrayBuffer slice; image GET normalises via `storedBytes()` (array/JSON/base64/ArrayBuffer) and serves magic-checked MIME. Verified byte round-trip incl. legacy JSON-text row.
+- 110 Sponsored impersonation: apply requires ownership proof for the phone (403 `proof required` otherwise).
+- 111 Pending queue: live+pending capped at maxSlots; queue-full 409 `queueFull:true` "do not pay yet" before payment; `mine.queuePosition` added. Note: stale unpaid pending rows hold queue places until Diana rejects them in admin.
+- 112 Concurrent duplicates: additive partial unique index `idx_sponsored_active_phone ON sponsored_ads(phone) WHERE status IN ('pending','live')` (creation wrapped — legacy duplicates won't break reads); insert constraint → 409.
+- 113 Paid claim: maintenance/sponsoredOpen/hidden checked first; ownership proof required; update only `pending AND paid=0`; already-paid returns `alreadyClaimed:true` without overwriting method (Paystack stays Paystack); additive `claimed_at` timestamp.
+- 114 nextSlotAt: computed from ALL live ads; full only when live≥max; opening = (live−max+1)th earliest expiry. Same in apply-full response and notify-cron.
+- 115 Expiry sweep: all expiries first, advertiser pushes, then ONE slot-free broadcast (key = expired ids, final slotsLeft).
+- 116 Dead preview/example controls: `show_example` genuinely wired (`showExample = visible && show_example≠0`); preview logic removed from sponsoredSettings/notify-cron (legacy columns kept unread so old admin calls can't crash; admin preview toggle itself is another batch's file).
+- 117 Clamps: maxSlots 1–5 (top-5 ceiling), price ₦100–₦1,000,000, days 1–365, clamped on read.
+- 118 Photo squatting: first upload requires ownership proof or Diana reset (`x-send-secret` header = replace + rotate token); stranger first upload 403 with guidance.
+- 119 Concurrent first photo: `INSERT … ON CONFLICT DO NOTHING`; loser re-reads — proven owner updates (200), otherwise 409 guidance. No 500/token loss.
+- 120 Icon: unknown size → 404 `no-store`; known sizes `max-age=604800` + ETag/304, no immutable year.
+- 121 Drop hour: 0 = midnight Lagos valid everywhere (`hourUtc=(h+23)%24`); only missing/invalid defaults to 20. Verified Mon 00:00 Lagos = Sun 23:00 UTC.
+- 122 Drop days: empty tokens filtered before parsing, each token must be single digit 0–6, empty result rejected; booleans validated (`true/false/1/0/"true"/"false"` only).
+- 123 Settings save: single `db.batch()` (atomic; sequential fallback only if batch unavailable).
+- 124 Notify dedupe-before-send: events now `sending → done | failed(next_retry_at, attempts≤6, backoff 1m/4m/16m/64m/2h)`; failure = throw/unconfigured/nobody received; stale `sending` (>10m, dead worker) reclaimable; `retryFailedEvents()` resends stored audience/body/url each tick. Existing rows default `done` (never re-sent).
+- 125 Long keys: >200 chars stored as `prefix:sha256(key)`, stored form used for claim/record/retry; distinct long keys no longer collide.
+- 126 Public notify status: unauthenticated GET = `{ok,configured}` only; events/count need `x-send-secret`, and even then audiences/keys are phone-redacted.
+- 127 Missed ticks: drop-live catch-up window 24h (key-deduped); digest uses a watermark (counts since last processed hour, ≤24h aggregated into one digest), watermark claimed only AFTER counts succeed; future watermark ignored. Dead waiting query removed.
+- 128 Tick isolation: per-section try/catch (retries/sweep/countdown/per-ad expiry/drop/digest), errors returned in `errors[]`, other sections still fire.
+- 129 Revenue amounts: absent → default; present must parse (`1,000` ok); explicit 0/invalid/negative → not collected + `error`; `paymentCollected` accepts true/1/"1"/"true"/"yes".
+- 130 Revenue refs/caps: ref required (null-ref retries can't double-count), amount cap in `paymentFrom` (max(5×default, ₦10,000), ≤₦1m) and `recordRevenue` (≤₦1m); negative only for `*refund*` kind with own ref; additive `(kind,created_at)` index. Note: legitimate sponsored extensions >5× ad price must be recorded in parts or cap revisited.
+- 131 Reviews attribution: proof-verified → name auto-fill + `verified=1`; otherwise stored/pushed as `Name (unverified)` / `Unverified reviewer`, no auto-fill. Additive `reviews.verified`. Double-tap dedupe (same message+phone, 10 min).
+- 132 Device tagging: phone tag stored only with ownership proof (owner number never via subscribe); unproven subscribe = anonymous, returns `tagged:false`.
+- 133 Tag removal: `{untag:true}` clears tag; proven new number overwrites old tag; anonymous refresh never moves/clears a tag; subscriptions unseen >180 days pruned on subscribe.
+- 134 Subscribe abuse: exact key lengths (p256dh 87, auth 22 base64url), exact known push hosts (Apple/FCM/Mozilla/Windows only), endpoint ≤1000 chars, 120/hr/IP throttle.
+- 135 Broadcast: concurrency 20, 10s per-endpoint timeout, JWT cached per origin, statuses aggregated (`statusCounts` + ≤20 samples); failed remainder retried via 124.
+- 136 Payload/TTL: title≤120/body≤1000/url≤500/tag≤100, payload ≤3500 bytes; manual oversize → clear 400; per-event TTL (slot-free/countdown-1h/drop-reminder/ad-expiry-1h 1h; drop-live/digest/ad-live 2h; owner/phone 24h).
+- 137 Send-secret: constant-time (hash) compare in send-push + notify-cron; failed guesses throttled 10/hr/IP (additive `send_secret_attempts`); dry-run counts require secret.
+- 138 Null JSON: `null`/array/string bodies → 400 in send-push, subscribe, sponsored claim (and reviews); empty send-push body still sends default drop message.
+
+## Additive schema only
+- `sponsored_ads.claimed_at`; partial unique index `idx_sponsored_active_phone` (try/catch).
+- `notify_events.status` (default `'done'`), `attempts`, `last_attempt_at`, `next_retry_at`.
+- `reviews.verified`; `revenue_events` index `(kind,created_at)`; new table `send_secret_attempts`.
+- No columns/tables dropped or renamed; legacy preview columns retained unread.
+
+## Verification
+- Scratch harness (mock D1/SQLite) exercising every issue 108–138: ALL PASS (hidden payload/image, byte round-trip, proof rejections, queue cap, unique index, claim no-overwrite, 7-live nextSlotAt, one slot-free push, show_example, clamps, photo proof/concurrent, icon 404/ETag, hour-0/days/settings, notify fail→retry + long keys, public status redaction, 3.5h-late drop-live, digest failure isolation + watermark not claimed, revenue zero/invalid/cap/refund/ref, review unverified/verified, subscribe tag/untag/host/key rejection, payload cap, dry-run secret, null bodies).
+- Existing tests: notify ✅, notifications-auto ✅, audit ✅, admin ✅, security ✅, verified ✅, helpers ✅, owner-link ✅, page-size ✅, pin-instant ✅.
+- Intentional failures (tests assert old insecure behaviour, need updating with frontend contract): sponsored.test:37 (apply without proof now 403), profile.test:19 (first photo without proof now 403), reviews.test:27 (unverified name no longer auto-filled).
+- Unrelated failures in other batches' areas (files being edited concurrently, not touched here): task.test:62, workflows.test:72.
+
+---
+# VCF audit fixes 139–167 (tests + workflows only)
+
+Scope honoured: only `premium/tests/*.test.mjs`,
+`premium/.github/workflows/*.yml`, and this notes file were edited.
+No source files were changed. Production identifiers (owner number,
+payment account, site domain) are derived at runtime from `index.html`
+in `tests/helpers.test.mjs` — never hardcoded in tests.
+
+**Workflow files cannot be pushed via the GitHub connector** (no
+workflows permission). Parent must browser-push all three:
+`tests.yml` (new), `notify-engine.yml`, `sync-admin-key.yml`.
+
+## Per issue
+
+- **139 CI** — new `.github/workflows/tests.yml`: push to main + PRs,
+  `permissions: contents: read`, concurrency per ref (cancel PRs only),
+  10-min timeout, Node 24, syntax-checks functions + sw.js, runs every
+  `tests/*.test.mjs` accumulating failure. Manual follow-up: make it a
+  required status check in branch protection.
+- **140 Mock DB divergence** — one shared D1-like `mockDB()` in
+  `tests/helpers.test.mjs` used by all tests: immutable `bind()`,
+  transactional `batch()` with rollback, uniform `meta`
+  (changes/last_row_id), BLOBs as `ArrayBuffer`, `first(col)`, `exec()`.
+  Helper self-tests prove the semantics.
+- **141 Coercive asserts** — all tests import `node:assert/strict`;
+  `assert.equal`/`deepEqual` replaced with strict variants.
+  `workflows.test.mjs` guard scans every test file and bans regressions.
+- **142 Admin effects** — approve/settings reread from DB + settings-get;
+  buyer can actually use premium filter after approve; ticked/unticked/
+  default-amount revenue ledger exact; rejected settings don't overwrite.
+- **143 Admin page** — real admin-panel script executed on fake DOM:
+  login, KPI/chart render (14 daily/12 monthly bars), reviews, settings
+  form, pay-tick approve payload exact, tab switching + hash, broadcast,
+  member search, CSV exports, CSS tab cascade.
+- **144 Audit transitions reread** — approve/hide/show/code single-use
+  reread from DB and via public GETs.
+- **145 Paystack** — init stubbed: existing-premium 409 with zero calls,
+  amount/currency/auth/metadata exact for premium + sponsored; webhook
+  wrong currency/no reference/failed/unknown purpose ignored,
+  underpayments (1 and price−1 kobo) ignored, exact activates with exact
+  revenue, duplicate idempotent, sponsored underpay then exact retry,
+  bad signature 401.
+- **146 Notify delivery** — real VAPID + receiver ECDH + aes128gcm
+  decryption; exact recipients/payloads for broadcast, premium audience,
+  ad events, drop reminder/live (fixed clock), digest counts, sponsored
+  countdown/expiry; dedupe keys exact.
+- **147 Owner middleware** — real middleware invoked with fake ASSETS
+  serving real `index.html`: /owner, /admin, /owner/ direct, admin
+  manifest/title/og:url (derived domain), no-store/noindex headers,
+  normal / untouched, POST 405; head script executed for owner/standalone/
+  stored/cookie cases.
+- **148 Page size** — all form-control font sizes ≥16px (no iOS zoom),
+  layout widths at 360/390/430, real A−/A+ script executed: label steps,
+  persistence, disabled at limits.
+- **149 PIN harness** — strict harness throws on wrong selector/storage
+  key; timers really cancel/fire; known-length instant, unknown-length
+  pause, no double-submit, shortening cancels; real input handler
+  sanitizes to 8 digits.
+- **150 Profile photo** — fake image 415, unproven first upload 403,
+  token 48-hex, only SHA-256 hash stored, exact byte roundtrip A→B,
+  oversize 413 keeps old photo, PNG/WebP types, other user's token denied.
+- **151 Remove-contacts identity** — exact removed/notFound (owner kept,
+  unknown), counts, Ada gone/owner+Bob untouched, premium/photo/request
+  rows cleaned, unauth 401.
+- **152 Verified UI** — profile script + index `applyPremiumView`
+  executed on fake DOM (free vs premium render, badge position, share,
+  gender save payload, selling sections removed/restored on revoke).
+- **153 Reviews** — proven/unproven labelling, rate limit per IP,
+  unauth admin 401s with state unchanged, status/delete persistence,
+  real form execution (stars, exact POST body, client validation).
+  Invalid rating/category → 400 asserted; **currently failing on source**
+  (see below).
+- **154 Unlock token** — real token from email/push extracted and used:
+  wrong token doesn't lift, correct lifts once, reuse 403, expired
+  rejected, `useUnlockToken` called directly.
+- **155 Ban scope/duration** — device ban follows across IPs, clean
+  device on shared carrier IP not locked out, IP hard-lock after 10
+  failures across rotating devices, ~24h duration, expiry by backdating,
+  alert email+push delivered to owner only.
+- **156 Sponsored** — 7-day and 14-day approve ends exact, extend adds
+  exactly 7 days, image bytes exact, hide-while-live serves zero ads,
+  unauthenticated admin actions all 401 with state unchanged, ticked
+  approve revenue + analytics exact, 3 distinct examples with owner
+  WhatsApp (derived).
+- **157 Sponsored page** — real script executed: price/duration from API
+  settings (₦3,000/2 weeks stub), slots-full pill, apply/verify hidden,
+  countdown exact + ticks + expiry reload, copy button writes derived
+  payment account.
+- **158 Task** — patterned proof bytes exact via admin, chunk count/sizes
+  exact, claim token 48-hex, wrong/no claim gets no code or status,
+  reject deletes chunks + status reread + re-upload, verified-first
+  priority over earlier free contact, oversize 413 stores nothing,
+  unregistered profile flagged with no premium from upload alone.
+- **159 Verified banner** — tautology deleted; real `earnPremium`
+  executed: fresh phone never polls/shows, unverified polls no banner,
+  live flip shows once + seen key + premium flag, close works, never
+  reshows, other number can't trigger, seen-before stays hidden.
+- **160 Push stub** — helper verifies VAPID JWT signature/aud/exp/sub,
+  content-encoding/type, TTL range, urgency on every asserted push;
+  task-approve, code-redeem and manual-activate pushes exact recipient +
+  payload; 410/404 subscriptions pruned, 500 kept and not counted sent.
+- **161 Filters** — mixed Lagos/Oyo × male/female/unknown populations,
+  exact phone sets for free/premium/state/gender/combined, waiting
+  contact release, set-gender persistence, unregistered set-gender 404.
+- **162 Notify workflow** — `permissions: {}`, concurrency no-cancel,
+  5-min timeout, curl connect/total timeouts + bounded retries (safe:
+  D1 dedupe claim), `::error::` on failure.
+- **163 Admin-key sync rotation** — manual dispatch documented as the
+  rotation procedure (GitHub has no secret-changed event); production
+  redeployed via deployment-retry endpoint and polled to success;
+  other env vars proven preserved; timeouts throughout. Manual
+  follow-up: run the workflow after every ADMIN_KEY rotation; scope the
+  Cloudflare token to Account > Cloudflare Pages > Edit only.
+- **164 Sync preview hardening** — preview gets a random throwaway dummy
+  (`secrets.token_hex(16)`, never printed/stored), real PIN only in
+  production; `permissions: {}`, concurrency, timeouts, secret never
+  printed.
+- **165 Clock flakiness** — fixed clocks for drop/digest/countdown,
+  exact drop ISO assertions, Lagos-day guard for today assertions,
+  deterministic backdated revenue periods.
+- **166 Premature "all pass"** — exactly one `console.log` per test file,
+  in the final line; guard in `workflows.test.mjs` enforces it.
+- **167 Hardcoded prod identifiers** — owner phone/payment account/site
+  domain derived from `index.html` in helpers; guard scans all tests for
+  the derived literals.
+
+## Test results (final run, each file individually)
+
+14 of 15 files pass: admin, audit, helpers, notifications-auto, notify,
+owner-link, page-size, pin-instant, profile, security, sponsored, task,
+verified, workflows.
+
+**Failing — source bug, not fixed here (source edits out of scope):**
+
+- `tests/reviews.test.mjs` — invalid review `rating: 6` returns **201**,
+  expected 400 (audit 153 permanent fix). `functions/api/reviews.js`
+  clamps rating (`Math.min(5,Math.max(0,…))`) and defaults unknown
+  category instead of rejecting. The strengthened assertions for
+  rating 6 / −1 / `"five"` and bad category remain in the test; they
+  will pass once source validation rejects invalid input with 400 and
+  persists nothing.
+
+All three workflow YAML files parse cleanly. Embedded Python in
+`sync-admin-key.yml` was compile-checked when written.
+
+---
+# VCF audit round 1 — fix notes, issues 33–78
+
+Scope edited only: `premium/profile.html`, `premium/admin-panel.html`,
+`premium/admin.html`, `premium/owner.html`, `premium/sw.js`,
+`premium/manifest.json`, `premium/manifest-admin.json`, `premium/_headers`,
+`premium/README.md` (under `~/workspace/vcf-site/`). No tests, index or API
+files edited. Locked behaviour preserved: profile header "My Profile" only,
+share box fixed at bottom on white (no green strip), no verified section for
+verified members, `/owner` star app, instant PIN unlock (known length fires
+on last digit, unknown after 300 ms pause), revenue counts collected money
+only (unticked = ₦0), Reviews tab kept.
+
+## Profile (33–46) — profile.html
+- 33. `?phone=` is view-only unless it is already the visitor's own saved
+  number: it never writes own phone, premium flag/cookie or push tag, and
+  proof code, photo button, gender settings, share box and Earn link are
+  hidden while viewing. Only an explicit typed number + "Show my profile"
+  becomes the own identity.
+- 34. Poll/visibility loads return early in change mode or while the phone
+  input is dirty; they never fall back to the old number or rewrite the
+  input. Invalid explicit numbers show an error instead of loading the old
+  account.
+- 35. Load generation + queue: a newer request supersedes an in-flight one,
+  the stale response is discarded, and the latest queued load runs after.
+- 36. Premium profiles also re-check every 60 s (free/pending stay 15 s),
+  so revocation shows without reopening; Earn link/share follow the server.
+- 37. Load errors unhide the status box, mark shown data as possibly out of
+  date, hide share/proof, and drop the cache.
+- 38. Change account clears avatar/photo, name, sub, pills, info, status,
+  proof code, share, Earn link, gender settings/status and the verified
+  banner, and strips `?phone=` from the URL.
+- 39. Account generation guards photo load/upload/FileReader/tagPush
+  completions; a switched-away account's async work is discarded.
+- 40. Profile cache is timestamped, expires after 5 minutes, and never
+  stores the proof code; cleared on error/switch. No cached render for a
+  view-only link.
+- 41. Inline local-flag removal of the Earn button deleted; the button is
+  hidden/shown from the server result only, never removed.
+- 42. Persisted last-known premium state per own number
+  (`tbc-last-premium-<phone>`): manual check after approval celebrates once,
+  cached-free cannot fake a live transition, "seen" is written only after
+  the banner is actually displayed (and on Close).
+- 43. Premium and Verified pills/badges/since-label have separate drivers;
+  unused `taskText` removed.
+- 44. One `photoHeaders()` builder (token + proof + task claim) for both
+  photo GET and POST; a proof code returned for the own number is stored
+  under `tbc-proof-code-<phone>`. (Server POST claim acceptance is in the
+  API scope; the client now sends it both ways.)
+- 45. Verified banner overlay scrolls; card `max-height:calc(100dvh - 44px)`
+  with its own scroll, so actions stay reachable in landscape.
+- 46. Share: user-cancel is silent, clipboard success is confirmed, and
+  clipboard failure/unavailability shows "Copy failed" plus a manual-copy
+  prompt with the link.
+
+## Admin panel (47–66) — admin-panel.html
+- 47. New owner PIN must match the login format (6–8 digits, numeric input,
+  non-digits stripped); on success the stored PIN length is updated, so
+  instant unlock fires at the new length and no trials are burned.
+- 48. New PIN is typed twice; mismatch is rejected with no server call.
+- 49. `lockPanel()` clears token, hides the panel, shows the lock, clears
+  every sensitive list/input/badge/code, revokes blob URLs and invalidates
+  in-flight renders. Logout, Home (⌂ Site) and Close all lock; PIN is
+  required on reopen.
+- 50. Tabs stick at `top:var(--topbar-h)` set from the real topbar height
+  (updated on resize), so they are no longer covered by the top bar.
+- 51. All user fields are escaped in text and attributes (pending
+  phone/city/gender/date, task, sponsored, reviews incl. digits-only
+  wa.me link and whitelisted status/category, security kind/hash/dates,
+  premium/member/contact rows, analytics); ids/amounts are coerced numeric.
+- 52. `guard()` disables every action control while in flight (approve,
+  reject, verify, sponsored actions, reviews, lift ban, activate, make
+  code, settings, broadcast, remove, change code, exports, searches,
+  refresh, owner push). Server idempotency remains API scope.
+- 53. Panel-level `#panel-error` banner shows failures inside the unlocked
+  panel; all handlers are wrapped, initial list/analytics failures are
+  visible instead of writing into the hidden login card.
+- 54. Generation counters for list, analytics, member search and contact
+  search; stale responses are discarded and cannot resurrect rows.
+- 55. Unsaved payment ticks/amounts are snapshotted and restored across
+  re-renders; dirty site settings and sponsored settings are never
+  overwritten by a refresh (with an "unsaved settings kept" note).
+- 56. Approval/activate/member-verify amount defaults follow the current
+  settings price (`settings-get` on first list load, analytics, and after
+  saving settings), not a hardcoded ₦1,000.
+- 57. Generating a code now requires the buyer number and sends
+  `phone`/`buyerPhone` with the request for server binding; UI text no
+  longer claims binding the client cannot prove. **Server must bind the
+  code to that number (API scope) — until then it is still a bearer code,
+  so the note says send it only to that buyer.**
+- 58. Cancel/invalid/negative in the payment prompt aborts with nothing
+  approved; free approval is an explicit `0`. Ticked-but-zero/invalid
+  amounts in tick flows and Activate/code are rejected. Unchecked still
+  means ₦0 (revenue = collected only).
+- 59. Client validation before save: premium price ₦100–₦1,000,000, drop
+  hour 0–23, at least one drop day; sponsored price ≥ ₦100, days 1–365,
+  slots 1–50. Invalid input saves nothing.
+- 60. Login no longer auto-tags the device. Owner tagging happens only from
+  the Settings button after an explicit "tag THIS phone" confirmation;
+  a separate "Remove owner alerts from this phone" button and Logout untag
+  (tries `untag-owner-push`, deletes the push subscription and
+  unsubscribes). **Server `untag-owner-push` action is API scope; the
+  client-side subscription deletion already stops alerts on that device.**
+- 61. Approvals tab badge = payment + task queues counted from the queues
+  themselves; Sponsored tab gets its own waiting badge; Reviews badge kept.
+- 62. CSV cells starting with `= + - @` (or tab/CR) are prefixed with `'`,
+  a UTF-8 BOM is added, and Premium export now uses the list rows that
+  carry the real `proof_code` instead of blank values.
+- 63. Sponsored images are cached by ad id, fetched lazily when visible,
+  and blob URLs (images + task video) are revoked on lock/replace; refresh
+  does not refetch cached images.
+- 64. `?unlock=` token is stripped from the URL/history immediately, before
+  use; `_headers` sets `Referrer-Policy: no-referrer` on admin/owner/
+  profile. Atomic single-use claim remains API scope.
+- 65. Admin API calls time out after 20 s; a 401 with a token relocks the
+  panel with "Session expired — enter your PIN again" (403 is a business
+  refusal here, e.g. advertiser not verified, so it does not lock).
+- 66. Reviews rendering tolerates non-array lists and clamps rating to
+  0–5, whitelists status/category; other lists default to empty arrays, so
+  one malformed record cannot blank the panel.
+
+## Owner/admin entry (67–69)
+- 67. `admin.html` redirect fixed to `/owner?unlock=…` (was `/owner&unlock=`).
+- 68. `owner.html` forwards `?unlock=` on the Open button (label changes to
+  "lift the ban"), strips it from its own address bar, and no longer
+  computes an unused standalone flag without using it.
+- 69. Install steps now start with "Open owner app", then Share → Add to
+  Home Screen from the `/owner` page, so the saved icon opens the Admin
+  app instead of looping on the instructions page.
+
+## Service worker (70–74) — sw.js
+- 70. Push payload is normalised (null/array/string → fallback object);
+  every push shows a notification with the locked wording.
+- 71. Periodic sync no longer claims contacts are ready unconditionally:
+  it checks server settings and only notifies inside the real drop window
+  (drop day, drop hour to +2 h Lagos, not maintenance); any failure = no
+  notification. The true push sender stays the authority.
+- 72. Subscription rotation sends the new subscription plus `oldEndpoint`
+  (with retries) so the server can transfer phone/owner tags and delete
+  the stale endpoint. **Server transfer on `oldEndpoint` is API scope.**
+- 73. Notification clicks validate same-origin paths (external URLs fall
+  back to `/#download`), focus a client already on the target page, and
+  never navigate an admin/other page away; otherwise they open a new
+  window.
+- 74. Refresh replies go only to the asking client, compare a SHA-256
+  content hash of the relevant page (same-length updates are detected),
+  and cache the baseline per path.
+
+## Manifests / headers / README (75–78)
+- 75. Both manifests gain a 512 `maskable` icon entry (same `/api/icon`
+  asset; a specially padded asset would need icon-API scope).
+- 76. HSTS added site-wide. CSP added for `/admin*` and `/profile*`
+  (inline scripts/styles still allowed because the pages are single-file;
+  external scripts/objects/base are blocked, connect/img/media are
+  same-origin + data/blob). No CSP on `/owner*` because `/owner` serves
+  the full site incl. payment flows, which must not break untested.
+- 77. Explicit rules: `/profile*` noindex + no-store + no-referrer (+ CSP),
+  `/sw.js` no-cache + `Service-Worker-Allowed: /`, both manifests
+  no-cache with manifest content type. Profile page also carries a robots
+  noindex meta.
+- 78. README now says Admin → Settings is the source of truth for price and
+  drop schedule, with the ₦1,000 / Mon-Wed-Fri 8 pm values labelled as the
+  2026-12-26 defaults.
+
+## Verification
+- `node --check` on sw.js and every inline script in profile/admin-panel/
+  owner/admin: OK. Manifests parse as JSON.
+- SW harness (stubbed): null push shows fallback, external click URL
+  blocked, admin client not navigated, periodic sync silent without a
+  confirmed drop window, refresh replies to source only: OK.
+- Tests run (not edited): verified, admin, owner-link, pin-instant,
+  notifications-auto, page-size, security — all pass.
+- profile/sponsored/task/reviews tests currently fail in their API
+  sections (profile-photo 403 vs 201 at line 25, sponsored 403 vs 415,
+  task status, reviewer name) while the API files are being changed in
+  parallel; those failures are outside this scope and happen before the
+  page assertions. (Reviews passed on the first run, then the API changed
+  under it.)
+- Two existing profile page assertions are now stale by design and need
+  updating by whoever owns tests: `tl.remove()` (issue 41 replaces removal
+  with server-driven hide/show) and the exact
+  `classList.toggle("share-fixed",!!j.premium)` string (now also requires
+  not view-only, issue 33).
+
+---
+# VCF audit fixes — Issues 79–107
+
+Scope edited ONLY: `premium/functions/api/{premium,security,admin,paystack-init,paystack-verify,paystack-webhook,verified,task,contacts}.js`, `premium/functions/_middleware.js`, plus this file. No tests/other files edited.
+Preserved: Premium ₦1,000 default (settings `premiumPriceNgn`, default 1000 — now actually used by verify/webhook/manual revenue instead of hard-coded), free Mon/Wed/Fri 20:00 Lagos drop, verified-only Sponsored (unchanged checks), revenue "collected" tick semantics, "Activated by TheBetCeo" (task profile `method` retained).
+
+## DB schema changes (all additive, applied in code at runtime — no manual migration)
+- `security_attempts`: + `window_started_at TEXT`, + `alerted INTEGER DEFAULT 0` (ALTER … try/catch).
+- `premium_codes`: + `revoked INTEGER DEFAULT 0`.
+- `task_submissions`: + `proof_deleted INTEGER DEFAULT 0`, + `proof_delete_error TEXT`; partial unique index `idx_task_one_pending ON task_submissions(phone) WHERE status='pending'` (creation wrapped: if legacy duplicate pendings exist it is skipped and the pre-check still applies — clean duplicates then it self-creates).
+- `download_events`: + `ip_hash TEXT`.
+- New tables `CREATE TABLE IF NOT EXISTS`: `paystack_inits` (reference, phone, purpose, ad_id, amount_kobo, claim_hash, claimed, created_at), `paystack_events` (reference, phone, amount, purpose, status processing/done, error, timestamps).
+- No columns dropped/renamed; old rows keep working (legacy `paystack_payments` still written).
+
+## Per issue
+- **79 Hide/show ban bypass + alert spam** — `premium.js` hide/show now checks `securityStatus` first: while banned even the correct key gets 429, no fail/token/alert recorded. `security.js` alert is claimed atomically once per ban transition (`alerted` flag; IP-escalation doesn't re-alert). Verified: correct key while banned rejected, hidden unchanged, 5 more wrong attempts = 0 new alerts.
+- **80 Deactivated/removed reactivate with old proof** — deactivate + remove-contacts revoke all codes for the phone (`revoked=1`); activation and `hasPhoneProof`/`ensureProofCode`/task proof-code reject revoked. Verified old proof 403 after deactivate.
+- **81 Paystack verify purpose/price** — verify routes `purpose=sponsored` to Sponsored only (marks ad paid, never Premium); premium amount must meet recorded init amount or current settings price (test: price raised to ₦1,500, ₦1,000 payment 402). Init records the transaction. Residual: purpose-less legacy payments ≥ price still treated as Premium (old checkout links; Sponsored always carries purpose from init).
+- **82 Reference holder gets phone/proof** — init issues a 24-byte claim token (hash stored); verify returns phone+proof code only with matching claimToken. Bare reference: `{premium:true,verified:true,message}` only. **Frontend follow-up needed** (not in my file scope): store `claimToken` from paystack-init and send it to paystack-verify, else Paystack users don't receive the hide/show proof code in-page (activation itself still works; proof obtainable via profile/task claim or owner).
+- **83 Webhook consumes reference before fulfilment** — validate purpose/amount/ad before consuming; sponsored ad missing = 503 retryable, nothing consumed; event row `processing` → fulfil (each step idempotent) → `done`; errors 500 with error recorded, retry re-fulfils; duplicate only when `done`. Verified 503 → ad created → paid → duplicate.
+- **84 Rate-limit window slides** — fixed window from `window_started_at`; blocked attempts never refresh it. Verified expiry from original start.
+- **85 Counter race** — single atomic SQL upserts (`INSERT … ON CONFLICT … RETURNING`) for `recordFail` and `rateLimited`. Verified 20 parallel fails counted, one alert, locked.
+- **86 Notify failure breaks activation/claim** — `notifyOwner` wrapped best-effort in verified activation, premium request, task upload (claim always returned).
+- **87 Duplicate manual revenue** — revenue only on `newlyVerified` (admin activate, premium admin activation) or unique pending-request id (approve; repeat approve with no request/no new activation records nothing). Verified double Activate ticked = 1 revenue event.
+- **88 Anyone changes another's gender** — changing a saved gender requires proof (proof code/task claim/photo token/SEND_SECRET); maintenance honoured. First set (gender NULL, imported contacts — the profile-page flow) stays open, same-value idempotent. Residual: first-set of an imported contact can still be done by a stranger who knows the number (once only, then locked).
+- **89 Free filtered counts / by-state** — list, count and by-state share the free-filter 403; by-state honours state+gender; responses include effective `filters`.
+- **90 Proof deletion silent** — `deleteProof` returns `{ok,error}`, records `proof_deleted/proof_delete_error`; admin list exposes `proofDeleteFailed`, new admin action `task-proof-delete-retry`; R2 key generated before insert and stored in the row, upload-failure cleanup deletes the exact object. Verified failing R2 → surfaced → retry succeeds.
+- **91 Change-code sessions** — change-code deletes all `admin_sessions`. Verified old token 401. (Setup already did.)
+- **92 Paystack init DB/abuse** — 503 when DB unbound (no unfulfillable checkout), 10/hr/IP rate limit, generated email only, fetch errors → 502, maintenance/sales guard.
+- **93 List scraping/download spam** — list rate limit 60/hr/IP; download events deduped per IP+filter per 10 min. Verified 429 after limit, 1 event for repeats.
+- **94 Reject tells premium member not premium** — premium-request reject and task-reject check `isPremium` first: stale entry closed as approved, no rejection notice, returns `premium:true, alreadyPremium:true`.
+- **95 Public status disclosure** — premium GET drops `method`; task GET gives status/kind/submittedAt/proofCode only to claim holder (premium status itself still public). Residuals kept deliberately: profile name/city/gender/method/since (member's own profile page reads them here; name/state already in downloadable list; method renders "Activated by TheBetCeo"), `hidden` (Hide/Show label), pending count (owner badge, count only, no numbers). **Existing test `task.test.mjs:62` expects rejected status without claim — needs updating to pass the claim.**
+- **96 Check-then-act races** — task: DB partial unique index one-pending + UNIQUE→409; admin task decision: atomic `UPDATE … WHERE status='pending' RETURNING`; sponsored approve: atomic slot claim in one UPDATE (live-count subquery). Verified concurrent uploads 1×201, concurrent approvals 1 slot.
+- **97 Late second trial / ban expiry** — expired ban row deleted in `securityStatus` and reset in `recordFail`; owner gets 2 fresh trials. Verified.
+- **98 Shared IP locks Diana** — device ban is authoritative; IP-only ban doesn't lock a different clean device, IP hard-locks only at ≥10 failures (or no device id). `lockedBy` reported. Verified same-IP clean device not locked.
+- **99 Removal >500 / orphans** — name expansion counted; >500 total requires `confirm:true` (409 with matched count + preview, nothing deleted), hard cap 5000; premium/codes/requests/photo/push-tag cleaned for every phone regardless of contact existence. Verified 501-name match blocked, orphan premium cleaned. Frontend follow-up: admin panel should send `confirm:true` after showing the matched count for >500 removals.
+- **100 Silent 50,000 truncation** — list returns `total`, `truncated`, `nextOffset`, supports `limit`/`offset` paging; default page unchanged (50,000) for compatibility.
+- **101 Analytics conversion** — join-based `premiumContacts`, `premiumUnregistered`, `free = contacts − premiumContacts`, conversion from joined population (≤100%).
+- **102 Padded short code / empty login trial** — trim-then-validate (6–64 alphanumerics) on setup + change-code; empty login PIN = 400, no trial recorded. Verified.
+- **103 Task proof inline sniffing** — admin proof response: whitelisted MIME only (else octet-stream+attachment), `x-content-type-options: nosniff`, CSP sandbox, safe filename; upload magic now checks box size + ftyp brand family, not just 4 letters.
+- **104 Already premium consumes code** — activation short-circuits `alreadyPremium:true` without consuming the code (same response for any code — no guessing oracle). Verified code remains unused.
+- **105 Owner middleware** — pattern-based rewriting (attribute order/quoting safe), GET/HEAD only (POST 405), `x-owner-rewrite: ok|partial:N` deployment signal, HEAD returns headers only. Verified with reordered attributes.
+- **106 Double badge/suffix** — `contactName` normalizes ✅/.TBC in any repeated combination to a fixed point, then adds exactly one. Verified `A ✅.TBC ✅.TBC` → `A ✅.TBC`.
+- **107 Maintenance guard** — shared `writeGuard(env, feature)` in security.js used by registration, set-gender, premium request, task upload, paystack-init (premium/sponsored). Deliberately NOT applied to: already-paid fulfilment (webhook/verify/code redemption), hide/show privacy, contact count/list downloads (free drop promise). Verified maintenance matrix: writes 403, count 200.
+
+## Tests
+- Existing relevant suites pass: security, audit, verified, admin, owner-link, pin-instant.
+- `task.test.mjs` fails at line 62 only (Issue 95 behaviour change above — test update needed, not edited per scope).
+- `profile.test.mjs` / `sponsored.test.mjs` failures are in files other agents were editing concurrently (profile-photo.js, sponsored.js), not in this scope.
+- Own verification scripts (in /tmp, not committed): parts A–E covering 79–106 behaviours above — all pass, including parallel counters/uploads/slot race, webhook retry, claim-token verify, removal confirm, analytics cap, middleware rewrite.

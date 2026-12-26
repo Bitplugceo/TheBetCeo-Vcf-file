@@ -1,62 +1,143 @@
-// TheBetCeo VCF service worker. v2026-12-26b push-fix
+// TheBetCeo VCF service worker. v2026-12-26c audit-70-74
 // True Web Push: VAPID + D1 subscriptions + Mon/Wed/Fri 20:00 Africa/Lagos sender.
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
-self.addEventListener('periodicsync', (e) => {
-  if (e.tag === 'new-contacts') {
-    e.waitUntil(self.registration.showNotification('TheBetCeo 📲', {
-      body: 'New contacts are ready\nDownload is now available for everyone',
-      icon: '/api/icon?size=192',
-      tag: 'new-contacts'
-    }));
+
+// Only same-origin paths are ever opened/navigated to from a notification.
+function safePath(raw) {
+  try {
+    const u = new URL(raw || './#download', self.location.origin);
+    if (u.origin !== self.location.origin) return '/#download';
+    return u.pathname + u.search + u.hash;
+  } catch (_) {
+    return '/#download';
   }
+}
+
+self.addEventListener('periodicsync', (e) => {
+  if (e.tag !== 'new-contacts') return;
+  // Never claim contacts are ready unconditionally: only inside the real
+  // drop window from server settings (drop day, at/after drop hour Lagos,
+  // not maintenance). Any doubt = no notification; the true push sender
+  // is the authority.
+  e.waitUntil((async () => {
+    try {
+      const r = await fetch('/api/settings', { cache: 'no-store' });
+      if (!r.ok) return;
+      const s = (await r.json()).settings || {};
+      if (s.maintenance) return;
+      const days = String(s.dropDays || '1,3,5').split(',').map(Number);
+      const dropHour = Number.isFinite(+s.dropHourLagos) ? +s.dropHourLagos : 20;
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Lagos', weekday: 'short', hour: 'numeric', hourCycle: 'h23'
+      }).formatToParts(new Date());
+      const wd = parts.find(p => p.type === 'weekday')?.value;
+      const hour = Number(parts.find(p => p.type === 'hour')?.value);
+      const dayNum = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(wd);
+      if (!days.includes(dayNum) || !(hour >= dropHour && hour < dropHour + 2)) return;
+      await self.registration.showNotification('TheBetCeo 📲', {
+        body: 'New contacts are ready\nDownload is now available for everyone',
+        icon: '/api/icon?size=192',
+        tag: 'new-contacts',
+        data: { url: '/#download' }
+      });
+    } catch (_) { /* no false claim on failure */ }
+  })());
 });
+
 self.addEventListener('push', (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch (_) {}
-  const title=data.title || 'TheBetCeo 📲';
-  const opts={body:data.body || 'New contacts are ready\nDownload is now available for everyone',
-    icon:'/api/icon?size=192', tag:data.tag || ('tbc-' + Date.now()),
-    data:{url:data.url||'./#download'}};
+  // JSON null / arrays / strings must not crash the handler: every push
+  // shows a notification.
+  if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
+  const title = typeof data.title === 'string' && data.title ? data.title : 'TheBetCeo 📲';
+  const opts = {
+    body: typeof data.body === 'string' && data.body
+      ? data.body
+      : 'New contacts are ready\nDownload is now available for everyone',
+    icon: '/api/icon?size=192',
+    tag: typeof data.tag === 'string' && data.tag ? data.tag : ('tbc-' + Date.now()),
+    data: { url: safePath(data.url) }
+  };
   // Minimal fallback: some phones reject extra options and would show
   // nothing at all — a plain notification must always appear.
-  e.waitUntil(self.registration.showNotification(title,opts)
-    .catch(()=>self.registration.showNotification(title,{body:opts.body,data:opts.data})));
+  e.waitUntil(self.registration.showNotification(title, opts)
+    .catch(() => self.registration.showNotification(title, { body: opts.body, data: opts.data })));
 });
+
 self.addEventListener('pushsubscriptionchange', (e) => {
   e.waitUntil((async () => {
-    try {
-      const key = Uint8Array.from(atob('BFHLPNmVWJN72wrCXDoKBGwevINeYEGFhP6mCvY65f1NDLNcVuX1an254SsbdvEP7nsSmbBY3-3asdjAZ6N6EMU'.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
-      const sub = await self.registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:key});
-      await fetch('/api/subscribe', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(sub)});
-    } catch (_) {}
+    const oldEndpoint = e.oldSubscription?.endpoint || '';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        let sub = e.newSubscription || null;
+        if (!sub) {
+          const key = Uint8Array.from(
+            atob('BFHLPNmVWJN72wrCXDoKBGwevINeYEGFhP6mCvY65f1NDLNcVuX1an254SsbdvEP7nsSmbBY3-3asdjAZ6N6EMU'
+              .replace(/-/g, '+').replace(/_/g, '/')),
+            c => c.charCodeAt(0));
+          sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        }
+        // Send the OLD endpoint too so the server can transfer the phone /
+        // owner tag to the new subscription and delete the stale one.
+        const body = Object.assign({}, sub.toJSON(), { refresh: true, oldEndpoint });
+        const r = await fetch('/api/subscribe', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+        });
+        if (r.ok) return;
+      } catch (_) {}
+      await new Promise(res => setTimeout(res, 2000 * (attempt + 1)));
+    }
   })());
 });
+
 self.addEventListener('notificationclick', (e) => {
-  e.notification.close(); const data_url=e.notification.data?.url;
+  e.notification.close();
+  const target = safePath(e.notification.data?.url);
+  const targetPath = target.split(/[?#]/)[0];
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    for (const c of list) if ('focus' in c) { if (data_url && c.navigate) c.navigate(data_url).catch(()=>{}); return c.focus(); }
-    return clients.openWindow(data_url||'./#download');
+    // Prefer a client already on the target page; never navigate an admin
+    // panel (or any other page) away and lose its state/token.
+    for (const c of list) {
+      try {
+        if (new URL(c.url).pathname === targetPath && 'focus' in c) {
+          if (target.includes('unlock=') && c.navigate) c.navigate(target).catch(() => {});
+          return c.focus();
+        }
+      } catch (_) {}
+    }
+    return clients.openWindow(target);
   }));
 });
 
-// Refresh-on-open: page asks if a newer copy arrived; compare index size+etag.
+// Refresh-on-open: the asking page (only that page) is told whether ITS
+// page content changed, by content hash — same-length updates count too.
 self.addEventListener('message', (e) => {
   if (!e.data) return;
   if (e.data.type === 'SKIP_WAITING') { self.skipWaiting(); return; }
   if (e.data.type !== 'APP_REFRESH') return;
+  const source = e.source;
   e.waitUntil((async () => {
     let changed = false;
     try {
+      const path = safePath(e.data.url || '/').split(/[?#]/)[0] || '/';
       const cache = await caches.open('tbc-vcf-meta');
-      const prev = await cache.match('/__index_meta');
+      const metaKey = '/__meta' + (path === '/' ? '/__index' : path);
+      const prev = await cache.match(metaKey);
       const prevText = prev ? await prev.text() : '';
-      const r = await fetch('/?__refresh=' + Date.now(), { cache: 'no-store' });
-      const meta = (r.headers.get('etag') || '') + ':' + (r.headers.get('content-length') || (await r.clone().text()).length);
+      const r = await fetch(path + '?__refresh=' + Date.now(), { cache: 'no-store' });
+      const text = await r.text();
+      let meta = text.length + ':';
+      if (crypto?.subtle) {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+        meta += [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+      } else {
+        meta += (r.headers.get('etag') || '');
+      }
       if (prevText && prevText !== meta) changed = true;
-      await cache.put('/__index_meta', new Response(meta));
+      await cache.put(metaKey, new Response(meta));
     } catch (_) {}
-    const clientsList = await self.clients.matchAll({ includeUncontrolled: true });
-    clientsList.forEach((c) => c.postMessage({ type: 'APP_REFRESHED', changed }));
+    if (source && source.postMessage) source.postMessage({ type: 'APP_REFRESHED', changed });
   })());
 });

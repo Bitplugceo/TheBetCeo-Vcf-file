@@ -32,7 +32,7 @@ body.unlocked{background:linear-gradient(160deg,#04231f,#0a7a5c 130%);background
 .topbar img{width:34px;height:34px;border-radius:9px;background:#fff}
 .topbar h1{font-size:1.15rem;margin:0;line-height:1.1}.topbar small{opacity:.85;font-size:.72rem;letter-spacing:.08em}
 .topbar .sp{flex:1}
-.tabs{position:sticky;top:0;z-index:55;display:flex;gap:6px;overflow-x:auto;padding:8px clamp(12px,4vw,24px);
+.tabs{position:sticky;top:var(--topbar-h,86px);z-index:55;display:flex;gap:6px;overflow-x:auto;padding:8px clamp(12px,4vw,24px);
  background:rgba(4,35,31,.92);backdrop-filter:blur(8px);scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .tabs button{width:auto;margin:0;flex:0 0 auto;padding:7px 13px;font-size:.85rem;border-radius:999px;background:rgba(255,255,255,.14);color:#fff}
 .tabs button.on{background:#fff;color:var(--teal)}
@@ -67,6 +67,8 @@ th{color:var(--mut);font-size:.78rem;letter-spacing:.05em}td.r,th.r{text-align:r
 .pill{display:inline-block;background:#e9f4f0;color:var(--teal);border-radius:999px;padding:2px 9px;font-size:.78rem;font-weight:800}
 section[data-tab]{display:none}section[data-tab].on{display:block}
 [hidden]{display:none!important}
+#panel-error{background:#fdecec;color:#8c1d18;border:2px solid #e02424;border-radius:14px;padding:12px 14px;font-weight:800;margin:0 0 12px}
+button:disabled{opacity:.55;cursor:wait}
 </style>
 </head>
 <body>
@@ -87,13 +89,14 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
 <nav class="tabs" id="admin-tabs">
 <button type="button" data-go="overview" class="on">📊 Overview</button>
 <button type="button" data-go="approvals">⏳ Approvals<span class="bdg" id="tab-pending-badge" hidden>0</span></button>
-<button type="button" data-go="sponsored">⭐ Sponsored</button>
+<button type="button" data-go="sponsored">⭐ Sponsored<span class="bdg" id="tab-sponsored-badge" hidden>0</span></button>
 <button type="button" data-go="members">👥 Members</button>
 <button type="button" data-go="reviews">💬 Reviews<span class="bdg" id="tab-reviews-badge" hidden>0</span></button>
 <button type="button" data-go="settings">⚙️ Settings</button>
 <button type="button" data-go="security">🛡️ Security</button>
 </nav>
 <main>
+<div id="panel-error" role="alert" hidden></div>
 <section data-tab="overview" class="on">
   <div class="card"><h2>💰 Money made</h2><p class="sub" id="rev-note">Loading analytics…</p>
     <div class="kpis" id="rev-kpis"></div>
@@ -152,7 +155,7 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
     <button id="activate">Activate Premium ⭐</button>
     <button id="make-code" class="gold">Generate activation code instead</button>
     <div class="code" id="new-code" hidden></div>
-    <p class="sub" id="code-note" hidden>Send this code to the buyer on WhatsApp. It works once, on their number.</p>
+    <p class="sub" id="code-note" hidden>Send this code only to that buyer on WhatsApp — it is made for their number above.</p>
     <p class="sub">Code uses the same tick above: ticked = money counted, unticked = free code, ₦0.</p>
   </div>
 
@@ -221,7 +224,8 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
     <button id="broadcast-send" type="button">Send notification 📲</button>
     <p class="sub" id="broadcast-status"></p>
     <button id="owner-push-btn" class="ghost" type="button">🔔 Turn on notifications on THIS owner phone</button>
-    <p class="sub" id="owner-push-status">Checking this phone's notification subscription…</p></div>
+    <p class="sub" id="owner-push-status">Owner alerts are only tagged to this phone when you tap the button above and confirm.</p>
+    <button id="owner-push-remove" class="ghost" type="button">Remove owner alerts from this phone</button></div>
 </section>
 <section data-tab="security">
   <div class="card">
@@ -233,8 +237,10 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
   </div>
   <div class="card">
     <h2>Change owner code</h2>
-    <label for="new-owner-code">New owner code (6+ characters)</label>
-    <input id="new-owner-code" type="password" autocomplete="new-password" placeholder="New code">
+    <label for="new-owner-code">New owner PIN (6–8 digits, same format as login)</label>
+    <input id="new-owner-code" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="New PIN">
+    <label for="new-owner-code-confirm">Type the new PIN again</label>
+    <input id="new-owner-code-confirm" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="Repeat new PIN">
     <button id="change-code" class="ghost">Change my code</button>
     <button id="logout" class="ghost">Log out</button>
   </div>
@@ -248,151 +254,351 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 let token=""; // memory only: password required every open
 const deviceId=(()=>{try{let d=localStorage.getItem("tbc-device-id");if(!d){d=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("tbc-device-id",d);}return d;}catch(e){return "";}})();
 function msg(t,ok){const m=$("msg");m.textContent=t;m.className=ok?"ok":"err";}
+// Errors inside the unlocked panel are shown IN the panel (the login #msg
+// is hidden then), never swallowed.
+function panelError(t){const e=$("panel-error");if(e){e.textContent="⚠️ "+t;e.hidden=false;}msg(t);}
+function clearPanelError(){const e=$("panel-error");if(e){e.hidden=true;e.textContent="";}}
+let currentPremiumPrice=1000,priceKnown=false;
+let listGen=0,analyticsGen=0,memberGen=0,contactGen=0;
+const objectUrls=new Map(); // sponsored image id -> blob URL (revoked on lock)
+let taskVideoUrl="";
+function revokeObjectUrls(){
+  for(const u of objectUrls.values()){try{URL.revokeObjectURL(u);}catch(e){}}
+  objectUrls.clear();
+  if(taskVideoUrl){try{URL.revokeObjectURL(taskVideoUrl);}catch(e){}taskVideoUrl="";}
+}
+// One tap = one action: disable the control while its action is in flight.
+function guard(btn,fn){
+  return async(...args)=>{
+    if(!btn||btn.dataset.busy)return;
+    btn.dataset.busy="1";btn.disabled=true;
+    try{clearPanelError();await fn(...args);}
+    catch(e){panelError(e.message||String(e));}
+    finally{delete btn.dataset.busy;btn.disabled=false;}
+  };
+}
+function lockPanel(reason){
+  // True lock: token gone, panel hidden, every sensitive list/input cleared,
+  // in-flight renders invalidated. PIN is required again on next open.
+  token="";listGen++;analyticsGen++;memberGen++;contactGen++;
+  revokeObjectUrls();lastAnalytics=null;lastMembers=[];
+  $("panel").hidden=true;$("login-card").hidden=false;
+  document.body.classList.remove("unlocked");
+  $("owner-code").value="";
+  for(const id of ["pending-list","task-list","sponsored-queue","sponsored-live",
+    "reviews-list","security-list","security-events","list","member-results",
+    "contact-results","rev-kpis","rev-table","chart-daily","chart-daily-x",
+    "chart-monthly","chart-monthly-x","people-kpis","states-list","method-list",
+    "recent-premium","recent-contacts","set-switches","set-drop-days"])
+    {const el=$(id);if(el)el.innerHTML="";}
+  for(const id of ["buyer-phone","new-owner-code","new-owner-code-confirm",
+    "broadcast-text","member-search","contact-search","remove-list",
+    "set-announcement","sponsored-price","sponsored-days","sponsored-slots",
+    "set-premium-price","set-drop-hour"])
+    {const el=$(id);if(el)el.value="";}
+  for(const id of ["stat-premium","stat-contacts","stat-codes"]){const el=$(id);if(el)el.textContent="–";}
+  for(const id of ["tab-pending-badge","tab-sponsored-badge","tab-reviews-badge",
+    "pending-count","task-count","sponsored-count","reviews-count","new-code","code-note"])
+    {const el=$(id);if(el)el.hidden=true;}
+  const nc=$("new-code");if(nc)nc.textContent="";
+  clearPanelError();
+  if(reason)msg(reason);
+}
 async function api(body){
-  const r=await fetch("/api/admin",{method:"POST",
-    headers:{"content-type":"application/json","x-admin-token":token},
-    body:JSON.stringify(body)});
+  // Timeout so a hung request cannot leave the panel acting on stale data;
+  // a 401 with a token means the session expired: relock immediately.
+  // (403 here is a business refusal, e.g. advertiser not verified.)
+  const ctrl=("AbortController" in window)?new AbortController():null;
+  const timer=ctrl?setTimeout(()=>ctrl.abort(),20000):null;
+  let r;
+  try{
+    r=await fetch("/api/admin",{method:"POST",
+      headers:{"content-type":"application/json","x-admin-token":token},
+      body:JSON.stringify(body),signal:ctrl?ctrl.signal:undefined});
+  }catch(e){
+    if(e&&e.name==="AbortError")throw new Error("Request timed out — check connection and try again.");
+    throw e;
+  }finally{if(timer)clearTimeout(timer);}
   const j=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(j.error||"Something went wrong");
+  if(!r.ok){
+    if(r.status===401&&token&&body.action!=="login")
+      lockPanel("Session expired — enter your PIN again.");
+    const e=new Error(j.error||"Something went wrong");
+    e.status=r.status;e.body=j; // e.g. 409 needConfirm carries matched count
+    throw e;
+  }
   return j;
 }
-// Payment collected tick: approve flows ask tick + amount. Unchecked = ₦0.
+// Removal with the >500 guard: server answers 409 {needConfirm,matched}
+// and deletes NOTHING; show Diana the real matched count, and only on her
+// explicit confirm resend the same payload with confirm:true.
+async function removeContacts(payload){
+  try{return await api({action:"remove-contacts",...payload});}
+  catch(e){
+    if(e.status===409&&e.body&&e.body.needConfirm){
+      const n=e.body.matched;
+      if(!confirm("⚠️ This matches "+n+" numbers. Remove ALL "+n+
+        " contacts permanently? This cannot be undone."))return null;
+      return api({action:"remove-contacts",...payload,confirm:true});
+    }
+    throw e;
+  }
+}
+// Payment collected tick: approve flows ask tick + amount. Unchecked = ₦0
+// (revenue counts collected money only). Ticked with a bad/zero amount is
+// rejected instead of silently approving free.
 function payTick(id,amount){return `<label style="display:flex;gap:6px;align-items:center;font-weight:700;font-size:13px">
-  <input type="checkbox" data-pay-tick="${id}" style="width:auto"> 💰 Payment collected</label>
-  <input type="number" min="0" step="100" value="${amount}" data-pay-amount="${id}" aria-label="Amount collected ₦" style="max-width:130px">`;}
-function payBody(id){const t=document.querySelector('[data-pay-tick="'+id+'"]');
-  const a=document.querySelector('[data-pay-amount="'+id+'"]');
-  return {paymentCollected:!!(t&&t.checked),amountNgn:a?+a.value||0:0};}
+  <input type="checkbox" data-pay-tick="${esc(id)}" style="width:auto"> 💰 Payment collected</label>
+  <input type="number" min="0" step="100" value="${Math.max(0,Math.round(+amount)||0)}" data-pay-amount="${esc(id)}" aria-label="Amount collected ₦" style="max-width:130px">`;}
+function payBody(id){
+  const t=document.querySelector('[data-pay-tick="'+CSS.escape(id)+'"]');
+  const a=document.querySelector('[data-pay-amount="'+CSS.escape(id)+'"]');
+  if(!t||!t.checked)return {paymentCollected:false,amountNgn:0};
+  const amount=a?Number(a.value):NaN;
+  if(!Number.isFinite(amount)||amount<=0)
+    throw new Error("Payment ticked but amount is empty/zero — enter the amount collected, or untick for a free approval.");
+  return {paymentCollected:true,amountNgn:Math.round(amount)};
+}
+function validAmount(collected,raw){
+  const amount=Number(raw);
+  if(!Number.isFinite(amount)||amount<0)throw new Error("Amount must be ₦0 or more.");
+  if(collected&&amount<=0)throw new Error("Payment ticked but amount is ₦0 — enter the amount, or untick for free.");
+  return {paymentCollected:!!collected&&amount>0,amountNgn:collected?Math.round(amount):0};
+}
+// Returns null when cancelled/invalid: the caller must abort, nothing is
+// approved. Free approval is explicit: enter 0.
 function askPay(defaultAmount,label){
-  if(!confirm("💰 Payment collected for "+label+"?\n\nOK = YES, I collected the money (counts in Money made)\nCancel = NO, free approval (₦0)"))
-    return {paymentCollected:false,amountNgn:0};
-  const v=prompt("Amount collected ₦",String(defaultAmount));
-  const amount=Math.round(+v||0);
-  return {paymentCollected:amount>0,amountNgn:amount};}
+  const v=prompt("Amount collected ₦ for "+label+"\n\nEnter the amount (counts in Money made), 0 = free approval.\nCancel = stop, nothing happens.",String(defaultAmount));
+  if(v===null)return null;
+  const amount=Number(String(v).trim());
+  if(String(v).trim()===""||!Number.isFinite(amount)||amount<0){
+    alert("Invalid amount — nothing was approved.");return null;}
+  return {paymentCollected:amount>0,amountNgn:Math.round(amount)};
+}
+function snapshotPayInputs(){
+  const snap={};
+  document.querySelectorAll("[data-pay-tick]").forEach(t=>{
+    const id=t.dataset.payTick;
+    const a=document.querySelector('[data-pay-amount="'+CSS.escape(id)+'"]');
+    snap[id]={checked:t.checked,amount:a?a.value:""};
+  });
+  return snap;
+}
+function restorePayInputs(snap){
+  for(const [id,v] of Object.entries(snap||{})){
+    const t=document.querySelector('[data-pay-tick="'+CSS.escape(id)+'"]');
+    const a=document.querySelector('[data-pay-amount="'+CSS.escape(id)+'"]');
+    if(t)t.checked=v.checked;
+    if(a&&v.amount!=="")a.value=v.amount;
+  }
+}
+let settingsDirty=false,sponsoredDirty=false;
 async function loadList(){
+  const gen=++listGen;
+  const paySnap=snapshotPayInputs(); // unsaved ticks/amounts survive re-render
+  if(!priceKnown){ // approval defaults follow the CURRENT settings price
+    try{const sj=await api({action:"settings-get"});
+      if(sj.settings&&+sj.settings.premiumPriceNgn>0){
+        currentPremiumPrice=Math.round(+sj.settings.premiumPriceNgn);priceKnown=true;
+        const aa=$("activate-amount");if(aa&&document.activeElement!==aa)aa.value=currentPremiumPrice;
+      }}catch(e){/* list load below will surface real errors */}
+    if(gen!==listGen)return;
+  }
   const j=await api({action:"list"});
-  $("stat-premium").textContent=j.premium.length;
-  const pend=j.pending||[];const totalPend=(j.pendingCount||0);$("tab-pending-badge").hidden=!totalPend;$("tab-pending-badge").textContent=totalPend;
+  if(gen!==listGen)return; // a newer refresh superseded this response
+  const premium=Array.isArray(j.premium)?j.premium:[];
+  const pend=Array.isArray(j.pending)?j.pending:[];
+  const tasks=Array.isArray(j.taskQueue)?j.taskQueue:[];
+  const sq=Array.isArray(j.sponsoredQueue)?j.sponsoredQueue:[];
+  const sl=Array.isArray(j.sponsoredLive)?j.sponsoredLive:[];
+  $("stat-premium").textContent=premium.length;
+  // One count source, from the queues themselves: Approvals badge =
+  // payment + task waiting; Sponsored tab badge = ads waiting.
+  const approvalsWaiting=pend.length+tasks.length;
+  $("tab-pending-badge").hidden=!approvalsWaiting;$("tab-pending-badge").textContent=approvalsWaiting;
+  $("tab-sponsored-badge").hidden=!sq.length;$("tab-sponsored-badge").textContent=sq.length;
   $("pending-count").hidden=!pend.length; $("pending-count").textContent=pend.length;
   $("pending-list").innerHTML=pend.length?pend.map(r=>
     `<div class="row"><div><b>${esc(r.name)||"Payment request"}</b>
-     <small>${r.phone} · ${r.city||""} ${r.gender||""} · ${String(r.created_at||"").slice(0,16)}</small></div>
-     <span style="display:flex;flex-direction:column;gap:6px">${payTick("prem-"+r.phone,1000)}<button class="small" data-approve="${r.phone}">Approve ⭐</button>
-     <button class="small ghost" data-reject="${r.phone}">Reject</button></span></div>`).join("")
+     <small>${esc(r.phone)} · ${esc(r.city||"")} ${esc(r.gender||"")} · ${esc(String(r.created_at||"").slice(0,16))}</small></div>
+     <span style="display:flex;flex-direction:column;gap:6px">${payTick("prem-"+r.phone,currentPremiumPrice)}<button class="small" data-approve="${esc(r.phone)}">Approve ⭐</button>
+     <button class="small ghost" data-reject="${esc(r.phone)}">Reject</button></span></div>`).join("")
     :'<p class="sub">Nothing waiting ✅</p>';
-  document.querySelectorAll("[data-approve]").forEach(b=>b.onclick=async()=>{
-    const j=await api({action:"approve",phone:b.dataset.approve,...payBody("prem-"+b.dataset.approve)});
-    alert("Verified ✅ "+j.phone+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));loadList();});
-  document.querySelectorAll("[data-reject]").forEach(b=>b.onclick=async()=>{
+  document.querySelectorAll("[data-approve]").forEach(b=>b.onclick=guard(b,async()=>{
+    const r=await api({action:"approve",phone:b.dataset.approve,...payBody("prem-"+b.dataset.approve)});
+    alert("Verified ✅ "+r.phone+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await loadList();}));
+  document.querySelectorAll("[data-reject]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Reject "+b.dataset.reject+"?"))return;
-    await api({action:"reject",phone:b.dataset.reject});loadList();});
-  const tasks=j.taskQueue||[];
+    await api({action:"reject",phone:b.dataset.reject});await loadList();}));
   $("task-count").hidden=!tasks.length; $("task-count").textContent=tasks.length;
   $("task-list").innerHTML=tasks.length?tasks.map(t=>
     `<div class="row" style="align-items:flex-start"><div><b>${esc(t.name)||"Task proof"}</b>
-     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · posted: ${t.kind==="group"?"group chat":"WhatsApp status"} · ${(t.size/1048576).toFixed(1)}MB · ${String(t.created_at||"").slice(0,16)}</small>
-     <video controls playsinline preload="none" style="width:100%;max-width:320px;border-radius:12px;margin-top:8px;background:#000" data-task-video="${t.id}"></video></div>
+     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · posted: ${t.kind==="group"?"group chat":"WhatsApp status"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
+     <video controls playsinline preload="none" style="width:100%;max-width:320px;border-radius:12px;margin-top:8px;background:#000" data-task-video="${Number(t.id)||0}"></video></div>
      <span style="display:flex;flex-direction:column;gap:6px">
-     <button class="small ghost" data-task-watch="${t.id}">▶ Watch proof</button>
-     ${payTick("task-"+t.id,1000)}
-     <button class="small" data-task-verify="${t.id}">Verify account ✅</button>
-     <button class="small ghost" data-task-reject="${t.id}">Reject</button></span></div>`).join("")
+     <button class="small ghost" data-task-watch="${Number(t.id)||0}">▶ Watch proof</button>
+     ${payTick("task-"+t.id,currentPremiumPrice)}
+     <button class="small" data-task-verify="${Number(t.id)||0}">Verify account ✅</button>
+     <button class="small ghost" data-task-reject="${Number(t.id)||0}">Reject</button></span></div>`).join("")
     :'<p class="sub">No task proofs waiting ✅</p>';
-  document.querySelectorAll("[data-task-watch]").forEach(b=>b.onclick=async()=>{
-    b.disabled=true;b.textContent="Loading…";
+  document.querySelectorAll("[data-task-watch]").forEach(b=>b.onclick=guard(b,async()=>{
+    b.textContent="Loading…";
     try{const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
       body:JSON.stringify({action:"task-proof",id:+b.dataset.taskWatch})});
       if(!r.ok)throw new Error("proof unavailable");
-      const url=URL.createObjectURL(await r.blob());
-      const v=document.querySelector('[data-task-video="'+b.dataset.taskWatch+'"]');v.src=url;v.play().catch(()=>{});
-      b.textContent="▶ Watch proof";}catch(e){alert(e.message);b.textContent="▶ Watch proof";}
-    b.disabled=false;});
-  document.querySelectorAll("[data-task-verify]").forEach(b=>b.onclick=async()=>{
+      if(taskVideoUrl)URL.revokeObjectURL(taskVideoUrl);
+      taskVideoUrl=URL.createObjectURL(await r.blob());
+      const v=document.querySelector('[data-task-video="'+CSS.escape(b.dataset.taskWatch)+'"]');
+      if(v){v.src=taskVideoUrl;v.play().catch(()=>{});}
+    }finally{b.textContent="▶ Watch proof";}
+  }));
+  document.querySelectorAll("[data-task-verify]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Verify this account? Premium ⭐ + Verified ✅ badge start immediately, forever."))return;
-    const j=await api({action:"task-approve",id:+b.dataset.taskVerify,...payBody("task-"+b.dataset.taskVerify)});
-    alert("Verified ✅ "+j.phone+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));loadList();});
-  document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=async()=>{
+    const r=await api({action:"task-approve",id:+b.dataset.taskVerify,...payBody("task-"+b.dataset.taskVerify)});
+    alert("Verified ✅ "+r.phone+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await loadList();}));
+  document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Reject this proof? They can post again and re-upload."))return;
-    await api({action:"task-reject",id:+b.dataset.taskReject});loadList();});
+    await api({action:"task-reject",id:+b.dataset.taskReject});await loadList();}));
 
-  const sq=j.sponsoredQueue||[],sl=j.sponsoredLive||[],cfg=j.sponsoredCfg||{};
-  if(document.activeElement?.id?.indexOf("sponsored-")!==0){
+  const cfg=j.sponsoredCfg||{};
+  if(!sponsoredDirty&&document.activeElement?.id?.indexOf("sponsored-")!==0){
     $("sponsored-price").value=cfg.priceNgn||2000;$("sponsored-days").value=cfg.days||7;$("sponsored-slots").value=cfg.maxSlots||5;}
   $("sponsored-count").hidden=!sq.length;$("sponsored-count").textContent=sq.length;
   const secOn=cfg.sectionVisible!==false;
   $("sponsored-example-state").textContent=secOn?(sl.length?"Shown — real ad(s) live at the top.":"Shown — empty top shows 3 EXAMPLE awareness cards + apply open. A real ad replaces the EXAMPLES."):"Hidden — whole Sponsored section, nav and apply are hidden.";
   $("sponsored-example-toggle").textContent=secOn?"Hide Sponsored section":"Show Sponsored section";
-  $("sponsored-example-toggle").onclick=async()=>{try{await api({action:"sponsored-section",show:!secOn});loadList();}catch(e){alert(e.message);}};
+  $("sponsored-example-toggle").onclick=guard($("sponsored-example-toggle"),async()=>{
+    await api({action:"sponsored-section",show:!secOn});await loadList();});
   const adRow=(a,buttons)=>`<div class="row" style="align-items:flex-start"><div>
-    ${a.has_image?`<img alt="" style="width:100%;max-width:320px;border-radius:12px;margin-bottom:8px" data-sponsored-img="${a.id}">`:""}
+    ${a.has_image?`<img alt="" loading="lazy" style="width:100%;max-width:320px;border-radius:12px;margin-bottom:8px" data-sponsored-img="${Number(a.id)||0}">`:""}
     <b>⭐ ${esc(a.business)}</b><small>${esc(a.ad_text)}</small>
-    <small>${esc(a.name||"")} · ${esc(a.phone)} · ${esc(a.city||"")} · ₦${Number(a.price_ngn||0).toLocaleString()} / ${a.days} days · ${a.paid?"Paid ✅ "+esc(a.payment_method||""):"Not paid yet ⚠️"}${a.ends_at?" · live until "+String(a.ends_at).slice(0,10):""}</small></div>
+    <small>${esc(a.name||"")} · ${esc(a.phone)} · ${esc(a.city||"")} · ₦${Number(a.price_ngn||0).toLocaleString()} / ${Number(a.days)||0} days · ${a.paid?"Paid ✅ "+esc(a.payment_method||""):"Not paid yet ⚠️"}${a.ends_at?" · live until "+esc(String(a.ends_at).slice(0,10)):""}</small></div>
     <span style="display:flex;flex-direction:column;gap:6px">${buttons}</span></div>`;
   $("sponsored-queue").innerHTML=sq.length?sq.map(a=>adRow(a,
     `${payTick("ad-"+a.id,a.price_ngn||cfg.priceNgn||2000)}
-     <button class="small" data-sponsored-approve="${a.id}">Approve — go live ⭐</button>
-     <button class="small ghost" data-sponsored-reject="${a.id}">Reject</button>`)).join("")
+     <button class="small" data-sponsored-approve="${Number(a.id)||0}">Approve — go live ⭐</button>
+     <button class="small ghost" data-sponsored-reject="${Number(a.id)||0}">Reject</button>`)).join("")
     :'<p class="sub">No Sponsored applications waiting ✅</p>';
   $("sponsored-live").innerHTML=sl.length?sl.map(a=>adRow(a,
     `${payTick("ext-"+a.id,a.price_ngn||cfg.priceNgn||2000)}
-     <button class="small" data-sponsored-extend="${a.id}">Extend +${cfg.days||7} days</button>
-     <button class="small ghost" data-sponsored-remove="${a.id}">Remove from top</button>`)).join("")
+     <button class="small" data-sponsored-extend="${Number(a.id)||0}">Extend +${Number(cfg.days)||7} days</button>
+     <button class="small ghost" data-sponsored-remove="${Number(a.id)||0}">Remove from top</button>`)).join("")
     :'<p class="sub">No ad live at the top yet.</p>';
-  document.querySelectorAll("[data-sponsored-img]").forEach(async img=>{
+  // Sponsored images: cached by ad id (no refetch on refresh), fetched
+  // lazily when visible, blob URLs revoked on lock.
+  const fetchAdImage=async img=>{
+    const id=img.dataset.sponsoredImg;
+    if(objectUrls.has(id)){img.src=objectUrls.get(id);return;}
     try{const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
-      body:JSON.stringify({action:"sponsored-image",id:+img.dataset.sponsoredImg})});
-      if(r.ok)img.src=URL.createObjectURL(await r.blob());}catch(e){}});
-  const sponsoredAct=async(action,id,confirmText)=>{
+      body:JSON.stringify({action:"sponsored-image",id:+id})});
+      if(r.ok&&img.isConnected){const u=URL.createObjectURL(await r.blob());objectUrls.set(id,u);img.src=u;}}catch(e){}
+  };
+  const imgs=[...document.querySelectorAll("[data-sponsored-img]")];
+  if("IntersectionObserver" in window){
+    const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){io.unobserve(e.target);fetchAdImage(e.target);}},{rootMargin:"200px"});
+    imgs.forEach(img=>io.observe(img));
+  }else imgs.forEach(fetchAdImage);
+  const sponsoredAct=(btn,action,id,confirmText)=>guard(btn,async()=>{
     if(confirmText&&!confirm(confirmText))return;
     const pay=action==="sponsored-approve"?payBody("ad-"+id):action==="sponsored-extend"?payBody("ext-"+id):{};
-    try{const r=await api({action,id,...pay});alert("Sponsored ⭐ "+r.status+(r.endsAt?" until "+String(r.endsAt).slice(0,10):"")+(r.pushSent?" — push sent 📲":""));loadList();}
-    catch(e){alert(e.message);}};
-  document.querySelectorAll("[data-sponsored-approve]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-approve",+b.dataset.sponsoredApprove,"Approve this ad? It goes to the very top immediately."));
-  document.querySelectorAll("[data-sponsored-reject]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-reject",+b.dataset.sponsoredReject,"Reject this Sponsored application?"));
-  document.querySelectorAll("[data-sponsored-extend]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-extend",+b.dataset.sponsoredExtend,"Extend this ad at the top?"));
-  document.querySelectorAll("[data-sponsored-remove]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-remove",+b.dataset.sponsoredRemove,"Remove this ad from the top now?"));
-  const revs=j.reviews||[],newRevs=j.newReviews||0;
+    const r=await api({action,id,...pay});
+    alert("Sponsored ⭐ "+r.status+(r.endsAt?" until "+String(r.endsAt).slice(0,10):"")+(r.pushSent?" — push sent 📲":""));await loadList();})();
+  document.querySelectorAll("[data-sponsored-approve]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-approve",+b.dataset.sponsoredApprove,"Approve this ad? It goes to the very top immediately."));
+  document.querySelectorAll("[data-sponsored-reject]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-reject",+b.dataset.sponsoredReject,"Reject this Sponsored application?"));
+  document.querySelectorAll("[data-sponsored-extend]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-extend",+b.dataset.sponsoredExtend,"Extend this ad at the top?"));
+  document.querySelectorAll("[data-sponsored-remove]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-remove",+b.dataset.sponsoredRemove,"Remove this ad from the top now?"));
+  // Reviews: malformed rows (bad rating/status/category, non-array) must
+  // never stop the rest of the panel rendering. Reviews tab stays.
+  const revs=Array.isArray(j.reviews)?j.reviews:[];
+  const newRevs=revs.filter(r=>r&&r.status==="new").length;
   $("tab-reviews-badge").hidden=!newRevs;$("tab-reviews-badge").textContent=newRevs;
   $("reviews-count").hidden=!newRevs;$("reviews-count").textContent=newRevs;
   const catIcon={issue:"⚠️ Issue",idea:"💡 Idea",opinion:"💬 Opinion"};
-  $("reviews-list").innerHTML=revs.length?revs.map(r=>`<div class="row" style="align-items:flex-start"><div>
-    <b>${r.rating?"⭐".repeat(r.rating):"☆"} ${catIcon[r.category]||esc(r.category)}</b>
+  const reviewStatuses=["new","read","replied","done"];
+  $("reviews-list").innerHTML=revs.length?revs.map(r=>{
+    const rating=Math.max(0,Math.min(5,Math.round(Number(r.rating)||0)));
+    const status=reviewStatuses.includes(r.status)?r.status:"new";
+    const wa=String(r.phone||"").replace(/\D/g,"");
+    return `<div class="row" style="align-items:flex-start"><div>
+    <b>${rating?"⭐".repeat(rating):"☆"} ${catIcon[r.category]||esc(r.category||"Review")}</b>
     <small>${esc(r.message)}</small>
-    <small>${esc(r.name||"Anonymous")}${r.is_premium?" ⭐ Premium":""} · ${esc(r.phone||"no number")} · ${esc(r.city||"")} · ${String(r.created_at||"").slice(0,16)} · status: <b>${esc(r.status)}</b></small></div>
+    <small>${esc(r.name||"Anonymous")}${r.is_premium?" ⭐ Premium":""} · ${esc(r.phone||"no number")} · ${esc(r.city||"")} · ${esc(String(r.created_at||"").slice(0,16))} · status: <b>${esc(status)}</b></small></div>
     <span style="display:flex;flex-direction:column;gap:6px">
-    ${r.phone?`<a class="small" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${String(r.phone).replace("+","")}?text=${encodeURIComponent("Hello, TheBetCeo 📲 here — thank you for your review 💬")}">Reply WhatsApp 💬</a>`:""}
-    <select data-review-status="${r.id}" aria-label="Review status">
-      ${["new","read","replied","done"].map(x=>`<option value="${x}"${r.status===x?" selected":""}>${x}</option>`).join("")}
+    ${wa?`<a class="small" style="text-align:center;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://wa.me/${wa}?text=${encodeURIComponent("Hello, TheBetCeo 📲 here — thank you for your review 💬")}">Reply WhatsApp 💬</a>`:""}
+    <select data-review-status="${Number(r.id)||0}" aria-label="Review status">
+      ${reviewStatuses.map(x=>`<option value="${x}"${status===x?" selected":""}>${x}</option>`).join("")}
     </select>
-    <button class="small ghost" data-review-delete="${r.id}">Delete 🗑️</button></span></div>`).join("")
+    <button class="small ghost" data-review-delete="${Number(r.id)||0}">Delete 🗑️</button></span></div>`;}).join("")
     :'<p class="sub">No reviews yet 💬</p>';
-  document.querySelectorAll("[data-review-status]").forEach(sel=>sel.onchange=async()=>{
-    await api({action:"review-status",id:+sel.dataset.reviewStatus,status:sel.value});loadList();});
-  document.querySelectorAll("[data-review-delete]").forEach(b=>b.onclick=async()=>{
+  document.querySelectorAll("[data-review-status]").forEach(sel=>sel.onchange=guard(sel,async()=>{
+    await api({action:"review-status",id:+sel.dataset.reviewStatus,status:sel.value});await loadList();}));
+  document.querySelectorAll("[data-review-delete]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Delete this review?"))return;
-    await api({action:"review-delete",id:+b.dataset.reviewDelete});loadList();});
+    await api({action:"review-delete",id:+b.dataset.reviewDelete});await loadList();}));
   const sec=j.security||{bans:[],events:[]};
-  $("security-list").innerHTML=sec.bans.length?sec.bans.map(b=>
-    `<div class="row"><div><b>🚫 ${b.kind==="admin"?"Admin PIN":"Activation key"} ban</b><small>Locked until ${String(b.locked_until).slice(0,16)} UTC</small></div>
-     <button class="small" data-lift="${b.kind}|${b.key_hash}">Lift ban</button></div>`).join("")
+  const bans=Array.isArray(sec.bans)?sec.bans:[];
+  $("security-list").innerHTML=bans.length?bans.map(b=>
+    `<div class="row"><div><b>🚫 ${b.kind==="admin"?"Admin PIN":"Activation key"} ban</b><small>Locked until ${esc(String(b.locked_until||"").slice(0,16))} UTC</small></div>
+     <button class="small" data-lift="${esc(b.kind)}|${esc(b.key_hash)}">Lift ban</button></div>`).join("")
     :'<p class="sub">No bans ✅</p>';
-  document.querySelectorAll("[data-lift]").forEach(b=>b.onclick=async()=>{
-    const [kind,keyHash]=b.dataset.lift.split("|");await api({action:"lift-ban",kind,keyHash});loadList();});
-  $("security-events").innerHTML=(sec.events||[]).slice(0,10).map(e=>
-    `<div class="row"><div><b>${e.kind}</b><small>${esc(e.detail)} · ${String(e.created_at||"").slice(0,16)}</small></div></div>`).join("")||'<p class="sub">No events.</p>';
+  document.querySelectorAll("[data-lift]").forEach(b=>b.onclick=guard(b,async()=>{
+    const [kind,keyHash]=b.dataset.lift.split("|");await api({action:"lift-ban",kind,keyHash});await loadList();}));
+  $("security-events").innerHTML=(Array.isArray(sec.events)?sec.events:[]).slice(0,10).map(e=>
+    `<div class="row"><div><b>${esc(e.kind)}</b><small>${esc(e.detail)} · ${esc(String(e.created_at||"").slice(0,16))}</small></div></div>`).join("")||'<p class="sub">No events.</p>';
   $("stat-contacts").textContent=j.totalContacts;
   $("stat-codes").textContent=j.unusedCodes;
-  $("list").innerHTML=j.premium.length?j.premium.map(p=>
+  $("list").innerHTML=premium.length?premium.map(p=>
     `<div class="row"><div><b>${esc(p.name)||"Premium member"}</b>
-     <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")}${p.proof_code?" · proof "+esc(p.proof_code):""} · ${String(p.activated_at||"").slice(0,10)}${p.hidden?" · hidden":""}</small></div>
-     <button class="small ghost" data-remove="${p.phone}">Remove</button></div>`).join("")
+     <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")}${p.proof_code?" · proof "+esc(p.proof_code):""} · ${esc(String(p.activated_at||"").slice(0,10))}${p.hidden?" · hidden":""}</small></div>
+     <button class="small ghost" data-remove="${esc(p.phone)}">Remove</button></div>`).join("")
     :'<p class="sub">No Premium members yet.</p>';
-  document.querySelectorAll("[data-remove]").forEach(b=>b.onclick=async()=>{
+  document.querySelectorAll("[data-remove]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Remove Premium from "+b.dataset.remove+"?"))return;
-    await api({action:"deactivate",phone:b.dataset.remove});loadList();
-  });
+    await api({action:"deactivate",phone:b.dataset.remove});await loadList();
+  }));
+  restorePayInputs(paySnap);
 }
-function showPanel(){$("login-card").hidden=true;$("panel").hidden=false;document.body.classList.add("unlocked");const h=(location.hash||"").slice(1);if(["overview","approvals","sponsored","members","reviews","settings","security"].includes(h))goTab(h);loadList().catch(e=>{msg(e.message);});loadAnalytics().catch(e=>{$("rev-note").textContent="Analytics failed: "+e.message;});}
+function syncTopbarHeight(){
+  const tb=document.querySelector(".topbar");
+  if(tb)document.documentElement.style.setProperty("--topbar-h",tb.offsetHeight+"px");
+}
+window.addEventListener("resize",syncTopbarHeight);
+function showPanel(){
+  $("login-card").hidden=true;$("panel").hidden=false;document.body.classList.add("unlocked");
+  clearPanelError();syncTopbarHeight();
+  const h=(location.hash||"").slice(1);
+  if(["overview","approvals","sponsored","members","reviews","settings","security"].includes(h))goTab(h);
+  loadList().catch(e=>panelError(e.message));
+  loadAnalytics().catch(e=>{$("rev-note").textContent="Analytics failed: "+e.message;panelError(e.message);});
+  // Login alone NEVER tags this device for owner alerts (issue 60):
+  // tagging happens only from the explicit confirm button in Settings.
+  checkOwnerPushStatus();
+}
+async function checkOwnerPushStatus(){
+  const st=$("owner-push-status");if(!st)return;
+  try{
+    if(!("serviceWorker" in navigator)||!("PushManager" in window)){st.textContent="⚠️ This browser cannot do push. Open the ⭐ Admin Home Screen app.";return;}
+    const reg=await navigator.serviceWorker.getRegistration("/");
+    const sub=reg?await reg.pushManager.getSubscription():null;
+    st.textContent=sub
+      ?"This phone has a push subscription. Owner alerts reach it only if you tapped the button above and confirmed this is your owner phone."
+      :"Owner alerts are not set up on this phone. Tap the button above only on your own owner phone.";
+  }catch(e){}
+}
+async function removeOwnerPush(){
+  // Untag this device: ask the server to untag, and delete the push
+  // subscription so owner/security alerts cannot keep arriving here.
+  try{
+    if(!("serviceWorker" in navigator)||!("PushManager" in window))return;
+    const reg=await navigator.serviceWorker.getRegistration("/");
+    const sub=reg?await reg.pushManager.getSubscription():null;
+    if(!sub)return;
+    try{await api({action:"untag-owner-push",endpoint:sub.endpoint});}catch(e){}
+    try{await fetch("/api/subscribe",{method:"DELETE",headers:{"content-type":"application/json"},
+      body:JSON.stringify({endpoint:sub.endpoint})});}catch(e){}
+    try{await sub.unsubscribe();}catch(e){}
+  }catch(e){}
+}
 // Owner phone must itself be subscribed (and tagged owner) or broadcasts
 // and security alerts never reach Diana. Auto-subscribe when permission is
 // already granted; otherwise show the button to tap (permission needs a tap).
@@ -432,12 +638,15 @@ async function doLogin(){
     const j=await api({action:"login",code,deviceId});
     token=j.token; try{localStorage.setItem("tbc-admin-device","1");localStorage.setItem("tbc-admin-code-len",String(code.length));}catch(e){}
     $("owner-code").value="";showPanel();
-    ensureOwnerPush(false);
   }catch(e){msg(e.message);$("owner-code").value="";}
   loggingIn=false;
 }
 $("login").onclick=doLogin;
-$("lock-close").onclick=()=>{try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/owner";}};
+function closeAdmin(){
+  lockPanel();
+  try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/owner";}
+}
+$("lock-close").onclick=closeAdmin;
 // Instant unlock like the engines: known PIN length fires on the last digit;
 // unknown length fires itself after a 300ms typing pause (any PIN of 4+ digits),
 // so the Unlock button never has to be pressed.
@@ -446,7 +655,7 @@ let pinAutoTimer=null;
 function schedulePinAutoSubmit(){
   if(pinAutoTimer)clearTimeout(pinAutoTimer);
   const value=$("owner-code").value.trim();
-  let len=0;try{len=+localStorage.getItem("tbc-admin-code-len")||0;}catch(e){}
+  let len=0;try{len=+localStorage.getItem("tbc-admin-code-len")||0;}catch(e){} if(len<4||len>8)len=0;
   if(len&&value.length>=len){pinAutoTimer=null;doLogin();return;}
   if(value.length>=4){pinAutoTimer=setTimeout(()=>{pinAutoTimer=null;if($("owner-code").value.trim().length>=4)doLogin();},300);}
 }
@@ -456,57 +665,83 @@ $("owner-code").addEventListener("input",()=>{
   schedulePinAutoSubmit();
 });
 $("owner-code").addEventListener("keydown",e=>{if(e.key==="Enter")$("login").click();});
-$("activate").onclick=async()=>{
-  try{
-    const j=await api({action:"activate",phone:$("buyer-phone").value,
-      paymentCollected:$("activate-collected").checked,amountNgn:+$("activate-amount").value||0});
-    alert("Verified ✅ Premium ⭐ active on "+j.phone+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));$("buyer-phone").value="";loadList();
-  }catch(e){alert(e.message);}
-};
-$("make-code").onclick=async()=>{
-  try{
-    const j=await api({action:"make-code",
-      paymentCollected:$("activate-collected").checked,amountNgn:+$("activate-amount").value||0});
-    $("new-code").textContent=j.code;$("new-code").hidden=false;$("code-note").hidden=false;loadList();
-  }catch(e){alert(e.message);}
-};
-$("sponsored-settings-save").onclick=async()=>{
-  try{const r=await api({action:"sponsored-settings",priceNgn:+$("sponsored-price").value,days:+$("sponsored-days").value,maxSlots:+$("sponsored-slots").value});
-    alert("Sponsored settings saved ✅ ₦"+r.sponsoredCfg.priceNgn.toLocaleString()+" / "+r.sponsoredCfg.days+" days / "+r.sponsoredCfg.maxSlots+" slots");loadList();}
-  catch(e){alert(e.message);}};
-$("refresh").onclick=()=>loadList().catch(e=>alert(e.message));
-$("contact-search-btn").onclick=async()=>{
-  try{
-    const j=await api({action:"search-contacts",query:$("contact-search").value});
-    $("contact-results").innerHTML=j.contacts.length?j.contacts.map(c=>
-      `<div class="row"><div><b>${esc(c.name)}</b><small>${esc(c.phone)} · ${esc(c.city||"")} ${esc(c.gender||"")}</small></div>
-       <button class="small ghost" data-del-contact="${esc(c.phone)}">Remove 🗑️</button></div>`).join("")
-      :'<p class="sub">No contact found.</p>';
-    document.querySelectorAll("[data-del-contact]").forEach(b=>b.onclick=async()=>{
-      if(!confirm("Remove this contact permanently? "+b.dataset.delContact))return;
-      const r=await api({action:"remove-contacts",phones:[b.dataset.delContact]});
-      $("remove-status").textContent="Removed "+r.removed+" · "+r.totalContacts+" contacts left.";
-      $("contact-search-btn").click();loadList();
-    });
-  }catch(e){alert(e.message);}
-};
-$("remove-list-btn").onclick=async()=>{
+$("activate").onclick=guard($("activate"),async()=>{
+  const pay=validAmount($("activate-collected").checked,$("activate-amount").value);
+  const j=await api({action:"activate",phone:$("buyer-phone").value,...pay});
+  alert("Verified ✅ Premium ⭐ active on "+j.phone+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));
+  $("buyer-phone").value="";await loadList();
+});
+$("make-code").onclick=guard($("make-code"),async()=>{
+  // The code is made FOR the buyer number above and sent to the server so
+  // it can be bound to that buyer; no number = no code.
+  const buyer=$("buyer-phone").value.trim();
+  if(buyer.replace(/\D/g,"").length<10)
+    throw new Error("Enter the buyer's WhatsApp number first — the code is made for that number.");
+  const pay=validAmount($("activate-collected").checked,$("activate-amount").value);
+  const j=await api({action:"make-code",phone:buyer,buyerPhone:buyer,...pay});
+  $("new-code").textContent=j.code;$("new-code").hidden=false;$("code-note").hidden=false;
+  await loadList();
+});
+for(const id of ["sponsored-price","sponsored-days","sponsored-slots"])
+  $(id).addEventListener("input",()=>{sponsoredDirty=true;});
+$("sponsored-settings-save").onclick=guard($("sponsored-settings-save"),async()=>{
+  const price=Number($("sponsored-price").value),days=Number($("sponsored-days").value),slots=Number($("sponsored-slots").value);
+  if(!Number.isFinite(price)||price<100)throw new Error("Sponsored price must be ₦100 or more.");
+  if(!Number.isInteger(days)||days<1||days>365)throw new Error("Sponsored days must be 1–365.");
+  if(!Number.isInteger(slots)||slots<1||slots>50)throw new Error("Max slots must be 1–50.");
+  const r=await api({action:"sponsored-settings",priceNgn:Math.round(price),days,maxSlots:slots});
+  sponsoredDirty=false;
+  alert("Sponsored settings saved ✅ ₦"+r.sponsoredCfg.priceNgn.toLocaleString()+" / "+r.sponsoredCfg.days+" days / "+r.sponsoredCfg.maxSlots+" slots");
+  await loadList();
+});
+$("refresh").onclick=guard($("refresh"),async()=>{await loadList();});
+async function searchContacts(){
+  const gen=++contactGen;
+  const j=await api({action:"search-contacts",query:$("contact-search").value});
+  if(gen!==contactGen)return;
+  const contacts=Array.isArray(j.contacts)?j.contacts:[];
+  $("contact-results").innerHTML=contacts.length?contacts.map(c=>
+    `<div class="row"><div><b>${esc(c.name)}</b><small>${esc(c.phone)} · ${esc(c.city||"")} ${esc(c.gender||"")}</small></div>
+     <button class="small ghost" data-del-contact="${esc(c.phone)}">Remove 🗑️</button></div>`).join("")
+    :'<p class="sub">No contact found.</p>';
+  document.querySelectorAll("[data-del-contact]").forEach(b=>b.onclick=guard(b,async()=>{
+    if(!confirm("Remove this contact permanently? "+b.dataset.delContact))return;
+    const r=await removeContacts({phones:[b.dataset.delContact]});
+    if(!r)return;
+    $("remove-status").textContent="Removed "+r.removed+" · "+r.totalContacts+" contacts left.";
+    await searchContacts();await loadList();
+  }));
+}
+$("contact-search-btn").onclick=guard($("contact-search-btn"),searchContacts);
+$("remove-list-btn").onclick=guard($("remove-list-btn"),async()=>{
   const text=$("remove-list").value.trim();
   if(!text){alert("Paste the numbers first.");return;}
   if(!confirm("Remove every number in this list permanently?"))return;
-  try{
-    const r=await api({action:"remove-contacts",text});
-    $("remove-status").textContent="Removed "+r.removed+" contact(s) ✅ "+r.totalContacts+" left."+
-      (r.notFound&&r.notFound.length?" Not found: "+r.notFound.join(", "):"");
-    $("remove-list").value="";loadList();
-  }catch(e){alert(e.message);}
-};
-$("change-code").onclick=async()=>{
-  try{await api({action:"change-code",newCode:$("new-owner-code").value.trim()});
-    $("new-owner-code").value="";alert("Owner code changed ✅ Use the new code next time you log in.");
-  }catch(e){alert(e.message);}
-};
-$("logout").onclick=()=>{token="";try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/?owner=1";}};
+  const r=await removeContacts({text});
+  if(!r){$("remove-status").textContent="Removal cancelled — nothing was removed.";return;}
+  $("remove-status").textContent="Removed "+r.removed+" contact(s) ✅ "+r.totalContacts+" left."+
+    (r.notFound&&r.notFound.length?" Not found: "+r.notFound.join(", "):"");
+  $("remove-list").value="";await loadList();
+});
+for(const id of ["new-owner-code","new-owner-code-confirm"])
+  $(id).addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,8);});
+$("change-code").onclick=guard($("change-code"),async()=>{
+  // Same format the login accepts (digits, max 8) + typed twice, so a typo
+  // or a longer/letter code can never lock Diana out or burn PIN trials.
+  const code=$("new-owner-code").value.trim();
+  const again=$("new-owner-code-confirm").value.trim();
+  if(!/^\d{6,8}$/.test(code))throw new Error("New PIN must be 6–8 digits only.");
+  if(code!==again)throw new Error("The two PINs do not match — nothing was changed.");
+  await api({action:"change-code",newCode:code});
+  try{localStorage.setItem("tbc-admin-code-len",String(code.length));}catch(e){}
+  $("new-owner-code").value="";$("new-owner-code-confirm").value="";
+  alert("Owner PIN changed ✅ Use the new PIN next time you log in.");
+});
+$("logout").onclick=guard($("logout"),async()=>{
+  await removeOwnerPush(); // logout untags this device from owner alerts
+  lockPanel("Logged out — enter your PIN to open admin again.");
+  try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/owner";}
+});
 // ---------- Tabs / full-page admin ----------
 const tabBtns=[...document.querySelectorAll("#admin-tabs [data-go]")];
 function goTab(name){
@@ -516,21 +751,27 @@ function goTab(name){
   window.scrollTo({top:0});
 }
 tabBtns.forEach(b=>b.onclick=()=>goTab(b.dataset.go));
-$("admin-home").onclick=()=>{try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/owner";}};
-$("admin-refresh-top").onclick=()=>{loadList().catch(e=>alert(e.message));loadAnalytics().catch(()=>{});};
+$("admin-home").onclick=closeAdmin;
+$("admin-refresh-top").onclick=guard($("admin-refresh-top"),async()=>{
+  await Promise.all([loadList(),loadAnalytics()]);});
 const ngn=n=>"₦"+Number(n||0).toLocaleString("en-NG");
 let lastAnalytics=null,lastMembers=[];
 function bars(el,xel,rows,key,label){
   const max=Math.max(1,...rows.map(r=>r[key]||0));
-  el.innerHTML=rows.map(r=>`<div class="bar${key==="revenueNgn"?" gold":""}" title="${esc(r[label])}: ${key==="revenueNgn"?ngn(r[key]):r[key]}" style="height:${Math.max(2,Math.round((r[key]||0)/max*100))}%"></div>`).join("");
+  el.innerHTML=rows.map(r=>`<div class="bar${key==="revenueNgn"?" gold":""}" title="${esc(r[label])}: ${key==="revenueNgn"?ngn(r[key]):(Number(r[key])||0)}" style="height:${Math.max(2,Math.round((Number(r[key])||0)/max*100))}%"></div>`).join("");
   xel.innerHTML=rows.map(r=>`<span>${esc(String(r[label]).slice(5))}</span>`).join("");
 }
 async function loadAnalytics(){
-  const j=await api({action:"analytics"});const a=j.analytics;lastAnalytics=a;
+  const gen=++analyticsGen;
+  const j=await api({action:"analytics"});
+  if(gen!==analyticsGen)return;
+  const a=j.analytics;lastAnalytics=a;
+  if(+a.premiumPriceNgn>0){currentPremiumPrice=Math.round(+a.premiumPriceNgn);priceKnown=true;
+    const aa=$("activate-amount");if(aa&&document.activeElement!==aa)aa.value=currentPremiumPrice;}
   const R=a.revenue;
   $("rev-note").textContent="Real collected money ONLY 💰 Approvals without the Payment collected tick count ₦0 (old approvals reset to ₦0). Paystack counts automatically. Premium "+ngn(a.premiumPriceNgn)+" once.";
   $("rev-kpis").innerHTML=[["Today",R.today],["This week",R.week],["This month",R.month],["This year",R.year],["Lifetime",R.lifetime]]
-    .map(([k,v],i)=>`<div class="kpi${i===4?" gold":""}"><span>${k.toUpperCase()}</span><b>${ngn(v.totalNgn)}</b><span>${v.premiumSales+v.codeSales} Premium · ${v.sponsoredSales} ads</span></div>`).join("");
+    .map(([k,v],i)=>`<div class="kpi${i===4?" gold":""}"><span>${k.toUpperCase()}</span><b>${ngn(v.totalNgn)}</b><span>${(Number(v.premiumSales)||0)+(Number(v.codeSales)||0)} Premium · ${Number(v.sponsoredSales)||0} ads</span></div>`).join("");
   const row=(k,v)=>`<tr><td><b>${k}</b></td><td class="r">${v.premiumSales}</td><td class="r">${ngn(v.premiumNgn)}</td>
     <td class="r">${v.codeSales} (${ngn(v.codeNgn)})</td><td class="r">${v.taskFree} free</td>
     <td class="r">${v.sponsoredSales}</td><td class="r">${ngn(v.sponsoredNgn)}</td><td class="r"><b>${ngn(v.totalNgn)}</b></td></tr>`;
@@ -546,17 +787,17 @@ async function loadAnalytics(){
     ["Male",c.male],["Female",c.female],["Gender unknown",c.genderUnknown],["Push subscribers",c.pushSubs],
     ["Downloads",c.downloads],["Downloads today",c.downloadsToday],["Downloads this week",c.downloadsWeek],
     ["Unused codes",c.unusedCodes],["Used codes",c.usedCodes],["Paystack payments",a.paystack.payments+" ("+ngn(a.paystack.totalNgn)+")"],
-  ].map(([k,v])=>`<div class="kpi"><span>${k.toUpperCase()}</span><b>${typeof v==="number"?v.toLocaleString():v}</b></div>`).join("");
-  $("states-list").innerHTML=a.states.map(s=>`<div class="row"><b>${esc(s.city)}</b><span class="pill">${s.n.toLocaleString()}</span></div>`).join("")||'<p class="sub">No contacts yet.</p>';
-  const statRows=(title,rows)=>`<div class="row"><div><b>${title}</b><small>${rows.map(r=>esc(r.status||r.method)+": "+r.n).join(" · ")||"none"}</small></div></div>`;
+  ].map(([k,v])=>`<div class="kpi"><span>${esc(k.toUpperCase())}</span><b>${esc(typeof v==="number"?v.toLocaleString():v)}</b></div>`).join("");
+  $("states-list").innerHTML=(a.states||[]).map(s=>`<div class="row"><b>${esc(s.city)}</b><span class="pill">${(Number(s.n)||0).toLocaleString()}</span></div>`).join("")||'<p class="sub">No contacts yet.</p>';
+  const statRows=(title,rows)=>`<div class="row"><div><b>${esc(title)}</b><small>${(rows||[]).map(r=>esc(r.status||r.method)+": "+(Number(r.n)||0)).join(" · ")||"none"}</small></div></div>`;
   $("method-list").innerHTML=
     statRows("Premium by method",a.byMethod)+statRows("Task proofs",a.tasks)+
     statRows("Sponsored ads",a.ads)+statRows("Payment requests",a.requests)+
-    `<div class="row"><div><b>Sponsored paid by</b><small>${a.adByMethod.map(r=>esc(r.method)+": "+r.n+" ("+ngn(r.total)+")").join(" · ")||"none yet"}</small></div></div>`;
-  $("recent-premium").innerHTML=a.recentPremium.map(p=>`<div class="row"><div><b>${esc(p.name)||"Premium member"}</b>
-    <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")} · ${String(p.activated_at||"").slice(0,16)}</small></div></div>`).join("")||'<p class="sub">None yet.</p>';
-  $("recent-contacts").innerHTML=a.recentContacts.map(p=>`<div class="row"><div><b>${esc(p.name)}</b>
-    <small>${esc(p.phone)} · ${esc(p.city||"")} ${esc(p.gender||"")} · ${String(p.created_at||"").slice(0,16)}</small></div></div>`).join("")||'<p class="sub">None yet.</p>';
+    `<div class="row"><div><b>Sponsored paid by</b><small>${(a.adByMethod||[]).map(r=>esc(r.method)+": "+(Number(r.n)||0)+" ("+ngn(r.total)+")").join(" · ")||"none yet"}</small></div></div>`;
+  $("recent-premium").innerHTML=(a.recentPremium||[]).map(p=>`<div class="row"><div><b>${esc(p.name)||"Premium member"}</b>
+    <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")} · ${esc(String(p.activated_at||"").slice(0,16))}</small></div></div>`).join("")||'<p class="sub">None yet.</p>';
+  $("recent-contacts").innerHTML=(a.recentContacts||[]).map(p=>`<div class="row"><div><b>${esc(p.name)}</b>
+    <small>${esc(p.phone)} · ${esc(p.city||"")} ${esc(p.gender||"")} · ${esc(String(p.created_at||"").slice(0,16))}</small></div></div>`).join("")||'<p class="sub">None yet.</p>';
   renderSettings(a.settings);
 }
 const SWITCHES=[
@@ -568,6 +809,10 @@ const SWITCHES=[
 ];
 function renderSettings(s){
   if(!s)return;
+  if(settingsDirty){
+    $("settings-status").textContent="Unsaved settings kept — tap Save settings to apply them.";
+    return;
+  }
   if(document.activeElement?.id?.indexOf("set-")!==0){
     $("set-premium-price").value=s.premiumPriceNgn;$("set-drop-hour").value=s.dropHourLagos;
     $("set-announcement").value=s.announcement||"";
@@ -576,51 +821,78 @@ function renderSettings(s){
   $("set-drop-days").innerHTML=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d,i)=>
     `<button type="button" class="small ${days.has(i)?"":"ghost"}" data-drop-day="${i}" style="padding:6px 9px">${d}</button>`).join("");
   document.querySelectorAll("[data-drop-day]").forEach(b=>b.onclick=()=>{
-    b.classList.toggle("ghost");});
+    b.classList.toggle("ghost");settingsDirty=true;});
   $("set-switches").innerHTML=SWITCHES.map(([k,label,sub])=>
     `<div class="switch"><div><b>${label}</b><small>${sub}</small></div>
      <input type="checkbox" id="set-${k}" ${s[k]?"checked":""}></div>`).join("");
+  document.querySelectorAll("#set-switches input").forEach(i=>
+    i.addEventListener("change",()=>{settingsDirty=true;}));
 }
-$("settings-save").onclick=async()=>{
+for(const id of ["set-premium-price","set-drop-hour","set-announcement"])
+  $(id).addEventListener("input",()=>{settingsDirty=true;});
+$("settings-save").onclick=guard($("settings-save"),async()=>{
+  const price=Number($("set-premium-price").value);
+  const hour=Number($("set-drop-hour").value);
   const days=[...document.querySelectorAll("[data-drop-day]")].filter(b=>!b.classList.contains("ghost")).map(b=>b.dataset.dropDay).join(",");
-  const settings={premiumPriceNgn:+$("set-premium-price").value,dropHourLagos:+$("set-drop-hour").value,
+  if(!Number.isFinite(price)||price<100||price>1000000)
+    throw new Error("Premium price must be ₦100 – ₦1,000,000.");
+  if(!Number.isInteger(hour)||hour<0||hour>23)
+    throw new Error("Drop hour must be 0–23 (Lagos time).");
+  if(!days)throw new Error("Pick at least one drop day.");
+  const settings={premiumPriceNgn:Math.round(price),dropHourLagos:hour,
     dropDays:days,announcement:$("set-announcement").value};
   for(const [k] of SWITCHES)settings[k]=$("set-"+k).checked;
-  try{const j=await api({action:"settings-save",settings});
-    $("settings-status").textContent="Saved ✅ Premium "+ngn(j.settings.premiumPriceNgn)+" · drops "+j.settings.dropDays+" at "+j.settings.dropHourLagos+":00 Lagos.";
-    loadAnalytics().catch(()=>{});
-  }catch(e){alert(e.message);}
-};
-$("owner-push-btn").onclick=()=>ensureOwnerPush(true);
-$("broadcast-send").onclick=async()=>{
+  const j=await api({action:"settings-save",settings});
+  settingsDirty=false;
+  if(+j.settings.premiumPriceNgn>0){currentPremiumPrice=Math.round(+j.settings.premiumPriceNgn);priceKnown=true;
+    $("activate-amount").value=currentPremiumPrice;}
+  $("settings-status").textContent="Saved ✅ Premium "+ngn(j.settings.premiumPriceNgn)+" · drops "+j.settings.dropDays+" at "+j.settings.dropHourLagos+":00 Lagos.";
+  await loadAnalytics();await loadList();
+});
+$("owner-push-btn").onclick=guard($("owner-push-btn"),async()=>{
+  if(!confirm("Tag THIS phone as your owner phone?\n\nSecurity alerts, ban-lift links and broadcasts will be sent to this phone. Only confirm on your own phone."))return;
+  await ensureOwnerPush(true);
+});
+$("owner-push-remove").onclick=guard($("owner-push-remove"),async()=>{
+  await removeOwnerPush();
+  $("owner-push-status").textContent="Owner alerts removed from this phone ✅";
+});
+$("broadcast-send").onclick=guard($("broadcast-send"),async()=>{
   const text=$("broadcast-text").value.trim();if(!text){alert("Write the message first.");return;}
   if(!confirm("Send this push notification now?"))return;
-  try{const j=await api({action:"broadcast-push",text,premiumOnly:$("broadcast-premium").checked});
-    $("broadcast-status").textContent="Accepted by push service 📲 for "+j.sent+" phone(s) of "+j.subscriptions+" subscribed"+(j.failed?" · "+j.failed+" failed":"")+(j.statuses&&j.statuses.length?" ("+j.statuses.map(x=>x.host+" "+x.status).join(", ")+")":"")+". If a phone shows nothing, open the app on that phone once (subscription refreshes), check notifications are allowed for the app, then send again.";
-    $("broadcast-text").value="";
-  }catch(e){alert(e.message);}
-};
+  const j=await api({action:"broadcast-push",text,premiumOnly:$("broadcast-premium").checked});
+  $("broadcast-status").textContent="Accepted by push service 📲 for "+j.sent+" phone(s) of "+j.subscriptions+" subscribed"+(j.failed?" · "+j.failed+" failed":"")+(j.statuses&&j.statuses.length?" ("+j.statuses.map(x=>x.host+" "+x.status).join(", ")+")":"")+". If a phone shows nothing, open the app on that phone once (subscription refreshes), check notifications are allowed for the app, then send again.";
+  $("broadcast-text").value="";
+});
 async function searchMembers(){
+  const gen=++memberGen;
   const j=await api({action:"members",query:$("member-search").value,filter:$("member-filter").value});
-  lastMembers=j.members;
-  $("member-results").innerHTML=j.members.length?j.members.map(m=>
+  if(gen!==memberGen)return;
+  lastMembers=Array.isArray(j.members)?j.members:[];
+  $("member-results").innerHTML=lastMembers.length?lastMembers.map(m=>
     `<div class="row"><div><b>${esc(m.name)}${m.method?" ⭐":""}</b>
-     <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"}${m.hidden?" · hidden":""} · joined ${String(m.created_at||"").slice(0,10)}</small></div>
+     <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"}${m.hidden?" · hidden":""} · joined ${esc(String(m.created_at||"").slice(0,10))}</small></div>
      ${m.method?`<button class="small ghost" data-member-remove="${esc(m.phone)}">Remove Premium</button>`:
      `<button class="small" data-member-activate="${esc(m.phone)}">Verify ⭐</button>`}</div>`).join("")
     :'<p class="sub">No member found.</p>';
-  document.querySelectorAll("[data-member-activate]").forEach(b=>b.onclick=async()=>{
-    const j=await api({action:"activate",phone:b.dataset.memberActivate,...askPay(1000,"this Premium")});
-    alert("Verified ✅ "+j.phone);searchMembers();loadList();loadAnalytics().catch(()=>{});});
-  document.querySelectorAll("[data-member-remove]").forEach(b=>b.onclick=async()=>{
+  document.querySelectorAll("[data-member-activate]").forEach(b=>b.onclick=guard(b,async()=>{
+    const pay=askPay(currentPremiumPrice,"this Premium");
+    if(pay===null)return; // cancelled/invalid: nothing approved
+    const r=await api({action:"activate",phone:b.dataset.memberActivate,...pay});
+    alert("Verified ✅ "+r.phone);await searchMembers();await loadList();await loadAnalytics();}));
+  document.querySelectorAll("[data-member-remove]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Remove Premium from "+b.dataset.memberRemove+"?"))return;
-    await api({action:"deactivate",phone:b.dataset.memberRemove});searchMembers();loadList();});
+    await api({action:"deactivate",phone:b.dataset.memberRemove});await searchMembers();await loadList();}));
 }
-$("member-search-btn").onclick=()=>searchMembers().catch(e=>alert(e.message));
-$("member-search").addEventListener("keydown",e=>{if(e.key==="Enter")searchMembers().catch(err=>alert(err.message));});
+$("member-search-btn").onclick=guard($("member-search-btn"),searchMembers);
+$("member-search").addEventListener("keydown",e=>{if(e.key==="Enter")$("member-search-btn").click();});
 function downloadCsv(name,rows){
-  const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");
-  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  // Neutralise spreadsheet formula injection (= + - @ leading cells) and
+  // add a BOM so Excel reads ₦/names correctly.
+  const cell=v=>{let t=String(v??"");if(/^[=+\-@\t\r]/.test(t))t="'"+t;
+    return '"'+t.replace(/"/g,'""')+'"';};
+  const csv="\uFEFF"+rows.map(r=>r.map(cell).join(",")).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 $("export-members").onclick=()=>{
@@ -628,11 +900,12 @@ $("export-members").onclick=()=>{
   downloadCsv("thebetceo-members.csv",[["name","phone","state","gender","premium","method","hidden","joined"],
     ...lastMembers.map(m=>[m.name,m.phone,m.city,m.gender,m.method?"yes":"no",m.method||"",m.hidden?"yes":"no",m.created_at])]);
 };
-$("export-premium").onclick=async()=>{
-  const j=await api({action:"members",query:"",filter:"premium"});
+$("export-premium").onclick=guard($("export-premium"),async()=>{
+  const j=await api({action:"list"}); // list rows carry the real proof_code
+  const rows=Array.isArray(j.premium)?j.premium:[];
   downloadCsv("thebetceo-premium.csv",[["name","phone","state","gender","method","proof_code","activated"],
-    ...j.members.map(m=>[m.name,m.phone,m.city,m.gender,m.method,"",m.activated_at])]);
-};
+    ...rows.map(m=>[m.name,m.phone,m.city,m.gender,m.method,m.proof_code||"",m.activated_at])]);
+});
 $("export-analytics").onclick=()=>{
   if(!lastAnalytics){alert("Analytics still loading.");return;}
   const a=lastAnalytics,R=a.revenue;
@@ -644,7 +917,11 @@ $("export-analytics").onclick=()=>{
 };
 // Secure lift link from email/push alert (?unlock=token, passed through owner app)
 (async()=>{try{const t=new URLSearchParams(location.search).get("unlock");
-  if(t){const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"unlock-link",token:t})});
+  if(t){
+    // Remove the token from the address bar/history/referrer at once,
+    // before it is used.
+    try{history.replaceState(null,"",location.pathname+location.hash);}catch(e){}
+    const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"unlock-link",token:t})});
     const j=await r.json().catch(()=>({}));msg(r.ok?j.message:(j.error||"Link failed"),r.ok);}}catch(e){}})();
 // always password on open — no auto panel
 </script>

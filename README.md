@@ -8,5 +8,11 @@
   owner) — do not install from the normal home page.
 - WhatsApp Channel: https://whatsapp.com/channel/0029VbEiqzl0bIdfB6yzwA1E
 
-Free: all available file at Mon/Wed/Fri 8pm Lagos drop.
-Premium ₦1,000 one-time: anytime download, specific state, gender filter.
+Free: all available file at the scheduled drop.
+Premium (one-time): anytime download, specific state, gender filter.
+
+Price and drop schedule are controlled live from Admin → Settings
+(Settings is the source of truth). Defaults when first set up
+(2026-12-26): Premium ₦1,000 one-time; free drop Mon/Wed/Fri 8pm Lagos.
+If Settings has been changed since, the live site follows Settings,
+not these defaults — quote the price/schedule shown on the site.

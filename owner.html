@@ -22,6 +22,10 @@
   var unlock=new URLSearchParams(location.search).get("unlock");
   var standalone=false;
   try{standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);}catch(e){}
+  // A ban-lift ?unlock= link is never swallowed here: it is forwarded on
+  // the Open button (and stripped from this page's address bar).
+  window.__tbcUnlock=unlock||"";
+  if(unlock){try{history.replaceState(null,"",location.pathname);}catch(e){}}
   // /owner ALWAYS opens the full site in owner mode (⭐ Admin, never
   // Contact owner) — browser tab and installed app alike. The ?owner=1
   // address is what Add to Home Screen saves, and the flag above is
@@ -47,14 +51,25 @@
   <img src="/api/icon?size=192" alt="Contact Gain logo">
   <h1>TheBetCeo ⭐ Admin</h1>
   <p>Your personal owner app — the full site, with <b>⭐ Admin</b> at the top instead of Contact owner.</p>
-  <p><b>To install:</b> open the owner app, then Share → Add to Home Screen from there (the address must say /owner):</p>
+  <p><b>To install:</b> first open the owner app below, then Share → Add to Home Screen <b>from the /owner page</b> (do not install from this instructions page):</p>
   <ol>
-    <li>Tap <b>Share</b> ⬆️ below</li>
+    <li>Tap <b>Open owner app now ⭐</b> below</li>
+    <li>On the /owner page, tap <b>Share</b> ⬆️</li>
     <li>Tap <b>Add to Home Screen</b></li>
     <li>Name shows <b>TheBetCeo ⭐ Admin</b> — tap <b>Add</b></li>
   </ol>
   <p class="small">Already have an old TheBetCeo icon without the star? Delete that icon first, then add this one — the old one opens the normal site.</p>
-  <a class="btn" href="/owner">Open owner app now ⭐</a>
+  <a class="btn" id="open-owner" href="/owner">Open owner app now ⭐</a>
+<script>
+(function(){
+  var u=window.__tbcUnlock||"";
+  if(u){
+    var a=document.getElementById("open-owner");
+    a.href="/owner?unlock="+encodeURIComponent(u);
+    a.textContent="Open owner app and lift the ban ⭐";
+  }
+})();
+</script>
 </main>
 </body>
 </html>
