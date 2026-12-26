@@ -1,3 +1,27 @@
+# LOCKED DESIGN CHOICE — Hide my number + notifications ON-only (Diana, 2026-12-26)
+Hide my number section is REMOVED from the main page. Hide/Show lives on
+the Profile page only (Premium members, ownership proof required).
+Notifications have NO off option anywhere in the UI: no turn-OFF button,
+no unsubscribe toggle. The button turns them ON, shows ON status, and
+re-subscribes on tap; old off flags are cleared/ignored and granted
+users auto re-subscribe. Ask-once prompt preserved. Do not re-add an
+OFF option or a main-page Hide section without Diana's order.
+
+# LOCKED NOTES — VCF audit round 2 fixes (2026-12-26)
+All 154 round-2 issues fixed (issue 30: cropped Android guide removed to
+text steps until Diana supplies real full screenshots; issue 27: one
+by-state call for featured batches). Details: workspace/vcf-audit/
+fix2-notes-*.md. Locked design preserved: verified sections gone
+forever; install every website open, never standalone/premium/owner;
+Sponsored top 5 only, for a week, 3 EXAMPLE cards, verified-only,
+hide-section switch; revenue = payment-collected only (refunds reduce
+totals, never double-counted); notifications ask once + ON-only;
+owner /owner ⭐ Admin; profile share fixed bottom; fluid sizing;
+Activated by TheBetCeo; proof = bound to phone + live Premium
+(approved task claim / non-revoked code / photo token; shared env code
+never proves ownership).
+
+---
 # LOCKED DESIGN CHOICE — verified sections (Diana, 2026-12-26)
 Premium / task / pay / activate / check sections show ONLY to people who
 have not been verified yet. Once a user is verified, they are gone

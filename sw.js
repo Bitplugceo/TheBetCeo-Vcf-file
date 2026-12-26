@@ -1,4 +1,4 @@
-// TheBetCeo VCF service worker. v2026-12-26c audit-70-74
+// TheBetCeo VCF service worker. v2026-12-26d round2-42-44
 // True Web Push: VAPID + D1 subscriptions + Mon/Wed/Fri 20:00 Africa/Lagos sender.
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -29,12 +29,21 @@ self.addEventListener('periodicsync', (e) => {
       const days = String(s.dropDays || '1,3,5').split(',').map(Number);
       const dropHour = Number.isFinite(+s.dropHourLagos) ? +s.dropHourLagos : 20;
       const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Africa/Lagos', weekday: 'short', hour: 'numeric', hourCycle: 'h23'
+        timeZone: 'Africa/Lagos', weekday: 'short', hour: 'numeric',
+        minute: 'numeric', hourCycle: 'h23'
       }).formatToParts(new Date());
       const wd = parts.find(p => p.type === 'weekday')?.value;
       const hour = Number(parts.find(p => p.type === 'hour')?.value);
+      const minute = Number(parts.find(p => p.type === 'minute')?.value) || 0;
       const dayNum = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(wd);
-      if (!days.includes(dayNum) || !(hour >= dropHour && hour < dropHour + 2)) return;
+      // Two-hour window measured from the drop timestamp, so a 23:00 drop
+      // still notifies at 00:xx the next Lagos day (round2-44).
+      const dropH = Math.max(0, Math.min(23, Math.floor(dropHour)));
+      const inWindow = days.some(d => {
+        const elapsed = ((dayNum - d + 7) % 7) * 1440 + hour * 60 + minute - dropH * 60;
+        return elapsed >= 0 && elapsed < 120;
+      });
+      if (!inWindow) return;
       await self.registration.showNotification('TheBetCeo 📲', {
         body: 'New contacts are ready\nDownload is now available for everyone',
         icon: '/api/icon?size=192',
@@ -101,8 +110,15 @@ self.addEventListener('notificationclick', (e) => {
     // panel (or any other page) away and lose its state/token.
     for (const c of list) {
       try {
-        if (new URL(c.url).pathname === targetPath && 'focus' in c) {
-          if (target.includes('unlock=') && c.navigate) c.navigate(target).catch(() => {});
+        const cur = new URL(c.url);
+        if (cur.pathname === targetPath && 'focus' in c) {
+          const isAdmin = /^\/(admin|admin-panel|owner)(\/|$)/.test(targetPath);
+          const differs = (cur.pathname + cur.search + cur.hash) !== target;
+          // Land on the exact section/query the push promised; an admin
+          // panel is only ever navigated for a ban-lift unlock link.
+          if (differs && c.navigate && (!isAdmin || target.includes('unlock='))) {
+            return c.navigate(target).then(() => c.focus()).catch(() => c.focus());
+          }
           return c.focus();
         }
       } catch (_) {}
@@ -127,6 +143,12 @@ self.addEventListener('message', (e) => {
       const prev = await cache.match(metaKey);
       const prevText = prev ? await prev.text() : '';
       const r = await fetch(path + '?__refresh=' + Date.now(), { cache: 'no-store' });
+      // An error/maintenance body must never become the baseline
+      // (round2-42): keep the old baseline, report no change.
+      if (!r.ok) {
+        if (source && source.postMessage) source.postMessage({ type: 'APP_REFRESHED', changed: false });
+        return;
+      }
       const text = await r.text();
       let meta = text.length + ':';
       if (crypto?.subtle) {

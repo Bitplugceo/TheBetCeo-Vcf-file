@@ -13,7 +13,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/api/icon?size=32">
   <link rel="icon" type="image/png" sizes="192x192" href="/api/icon?size=192">
 <link rel="manifest" href="manifest.json">
-<script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax";}catch(e){}};try{var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);var pr=localStorage.getItem("bitplug-premium");if(pr===null&&cookie("tbc-premium")){pr=cookie("tbc-premium");localStorage.setItem("bitplug-premium",pr);}if(pr==="1")document.documentElement.classList.add("verified-member");}catch(e){}})();</script>
+<script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};try{var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);var pr=localStorage.getItem("bitplug-premium");if(pr===null&&cookie("tbc-premium")){pr=cookie("tbc-premium");localStorage.setItem("bitplug-premium",pr);}if(pr==="1")document.documentElement.classList.add("verified-member");}catch(e){}})();</script>
 <script>(function(){var STEPS=[0.85,0.925,1,1.075,1.15,1.25];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.85||v>1.25)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-font-scale",String(v));document.documentElement.dataset.fontScale=String(v);window.__tbcPageSize=v;window.__tbcFontScale=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-font-scale"));}catch(e){}apply(chosen===null?1:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-font-scale",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-font-scale",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=2;i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
 <style>
 *{box-sizing:border-box}
@@ -23,12 +23,9 @@ html.verified-member #task-link,html.verified-member #signin-form,html.verified-
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#fff;color:#10201c;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
 header{position:sticky;top:0;z-index:60;background:linear-gradient(100deg,#043f38,#075e54 55%,#0a7a63);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:calc(52px + env(safe-area-inset-top)) 6vw 24px;box-shadow:0 10px 30px rgba(4,63,56,.25)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:calc(19px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))}
-.brand img{width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.35)}
 .brand small{display:block;font-size:calc(10px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));letter-spacing:.18em;color:#bff0d4}
 .home{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:9px 14px;font-size:calc(14px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800;text-decoration:none}
 main{width:100%;max-width:none;margin:0;padding:0}
-.kicker{font-size:calc(12px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));letter-spacing:.18em;font-weight:900;color:#0a7a5c;text-align:center}
-h1{text-align:center;margin:6px 0 18px;font-size:calc(30px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))}
 .card{background:#fff;border-radius:0;box-shadow:none;border:0;padding:26px 6vw 44px;text-align:center;width:100%;min-height:calc(100vh - 70px)}
 .avatar{width:92px;height:92px;margin:0 auto;border-radius:50%;background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#f5c542;display:grid;place-items:center;font-size:calc(42px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900;border:4px solid #d4af37;overflow:hidden}.avatar img{width:100%;height:100%;object-fit:cover;display:block}.photo-btn{margin-top:12px;background:#fff;color:#063f3a;border:2px solid #cdeeda;border-radius:999px;padding:9px 16px;font-weight:900;cursor:pointer}.share-box{position:fixed;left:4vw;right:4vw;bottom:calc(10px + env(safe-area-inset-bottom));z-index:55;background:#fff;border:2px dashed #0a7a5c;border-radius:18px;padding:16px 18px;box-shadow:0 14px 40px rgba(4,63,56,.28)}.share-box h3{margin:0 0 6px}body.share-fixed .card{padding-bottom:calc(270px + env(safe-area-inset-bottom))}
 .name-row{display:flex;align-items:center;justify-content:center;gap:.18em;margin-top:16px;flex-wrap:wrap;font-size:calc(27px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))}
@@ -70,7 +67,6 @@ input,select{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;bor
 @media (min-width:411px){:root{--tbc-fluid:.88}}
 html{background:#fff;font-size:calc(clamp(13.5px,3.7vw,15px)*var(--tbc-font-scale,1));-webkit-text-size-adjust:100%}
 body{font-size:1rem;line-height:1.5;width:100%}
-h1{font-size:clamp(1.55rem,6.4vw,2rem);line-height:1.08}
 h2{font-size:clamp(1.15rem,4.8vw,1.45rem);line-height:1.15}
 h3{font-size:clamp(1rem,4.2vw,1.2rem)}
 section{padding-left:clamp(14px,4.5vw,24px);padding-right:clamp(14px,4.5vw,24px)}
@@ -124,13 +120,15 @@ img,video{max-width:100%}
       <input id="profile-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07069260719">
       <button type="button" class="btn" id="profile-check">Show my profile 👤</button>
     </div>
+    <button type="button" class="btn ghost" id="profile-hide" hidden>Hide my number</button>
+    <p class="note" id="hide-status" hidden></p>
     <button type="button" class="photo-btn" id="change-account" hidden>Change account</button>
     <a class="btn ghost" id="task-link" href="/#premium" hidden>Premium ⭐ / Earn free by task 🎁</a>
     <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
     <div class="settings" id="settings">
       <h2>🔔 Notifications</h2>
-      <p class="note">New contacts Mon, Wed &amp; Fri 8pm, new Sponsored businesses and free ad slots — even when the app is closed. The installed app asks once on first open; after your Allow tap they stay on by themselves.</p>
-      <button type="button" class="btn ghost" id="notify-toggle" aria-pressed="false">🔔 Notifications: OFF — tap to turn ON</button>
+      <p class="note" id="notify-drop-note">New contacts Mon, Wed &amp; Fri 8pm, new Sponsored businesses and free ad slots — even when the app is closed. The installed app asks once on first open; after your Allow tap they stay on by themselves.</p>
+      <button type="button" class="btn ghost" id="notify-toggle" aria-pressed="false">🔔 Turn notifications ON</button>
       <p class="note" id="notify-status"></p>
       <div id="gender-settings" hidden>
       <div id="gender-prompt" class="gender-prompt">⚠️ Please add your gender below — so Male / Female downloads work perfectly.</div>
@@ -169,7 +167,32 @@ img,video{max-width:100%}
   var currentPhone=queryPhone()||ownPhone();
   var viewOnly=!!queryPhone()&&queryPhone()!==ownPhone();
   var lastPremium=null,lastStatus=null,polling=false,verifiedShown=false;
-  var loadGen=0,accountGen=0,queuedLoad=null,changeMode=false,phoneDirty=false;
+  // Admin Settings is the source of truth for price + drop (round2-37):
+  // defaults below are only the fallback if /api/settings cannot load.
+  var premiumPriceText="₦1,000",dropText="Mon, Wed & Fri 8pm";
+  function freeStatusText(){return "Free account. Pay "+premiumPriceText+" once for Premium ⭐ forever — or earn it FREE by task in the Premium section.";}
+  function loadSiteSettings(){
+    fetch("/api/settings",{cache:"no-store"}).then(function(r){
+      if(!r.ok)throw new Error("settings "+r.status);return r.json();
+    }).then(function(j){
+      var st=(j&&j.settings)||j||{};
+      var price=+st.premiumPriceNgn||+st.premiumPrice||+st.priceNgn||0;
+      if(price>0)premiumPriceText="₦"+Math.round(price).toLocaleString("en-NG");
+      var names=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+      var days=String(st.dropDays||"").split(",").map(function(x){return names[+x];}).filter(Boolean);
+      var hour=+st.dropHourLagos;
+      if(days.length&&isFinite(hour)&&hour>=0&&hour<=23){
+        var h12=hour%12===0?12:hour%12,ampm=hour<12?"am":"pm";
+        var dayText=days.length>1?days.slice(0,-1).join(", ")+" & "+days[days.length-1]:days[0];
+        dropText=dayText+" "+h12+ampm;
+      }
+      var note=$("notify-drop-note");
+      if(note)note.textContent="New contacts "+dropText+", new Sponsored businesses and free ad slots — even when the app is closed. The installed app asks once on first open; after your Allow tap they stay on by themselves.";
+      var ps=$("profile-status");
+      if(ps&&!ps.hidden&&/^Free account\. Pay /.test(ps.textContent))ps.textContent=freeStatusText();
+    }).catch(function(){/* keep fallback wording */});
+  }
+  var loadGen=0,accountGen=0,genderSaveSeq=0,queuedLoad=null,changeMode=false,phoneDirty=false;
   function storedPhone(){return currentPhone||ownPhone();}
   function markVerifiedSeen(ph){
     try{localStorage.setItem("tbc-verified-seen-"+ph,"seen");}catch(e){}
@@ -222,6 +245,7 @@ img,video{max-width:100%}
     }catch(e){}
     var gwrap=$("gender-settings");if(gwrap)gwrap.hidden=!(signedIn&&!genderSaved&&!viewOnly);
     var st=$("profile-status");
+    var hb=$("profile-hide");if(hb){hb.hidden=!j.premium||viewOnly;hb.textContent=(j.profile&&j.profile.hidden)?"Show my number again":"Hide my number";hb.dataset.hidden=(j.profile&&j.profile.hidden)?"1":"0";}
     $("share-box").hidden=!j.premium||viewOnly;document.body.classList.toggle("share-fixed",!!j.premium&&!viewOnly);
     // Earn/Premium entry follows the SERVER result only (hide/show, never
     // remove): a stale local flag must not hide it from a free/revoked user.
@@ -236,26 +260,35 @@ img,video{max-width:100%}
       st.textContent="❌ Task not approved yet — post again, record clearly, and upload again from the Premium section.";
     }else{st.hidden=false;
       st.className="status wait";
-      st.textContent="Free account. Pay ₦1,000 once for Premium ⭐ forever — or earn it FREE by task in the Premium section.";
+      st.textContent=freeStatusText();
     }
     if(j.proofCode&&!viewOnly){$("proof-code").hidden=false;$("proof-code-value").textContent=j.proofCode;}
     else{$("proof-code").hidden=true;$("proof-code-value").textContent="";}
   }
 
-  // Notifications settings toggle — same keys as main page. Auto-on:
-  // permission granted + not OFF -> subscribe silently, never prompt here.
-  var NOTIFY_OFF_KEY="tbc-notifications-off",NOTIFY_PROMPTED_KEY="tbc-notify-prompted-once";
-  function notificationsOff(){try{return localStorage.getItem(NOTIFY_OFF_KEY)==="1";}catch(e){return false;}}
+  // Notifications are ON-only (Diana): no off option anywhere. The button
+  // turns them ON, shows the ON status, and re-subscribes/refreshes on tap.
+  // Any old off flag from before this rule is cleared so auto-on resumes.
+  var NOTIFY_PROMPTED_KEY="tbc-notify-prompted-once";
+  try{localStorage.removeItem("tbc-notifications-off");}catch(e){}
   function updateNotifyToggle(on){
     var btn=$("notify-toggle");if(!btn)return;
     var perm=("Notification" in window)?Notification.permission:"unsupported";
-    var isOn=!!on&&!notificationsOff()&&perm==="granted";
+    var isOn=!!on&&perm==="granted";
     btn.setAttribute("aria-pressed",isOn?"true":"false");
-    btn.textContent=isOn?"🔔 Notifications: ON ✅ — tap to turn OFF"
-      :notificationsOff()?"🔕 Notifications: OFF — tap to turn ON"
-      :perm==="denied"?"🔕 Notifications blocked — tap for help"
-      :"🔔 Notifications: OFF — tap to turn ON";
+    btn.textContent=isOn?"🔔 Notifications: ON ✅"
+      :perm==="denied"?"🔔 Notifications blocked — tap for help"
+      :"🔔 Turn notifications ON";
     return isOn;
+  }
+  async function refreshNotifyStatus(){
+    try{
+      if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)
+         ||Notification.permission!=="granted"){updateNotifyToggle(false);return;}
+      var reg=await navigator.serviceWorker.getRegistration();
+      var sub=reg?await reg.pushManager.getSubscription():null;
+      updateNotifyToggle(!!sub);
+    }catch(e){updateNotifyToggle(false);}
   }
   async function subscribePushProfile(ph){
     var reg=await navigator.serviceWorker.register("sw.js");
@@ -280,33 +313,22 @@ img,video{max-width:100%}
   async function tagPush(ph){
     if(ph&&ph!==ownPhone())return; // never tag a viewed/shared number
     try{
-      if(notificationsOff()){updateNotifyToggle(false);return;}
       if(!("serviceWorker" in navigator)||!("PushManager" in window))return;
       if(!("Notification" in window)||Notification.permission!=="granted"){updateNotifyToggle(false);return;}
       await subscribePushProfile(ph); // auto subscribe/refresh, no prompt
     }catch(e){updateNotifyToggle(false);}
   }
+  var notifyBusy=false;
   $("notify-toggle").addEventListener("click",async function(){
-    var st=$("notify-status");
+    if(notifyBusy)return; // one tap = one subscribe (round2-40)
+    notifyBusy=true;
+    var btn=$("notify-toggle"),st=$("notify-status");
+    btn.disabled=true;
     try{
-      if(!notificationsOff()&&"Notification" in window&&Notification.permission==="granted"
-         &&"serviceWorker" in navigator&&"PushManager" in window){
-        var reg0=await navigator.serviceWorker.ready;
-        var sub0=await reg0.pushManager.getSubscription();
-        if(sub0){ // turn OFF
-          try{localStorage.setItem(NOTIFY_OFF_KEY,"1");localStorage.setItem(NOTIFY_PROMPTED_KEY,"1");}catch(e){}
-          try{await fetch("/api/subscribe",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({endpoint:sub0.endpoint})});}catch(e){}
-          await sub0.unsubscribe();
-          updateNotifyToggle(false);
-          st.textContent="Notifications OFF. Tap above anytime to turn them back ON.";
-          return;
-        }
-      }
       if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
         st.textContent="This browser cannot show notifications. Open the installed TheBetCeo 📲 app and turn them on there.";
         return;
       }
-      try{localStorage.removeItem(NOTIFY_OFF_KEY);}catch(e){}
       var perm=Notification.permission;
       if(perm!=="granted")perm=await Notification.requestPermission();
       try{localStorage.setItem(NOTIFY_PROMPTED_KEY,"1");}catch(e){}
@@ -317,12 +339,15 @@ img,video{max-width:100%}
           :"Notifications not allowed yet. Tap above and choose Allow — that one tap is required by your phone.";
         return;
       }
+      // Already ON taps land here too: re-subscribe/refresh, stay ON.
       var reg=await subscribePushProfile(ownPhone()||"");
       st.textContent="Notifications ON ✅ New contacts, Sponsored ads and free slots will reach you.";
       try{await reg.showNotification("TheBetCeo 📲",{body:"Notifications are ON ✅",icon:"/api/icon?size=192",tag:"notify-on-"+Date.now()});}catch(e){}
     }catch(e){
-      updateNotifyToggle(false);
       st.textContent="Push setup failed ("+String(e&&e.message||e)+"). Close and reopen the app — it will subscribe by itself.";
+    }finally{
+      notifyBusy=false;btn.disabled=false;
+      refreshNotifyStatus(); // label always matches the real subscription
     }
   });
   updateNotifyToggle(false);
@@ -339,9 +364,11 @@ img,video{max-width:100%}
     st.textContent="Use the same WhatsApp number you registered / paid / uploaded proof with.";
     $("proof-code").hidden=true;$("proof-code-value").textContent="";
     $("share-box").hidden=true;document.body.classList.remove("share-fixed");
+    var hb0=$("profile-hide");if(hb0)hb0.hidden=true;
     $("task-link").hidden=true;document.documentElement.classList.remove("verified-member");
     var gw=$("gender-settings");if(gw)gw.hidden=true;
     $("settings-gender").value="";$("gender-status").textContent="";
+    $("gender-save").disabled=false;genderSaveSeq++;
     $("verified-banner").hidden=true;verifiedShown=false;
     lastPremium=null;lastStatus=null;
   }
@@ -376,7 +403,7 @@ img,video{max-width:100%}
     var isOwn=!viewOnly||explicit;
     try{
       var claim="";try{claim=isOwn?(localStorage.getItem("tbc-task-claim-"+ph)||""):"";}catch(e){}
-      var r=await fetch("/api/task?phone="+encodeURIComponent(ph)+(claim?"&claim="+encodeURIComponent(claim):""));
+      var r=await fetch("/api/task?phone="+encodeURIComponent(ph),{headers:claim?{"x-task-claim":claim}:{}});
       var j=await r.json().catch(function(){return{};});
       if(gen!==loadGen)return; // a newer request superseded this one
       if(!r.ok)throw new Error(j.error||"Could not load profile");
@@ -410,7 +437,11 @@ img,video{max-width:100%}
       if(gen===loadGen)loadError(ph);
     }finally{
       polling=false;
-      if(queuedLoad){var q=queuedLoad;queuedLoad=null;runLoad(q.ph,q.explicit,q.gen);}
+      if(queuedLoad){var q=queuedLoad;queuedLoad=null;
+        // A queued explicit load the member has since edited away from is
+        // dropped, never claiming the old number over their correction.
+        var editedAway=q.explicit&&phoneDirty&&normalizePhone($("profile-phone").value)!==q.ph;
+        if(!editedAway&&q.gen===loadGen)runLoad(q.ph,q.explicit,q.gen);}
     }
   }
   $("profile-check").addEventListener("click",function(){
@@ -419,6 +450,28 @@ img,video{max-width:100%}
       st.textContent="Enter a valid WhatsApp number first.";$("profile-phone").focus();return;}
     if(ph!==currentPhone){accountGen++;clearAccountDom();}
     load(ph,true);
+  });
+
+  // Hide/Show lives on Profile only (Diana removed it from main page).
+  $("profile-hide").addEventListener("click",async function(){
+    var btn=$("profile-hide"),ph=currentPhone;if(!ph||viewOnly||btn.disabled)return;
+    var hide=btn.dataset.hidden!=="1",ag=accountGen;
+    btn.disabled=true;var hs=$("hide-status");hs.hidden=false;hs.textContent=hide?"Hiding…":"Showing…";
+    try{
+      var body={phone:ph,action:hide?"hide":"show"};
+      try{var pc=localStorage.getItem("tbc-proof-code-"+ph);if(pc)body.proofCode=pc;
+        var cl=localStorage.getItem("tbc-task-claim-"+ph);if(cl)body.claim=cl;
+        var pt=localStorage.getItem("tbc-photo-token-"+ph);if(pt)body.photoToken=pt;
+        var dv=localStorage.getItem("tbc-device-id");if(dv)body.deviceId=dv;}catch(e){}
+      var r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+      var j=await r.json().catch(function(){return{};});
+      if(ag!==accountGen||ph!==currentPhone)return;
+      if(!r.ok)throw new Error(j.message||j.error||"Could not change it. Try again.");
+      btn.dataset.hidden=j.hidden?"1":"0";
+      btn.textContent=j.hidden?"Show my number again":"Hide my number";
+      hs.textContent=j.hidden?"Your number is hidden from downloads.":"Your number shows in downloads again.";
+    }catch(e){if(ag===accountGen)hs.textContent=e.message||"Connection problem — try again.";}
+    finally{if(ag===accountGen)btn.disabled=false;}
   });
   $("change-account").addEventListener("click",function(){
     loadGen++;queuedLoad=null;accountGen++;
@@ -479,13 +532,37 @@ img,video{max-width:100%}
     var ph=viewOnly?"":currentPhone,ag=accountGen;
     if(!ph)return;
     $("photo-status").hidden=false;$("photo-status").textContent="Resizing your picture… ⏳";
+    var stage="read";
     try{
-      var bmp=await createImageBitmap(f);
-      var side=Math.min(bmp.width,bmp.height),c=document.createElement("canvas");
+      if(f.type&&!/^image\//.test(f.type))throw new Error("not-image");
+      // createImageBitmap with EXIF orientation where supported; older
+      // Safari/Android fall back to Image + object URL (round2-41).
+      var bmp=null,imgUrl="";
+      if(typeof createImageBitmap==="function"){
+        try{bmp=await createImageBitmap(f,{imageOrientation:"from-image"});}
+        catch(e1){try{bmp=await createImageBitmap(f);}catch(e2){bmp=null;}}
+      }
+      if(!bmp){
+        imgUrl=URL.createObjectURL(f);
+        bmp=await new Promise(function(res,rej){
+          var im=new Image();
+          im.onload=function(){res(im);};
+          im.onerror=function(){URL.revokeObjectURL(imgUrl);rej(new Error("decode"));};
+          im.src=imgUrl;
+        });
+      }
+      var bw=bmp.naturalWidth||bmp.width,bh=bmp.naturalHeight||bmp.height;
+      if(!bw||!bh)throw new Error("decode");
+      var side=Math.min(bw,bh),c=document.createElement("canvas");
       c.width=c.height=512;
-      c.getContext("2d").drawImage(bmp,(bmp.width-side)/2,(bmp.height-side)/2,side,side,0,0,512,512);
+      var ctx=c.getContext("2d");
+      ctx.fillStyle="#fff";ctx.fillRect(0,0,512,512);
+      ctx.drawImage(bmp,(bw-side)/2,(bh-side)/2,side,side,0,0,512,512);
+      if(imgUrl)URL.revokeObjectURL(imgUrl);
+      if(bmp.close)try{bmp.close();}catch(e){}
       var blob=await new Promise(function(res){c.toBlob(res,"image/jpeg",0.82);});
       if(!blob)throw new Error("resize");
+      stage="upload";
       if(ag!==accountGen||ph!==currentPhone)return;
       var fd=new FormData();fd.append("phone",ph);fd.append("photo",blob,"profile.jpg");
       // Claim/proof/token as form fields too (headers already sent via
@@ -502,7 +579,10 @@ img,video{max-width:100%}
       var rd=new FileReader();rd.onload=function(){if(ag===accountGen&&ph===currentPhone)showPhoto(String(rd.result),ph);};rd.readAsDataURL(blob);
       $("photo-btn").textContent="📷 Change picture";
       $("photo-status").hidden=false;$("photo-status").textContent="Picture saved permanently ✅ It stays until you change it.";
-    }catch(e){if(ag===accountGen&&ph===currentPhone){$("photo-status").hidden=false;$("photo-status").textContent="Could not save that picture. Try another photo.";}}
+    }catch(e){if(ag===accountGen&&ph===currentPhone){$("photo-status").hidden=false;
+      $("photo-status").textContent=stage==="upload"
+        ?"Picture resized but upload failed — check your connection and try again."
+        :"Could not read that picture — try a JPG or PNG photo.";}}
   });
   $("share-btn").addEventListener("click",async function(){
     var data={title:"TheBetCeo 📲",text:"Get more WhatsApp status views 🔥 Save contacts free here 👉",url:"https://thebetceo-vcf-file.pages.dev"};
@@ -522,10 +602,13 @@ img,video{max-width:100%}
   });
   // ---- Gender (stored in D1) ----
   $("gender-save").addEventListener("click",async function(){
-    var ph=viewOnly?"":currentPhone;
+    var btn=$("gender-save");
+    if(btn.disabled)return; // double-tap guard (round2-39)
+    var ph=viewOnly?"":currentPhone,ag=accountGen,seq=++genderSaveSeq;
     var g=$("settings-gender").value,st=$("gender-status");
     if(!ph){st.textContent="Enter your WhatsApp number first.";$("profile-phone").focus();return;}
     if(g!=="male"&&g!=="female"){st.textContent="Select Female or Male first.";return;}
+    btn.disabled=true;
     st.textContent="Saving… ⏳";
     try{
       var r=await fetch("/api/contacts",{method:"POST",headers:{"content-type":"application/json"},
@@ -533,10 +616,19 @@ img,video{max-width:100%}
       var j=await r.json().catch(function(){return{};});
       if(!r.ok)throw new Error(j.error||"save");
       try{localStorage.setItem("tbc-gender-saved-"+ph,g);}catch(e){}
+      // Account switched mid-save: the saved flag above is for the old
+      // number only; never hide/touch the new account's gender settings.
+      if(ag!==accountGen||ph!==currentPhone)return;
       st.textContent="Gender saved ✅ Male / Female downloads will find you perfectly.";
       var gw=$("gender-settings");if(gw)gw.hidden=true;load();
-    }catch(e){st.textContent="Could not save gender. Check connection and try again.";}
+    }catch(e){
+      if(ag===accountGen&&ph===currentPhone)
+        st.textContent="Could not save gender. Check connection and try again.";
+    }finally{
+      if(seq===genderSaveSeq)btn.disabled=false;
+    }
   });
+  loadSiteSettings();
   var initial=currentPhone;
   if(initial&&!viewOnly){
     // Cached copy only if fresh (<5 min), timestamped, proof-free; it is

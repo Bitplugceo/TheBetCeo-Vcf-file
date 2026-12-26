@@ -18,10 +18,8 @@
 (function(){
   // Owner flag first, in every storage the installed app can read back.
   try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}
-  try{document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax";}catch(e){}
+  try{document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax; Secure";}catch(e){}
   var unlock=new URLSearchParams(location.search).get("unlock");
-  var standalone=false;
-  try{standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);}catch(e){}
   // A ban-lift ?unlock= link is never swallowed here: it is forwarded on
   // the Open button (and stripped from this page's address bar).
   window.__tbcUnlock=unlock||"";

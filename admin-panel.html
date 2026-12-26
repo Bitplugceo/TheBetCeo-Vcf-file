@@ -53,6 +53,9 @@ button.danger{background:#c0392b}button.small{width:auto;padding:7px 12px;font-s
 .kpi{background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:1px solid var(--line);border-radius:14px;padding:11px;text-align:left}
 .kpi b{font-size:1.25rem;display:block;line-height:1.15}.kpi span{color:var(--mut);font-size:.78rem;font-weight:700;letter-spacing:.04em}
 .kpi.gold{background:linear-gradient(160deg,#fff3c4,#ffe9a8)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
+.stat{background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:1px solid var(--line);border-radius:14px;padding:11px;color:var(--mut);font-size:.78rem;font-weight:700;letter-spacing:.04em}
+.stat b{font-size:1.25rem;display:block;line-height:1.15;color:var(--ink)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:560px){.grid2{grid-template-columns:1fr}}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:7px 6px;border-bottom:1px solid #eef3f1;text-align:left}
@@ -79,6 +82,7 @@ button:disabled{opacity:.55;cursor:wait}
   <input id="owner-code" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="8" placeholder="••••" aria-label="Enter PIN to unlock">
   <button id="login">Unlock</button>
   <p id="msg"></p>
+  <button id="unlock-retry" type="button" hidden>Retry lift link</button>
 </div></div>
 
 <div id="panel" hidden>
@@ -131,7 +135,7 @@ button:disabled{opacity:.55;cursor:wait}
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
       <div><label for="sponsored-price">Price ₦</label><input id="sponsored-price" type="number" min="100" step="100"></div>
       <div><label for="sponsored-days">Days</label><input id="sponsored-days" type="number" min="1" max="365"></div>
-      <div><label for="sponsored-slots">Max slots</label><input id="sponsored-slots" type="number" min="1" max="50"></div>
+      <div><label for="sponsored-slots">Max slots (top 5 only)</label><input id="sponsored-slots" type="number" min="1" max="5"></div>
     </div>
     <button id="sponsored-settings-save" class="gold">Save Sponsored price / days / slots</button>
     <div class="row" style="margin-top:12px"><div><b>⭐ Sponsored section</b><small id="sponsored-example-state">Shown. Empty top shows 3 EXAMPLE cards so people know, apply open; a real ad replaces it.</small></div>
@@ -216,7 +220,7 @@ button:disabled{opacity:.55;cursor:wait}
     <button id="settings-save" class="gold" type="button">Save settings ✅</button>
     <p class="sub" id="settings-status"></p></div>
   <div class="card"><h2>📣 Send push notification</h2>
-    <p class="sub">Goes to everybody who turned notifications on (or Premium only).</p>
+    <p class="sub">Goes to everybody with notifications ON (or Premium only).</p>
     <label for="broadcast-text">Message</label>
     <textarea id="broadcast-text" rows="3" maxlength="180" placeholder="New contacts are ready 🔥"></textarea>
     <label style="display:flex;gap:8px;align-items:center;font-weight:600">
@@ -225,7 +229,7 @@ button:disabled{opacity:.55;cursor:wait}
     <p class="sub" id="broadcast-status"></p>
     <button id="owner-push-btn" class="ghost" type="button">🔔 Turn on notifications on THIS owner phone</button>
     <p class="sub" id="owner-push-status">Owner alerts are only tagged to this phone when you tap the button above and confirm.</p>
-    <button id="owner-push-remove" class="ghost" type="button">Remove owner alerts from this phone</button></div>
+</div>
 </section>
 <section data-tab="security">
   <div class="card">
@@ -256,16 +260,36 @@ const deviceId=(()=>{try{let d=localStorage.getItem("tbc-device-id");if(!d){d=[.
 function msg(t,ok){const m=$("msg");m.textContent=t;m.className=ok?"ok":"err";}
 // Errors inside the unlocked panel are shown IN the panel (the login #msg
 // is hidden then), never swallowed.
-function panelError(t){const e=$("panel-error");if(e){e.textContent="⚠️ "+t;e.hidden=false;}msg(t);}
+function panelError(t){
+  // A just-locked panel keeps its lock reason (round2-51): the generic
+  // error that caused the lock never overwrites it.
+  if($("panel").hidden&&lastLockReason&&Date.now()-lastLockAt<5000){msg(lastLockReason);return;}
+  const e=$("panel-error");if(e){e.textContent="⚠️ "+t;e.hidden=false;}msg(t);
+}
 function clearPanelError(){const e=$("panel-error");if(e){e.hidden=true;e.textContent="";}}
-let currentPremiumPrice=1000,priceKnown=false;
+let currentPremiumPrice=1000,priceKnown=false,priceUpdatedAt=0;
+let lastLockReason="",lastLockAt=0;
+// Same strict rule as profile.html (round2-48).
+function normalizePhone(raw){
+  let d=String(raw||"").replace(/\D/g,"");
+  if(d.startsWith("00"))d=d.slice(2);
+  if(d.startsWith("2340"))d="234"+d.slice(4);
+  else if(!d.startsWith("234")){
+    if(d.length===11&&d[0]==="0")d="234"+d.slice(1);
+    else if(d.length===10)d="234"+d;
+  }
+  return /^234[789]\d{9}$/.test(d)?"+"+d:"";
+}
 let listGen=0,analyticsGen=0,memberGen=0,contactGen=0;
-const objectUrls=new Map(); // sponsored image id -> blob URL (revoked on lock)
-let taskVideoUrl="";
+const objectUrls=new Map(); // sponsored image id|version -> blob URL (revoked on lock)
+const taskVideoUrls=new Map(); // task id -> blob URL, one per proof (round2-54)
+let sponsoredObserver=null;
 function revokeObjectUrls(){
   for(const u of objectUrls.values()){try{URL.revokeObjectURL(u);}catch(e){}}
   objectUrls.clear();
-  if(taskVideoUrl){try{URL.revokeObjectURL(taskVideoUrl);}catch(e){}taskVideoUrl="";}
+  for(const u of taskVideoUrls.values()){try{URL.revokeObjectURL(u);}catch(e){}}
+  taskVideoUrls.clear();
+  if(sponsoredObserver){try{sponsoredObserver.disconnect();}catch(e){}sponsoredObserver=null;}
 }
 // One tap = one action: disable the control while its action is in flight.
 function guard(btn,fn){
@@ -273,9 +297,15 @@ function guard(btn,fn){
     if(!btn||btn.dataset.busy)return;
     btn.dataset.busy="1";btn.disabled=true;
     try{clearPanelError();await fn(...args);}
-    catch(e){panelError(e.message||String(e));}
+    catch(e){if(!(e&&e.alreadyHandled))panelError(e.message||String(e));}
     finally{delete btn.dataset.busy;btn.disabled=false;}
   };
+}
+// Money/people-changing actions refresh Overview too (round2-45), so
+// Money made is never stale after an approval.
+async function refreshAfterAction(){
+  await Promise.all([loadList(),
+    loadAnalytics().catch(e=>{const n=$("rev-note");if(n)n.textContent="Analytics failed: "+e.message;})]);
 }
 function lockPanel(reason){
   // True lock: token gone, panel hidden, every sensitive list/input cleared,
@@ -301,7 +331,19 @@ function lockPanel(reason){
     "pending-count","task-count","sponsored-count","reviews-count","new-code","code-note"])
     {const el=$(id);if(el)el.hidden=true;}
   const nc=$("new-code");if(nc)nc.textContent="";
+  // Dirty flags reset with the cleared inputs (round2-31), or both forms
+  // stay blank and unrefreshable after re-login. Statuses cleared too.
+  settingsDirty=false;sponsoredDirty=false;priceKnown=false;
+  listGen++;analyticsGen++;memberGen++;contactGen++;
+  for(const id of ["settings-status","broadcast-status","owner-push-status",
+    "remove-status","rev-note","sponsored-example-state"])
+    {const el=$(id);if(el)el.textContent="";}
+  const ac=$("activate-collected");if(ac)ac.checked=false;
+  const aa=$("activate-amount");if(aa)aa.value="";
+  const bp=$("broadcast-premium");if(bp)bp.checked=false;
+  const opb=$("owner-push-btn");if(opb)opb.textContent="🔔 Turn on notifications on THIS owner phone";
   clearPanelError();
+  lastLockReason=reason||"";lastLockAt=Date.now();
   if(reason)msg(reason);
 }
 async function api(body){
@@ -325,6 +367,7 @@ async function api(body){
       lockPanel("Session expired — enter your PIN again.");
     const e=new Error(j.error||"Something went wrong");
     e.status=r.status;e.body=j; // e.g. 409 needConfirm carries matched count
+    if(r.status===401&&body.action!=="login")e.alreadyHandled=true; // lock reason already shown
     throw e;
   }
   return j;
@@ -347,40 +390,93 @@ async function removeContacts(payload){
 // Payment collected tick: approve flows ask tick + amount. Unchecked = ₦0
 // (revenue counts collected money only). Ticked with a bad/zero amount is
 // rejected instead of silently approving free.
-function payTick(id,amount){return `<label style="display:flex;gap:6px;align-items:center;font-weight:700;font-size:13px">
-  <input type="checkbox" data-pay-tick="${esc(id)}" style="width:auto"> 💰 Payment collected</label>
-  <input type="number" min="0" step="100" value="${Math.max(0,Math.round(+amount)||0)}" data-pay-amount="${esc(id)}" aria-label="Amount collected ₦" style="max-width:130px">`;}
+const MAX_COLLECTED_NGN=1000000;
+function parseAmount(raw){return Number(String(raw==null?"":raw).replace(/[,\s₦]/g,""));}
+function confirmAbovePrice(amount,threshold){
+  if(!(amount>threshold))return true;
+  return confirm("⚠️ Amount ₦"+amount.toLocaleString()+" is above ₦"+threshold.toLocaleString()+
+    ". Record exactly ₦"+amount.toLocaleString()+" as collected?");
+}
+// Fresh settings price updates every premium tick that still shows a
+// default, re-enables ticks, and labels what will be recorded (round2-33).
+function applyPremiumPrice(v){
+  if(!(+v>0))return false;
+  const old=currentPremiumPrice;
+  currentPremiumPrice=Math.round(+v);priceKnown=true;priceUpdatedAt=Date.now();
+  const aa=$("activate-amount");
+  if(aa&&document.activeElement!==aa&&(!aa.value||+aa.value===old))aa.value=currentPremiumPrice;
+  document.querySelectorAll("[data-premium-price]").forEach(inp=>{
+    const id=inp.dataset.payAmount;
+    const tick=document.querySelector('[data-pay-tick="'+CSS.escape(id)+'"]');
+    if(tick)tick.disabled=false;
+    inp.disabled=false;
+    if(!inp.value||+inp.value===+(inp.dataset.payDefault||old))inp.value=currentPremiumPrice;
+    inp.dataset.payDefault=currentPremiumPrice;
+    const lab=document.querySelector('[data-pay-label="'+CSS.escape(id)+'"]');
+    if(lab)lab.textContent="💰 Payment collected ₦"+currentPremiumPrice.toLocaleString();
+  });
+  return true;
+}
+function payTick(id,amount,premiumPrice){
+  const amt=Math.max(0,Math.round(+amount)||0);
+  const unknown=!!premiumPrice&&!priceKnown;
+  const label=unknown?"⚠️ Price unknown — refresh before ticking"
+    :"💰 Payment collected ₦"+amt.toLocaleString();
+  return `<label style="display:flex;gap:6px;align-items:center;font-weight:700;font-size:13px">
+  <input type="checkbox" data-pay-tick="${esc(id)}" style="width:auto"${unknown?" disabled":""}> <span data-pay-label="${esc(id)}">${label}</span></label>
+  <input type="number" min="0" step="100" value="${amt}" data-pay-amount="${esc(id)}" data-pay-default="${amt}"${premiumPrice?' data-premium-price="1"':""} aria-label="Amount collected ₦" style="max-width:130px"${unknown?" disabled":""}>`;
+}
 function payBody(id){
   const t=document.querySelector('[data-pay-tick="'+CSS.escape(id)+'"]');
   const a=document.querySelector('[data-pay-amount="'+CSS.escape(id)+'"]');
   if(!t||!t.checked)return {paymentCollected:false,amountNgn:0};
-  const amount=a?Number(a.value):NaN;
-  if(!Number.isFinite(amount)||amount<=0)
+  if(a&&a.dataset.premiumPrice&&!priceKnown)
+    throw new Error("Premium price is unknown — tap Refresh first, so the collected amount is never a stale default.");
+  const amount=a?parseAmount(a.value):NaN;
+  const rounded=Math.round(amount);
+  if(!Number.isFinite(amount)||rounded<1)
     throw new Error("Payment ticked but amount is empty/zero — enter the amount collected, or untick for a free approval.");
-  return {paymentCollected:true,amountNgn:Math.round(amount)};
+  if(rounded>MAX_COLLECTED_NGN)
+    throw new Error("Amount ₦"+rounded.toLocaleString()+" is over the ₦"+MAX_COLLECTED_NGN.toLocaleString()+" cap — check for an extra zero.");
+  const threshold=a&&+a.dataset.payDefault>0?+a.dataset.payDefault:currentPremiumPrice;
+  if(!confirmAbovePrice(rounded,threshold))
+    throw new Error("Amount not confirmed — nothing was approved.");
+  return {paymentCollected:true,amountNgn:rounded};
 }
 function validAmount(collected,raw){
-  const amount=Number(raw);
+  const amount=parseAmount(raw);
   if(!Number.isFinite(amount)||amount<0)throw new Error("Amount must be ₦0 or more.");
-  if(collected&&amount<=0)throw new Error("Payment ticked but amount is ₦0 — enter the amount, or untick for free.");
-  return {paymentCollected:!!collected&&amount>0,amountNgn:collected?Math.round(amount):0};
+  const rounded=Math.round(amount);
+  if(collected&&rounded<1)throw new Error("Payment ticked but amount rounds to ₦0 — enter the amount, or untick for free.");
+  if(rounded>MAX_COLLECTED_NGN)
+    throw new Error("Amount ₦"+rounded.toLocaleString()+" is over the ₦"+MAX_COLLECTED_NGN.toLocaleString()+" cap — check for an extra zero.");
+  if(collected&&priceKnown&&!confirmAbovePrice(rounded,currentPremiumPrice))
+    throw new Error("Amount not confirmed — nothing was recorded.");
+  return {paymentCollected:!!collected&&rounded>0,amountNgn:collected?rounded:0};
 }
 // Returns null when cancelled/invalid: the caller must abort, nothing is
 // approved. Free approval is explicit: enter 0.
 function askPay(defaultAmount,label){
-  const v=prompt("Amount collected ₦ for "+label+"\n\nEnter the amount (counts in Money made), 0 = free approval.\nCancel = stop, nothing happens.",String(defaultAmount));
+  const v=prompt("Amount collected ₦ for "+label+(priceKnown?"":"\n⚠️ Current price unknown — type the exact amount collected.")+"\n\nEnter the amount (counts in Money made), 0 = free approval.\nCancel = stop, nothing happens.",String(defaultAmount));
   if(v===null)return null;
-  const amount=Number(String(v).trim());
+  const amount=parseAmount(v);
   if(String(v).trim()===""||!Number.isFinite(amount)||amount<0){
     alert("Invalid amount — nothing was approved.");return null;}
-  return {paymentCollected:amount>0,amountNgn:Math.round(amount)};
+  const rounded=Math.round(amount);
+  if(amount>0&&rounded<1){
+    alert("That amount rounds to ₦0 — enter the real amount, or 0 for a free approval.");return null;}
+  if(rounded>MAX_COLLECTED_NGN){
+    alert("Amount is over the ₦"+MAX_COLLECTED_NGN.toLocaleString()+" cap — check for an extra zero. Nothing was approved.");return null;}
+  if(priceKnown&&!confirmAbovePrice(rounded,currentPremiumPrice))return null;
+  return {paymentCollected:rounded>0,amountNgn:rounded};
 }
-function snapshotPayInputs(){
+function snapshotPayInputs() {
   const snap={};
   document.querySelectorAll("[data-pay-tick]").forEach(t=>{
     const id=t.dataset.payTick;
     const a=document.querySelector('[data-pay-amount="'+CSS.escape(id)+'"]');
-    snap[id]={checked:t.checked,amount:a?a.value:""};
+    snap[id]={checked:t.checked,amount:a?a.value:"",
+      wasDefault:!!a&&String(a.value)===String(a.dataset.payDefault)};
   });
   return snap;
 }
@@ -388,20 +484,29 @@ function restorePayInputs(snap){
   for(const [id,v] of Object.entries(snap||{})){
     const t=document.querySelector('[data-pay-tick="'+CSS.escape(id)+'"]');
     const a=document.querySelector('[data-pay-amount="'+CSS.escape(id)+'"]');
-    if(t)t.checked=v.checked;
-    if(a&&v.amount!=="")a.value=v.amount;
+    if(t&&!t.disabled)t.checked=v.checked;
+    // A stale default never overwrites the fresh price default; only an
+    // amount Diana actually typed is restored (round2-33).
+    if(a&&v.amount!==""&&!v.wasDefault)a.value=v.amount;
   }
 }
 let settingsDirty=false,sponsoredDirty=false;
 async function loadList(){
   const gen=++listGen;
+  if(sponsoredObserver){try{sponsoredObserver.disconnect();}catch(e){}sponsoredObserver=null;}
   const paySnap=snapshotPayInputs(); // unsaved ticks/amounts survive re-render
-  if(!priceKnown){ // approval defaults follow the CURRENT settings price
+  { // Approval defaults follow the CURRENT settings price: refetched on
+    // every loadList, never cached for the life of the page (round2-33).
+    const priceFetchStarted=Date.now();
     try{const sj=await api({action:"settings-get"});
-      if(sj.settings&&+sj.settings.premiumPriceNgn>0){
-        currentPremiumPrice=Math.round(+sj.settings.premiumPriceNgn);priceKnown=true;
-        const aa=$("activate-amount");if(aa&&document.activeElement!==aa)aa.value=currentPremiumPrice;
-      }}catch(e){/* list load below will surface real errors */}
+      if(!(sj.settings&&applyPremiumPrice(sj.settings.premiumPriceNgn))
+         &&priceUpdatedAt<=priceFetchStarted)priceKnown=false;
+    }catch(e){
+      if(e&&e.alreadyHandled)throw e;
+      if(priceUpdatedAt<=priceFetchStarted)priceKnown=false;
+      /* list load below will surface real errors; ticks stay disabled
+         while the price is unknown instead of defaulting to ₦1,000 */
+    }
     if(gen!==listGen)return;
   }
   const j=await api({action:"list"});
@@ -421,15 +526,16 @@ async function loadList(){
   $("pending-list").innerHTML=pend.length?pend.map(r=>
     `<div class="row"><div><b>${esc(r.name)||"Payment request"}</b>
      <small>${esc(r.phone)} · ${esc(r.city||"")} ${esc(r.gender||"")} · ${esc(String(r.created_at||"").slice(0,16))}</small></div>
-     <span style="display:flex;flex-direction:column;gap:6px">${payTick("prem-"+r.phone,currentPremiumPrice)}<button class="small" data-approve="${esc(r.phone)}">Approve ⭐</button>
+     <span style="display:flex;flex-direction:column;gap:6px">${payTick("prem-"+r.phone,currentPremiumPrice,true)}<button class="small" data-approve="${esc(r.phone)}">Approve ⭐</button>
      <button class="small ghost" data-reject="${esc(r.phone)}">Reject</button></span></div>`).join("")
     :'<p class="sub">Nothing waiting ✅</p>';
   document.querySelectorAll("[data-approve]").forEach(b=>b.onclick=guard(b,async()=>{
-    const r=await api({action:"approve",phone:b.dataset.approve,...payBody("prem-"+b.dataset.approve)});
-    alert("Verified ✅ "+r.phone+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await loadList();}));
+    const pay=payBody("prem-"+b.dataset.approve);
+    const r=await api({action:"approve",phone:b.dataset.approve,...pay});
+    alert("Verified ✅ "+r.phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
   document.querySelectorAll("[data-reject]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Reject "+b.dataset.reject+"?"))return;
-    await api({action:"reject",phone:b.dataset.reject});await loadList();}));
+    await api({action:"reject",phone:b.dataset.reject});await refreshAfterAction();}));
   $("task-count").hidden=!tasks.length; $("task-count").textContent=tasks.length;
   $("task-list").innerHTML=tasks.length?tasks.map(t=>
     `<div class="row" style="align-items:flex-start"><div><b>${esc(t.name)||"Task proof"}</b>
@@ -437,40 +543,48 @@ async function loadList(){
      <video controls playsinline preload="none" style="width:100%;max-width:320px;border-radius:12px;margin-top:8px;background:#000" data-task-video="${Number(t.id)||0}"></video></div>
      <span style="display:flex;flex-direction:column;gap:6px">
      <button class="small ghost" data-task-watch="${Number(t.id)||0}">▶ Watch proof</button>
-     ${payTick("task-"+t.id,currentPremiumPrice)}
+     ${payTick("task-"+t.id,currentPremiumPrice,true)}
      <button class="small" data-task-verify="${Number(t.id)||0}">Verify account ✅</button>
      <button class="small ghost" data-task-reject="${Number(t.id)||0}">Reject</button></span></div>`).join("")
     :'<p class="sub">No task proofs waiting ✅</p>';
+  // One blob URL per proof (round2-54): watching a second proof never
+  // blanks the first; URLs for tasks that left the queue are revoked.
+  const liveTaskIds=new Set(tasks.map(t=>String(t.id)));
+  for(const [id,u] of [...taskVideoUrls])
+    if(!liveTaskIds.has(id)){try{URL.revokeObjectURL(u);}catch(e){}taskVideoUrls.delete(id);}
   document.querySelectorAll("[data-task-watch]").forEach(b=>b.onclick=guard(b,async()=>{
+    const id=b.dataset.taskWatch;
+    const v=document.querySelector('[data-task-video="'+CSS.escape(id)+'"]');
+    if(taskVideoUrls.has(id)){if(v){v.src=taskVideoUrls.get(id);v.play().catch(()=>{});}return;}
     b.textContent="Loading…";
     try{const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
-      body:JSON.stringify({action:"task-proof",id:+b.dataset.taskWatch})});
+      body:JSON.stringify({action:"task-proof",id:+id})});
       if(!r.ok)throw new Error("proof unavailable");
-      if(taskVideoUrl)URL.revokeObjectURL(taskVideoUrl);
-      taskVideoUrl=URL.createObjectURL(await r.blob());
-      const v=document.querySelector('[data-task-video="'+CSS.escape(b.dataset.taskWatch)+'"]');
-      if(v){v.src=taskVideoUrl;v.play().catch(()=>{});}
+      const u=URL.createObjectURL(await r.blob());
+      taskVideoUrls.set(id,u);
+      if(v&&v.isConnected!==false){v.src=u;v.play().catch(()=>{});}
     }finally{b.textContent="▶ Watch proof";}
   }));
   document.querySelectorAll("[data-task-verify]").forEach(b=>b.onclick=guard(b,async()=>{
+    const pay=payBody("task-"+b.dataset.taskVerify);
     if(!confirm("Verify this account? Premium ⭐ + Verified ✅ badge start immediately, forever."))return;
-    const r=await api({action:"task-approve",id:+b.dataset.taskVerify,...payBody("task-"+b.dataset.taskVerify)});
-    alert("Verified ✅ "+r.phone+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await loadList();}));
+    const r=await api({action:"task-approve",id:+b.dataset.taskVerify,...pay});
+    alert("Verified ✅ "+r.phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
   document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Reject this proof? They can post again and re-upload."))return;
-    await api({action:"task-reject",id:+b.dataset.taskReject});await loadList();}));
+    await api({action:"task-reject",id:+b.dataset.taskReject});await refreshAfterAction();}));
 
   const cfg=j.sponsoredCfg||{};
   if(!sponsoredDirty&&document.activeElement?.id?.indexOf("sponsored-")!==0){
-    $("sponsored-price").value=cfg.priceNgn||2000;$("sponsored-days").value=cfg.days||7;$("sponsored-slots").value=cfg.maxSlots||5;}
+    $("sponsored-price").value=cfg.priceNgn||2000;$("sponsored-days").value=cfg.days||7;$("sponsored-slots").value=Math.max(1,Math.min(5,cfg.maxSlots||5));}
   $("sponsored-count").hidden=!sq.length;$("sponsored-count").textContent=sq.length;
   const secOn=cfg.sectionVisible!==false;
   $("sponsored-example-state").textContent=secOn?(sl.length?"Shown — real ad(s) live at the top.":"Shown — empty top shows 3 EXAMPLE awareness cards + apply open. A real ad replaces the EXAMPLES."):"Hidden — whole Sponsored section, nav and apply are hidden.";
   $("sponsored-example-toggle").textContent=secOn?"Hide Sponsored section":"Show Sponsored section";
   $("sponsored-example-toggle").onclick=guard($("sponsored-example-toggle"),async()=>{
-    await api({action:"sponsored-section",show:!secOn});await loadList();});
+    await api({action:"sponsored-section",show:!secOn});await refreshAfterAction();});
   const adRow=(a,buttons)=>`<div class="row" style="align-items:flex-start"><div>
-    ${a.has_image?`<img alt="" loading="lazy" style="width:100%;max-width:320px;border-radius:12px;margin-bottom:8px" data-sponsored-img="${Number(a.id)||0}">`:""}
+    ${a.has_image?`<img alt="" loading="lazy" style="width:100%;max-width:320px;border-radius:12px;margin-bottom:8px" data-sponsored-img="${Number(a.id)||0}" data-img-version="${esc(a.updated_at||a.image_version||a.version||"")}">`:""}
     <b>⭐ ${esc(a.business)}</b><small>${esc(a.ad_text)}</small>
     <small>${esc(a.name||"")} · ${esc(a.phone)} · ${esc(a.city||"")} · ₦${Number(a.price_ngn||0).toLocaleString()} / ${Number(a.days)||0} days · ${a.paid?"Paid ✅ "+esc(a.payment_method||""):"Not paid yet ⚠️"}${a.ends_at?" · live until "+esc(String(a.ends_at).slice(0,10)):""}</small></div>
     <span style="display:flex;flex-direction:column;gap:6px">${buttons}</span></div>`;
@@ -488,21 +602,28 @@ async function loadList(){
   // lazily when visible, blob URLs revoked on lock.
   const fetchAdImage=async img=>{
     const id=img.dataset.sponsoredImg;
-    if(objectUrls.has(id)){img.src=objectUrls.get(id);return;}
+    const key=id+"|"+(img.dataset.imgVersion||"");
+    if(objectUrls.has(key)){img.src=objectUrls.get(key);return;}
     try{const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
       body:JSON.stringify({action:"sponsored-image",id:+id})});
-      if(r.ok&&img.isConnected){const u=URL.createObjectURL(await r.blob());objectUrls.set(id,u);img.src=u;}}catch(e){}
+      if(r.ok&&img.isConnected){const u=URL.createObjectURL(await r.blob());objectUrls.set(key,u);img.src=u;}}catch(e){}
   };
   const imgs=[...document.querySelectorAll("[data-sponsored-img]")];
+  // Cached pictures for ads/versions no longer shown are revoked, so a
+  // replaced image under the same id can never stay stale (round2-53).
+  const liveImgKeys=new Set(imgs.map(img=>img.dataset.sponsoredImg+"|"+(img.dataset.imgVersion||"")));
+  for(const [key,u] of [...objectUrls])
+    if(!liveImgKeys.has(key)){try{URL.revokeObjectURL(u);}catch(e){}objectUrls.delete(key);}
   if("IntersectionObserver" in window){
     const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){io.unobserve(e.target);fetchAdImage(e.target);}},{rootMargin:"200px"});
+    sponsoredObserver=io;
     imgs.forEach(img=>io.observe(img));
   }else imgs.forEach(fetchAdImage);
   const sponsoredAct=(btn,action,id,confirmText)=>guard(btn,async()=>{
     if(confirmText&&!confirm(confirmText))return;
     const pay=action==="sponsored-approve"?payBody("ad-"+id):action==="sponsored-extend"?payBody("ext-"+id):{};
     const r=await api({action,id,...pay});
-    alert("Sponsored ⭐ "+r.status+(r.endsAt?" until "+String(r.endsAt).slice(0,10):"")+(r.pushSent?" — push sent 📲":""));await loadList();})();
+    alert("Sponsored ⭐ "+r.status+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():"")+(r.endsAt?" until "+String(r.endsAt).slice(0,10):"")+(r.pushSent?" — push sent 📲":""));await refreshAfterAction();})();
   document.querySelectorAll("[data-sponsored-approve]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-approve",+b.dataset.sponsoredApprove,"Approve this ad? It goes to the very top immediately."));
   document.querySelectorAll("[data-sponsored-reject]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-reject",+b.dataset.sponsoredReject,"Reject this Sponsored application?"));
   document.querySelectorAll("[data-sponsored-extend]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-extend",+b.dataset.sponsoredExtend,"Extend this ad at the top?"));
@@ -554,7 +675,7 @@ async function loadList(){
     :'<p class="sub">No Premium members yet.</p>';
   document.querySelectorAll("[data-remove]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Remove Premium from "+b.dataset.remove+"?"))return;
-    await api({action:"deactivate",phone:b.dataset.remove});await loadList();
+    await api({action:"deactivate",phone:b.dataset.remove});await refreshAfterAction();
   }));
   restorePayInputs(paySnap);
 }
@@ -631,17 +752,32 @@ async function ensureOwnerPush(ask){
   }catch(e){say("⚠️ Owner subscription failed ("+(e.message||e)+"). Close/reopen the ⭐ Admin app, then tap the button again.");}
 }
 let loggingIn=false;
-async function doLogin(){
+async function doLogin(auto){
   if(loggingIn||!$("owner-code").value.trim())return; loggingIn=true;
+  const code=$("owner-code").value.trim();
   try{
-    const code=$("owner-code").value.trim();
     const j=await api({action:"login",code,deviceId});
     token=j.token; try{localStorage.setItem("tbc-admin-device","1");localStorage.setItem("tbc-admin-code-len",String(code.length));}catch(e){}
+    try{localStorage.setItem("tbc-admin-code-len",String(code.length));}catch(e){}
     $("owner-code").value="";showPanel();
-  }catch(e){msg(e.message);$("owner-code").value="";}
+  }catch(e){
+    let text=e.message||String(e);
+    // A failed AUTO-submit at the stored length may be a stale length
+    // from before a PIN change on another phone (round2-32): forget it
+    // so it can never burn the second trial the same way. The next try
+    // submits after the 300ms pause with the full PIN.
+    if(auto){
+      let stored=0;try{stored=+localStorage.getItem("tbc-admin-code-len")||0;}catch(_){}
+      if(stored&&stored===code.length){
+        try{localStorage.removeItem("tbc-admin-code-len");}catch(_){}
+        text+=" PIN length may have changed \u2014 type your full PIN; it will submit after a short pause.";
+      }
+    }
+    msg(text);$("owner-code").value="";
+  }
   loggingIn=false;
 }
-$("login").onclick=doLogin;
+$("login").onclick=()=>doLogin(false);
 function closeAdmin(){
   lockPanel();
   try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/owner";}
@@ -656,8 +792,8 @@ function schedulePinAutoSubmit(){
   if(pinAutoTimer)clearTimeout(pinAutoTimer);
   const value=$("owner-code").value.trim();
   let len=0;try{len=+localStorage.getItem("tbc-admin-code-len")||0;}catch(e){} if(len<4||len>8)len=0;
-  if(len&&value.length>=len){pinAutoTimer=null;doLogin();return;}
-  if(value.length>=4){pinAutoTimer=setTimeout(()=>{pinAutoTimer=null;if($("owner-code").value.trim().length>=4)doLogin();},300);}
+  if(len&&value.length>=len){pinAutoTimer=null;doLogin(true);return;}
+  if(value.length>=4){pinAutoTimer=setTimeout(()=>{pinAutoTimer=null;if($("owner-code").value.trim().length>=4)doLogin(true);},300);}
 }
 // PIN-AUTO-END
 $("owner-code").addEventListener("input",()=>{
@@ -666,21 +802,29 @@ $("owner-code").addEventListener("input",()=>{
 });
 $("owner-code").addEventListener("keydown",e=>{if(e.key==="Enter")$("login").click();});
 $("activate").onclick=guard($("activate"),async()=>{
+  const phone=normalizePhone($("buyer-phone").value);
+  if(!phone)throw new Error("Enter a valid Nigerian WhatsApp number first (e.g. 0803 123 4567) — nothing was activated.");
+  if($("activate-collected").checked&&!priceKnown)
+    throw new Error("Premium price is unknown — tap Refresh first, so the collected amount is never a stale default.");
   const pay=validAmount($("activate-collected").checked,$("activate-amount").value);
-  const j=await api({action:"activate",phone:$("buyer-phone").value,...pay});
-  alert("Verified ✅ Premium ⭐ active on "+j.phone+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));
-  $("buyer-phone").value="";await loadList();
+  if(!confirm("Activate Premium ⭐ for "+phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+"?"))return;
+  const j=await api({action:"activate",phone,...pay});
+  alert("Verified ✅ Premium ⭐ active on "+j.phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));
+  $("buyer-phone").value="";await refreshAfterAction();
 });
 $("make-code").onclick=guard($("make-code"),async()=>{
   // The code is made FOR the buyer number above and sent to the server so
   // it can be bound to that buyer; no number = no code.
-  const buyer=$("buyer-phone").value.trim();
-  if(buyer.replace(/\D/g,"").length<10)
-    throw new Error("Enter the buyer's WhatsApp number first — the code is made for that number.");
+  const buyer=normalizePhone($("buyer-phone").value);
+  if(!buyer)
+    throw new Error("Enter the buyer's valid Nigerian WhatsApp number first (e.g. 0803 123 4567) — the code is made for that number.");
+  if($("activate-collected").checked&&!priceKnown)
+    throw new Error("Premium price is unknown — tap Refresh first, so the collected amount is never a stale default.");
   const pay=validAmount($("activate-collected").checked,$("activate-amount").value);
+  if(!confirm("Generate an activation code for "+buyer+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+"?"))return;
   const j=await api({action:"make-code",phone:buyer,buyerPhone:buyer,...pay});
   $("new-code").textContent=j.code;$("new-code").hidden=false;$("code-note").hidden=false;
-  await loadList();
+  await refreshAfterAction();
 });
 for(const id of ["sponsored-price","sponsored-days","sponsored-slots"])
   $(id).addEventListener("input",()=>{sponsoredDirty=true;});
@@ -688,7 +832,7 @@ $("sponsored-settings-save").onclick=guard($("sponsored-settings-save"),async()=
   const price=Number($("sponsored-price").value),days=Number($("sponsored-days").value),slots=Number($("sponsored-slots").value);
   if(!Number.isFinite(price)||price<100)throw new Error("Sponsored price must be ₦100 or more.");
   if(!Number.isInteger(days)||days<1||days>365)throw new Error("Sponsored days must be 1–365.");
-  if(!Number.isInteger(slots)||slots<1||slots>50)throw new Error("Max slots must be 1–50.");
+  if(!Number.isInteger(slots)||slots<1||slots>5)throw new Error("Max slots must be 1–5 (top 5 only).");
   const r=await api({action:"sponsored-settings",priceNgn:Math.round(price),days,maxSlots:slots});
   sponsoredDirty=false;
   alert("Sponsored settings saved ✅ ₦"+r.sponsoredCfg.priceNgn.toLocaleString()+" / "+r.sponsoredCfg.days+" days / "+r.sponsoredCfg.maxSlots+" slots");
@@ -709,7 +853,7 @@ async function searchContacts(){
     const r=await removeContacts({phones:[b.dataset.delContact]});
     if(!r)return;
     $("remove-status").textContent="Removed "+r.removed+" · "+r.totalContacts+" contacts left.";
-    await searchContacts();await loadList();
+    await searchContacts();await refreshAfterAction();
   }));
 }
 $("contact-search-btn").onclick=guard($("contact-search-btn"),searchContacts);
@@ -721,7 +865,7 @@ $("remove-list-btn").onclick=guard($("remove-list-btn"),async()=>{
   if(!r){$("remove-status").textContent="Removal cancelled — nothing was removed.";return;}
   $("remove-status").textContent="Removed "+r.removed+" contact(s) ✅ "+r.totalContacts+" left."+
     (r.notFound&&r.notFound.length?" Not found: "+r.notFound.join(", "):"");
-  $("remove-list").value="";await loadList();
+  $("remove-list").value="";await refreshAfterAction();
 });
 for(const id of ["new-owner-code","new-owner-code-confirm"])
   $(id).addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,8);});
@@ -732,10 +876,13 @@ $("change-code").onclick=guard($("change-code"),async()=>{
   const again=$("new-owner-code-confirm").value.trim();
   if(!/^\d{6,8}$/.test(code))throw new Error("New PIN must be 6–8 digits only.");
   if(code!==again)throw new Error("The two PINs do not match — nothing was changed.");
+  if(!confirm("Change your owner PIN? You will be logged out everywhere immediately and must enter the new PIN to open admin again."))return;
   await api({action:"change-code",newCode:code});
   try{localStorage.setItem("tbc-admin-code-len",String(code.length));}catch(e){}
   $("new-owner-code").value="";$("new-owner-code-confirm").value="";
-  alert("Owner PIN changed ✅ Use the new PIN next time you log in.");
+  // Server deleted every admin session (round2-35): lock now with the
+  // reason instead of a surprise session-expired lock mid-task.
+  lockPanel("PIN changed ✅ — enter your new PIN.");
 });
 $("logout").onclick=guard($("logout"),async()=>{
   await removeOwnerPush(); // logout untags this device from owner alerts
@@ -766,10 +913,9 @@ async function loadAnalytics(){
   const j=await api({action:"analytics"});
   if(gen!==analyticsGen)return;
   const a=j.analytics;lastAnalytics=a;
-  if(+a.premiumPriceNgn>0){currentPremiumPrice=Math.round(+a.premiumPriceNgn);priceKnown=true;
-    const aa=$("activate-amount");if(aa&&document.activeElement!==aa)aa.value=currentPremiumPrice;}
+  applyPremiumPrice(a.premiumPriceNgn);
   const R=a.revenue;
-  $("rev-note").textContent="Real collected money ONLY 💰 Approvals without the Payment collected tick count ₦0 (old approvals reset to ₦0). Paystack counts automatically. Premium "+ngn(a.premiumPriceNgn)+" once.";
+  $("rev-note").textContent="Real collected money ONLY 💰 Approvals without the Payment collected tick count ₦0 (old approvals reset to ₦0). Paystack counts automatically. Premium "+ngn(a.premiumPriceNgn)+" once. Updated "+new Date().toLocaleTimeString("en-NG",{hour:"numeric",minute:"2-digit"})+".";
   $("rev-kpis").innerHTML=[["Today",R.today],["This week",R.week],["This month",R.month],["This year",R.year],["Lifetime",R.lifetime]]
     .map(([k,v],i)=>`<div class="kpi${i===4?" gold":""}"><span>${k.toUpperCase()}</span><b>${ngn(v.totalNgn)}</b><span>${(Number(v.premiumSales)||0)+(Number(v.codeSales)||0)} Premium · ${Number(v.sponsoredSales)||0} ads</span></div>`).join("");
   const row=(k,v)=>`<tr><td><b>${k}</b></td><td class="r">${v.premiumSales}</td><td class="r">${ngn(v.premiumNgn)}</td>
@@ -844,18 +990,13 @@ $("settings-save").onclick=guard($("settings-save"),async()=>{
   for(const [k] of SWITCHES)settings[k]=$("set-"+k).checked;
   const j=await api({action:"settings-save",settings});
   settingsDirty=false;
-  if(+j.settings.premiumPriceNgn>0){currentPremiumPrice=Math.round(+j.settings.premiumPriceNgn);priceKnown=true;
-    $("activate-amount").value=currentPremiumPrice;}
+  applyPremiumPrice(j.settings.premiumPriceNgn);
   $("settings-status").textContent="Saved ✅ Premium "+ngn(j.settings.premiumPriceNgn)+" · drops "+j.settings.dropDays+" at "+j.settings.dropHourLagos+":00 Lagos.";
   await loadAnalytics();await loadList();
 });
 $("owner-push-btn").onclick=guard($("owner-push-btn"),async()=>{
   if(!confirm("Tag THIS phone as your owner phone?\n\nSecurity alerts, ban-lift links and broadcasts will be sent to this phone. Only confirm on your own phone."))return;
   await ensureOwnerPush(true);
-});
-$("owner-push-remove").onclick=guard($("owner-push-remove"),async()=>{
-  await removeOwnerPush();
-  $("owner-push-status").textContent="Owner alerts removed from this phone ✅";
 });
 $("broadcast-send").onclick=guard($("broadcast-send"),async()=>{
   const text=$("broadcast-text").value.trim();if(!text){alert("Write the message first.");return;}
@@ -879,10 +1020,10 @@ async function searchMembers(){
     const pay=askPay(currentPremiumPrice,"this Premium");
     if(pay===null)return; // cancelled/invalid: nothing approved
     const r=await api({action:"activate",phone:b.dataset.memberActivate,...pay});
-    alert("Verified ✅ "+r.phone);await searchMembers();await loadList();await loadAnalytics();}));
+    alert("Verified ✅ "+r.phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0"));await searchMembers();await refreshAfterAction();}));
   document.querySelectorAll("[data-member-remove]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Remove Premium from "+b.dataset.memberRemove+"?"))return;
-    await api({action:"deactivate",phone:b.dataset.memberRemove});await searchMembers();await loadList();}));
+    await api({action:"deactivate",phone:b.dataset.memberRemove});await searchMembers();await refreshAfterAction();}));
 }
 $("member-search-btn").onclick=guard($("member-search-btn"),searchMembers);
 $("member-search").addEventListener("keydown",e=>{if(e.key==="Enter")$("member-search-btn").click();});
@@ -916,13 +1057,33 @@ $("export-analytics").onclick=()=>{
     ...a.daily.map(d=>[d.date,d.revenueNgn,d.newContacts,d.downloads])]);
 };
 // Secure lift link from email/push alert (?unlock=token, passed through owner app)
-(async()=>{try{const t=new URLSearchParams(location.search).get("unlock");
-  if(t){
-    // Remove the token from the address bar/history/referrer at once,
-    // before it is used.
-    try{history.replaceState(null,"",location.pathname+location.hash);}catch(e){}
-    const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"unlock-link",token:t})});
-    const j=await r.json().catch(()=>({}));msg(r.ok?j.message:(j.error||"Link failed"),r.ok);}}catch(e){}})();
+(async()=>{
+  const t=new URLSearchParams(location.search).get("unlock");
+  if(!t)return;
+  // Token leaves the address bar/history/referrer at once; the captured
+  // copy lives only in this closure for the retry button (round2-47).
+  try{history.replaceState(null,"",location.pathname+location.hash);}catch(e){}
+  const retryBtn=$("unlock-retry");
+  const attempt=async()=>{
+    if(retryBtn){retryBtn.hidden=true;retryBtn.disabled=true;}
+    msg("Lifting the ban… ⏳",true);
+    const ctrl=("AbortController" in window)?new AbortController():null;
+    const timer=ctrl?setTimeout(()=>ctrl.abort(),15000):null;
+    try{
+      const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({action:"unlock-link",token:t}),
+        signal:ctrl?ctrl.signal:undefined});
+      const j=await r.json().catch(()=>({}));
+      if(r.ok){msg(j.message||"Ban lifted ✅ Enter your PIN.",true);return;}
+      throw new Error(j.error||"Link failed");
+    }catch(e){
+      msg("Lift link failed — check connection and tap Retry, or tap the link in your email again. ("+(e&&e.name==="AbortError"?"timed out":(e.message||e))+")");
+      if(retryBtn){retryBtn.hidden=false;retryBtn.disabled=false;}
+    }finally{if(timer)clearTimeout(timer);}
+  };
+  if(retryBtn)retryBtn.onclick=attempt;
+  await attempt();
+})();
 // always password on open — no auto panel
 </script>
 </body>

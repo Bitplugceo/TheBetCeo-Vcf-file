@@ -8,8 +8,29 @@
   owner) — do not install from the normal home page.
 - WhatsApp Channel: https://whatsapp.com/channel/0029VbEiqzl0bIdfB6yzwA1E
 
-Free: all available file at the scheduled drop.
-Premium (one-time): anytime download, specific state, gender filter.
+Free: the all-available file at the scheduled drop (New / Download again /
+Whole file tabs, so a failed download never loses contacts). Free members
+wait for the drop and cannot download a specific state or Male/Female.
+
+Premium (one-time, forever — no subscription, no account; the buyer's
+WhatsApp number is their identity):
+
+- Download anytime, without waiting for the drop
+- Specific-state downloads and Male / Female gender filters
+- Whole-file download anytime
+- Instant alerts when new contacts land (notifications stay ON)
+- Verified ✅ badge after the name (profile card and downloaded vCards),
+  with priority/verified listing
+- Hide / show your own number in downloads
+- Apply for Sponsored ⭐ (top 5 only) as a verified member
+- No install prompt for Premium members
+
+Ways to get Premium: Paystack (automatic approval) or OPay manual transfer
+(owner approves from the paid list), or earn it free by task — post the
+site on WhatsApp status or in a group chat and upload a short screen
+recording for owner review. Proof videos are private to the owner and are
+deleted after approval/rejection. Revenue in Admin → Overview counts
+collected money only.
 
 Price and drop schedule are controlled live from Admin → Settings
 (Settings is the source of truth). Defaults when first set up
