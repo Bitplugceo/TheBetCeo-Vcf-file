@@ -117,7 +117,12 @@ assert.match(html,/Swipe sideways to see all 5/);
 assert.ok(html.indexOf('id="sponsored"')<html.indexOf('class="hero"'),"sponsored must be above hero");
 assert.match(html,/SPONSORED/);assert.match(html,/Chat on WhatsApp/);
 assert.match(html,/sponsored-apply/);assert.match(html,/6112434689/);
-assert.doesNotMatch(html,/top slot\(s\) free|id="sponsored-slots"/); // slot count is admin-only, never in the public header
+assert.doesNotMatch(html,/top slot\(s\) free/); // never say free — they are paying
+assert.match(html,/SPONSORED · TOP 5 ONLY/);
+assert.match(html,/id="sponsored-slots"/); // live remaining count urgency in public header
+assert.match(html,/Hurry up before the slots are taken — it is 5 only for a week/);
+assert.match(html,/slots left — hurry/);
+assert.match(html,/All .*slots taken this week/);
 const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 assert.match(panel,/Sponsored ads \(top of page\)/);
 assert.match(panel,/Max slots/);
