@@ -1,7 +1,8 @@
 # LOCKED — logo splash loading (Diana, 2026-12-26)
 Main/profile/admin/owner open with green Contact Gain logo splash +
-spinner + Loading; disappears immediately on DOM ready, no artificial
-delay (4s failsafe only). Owner = index owner mode + owner page.
+spinner + Loading; stays a minimum of exactly 2 seconds, then
+disappears once DOM is ready (4s failsafe only). Owner = index owner
+mode + owner page.
 
 # LOCKED — task proof screenshots only (Diana, 2026-12-26)
 Earn-by-task proof = SCREENSHOT(S) only, NO screen recording/video
