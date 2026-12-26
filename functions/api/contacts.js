@@ -190,12 +190,20 @@ const aggKey=(kind,state,gender,premium,cutoff)=>
   new Request("https://agg-cache.thebetceo.internal/"+kind+
     "?state="+encodeURIComponent(state)+"&gender="+encodeURIComponent(gender)+
     "&premium="+(premium?1:0)+"&cutoff="+encodeURIComponent(cutoff||""));
+const aggMemo=new Map(); // isolate layer over the edge cache (prod only)
 async function aggGet(env,key){
   const c=aggCache(env);if(!c)return null;
-  try{const r=await c.match(key);return r?await r.json():null;}catch(e){return null;}
+  const memo=aggMemo.get(key.url);
+  if(memo&&Date.now()-memo.at<60000)return memo.payload;
+  try{const r=await c.match(key);
+    if(!r)return null;
+    const payload=await r.json();
+    aggMemo.set(key.url,{at:Date.now(),payload});
+    return payload;}catch(e){return null;}
 }
 async function aggPut(env,ctx,key,payload){
   const c=aggCache(env);if(!c)return;
+  aggMemo.set(key.url,{at:Date.now(),payload});
   const put=c.put(key,new Response(JSON.stringify(payload),
     {headers:{"content-type":"application/json","cache-control":"public, max-age=60"}}))
     .catch(()=>{});

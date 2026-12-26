@@ -155,9 +155,13 @@ export async function notifyTick(env,now=new Date()){
     nextDrop};
 }
 // Traffic piggyback: at most one tick per 10 minutes, claimed in D1.
+let lastTickBucket=0;
 export async function maybeNotifyTick(env,ctx){
   try{
     const bucket=Math.floor(Date.now()/600e3);
+    // D1 emergency: same 10-min bucket in this isolate = no D1 claim at all.
+    if(bucket===lastTickBucket)return;
+    lastTickBucket=bucket;
     if(!(await claimEvent(env,`tick:${bucket}`,"system","","/")))return;
     const p=notifyTick(env).catch(()=>{});
     if(ctx&&ctx.waitUntil)ctx.waitUntil(p);else await p;
