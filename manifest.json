@@ -1,20 +1,23 @@
 {
-  "name": "Football Prediction Engine",
-  "short_name": "FB Engine",
+  "name": "TheBetCeo 📲",
+  "short_name": "TheBetCeo 📲",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#111111",
   "theme_color": "#d91f26",
   "icons": [
     {
-      "src": "0A45F320-A89F-4851-AA4E-CE22138FD52F.jpeg",
+      "src": "https://thebetceo-basketball.pages.dev/icons/app-192.png",
       "sizes": "192x192",
-      "type": "image/jpeg"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "0A45F320-A89F-4851-AA4E-CE22138FD52F.jpeg",
+      "src": "https://thebetceo-basketball.pages.dev/icons/app-512.png",
       "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/png",
+      "purpose": "any"
     }
-  ]
+  ],
+  "description": "WhatsApp contact gain — download the VCF, save contacts, grow status views."
 }
