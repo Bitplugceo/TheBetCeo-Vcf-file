@@ -1,0 +1,23 @@
+// /api/paystack-init — start ₦1,000 Premium checkout. POST {phone,email?}
+// Needs Cloudflare Pages secret PAYSTACK_SECRET_KEY. Until Paystack approval +
+// secret are set, returns 503 and the page falls back to OPay manual transfer.
+import {normalizePhone} from "./contacts.js";
+const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
+export async function onRequest({request,env}){
+  if(request.method!=="POST")return json({error:"method not allowed"},405);
+  if(!env.PAYSTACK_SECRET_KEY)return json({error:"paystack not configured yet",message:"Paystack automatic payment is coming soon. Use OPay transfer for now."},503);
+  let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
+  const phone=normalizePhone(body.phone);
+  if(!phone)return json({error:"Enter your WhatsApp number first"},400);
+  const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email||"")?body.email:phone.replace("+","")+"@thebetceo-vcf-file.pages.dev";
+  const origin=new URL(request.url).origin;
+  const r=await fetch("https://api.paystack.co/transaction/initialize",{
+    method:"POST",
+    headers:{authorization:"Bearer "+env.PAYSTACK_SECRET_KEY,"content-type":"application/json"},
+    body:JSON.stringify({email,amount:100000,currency:"NGN",
+      callback_url:origin+"/?premium=paid#premium",
+      metadata:{phone,purpose:"TheBetCeo Premium one-time"}})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.data?.authorization_url)return json({error:"could not start payment, try OPay transfer"},502);
+  return json({ok:true,authorization_url:j.data.authorization_url,reference:j.data.reference});
+}

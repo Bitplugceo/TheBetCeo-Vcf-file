@@ -409,6 +409,10 @@ html { scroll-behavior:smooth; }
         <button type="button" class="btn ghost" id="premium-check">Check my Premium</button>
         <button type="button" class="btn ghost" id="premium-hide" hidden>Hide my number</button>
       </div>
+      <div class="actions" style="display:grid;gap:10px;margin-top:14px">
+        <button type="button" class="btn big" id="paystack-pay" style="background:linear-gradient(160deg,#d4af37,#b8860b);color:#fff">Pay ₦1,000 with Paystack — automatic ⭐</button>
+        <p class="helper" id="paystack-status" aria-live="polite">Card or transfer. Premium activates by itself after payment — no code needed.</p>
+      </div>
       <div id="premium-bank" style="background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#fff;border-radius:18px;padding:18px;margin-top:14px">
         <div style="font-size:13px;letter-spacing:.12em;opacity:.85">PAY ₦1,000 ONE-TIME — BANK TRANSFER</div>
         <div style="font-size:28px;font-weight:900;letter-spacing:.04em;margin:8px 0" id="opay-account">6112434689</div>
@@ -1528,6 +1532,20 @@ html { scroll-behavior:smooth; }
 
       var copyOpay=document.getElementById('copy-opay');
       if(copyOpay)copyOpay.addEventListener('click',async function(){
+
+    var psBtn=document.getElementById('paystack-pay');
+    if(psBtn)psBtn.addEventListener('click',async function(){
+      var phone=(document.getElementById('premium-phone')||{}).value||'';
+      var st=document.getElementById('paystack-status');
+      if(!phone.trim()){st.textContent='Enter your WhatsApp number above first, then tap Pay.';document.getElementById('premium-phone').focus();return;}
+      st.textContent='Opening secure Paystack payment…';
+      try{
+        var r=await fetch('/api/paystack-init',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({phone:phone})});
+        var j=await r.json().catch(function(){return{};});
+        if(r.ok&&j.authorization_url){location.href=j.authorization_url;return;}
+        st.textContent=j.message||j.error||'Paystack is coming soon — use OPay transfer below for now.';
+      }catch(e){st.textContent='Could not reach Paystack — use OPay transfer below for now.';}
+    });
         var n='6112434689',st=document.getElementById('copy-opay-status');
         try{await navigator.clipboard.writeText(n);st.textContent='Copied ✅ '+n;}
         catch(e){var t=document.createElement('textarea');t.value=n;document.body.appendChild(t);t.select();try{document.execCommand('copy');st.textContent='Copied ✅ '+n;}catch(_){st.textContent='Copy this number: '+n;}t.remove();}

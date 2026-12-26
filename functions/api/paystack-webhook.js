@@ -1,0 +1,36 @@
+// /api/paystack-webhook — automatic Premium after Paystack payment.
+// Set in Paystack dashboard (Developers → API Keys & Webhooks):
+//   Webhook URL: https://thebetceo-vcf-file.pages.dev/api/paystack-webhook
+// Cloudflare Pages secret needed: PAYSTACK_SECRET_KEY (live secret key, never in code/chat).
+// Verifies x-paystack-signature = HMAC-SHA512(raw body, secret key), then on
+// charge.success >= ₦1,000 activates Premium for metadata.phone. Idempotent by reference.
+import {normalizePhone,ensureTables} from "./contacts.js";
+const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
+export async function onRequest({request,env}){
+  if(request.method!=="POST")return json({error:"method not allowed"},405);
+  if(!env.PAYSTACK_SECRET_KEY)return json({error:"paystack not configured yet"},503);
+  if(!env.DB)return json({error:"database not bound yet"},503);
+  const raw=await request.text();
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.PAYSTACK_SECRET_KEY),
+    {name:"HMAC",hash:"SHA-512"},false,["sign"]);
+  const sig=[...new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(raw)))]
+    .map(b=>b.toString(16).padStart(2,"0")).join("");
+  if(sig!==(request.headers.get("x-paystack-signature")||"").toLowerCase())
+    return json({error:"bad signature"},401);
+  let evt;try{evt=JSON.parse(raw);}catch{return json({error:"bad json"},400);}
+  if(evt.event!=="charge.success")return json({ok:true,ignored:evt.event||""});
+  const d=evt.data||{};
+  const phone=normalizePhone(d.metadata?.phone||d.customer?.phone||"");
+  if(!phone)return json({ok:true,ignored:"no phone in metadata"});
+  if((d.amount||0)<100000)return json({ok:true,ignored:"amount below ₦1,000"});
+  await ensureTables(env.DB);
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS paystack_payments (reference TEXT PRIMARY KEY, phone TEXT NOT NULL, amount INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  const ref=String(d.reference||"");
+  if(ref){
+    const seen=await env.DB.prepare("SELECT reference FROM paystack_payments WHERE reference=?").bind(ref).first();
+    if(seen)return json({ok:true,duplicate:true});
+    await env.DB.prepare("INSERT INTO paystack_payments (reference,phone,amount) VALUES (?,?,?)").bind(ref,phone,d.amount).run();
+  }
+  await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'paystack') ON CONFLICT(phone) DO NOTHING").bind(phone).run();
+  return json({ok:true,premium:true});
+}

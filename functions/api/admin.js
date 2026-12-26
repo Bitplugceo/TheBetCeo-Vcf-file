@@ -1,0 +1,98 @@
+// /api/admin — owner-only Premium admin for Diana.
+// Login with owner code: env.ADMIN_CODE (Cloudflare secret, optional override)
+// or a salted SHA-256 hash stored in D1 (set via bootstrap below, changeable in admin page).
+// Bootstrap/reset: POST {action:"setup",newCode} + header x-send-secret=SEND_SECRET.
+// After login returns a 12h session token; send it as header x-admin-token.
+import {normalizePhone,ensureTables} from "./contacts.js";
+const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
+const enc=new TextEncoder();
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+async function sha(s){return hex(await crypto.subtle.digest("SHA-256",enc.encode(s)));}
+function timingSafe(a,b){if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
+async function ensureAdmin(db){
+  await db.prepare("CREATE TABLE IF NOT EXISTS admin_auth (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, hash TEXT NOT NULL)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, expires_at TEXT NOT NULL)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS admin_attempts (ip_hash TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, locked_until TEXT)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+}
+async function setCode(db,code){
+  const salt=hex(crypto.getRandomValues(new Uint8Array(16)));
+  const hash=await sha(salt+":"+code);
+  await db.prepare("INSERT INTO admin_auth (id,salt,hash) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET salt=excluded.salt,hash=excluded.hash").bind(salt,hash).run();
+}
+async function checkCode(env,code){
+  if(env.ADMIN_CODE&&timingSafe(String(code),String(env.ADMIN_CODE)))return true;
+  const row=await env.DB.prepare("SELECT salt,hash FROM admin_auth WHERE id=1").first();
+  if(!row)return false;
+  return timingSafe(await sha(row.salt+":"+code),row.hash);
+}
+async function authed(env,request){
+  const token=request.headers.get("x-admin-token")||"";
+  if(!token)return false;
+  const row=await env.DB.prepare("SELECT expires_at FROM admin_sessions WHERE token_hash=?").bind(await sha(token)).first();
+  return !!row&&new Date(row.expires_at.replace(" ","T")+"Z")>new Date();
+}
+export async function onRequest({request,env}){
+  if(!env.DB)return json({error:"database not bound yet"},503);
+  if(request.method!=="POST")return json({error:"method not allowed"},405);
+  let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
+  try{
+    await ensureTables(env.DB);await ensureAdmin(env.DB);
+    if(body.action==="setup"){
+      if(!env.SEND_SECRET||request.headers.get("x-send-secret")!==env.SEND_SECRET)return json({error:"unauthorized"},401);
+      const code=String(body.newCode||"");
+      if(code.length<6)return json({error:"code too short"},400);
+      await setCode(env.DB,code);
+      await env.DB.prepare("DELETE FROM admin_sessions").run();
+      return json({ok:true});
+    }
+    if(body.action==="login"){
+      const ipHash=await sha(request.headers.get("cf-connecting-ip")||"unknown");
+      const att=await env.DB.prepare("SELECT fails,locked_until FROM admin_attempts WHERE ip_hash=?").bind(ipHash).first();
+      if(att?.locked_until&&new Date(att.locked_until.replace(" ","T")+"Z")>new Date())
+        return json({error:"too many tries, wait 15 minutes"},429);
+      const code=String(body.code||"");
+      if(!code||!(await checkCode(env,code))){
+        const fails=(att?.fails||0)+1;
+        const locked=fails>=5?new Date(Date.now()+15*60000).toISOString().slice(0,19).replace("T"," "):null;
+        await env.DB.prepare("INSERT INTO admin_attempts (ip_hash,fails,locked_until) VALUES (?,?,?) ON CONFLICT(ip_hash) DO UPDATE SET fails=excluded.fails,locked_until=excluded.locked_until")
+          .bind(ipHash,locked?0:fails,locked).run();
+        return json({error:"wrong owner code"},401);
+      }
+      await env.DB.prepare("DELETE FROM admin_attempts WHERE ip_hash=?").bind(ipHash).run();
+      const token=hex(crypto.getRandomValues(new Uint8Array(32)));
+      const exp=new Date(Date.now()+12*3600000).toISOString().slice(0,19).replace("T"," ");
+      await env.DB.prepare("INSERT INTO admin_sessions (token_hash,expires_at) VALUES (?,?)").bind(await sha(token),exp).run();
+      return json({ok:true,token});
+    }
+    if(!(await authed(env,request)))return json({error:"login first"},401);
+    if(body.action==="list"){
+      const {results}=await env.DB.prepare(
+        `SELECT p.phone,p.method,p.hidden,p.activated_at,c.name,c.city,c.gender
+         FROM premium p LEFT JOIN contacts c ON c.phone=p.phone ORDER BY p.activated_at DESC`).all();
+      const codes=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_codes WHERE used_by IS NULL").first();
+      const contacts=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts").first();
+      return json({premium:results,unusedCodes:codes?.n??0,totalContacts:contacts?.n??0});
+    }
+    if(body.action==="activate"||body.action==="deactivate"){
+      const phone=normalizePhone(body.phone);
+      if(!phone)return json({error:"bad phone"},400);
+      if(body.action==="activate")
+        await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'owner-admin') ON CONFLICT(phone) DO NOTHING").bind(phone).run();
+      else await env.DB.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run();
+      return json({ok:true,phone,premium:body.action==="activate"});
+    }
+    if(body.action==="make-code"){
+      const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(6))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
+      await env.DB.prepare("INSERT INTO premium_codes (code) VALUES (?)").bind(code).run();
+      return json({code},201);
+    }
+    if(body.action==="change-code"){
+      const code=String(body.newCode||"");
+      if(code.length<6)return json({error:"code must be at least 6 characters"},400);
+      await setCode(env.DB,code);
+      return json({ok:true,message:"Owner code changed. Use the new code next login."});
+    }
+    return json({error:"bad action"},400);
+  }catch(e){return json({error:"server error"},500);}
+}
