@@ -21,8 +21,19 @@ self.addEventListener('push', (e) => {
   e.waitUntil(self.registration.showNotification(data.title || 'TheBetCeo 📲', {
     body: data.body || 'New contacts are waiting. Download New contacts to get everything you missed.',
     icon: 'https://thebetceo-basketball.pages.dev/icons/app-192.png',
-    tag: 'new-contacts', data:{url:data.url||'./#download'}
+    badge: 'https://thebetceo-basketball.pages.dev/icons/app-192.png',
+    tag: 'new-contacts-' + Date.now(), renotify: true, silent: false,
+    data:{url:data.url||'./#download'}
   }));
+});
+self.addEventListener('pushsubscriptionchange', (e) => {
+  e.waitUntil((async () => {
+    try {
+      const key = Uint8Array.from(atob('BFHLPNmVWJN72wrCXDoKBGwevINeYEGFhP6mCvY65f1NDLNcVuX1an254SsbdvEP7nsSmbBY3-3asdjAZ6N6EMU'.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
+      const sub = await self.registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:key});
+      await fetch('/api/subscribe', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(sub)});
+    } catch (_) {}
+  })());
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close(); const data_url=e.notification.data?.url;

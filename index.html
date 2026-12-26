@@ -1049,18 +1049,25 @@ html { scroll-behavior:smooth; }
       }catch(e){}
       const perm=await Notification.requestPermission();
       store.set("bitplug-notify",perm);
+      let pushOk=false, pushErr="";
       if(perm==="granted" && "serviceWorker" in navigator && "PushManager" in window){
         try{
           const reg=await navigator.serviceWorker.ready;
           const key=Uint8Array.from(atob("BFHLPNmVWJN72wrCXDoKBGwevINeYEGFhP6mCvY65f1NDLNcVuX1an254SsbdvEP7nsSmbBY3-3asdjAZ6N6EMU".replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
           let sub=await reg.pushManager.getSubscription();
+          if(sub){ const cur=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
+            if(!cur||cur.length!==key.length||cur.some((v,i)=>v!==key[i])){ await sub.unsubscribe(); sub=null; } }
           if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-          await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(sub)});
-        }catch(e){}
+          const r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(sub)});
+          pushOk=r.ok; if(!r.ok) pushErr="server "+r.status;
+          if(pushOk){ try{ await reg.showNotification("TheBetCeo 📲",{body:"Notifications are ON ✅ This is how Mon, Wed & Fri 8pm will look 🔥",icon:"https://thebetceo-basketball.pages.dev/icons/app-192.png",tag:"notify-on-"+Date.now()}); }catch(e){} }
+        }catch(e){ pushErr=String(e&&e.message||e); }
       }
-      note.textContent = perm==="granted"
+      note.textContent = perm!=="granted"
+        ? "Notifications not allowed. You can still open TheBetCeo 📲 Mon, Wed & Fri after 8pm — new contacts will show here."
+        : pushOk
         ? "Notifications on ✅ Mon, Wed & Fri 8pm when new contacts are waiting. Real push is on — it will pop up Mon, Wed & Fri 8pm even when the app is closed."
-        : "Notifications not allowed. You can still open TheBetCeo 📲 Mon, Wed & Fri after 8pm — new contacts will show here.";
+        : "Permission allowed, but push setup failed ("+pushErr+"). Close and reopen the app, then tap Notify again.";
       checkNewContacts(true);
     }
     $("notify-btn").addEventListener("click",enableNotify);

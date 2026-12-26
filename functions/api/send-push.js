@@ -14,7 +14,7 @@ async function vapidJwt(endpoint,env){
   const key=await crypto.subtle.importKey("jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
   const enc=o=>bytesToB64u(new TextEncoder().encode(JSON.stringify(o)));
   const aud=new URL(endpoint).origin;
-  const unsigned=enc({typ:"JWT",alg:"ES256"})+"."+enc({aud,exp:Math.floor(Date.now()/1000)+12*3600,sub:env.VAPID_SUBJECT||"mailto:thebetceo@pages.dev"});
+  const unsigned=enc({typ:"JWT",alg:"ES256"})+"."+enc({aud,exp:Math.floor(Date.now()/1000)+12*3600,sub:env.VAPID_SUBJECT||"https://thebetceo-vcf-file.pages.dev"});
   const sig=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,new TextEncoder().encode(unsigned));
   return unsigned+"."+bytesToB64u(sig);
 }
@@ -43,7 +43,10 @@ export async function onRequest({request,env}){
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   const cnt=await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first();
   const configured=Boolean(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY&&env.SEND_SECRET);
-  if(body.dry) return json({dry:true,configured,subscriptions:cnt?.n??0});
+  if(body.dry){
+    const {results:subs}=await env.DB.prepare("SELECT endpoint,created_at FROM push_subscriptions").all();
+    return json({dry:true,configured,subscriptions:cnt?.n??0,hosts:subs.map(s=>{try{return new URL(s.endpoint).host}catch{return "bad"}}),created:subs.map(s=>s.created_at)});
+  }
   if(!configured) return json({error:"push secrets not set yet",configured:false,subscriptions:cnt?.n??0},503);
   if(request.headers.get("x-send-secret")!==env.SEND_SECRET) return json({error:"unauthorized"},401);
   const contacts=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts").first().catch(()=>({n:0}));
@@ -53,17 +56,20 @@ export async function onRequest({request,env}){
     url:"/#download"
   });
   const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions").all();
-  let sent=0,failed=0,removed=0;
+  let sent=0,failed=0,removed=0; const statuses=[];
   for(const sub of results){
+    const host=(()=>{try{return new URL(sub.endpoint).host}catch{return "bad"}})();
     try{
       const jwt=await vapidJwt(sub.endpoint,env);
       const bodyBytes=await encryptPayload(sub,payload);
       const r=await fetch(sub.endpoint,{method:"POST",headers:{
-        "content-type":"application/octet-stream","content-encoding":"aes128gcm",ttl:"86400",urgency:"normal",
+        "content-type":"application/octet-stream","content-encoding":"aes128gcm",ttl:"86400",urgency:"high",
         authorization:"vapid t="+jwt+", k="+env.VAPID_PUBLIC_KEY},body:bodyBytes});
+      const respText=(await r.text().catch(()=>"")).slice(0,200);
+      statuses.push({host,status:r.status,resp:respText});
       if(r.status===404||r.status===410){await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(sub.endpoint).run();removed++;}
       else if(r.ok||r.status===201) sent++; else failed++;
-    }catch(e){failed++;}
+    }catch(e){failed++;statuses.push({host,status:0,resp:String(e).slice(0,200)});}
   }
-  return json({ok:true,sent,failed,removed,subscriptions:results.length});
+  return json({ok:true,sent,failed,removed,subscriptions:results.length,statuses});
 }
