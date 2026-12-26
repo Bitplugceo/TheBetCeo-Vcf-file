@@ -26,7 +26,7 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
 <body>
 <div class="card" id="login-card">
   <h1>TheBetCeo 📲 Owner Admin</h1>
-  <p class="sub">Only you. Enter your owner code to activate Premium for people who paid.</p>
+  <p class="sub">Only you. Enter your owner password every time you open admin.</p><p class="sub"><a href="/">← Back to main page</a></p>
   <label for="owner-code">Owner code</label>
   <input id="owner-code" type="password" autocomplete="current-password" placeholder="Your owner code">
   <button id="login">Open admin 🔓</button>
@@ -34,6 +34,11 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
 </div>
 
 <div id="panel" hidden>
+  <div class="card" id="pending-card">
+    <h2>⏳ Waiting for approval <span id="pending-count" style="background:#e02424;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px" hidden>0</span></h2>
+    <p class="sub">People who paid by transfer and sent proof. Approve = Premium ⭐ starts immediately.</p>
+    <div id="pending-list"><p class="sub">Loading…</p></div>
+  </div>
   <div class="card">
     <h2>⭐ Activate Premium</h2>
     <p class="sub">Buyer paid by OPay transfer? Enter their WhatsApp number — Premium starts immediately.</p>
@@ -70,7 +75,7 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
 
 <script>
 const $=id=>document.getElementById(id);
-let token=sessionStorage.getItem("tbc-admin-token")||"";
+let token=""; // memory only: password required every open
 function msg(t,ok){const m=$("msg");m.textContent=t;m.className=ok?"ok":"err";}
 async function api(body){
   const r=await fetch("/api/admin",{method:"POST",
@@ -83,6 +88,19 @@ async function api(body){
 async function loadList(){
   const j=await api({action:"list"});
   $("stat-premium").textContent=j.premium.length;
+  const pend=j.pending||[];
+  $("pending-count").hidden=!pend.length; $("pending-count").textContent=pend.length;
+  $("pending-list").innerHTML=pend.length?pend.map(r=>
+    `<div class="row"><div><b>${(r.name||"").replace(/</g,"&lt;")||"Payment request"}</b>
+     <small>${r.phone} · ${r.city||""} ${r.gender||""} · ${String(r.created_at||"").slice(0,16)}</small></div>
+     <span style="display:flex;gap:6px"><button class="small" data-approve="${r.phone}">Approve ⭐</button>
+     <button class="small ghost" data-reject="${r.phone}">Reject</button></span></div>`).join("")
+    :'<p class="sub">Nothing waiting ✅</p>';
+  document.querySelectorAll("[data-approve]").forEach(b=>b.onclick=async()=>{
+    await api({action:"approve",phone:b.dataset.approve});loadList();});
+  document.querySelectorAll("[data-reject]").forEach(b=>b.onclick=async()=>{
+    if(!confirm("Reject "+b.dataset.reject+"?"))return;
+    await api({action:"reject",phone:b.dataset.reject});loadList();});
   $("stat-contacts").textContent=j.totalContacts;
   $("stat-codes").textContent=j.unusedCodes;
   $("list").innerHTML=j.premium.length?j.premium.map(p=>
@@ -99,7 +117,7 @@ function showPanel(){$("login-card").hidden=true;$("panel").hidden=false;loadLis
 $("login").onclick=async()=>{
   try{
     const j=await api({action:"login",code:$("owner-code").value.trim()});
-    token=j.token;sessionStorage.setItem("tbc-admin-token",token);
+    token=j.token; try{localStorage.setItem("tbc-admin-device","1");}catch(e){}
     $("owner-code").value="";showPanel();
   }catch(e){msg(e.message);}
 };
@@ -122,8 +140,8 @@ $("change-code").onclick=async()=>{
     $("new-owner-code").value="";alert("Owner code changed ✅ Use the new code next time you log in.");
   }catch(e){alert(e.message);}
 };
-$("logout").onclick=()=>{sessionStorage.removeItem("tbc-admin-token");location.reload();};
-if(token)showPanel();
+$("logout").onclick=()=>{token="";location.href="/";};
+// always password on open — no auto panel
 </script>
 </body>
 </html>

@@ -13,6 +13,7 @@ async function ensureAdmin(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS admin_auth (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, hash TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, expires_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS admin_attempts (ip_hash TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, locked_until TEXT)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
 }
 async function setCode(db,code){code=String(code).trim().toUpperCase();
@@ -72,15 +73,29 @@ export async function onRequest({request,env}){
          FROM premium p LEFT JOIN contacts c ON c.phone=p.phone ORDER BY p.activated_at DESC`).all();
       const codes=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_codes WHERE used_by IS NULL").first();
       const contacts=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts").first();
-      return json({premium:results,unusedCodes:codes?.n??0,totalContacts:contacts?.n??0});
+      const pending=(await env.DB.prepare(
+        `SELECT r.id,r.phone,r.created_at,c.name,c.city,c.gender FROM premium_requests r
+         LEFT JOIN contacts c ON c.phone=r.phone WHERE r.status='pending' ORDER BY r.created_at ASC`).all()).results;
+      return json({premium:results,pending,pendingCount:pending.length,unusedCodes:codes?.n??0,totalContacts:contacts?.n??0});
     }
     if(body.action==="activate"||body.action==="deactivate"){
       const phone=normalizePhone(body.phone);
       if(!phone)return json({error:"bad phone"},400);
-      if(body.action==="activate")
+      if(body.action==="activate"){
         await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'owner-admin') ON CONFLICT(phone) DO NOTHING").bind(phone).run();
-      else await env.DB.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run();
+        await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
+      }else await env.DB.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run();
       return json({ok:true,phone,premium:body.action==="activate"});
+    }
+    if(body.action==="approve"||body.action==="reject"){
+      const phone=normalizePhone(body.phone);
+      if(!phone)return json({error:"bad phone"},400);
+      if(body.action==="approve")
+        await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'owner-approved') ON CONFLICT(phone) DO NOTHING").bind(phone).run();
+      await env.DB.prepare("UPDATE premium_requests SET status=?,decided_at=datetime('now') WHERE phone=? AND status='pending'")
+        .bind(body.action==="approve"?"approved":"rejected",phone).run();
+      const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
+      return json({ok:true,phone,premium:body.action==="approve",pendingCount:left?.n??0});
     }
     if(body.action==="make-code"){
       const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(6))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");

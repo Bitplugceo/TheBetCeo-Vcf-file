@@ -11,8 +11,14 @@ export async function onRequest({request,env}){
   try{
     await ensureTables(env.DB);
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
     if(request.method==="GET"){
-      const phone=normalizePhone(new URL(request.url).searchParams.get("phone")||"");
+      const q=new URL(request.url).searchParams;
+      if(q.get("pending")==="1"){ // count only, no numbers — for owner badge
+        const r=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
+        return json({pending:r?.n??0});
+      }
+      const phone=normalizePhone(q.get("phone")||"");
       if(!phone) return json({error:"bad phone"},400);
       const r=await env.DB.prepare("SELECT hidden FROM premium WHERE phone=?").bind(phone).first();
       return json({premium:!!r,hidden:!!r?.hidden});
@@ -28,6 +34,12 @@ export async function onRequest({request,env}){
     }
     const phone=normalizePhone(body.phone);
     if(!phone) return json({error:"bad phone"},400);
+    if(body.action==="request"){ // manual payment proof submission -> pending queue for owner
+      if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
+      const ex=await env.DB.prepare("SELECT id FROM premium_requests WHERE phone=? AND status='pending'").bind(phone).first();
+      if(!ex) await env.DB.prepare("INSERT INTO premium_requests (phone) VALUES (?)").bind(phone).run();
+      return json({ok:true,pending:true});
+    }
     if(body.action==="hide"||body.action==="show"){
       if(!(await isPremium(env.DB,phone))) return json({error:"premium only"},403);
       await env.DB.prepare("UPDATE premium SET hidden=? WHERE phone=?").bind(body.action==="hide"?1:0,phone).run();
@@ -48,6 +60,7 @@ export async function onRequest({request,env}){
     }
     await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,?) ON CONFLICT(phone) DO NOTHING")
       .bind(phone,body.admin?"manual-proof":"code").run();
+    await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
     return json({ok:true,premium:true});
   }catch(e){return json({error:"server error"},500);}
 }
