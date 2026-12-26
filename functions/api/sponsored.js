@@ -24,11 +24,26 @@ export async function ensureSponsoredTables(db){
     days INTEGER NOT NULL DEFAULT 7, max_slots INTEGER NOT NULL DEFAULT 5)`).run();
   await db.prepare("INSERT OR IGNORE INTO sponsored_settings (id,price_ngn,days,max_slots) VALUES (1,2000,7,5)").run();
   try{await db.prepare("ALTER TABLE sponsored_settings ADD COLUMN show_example INTEGER NOT NULL DEFAULT 1").run();}catch(e){}
+  // Preview mode (default ON): the 5 EXAMPLE ads count as 5/5 full —
+  // Slots Full + countdown, apply/payment removed — so the full look
+  // shows before any real ad. Admin toggles Preview/Live.
+  try{await db.prepare("ALTER TABLE sponsored_settings ADD COLUMN preview_full INTEGER NOT NULL DEFAULT 1").run();}catch(e){}
+  try{await db.prepare("ALTER TABLE sponsored_settings ADD COLUMN preview_ends_at TEXT").run();}catch(e){}
 }
 export async function sponsoredSettings(db){
   await ensureSponsoredTables(db);
-  const r=await db.prepare("SELECT price_ngn,days,max_slots,show_example FROM sponsored_settings WHERE id=1").first();
-  return {priceNgn:r?.price_ngn??2000,days:r?.days??7,maxSlots:r?.max_slots??5,showExample:r?.show_example!==0};
+  let r=await db.prepare("SELECT price_ngn,days,max_slots,show_example,preview_full,preview_ends_at FROM sponsored_settings WHERE id=1").first();
+  let previewFull=r?.preview_full!==0,previewEndsAt=r?.preview_ends_at||null;
+  const days=r?.days??7;
+  if(previewFull&&!previewEndsAt){ // start the preview week countdown
+    previewEndsAt=new Date(Date.now()+days*864e5).toISOString().slice(0,19).replace("T"," ");
+    await db.prepare("UPDATE sponsored_settings SET preview_ends_at=? WHERE id=1").bind(previewEndsAt).run();
+  }else if(previewFull&&previewEndsAt<=sqlNow()){ // preview week finished: go live, payment returns
+    previewFull=false;previewEndsAt=null;
+    await db.prepare("UPDATE sponsored_settings SET preview_full=0,preview_ends_at=NULL WHERE id=1").run();
+  }
+  return {priceNgn:r?.price_ngn??2000,days,maxSlots:r?.max_slots??5,showExample:r?.show_example!==0,
+    previewFull,previewEndsAt};
 }
 const sqlNow=()=>new Date().toISOString().slice(0,19).replace("T"," ");
 // Auto-expire: live ads past ends_at leave the top section by themselves,
@@ -114,9 +129,12 @@ export async function onRequest({request,env}){
          name:"Nkechi",city:"Port Harcourt",whatsapp:exampleWa("Mama Nkechi Kitchen")},
       ]:[];
       const ends=ads.map(a=>a.endsAt).filter(Boolean).sort();
-      return json({ads,example:examples[0]||null,examples,settings,
-        slotsLeft:Math.max(0,settings.maxSlots-ads.length),
-        full:ads.length>=settings.maxSlots,nextSlotAt:ends[0]||null,mine});
+      // Preview: examples count as full (5/5) until admin switches to Live.
+      const preview=settings.previewFull&&examples.length>0;
+      return json({ads,example:examples[0]||null,examples,settings,preview,
+        slotsLeft:preview?0:Math.max(0,settings.maxSlots-ads.length),
+        full:preview||ads.length>=settings.maxSlots,
+        nextSlotAt:preview?settings.previewEndsAt:(ends[0]||null),mine});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     const ct=request.headers.get("content-type")||"";
@@ -149,6 +167,9 @@ export async function onRequest({request,env}){
     await sweepExpired(env);
     const fullSettings=await sponsoredSettings(env.DB);
     const liveCount=await env.DB.prepare("SELECT COUNT(*) AS n,MIN(ends_at) AS next_at FROM sponsored_ads WHERE status='live'").first();
+    if(fullSettings.previewFull&&fullSettings.showExample&&(liveCount?.n||0)===0)
+      return json({error:"Slots Full — Check back next week ⛔ The posts leave automatically and payment will be available again when the countdown finishes.",
+        full:true,preview:true,nextSlotAt:fullSettings.previewEndsAt},409);
     if((liveCount?.n||0)>=fullSettings.maxSlots)
       return json({error:"All Sponsored slots are taken for a week ⛔ The posts leave automatically and payment will be available again when the countdown finishes.",
         full:true,nextSlotAt:liveCount?.next_at||null},409);

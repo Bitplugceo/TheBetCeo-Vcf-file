@@ -68,6 +68,8 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
     <button id="sponsored-settings-save" class="gold">Save Sponsored price / days / slots</button>
     <div class="row" style="margin-top:12px"><div><b>⭐ 5 EXAMPLE ads</b><small id="sponsored-example-state">Show at the top until a real ad goes live.</small></div>
     <button class="small ghost" id="sponsored-example-toggle">Remove EXAMPLES</button></div>
+    <div class="row" style="margin-top:12px"><div><b>👀 Preview / Live</b><small id="sponsored-preview-state">Preview: EXAMPLES count as 5/5 full.</small></div>
+    <button class="small ghost" id="sponsored-preview-toggle">Switch to Live</button></div>
     <h2 style="margin-top:18px">⏳ Waiting for approval</h2>
     <div id="sponsored-queue"><p class="sub">Loading…</p></div>
     <h2 style="margin-top:18px">⭐ Live at the top</h2>
@@ -193,6 +195,12 @@ async function loadList(){
   $("sponsored-example-state").textContent=exOn?(sl.length?"Hidden now — a real ad is live. It returns if the top empties.":"Showing at the top until a real ad goes live."):"Removed — not showing.";
   $("sponsored-example-toggle").textContent=exOn?"Remove EXAMPLES":"Show EXAMPLES again";
   $("sponsored-example-toggle").onclick=async()=>{try{await api({action:"sponsored-example",show:!exOn});loadList();}catch(e){alert(e.message);}};
+  const pvOn=cfg.previewFull!==false;
+  $("sponsored-preview-state").textContent=pvOn?
+    "PREVIEW ON — EXAMPLES count as 5/5: Slots Full, countdown, apply/payment removed."+(cfg.previewEndsAt?" Ends "+String(cfg.previewEndsAt).slice(0,10)+".":""):
+    "LIVE — real slots count, apply & payment open.";
+  $("sponsored-preview-toggle").textContent=pvOn?"Switch to Live":"Switch to Preview";
+  $("sponsored-preview-toggle").onclick=async()=>{try{await api({action:"sponsored-preview",preview:!pvOn});loadList();}catch(e){alert(e.message);}};
   const adRow=(a,buttons)=>`<div class="row" style="align-items:flex-start"><div>
     ${a.has_image?`<img alt="" style="width:100%;max-width:320px;border-radius:12px;margin-bottom:8px" data-sponsored-img="${a.id}">`:""}
     <b>⭐ ${esc(a.business)}</b><small>${esc(a.ad_text)}</small>

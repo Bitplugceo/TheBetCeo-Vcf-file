@@ -24,10 +24,20 @@ async function apply(phone,business="Ada Fashion",text="Quality clothes, DM to o
   headers:{"cf-connecting-ip":"3.3.3."+(ipN++)},body:fd}),env});}
 // defaults ₦2000 / 7 days / 5 slots, empty top
 let r=await sponsored({request:new Request("https://x/api/sponsored"),env});
-let j=await r.json();assert.deepEqual(j.settings,{priceNgn:2000,days:7,maxSlots:5,showExample:true});assert.equal(j.example.example,true);
+let j=await r.json();assert.equal(j.settings.priceNgn,2000);assert.equal(j.settings.days,7);
+assert.equal(j.settings.maxSlots,5);assert.equal(j.settings.showExample,true);
+assert.equal(j.example.example,true);
 assert.equal(j.examples.length,5);assert.ok(j.examples.every(a=>a.example===true));
 assert.equal(new Set(j.examples.map(a=>a.business)).size,5); // 5 varied businesses
-assert.equal(j.ads.length,0);assert.equal(j.slotsLeft,5);
+assert.equal(j.ads.length,0);
+// PREVIEW mode default: examples count as 5/5 full, countdown ~7d
+assert.equal(j.preview,true);assert.equal(j.full,true);assert.equal(j.slotsLeft,0);
+assert.ok(j.nextSlotAt);const pvMs=Date.parse(j.nextSlotAt.replace(" ","T")+"Z")-Date.now();
+assert.ok(pvMs>6.9*864e5&&pvMs<=7*864e5,"preview countdown 7d: "+pvMs);
+// go Live for the rest of the flow (admin toggle tested below)
+env.DB._db.prepare("UPDATE sponsored_settings SET preview_full=0,preview_ends_at=NULL").run();
+r=await sponsored({request:new Request("https://x/api/sponsored"),env});j=await r.json();
+assert.equal(j.preview,false);assert.equal(j.full,false);assert.equal(j.slotsLeft,5);
 // unregistered number cannot apply
 r=await apply("08031234567");assert.equal(r.status,403);
 assert.match((await r.json()).message,/Save your contact/);
@@ -112,6 +122,19 @@ r=await admin({request:req({action:"sponsored-example",show:true},{"x-admin-toke
 assert.equal((await r.json()).showExample,true);
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 assert.equal((await r.json()).examples.length,5);
+// admin Preview/Live toggle: preview = examples 5/5 full, apply blocked; live reopens
+r=await admin({request:req({action:"sponsored-preview",preview:true},{"x-admin-token":token}),env});
+j=await r.json();assert.equal(j.previewFull,true);assert.ok(j.previewEndsAt);
+r=await sponsored({request:new Request("https://x/api/sponsored"),env});j=await r.json();
+assert.equal(j.preview,true);assert.equal(j.full,true);assert.equal(j.slotsLeft,0);assert.equal(j.examples.length,5);
+assert.ok(j.nextSlotAt);
+r=await apply("08031234567","Ada Preview","Should be blocked in preview");
+assert.equal(r.status,409);j=await r.json();assert.equal(j.full,true);assert.equal(j.preview,true);
+assert.match(j.error,/Slots Full/);
+r=await admin({request:req({action:"sponsored-preview",preview:false},{"x-admin-token":token}),env});
+assert.equal((await r.json()).previewFull,false);
+r=await sponsored({request:new Request("https://x/api/sponsored"),env});j=await r.json();
+assert.equal(j.preview,false);assert.equal(j.full,false);assert.equal(j.slotsLeft,j.settings.maxSlots);
 const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 assert.match(html,/SPONSORED · EXAMPLE/);
 assert.match(html,/overflow-x:auto;scroll-snap-type:x mandatory/); // compact swipe strip, no tall stack
@@ -137,4 +160,5 @@ const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 assert.match(panel,/Sponsored ads \(top of page\)/);
 assert.match(panel,/Max slots/);
 assert.match(panel,/sponsored-approve/);assert.match(panel,/sponsored-settings/);
+assert.match(panel,/sponsored-preview-toggle/);assert.match(panel,/Switch to Live/);assert.match(panel,/PREVIEW ON/);
 console.log("sponsored.test.mjs all pass");

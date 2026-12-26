@@ -228,6 +228,14 @@ export async function onRequest({request,env}){
       await env.DB.prepare("UPDATE sponsored_settings SET price_ngn=?,days=?,max_slots=? WHERE id=1").bind(price,days,slots).run();
       return json({ok:true,sponsoredCfg:{priceNgn:price,days,maxSlots:slots}});
     }
+    if(body.action==="sponsored-preview"){ // Preview (examples = 5/5 full) / Live toggle
+      await ensureSponsoredTables(env.DB);
+      const on=body.preview?1:0;
+      const cfg=await sponsoredSettings(env.DB);
+      const ends=on?new Date(Date.now()+(cfg.days||7)*864e5).toISOString().slice(0,19).replace("T"," "):null;
+      await env.DB.prepare("UPDATE sponsored_settings SET preview_full=?,preview_ends_at=? WHERE id=1").bind(on,ends).run();
+      return json({ok:true,previewFull:!!on,previewEndsAt:ends});
+    }
     if(body.action==="sponsored-example"){
       const show=body.show?1:0;
       await env.DB.prepare("UPDATE sponsored_settings SET show_example=? WHERE id=1").bind(show).run();
