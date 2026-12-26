@@ -27,10 +27,12 @@ export async function issueDeviceToken(db,phone){
   await db.prepare("INSERT INTO device_tokens (token_hash,phone) VALUES (?,?)")
     .bind(await sha256(token),phone).run();
   // Bound growth: keep the newest 10 devices per number.
-  await db.prepare(`DELETE FROM device_tokens WHERE phone=? AND token_hash NOT IN
+  // Never prune the token just issued (same-second timestamps tie).
+  const hash=await sha256(token);
+  await db.prepare(`DELETE FROM device_tokens WHERE phone=? AND token_hash<>? AND token_hash NOT IN
     (SELECT token_hash FROM device_tokens WHERE phone=?
-     ORDER BY last_seen_at DESC,created_at DESC LIMIT 10)`)
-    .bind(phone,phone).run().catch(()=>{});
+     ORDER BY last_seen_at DESC,created_at DESC LIMIT 9)`)
+    .bind(phone,hash,phone).run().catch(()=>{});
   return token;
 }
 export async function hasDeviceToken(db,phone,token){

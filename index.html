@@ -17,14 +17,14 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/api/icon?size=32">
   <link rel="icon" type="image/png" sizes="192x192" href="/api/icon?size=192">
   <link rel="manifest" href="manifest.json" id="app-manifest">
-  <script>(function(){try{var q=new URLSearchParams(location.search);var preview=false;try{preview=q.get("preview")==="unverified"&&sessionStorage.getItem("tbc-admin-preview")==="1";}catch(e){}window.__tbcPreviewUnverified=preview;var standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);var stored=false;try{stored=localStorage.getItem("tbc-owner-mode")==="1"||/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie||"");}catch(e){}var owner=!preview&&(q.get("owner")==="1"||location.pathname==="/owner"||location.pathname==="/admin"||(standalone&&stored));window.__tbcOwner=owner;if(owner){try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}try{document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax;Secure";}catch(e){}document.documentElement.classList.add("owner-mode");document.documentElement.classList.add("verified-member");var m=document.getElementById("app-manifest");if(m)m.href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";try{if(location.pathname!=="/owner"&&location.pathname!=="/admin"){history.replaceState(null,"","/owner"+location.search+location.hash);}}catch(e){}}}catch(e){window.__tbcOwner=false;}})();</script>
-  <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};try{var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);var p=localStorage.getItem("bitplug-premium");if(p===null&&cookie("tbc-premium")){p=cookie("tbc-premium");localStorage.setItem("bitplug-premium",p);}if(p!==null)window.__tbcSetCookie("tbc-premium",p);if(p==="1"&&!window.__tbcPreviewUnverified)document.documentElement.classList.add("verified-member");var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));}catch(e){}})();</script>
+  <script>(function(){try{var q=new URLSearchParams(location.search);var preview=false;try{preview=q.get("preview")==="unverified"&&sessionStorage.getItem("tbc-admin-preview")==="1";}catch(e){}window.__tbcPreviewUnverified=preview;var standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);var stored=false;try{stored=localStorage.getItem("tbc-owner-mode")==="1"||/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie||"");}catch(e){}var owner=!preview&&(q.get("owner")==="1"||location.pathname==="/owner"||location.pathname==="/admin"||false);window.__tbcOwner=owner;if(owner){try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}try{document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax;Secure";}catch(e){}document.documentElement.classList.add("owner-mode");document.documentElement.classList.add("verified-member");var m=document.getElementById("app-manifest");if(m)m.href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";try{if(location.pathname!=="/owner"&&location.pathname!=="/admin"){history.replaceState(null,"","/owner"+location.search+location.hash);}}catch(e){}}}catch(e){window.__tbcOwner=false;}})();</script>
+  <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};try{var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);try{localStorage.removeItem("bitplug-premium");document.cookie="tbc-premium=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));}catch(e){}})();</script>
   <script>(function(){var STEPS=[0.85,0.925,1,1.075,1.15,1.25];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.85||v>1.25)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-font-scale",String(v));document.documentElement.dataset.fontScale=String(v);window.__tbcPageSize=v;window.__tbcFontScale=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-font-scale"));}catch(e){}apply(chosen===null?1:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-font-scale",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-font-scale",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=2;i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
   <script>
   // Shared helpers: site settings (Admin Settings = source of truth),
   // fetch timeout, copy/share fallback. Defined in head so every script
   // on the page (review, main, earn, sponsored, settings) can use them.
-  window.__tbcSiteSettings={premiumPriceNgn:1000,dropDays:[1,3,5],dropHourLagos:20,registrationOpen:true,premiumSalesOpen:true,taskOpen:true,sponsoredOpen:true,maintenance:false,announcement:""};
+  window.__tbcSiteSettings={premiumPriceNgn:1000,dropDays:[1,3,5],dropHourLagos:20,registrationOpen:true,premiumSalesOpen:true,taskOpen:true,sponsoredOpen:true,downloadsOpen:false,maintenance:false,announcement:""};
   window.__tbcPrice=function(){var n=Number((window.__tbcSiteSettings||{}).premiumPriceNgn)||1000;return "\u20a6"+n.toLocaleString("en-NG");};
   window.__tbcHourLabel=function(h){h=((Number(h)%24)+24)%24;if(h===0)return "12am";if(h===12)return "12pm";return h<12?h+"am":(h-12)+"pm";};
   window.__tbcDropDays=function(){var d=(window.__tbcSiteSettings||{}).dropDays;if(typeof d==="string")d=d.split(",").map(Number);d=(d||[1,3,5]).filter(function(x){return x>=0&&x<=6;});return d.length?d:[1,3,5];};
@@ -95,7 +95,7 @@
     .count { color:var(--muted); font-size:calc(13px*var(--tbc-fluid,1)*var(--tbc-font-scale,1)); text-align:center; margin-top:12px; }
     .kicker { color:var(--deep); font-size:calc(12px*var(--tbc-fluid,1)*var(--tbc-font-scale,1)); font-weight:800; letter-spacing:.12em; }
     /* Stacking scale (Issue 1): header 60, section-nav 40, skip 65, then ALL modal layers 80-96, verified 9998, admin 9999. New sheets must sit above 60. */
-    .overlay { position:fixed; inset:0; background:rgba(7,94,84,.35); display:none; align-items:center; justify-content:center; padding:24px; z-index:80; }
+    .overlay { position:fixed; inset:0; background:rgba(7,94,84,.35); display:none; align-items:center; justify-content:center; padding:24px; z-index:97; }
     .overlay.show { display:flex; }
     .sheet { width:min(420px,100%); max-height:90vh; overflow:auto; background:#fff; border-radius:22px; padding:32px 22px; text-align:center; }
     .sheet h3 { font-size:calc(30px*var(--tbc-fluid,1)*var(--tbc-font-scale,1)); letter-spacing:-.5px; margin:8px 0; }
@@ -549,12 +549,12 @@ footer{padding:26px 5vw 38px}
         </div>
         <label for="pick">State</label>
         <select id="pick"></select>
-        <p class="helper">Free: <b>everybody together</b> at Mon/Wed/Fri 8pm drop. Premium ⭐: early 6pm drop days + anytime, Premium-only file, multiple states, Male/Female, exact amount, verified directory.</p>
+        <p class="helper">Free: <b>everybody together</b> at Mon/Wed/Fri 8pm drop. Premium ⭐: download anytime, anyday, Premium-only file, multiple states, Male/Female, exact amount, verified directory.</p>
         <label for="pick-gender">Gender</label>
         <select id="pick-gender"><option value="all">All</option><option value="female">Females only ⭐</option><option value="male">Males only ⭐</option></select>
         <div id="premium-tools" style="border:2px solid #d4af37;border-radius:16px;padding:14px;margin:12px 0;background:linear-gradient(160deg,#fff8e1,#e9f9ef)">
           <b>Premium ⭐ tools</b>
-          <p class="helper" style="margin:6px 0">Premium-only file · multiple states · exact amount · verified directory · early 6pm on drop days (free 8pm) · no duplicates. Free users: these unlock with Premium ⭐.</p>
+          <p class="helper" style="margin:6px 0">Premium-only file · multiple states · exact amount · verified directory · download anytime · no duplicates. Free users: these unlock with Premium ⭐.</p>
           <label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" id="pick-premium-only" style="width:auto"> Premium-only contacts file ⭐ <small>(only verified Premium members)</small></label>
           <label for="pick-amount">How many new contacts? ⭐ Type the exact amount</label>
           <input id="pick-amount" type="number" inputmode="numeric" min="1" max="50000" step="1" placeholder="Leave empty for all — or type e.g. 250">
@@ -571,7 +571,7 @@ footer{padding:26px 5vw 38px}
         <p class="count" id="count">Checking contacts…</p>
         <button type="button" class="btn ghost retry" id="retry-btn">Try again</button>
         <div class="warnbox" id="whole-warn">⚠️ Whole file includes people you may already have saved. Saving it twice creates duplicates on your phone. Only use it if you lost your contacts.</div>
-        <div class="actions"><button class="btn big" id="dl-btn" type="button">Download this .vcf</button></div>
+        <div class="actions"><button class="btn big" id="dl-btn" type="button" disabled>Downloads locked 🔒</button></div>
         <p class="viral">Come back for NEW contacts 😎<br>New people join every day 🤝</p>
       </div>
     </div>
@@ -585,7 +585,7 @@ footer{padding:26px 5vw 38px}
       <p class="copy" id="premium-intro">Pay once, keep it forever. No monthly payment.</p>
       <div id="premium-compare" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
         <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li>Download at the drop: <b>Mon, Wed &amp; Fri 8pm</b></li><li>Everybody together in one file</li><li>Drop reminder</li></ul></div>
-        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>New-contacts count</b> on drop days (Mon, Wed &amp; Fri) — no spam for every joiner</li><li><b>Premium-only file</b> — only verified Premium members</li><li><b>Multiple states together</b> + Male/Female/All + Whole file anytime</li><li><b>Exact amount</b> — type any amount of new contacts, or all</li><li><b>Verified directory search</b> ⭐</li><li><b>Early access 6pm</b> on drop days — free waits till 8pm (Premium is anytime)</li><li><b>Download history + no duplicates</b> — New never repeats people</li><li><b>Priority listing ⭐✅</b> — your name first in the file, star + verified after your name</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
+        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>New-contacts count</b> on drop days (Mon, Wed &amp; Fri) — no spam for every joiner</li><li><b>Premium-only file</b> — only verified Premium members</li><li><b>Multiple states together</b> + Male/Female/All + Whole file anytime</li><li><b>Exact amount</b> — type any amount of new contacts, or all</li><li><b>Verified directory search</b> ⭐</li><li><b>Download history + no duplicates</b> — New never repeats people</li><li><b>Priority listing ⭐✅</b> — your name first in the file, star + verified after your name</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
       </div>
       <p class="copy" id="premium-status">Enter your WhatsApp number, then pay by bank transfer or Paystack.</p>
       <label for="premium-phone" id="premium-phone-label">Your WhatsApp number</label>
@@ -1014,7 +1014,7 @@ footer{padding:26px 5vw 38px}
     const store = {
       get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
       set: (k, v) => { let ok=true; try { localStorage.setItem(k, v); } catch (e) { ok=false; }
-        if (window.__tbcSetCookie&&k==="bitplug-premium") window.__tbcSetCookie("tbc-premium", v); if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my-phone", v);
+if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my-phone", v);
         return ok; }
     };
     // Diana: notifications have no OFF option on the main page. Ignore and
@@ -1043,13 +1043,13 @@ footer{padding:26px 5vw 38px}
     (function modalHelper(){
       const DEFS=[ // topmost first, matching the z-index scale
         ["verified-banner","verified-close"],
+        ["overlay","note-close"],
         ["iphone-install","iphone-install-close"],
         ["viewer","viewer-back"],
         ["setup-wizard","setup-close"],
         ["notify-prompt","notify-prompt-later"],
         ["install-sheet","install-close"],
-        ["filebox","file-close"],
-        ["overlay","note-close"]
+        ["filebox","file-close"]
       ];
       let lastFocused=null, activeId=null;
       const isOpen=(el)=>!!el&&(el.classList.contains("show")||(el.id==="verified-banner"&&!el.hidden&&el.style.display!=="none"));
@@ -1185,15 +1185,15 @@ footer{padding:26px 5vw 38px}
       return out;
     };
     window.__tbcProofFields = proofFields;
-    const isPremiumLocal = () => !window.__tbcPreviewUnverified && (store.get("bitplug-premium") === "1" || !!window.__tbcOwner);
+    let serverPremium=false; const isPremiumLocal = () => !window.__tbcPreviewUnverified && (serverPremium || !!window.__tbcOwner);
     let dropMeta = null;
     // Premium flag side-effects only for the number that is still current
     // when the response lands (Issue 9); revocation resets premium pickers
     // (Issue 7) and confirmation hides the install sheet (Issue 3).
     function applyPremiumFlag(premium, phoneAtStart) {
       if (!phoneAtStart || myPhone() !== phoneAtStart) return;
-      const was = store.get("bitplug-premium") === "1";
-      store.set("bitplug-premium", premium ? "1" : "0");
+      const was = serverPremium; serverPremium=!!premium;
+      try{localStorage.removeItem("bitplug-premium");}catch(e){}
       if (premium) { const sh = $("install-sheet"); if (sh) sh.classList.remove("show"); }
       else if (was && !window.__tbcOwner) resetPremiumPickers(true);
     }
@@ -1211,7 +1211,7 @@ footer{padding:26px 5vw 38px}
       if (notifyUser) notice("Premium filters ⭐", "Premium is not active on this number, so the download is back to everybody together at the " + window.__tbcDropShort() + " drop.");
       if (typeof showCount === "function") showCount();
     }
-    window.__resetPremiumPickers = resetPremiumPickers;
+    window.__resetPremiumPickers = resetPremiumPickers; window.__applyPremiumFlag=applyPremiumFlag; window.__serverPremium=()=>serverPremium;
     // Issue 27: identical count requests share one promise/cache entry.
     const countCache = new Map();
     window.__tbcInvalidateCounts = () => countCache.clear();
@@ -1302,7 +1302,7 @@ footer{padding:26px 5vw 38px}
         retry.classList.add("show");
       } else {
         const _t=premiumToolState(); let msg = n + (n === 1 ? " contact" : " contacts") + (tab==="new"?" you have not downloaded yet — no duplicates":"") + (_t.premiumOnly?" Premium-only ⭐":"") + (_t.states.length?" in "+_t.states.join(" + "):(pick.value === "all" ? " in total" : " in " + pick.value));
-        if (dropMeta && dropMeta.premium) msg += " · Premium ⭐ early 6pm drop days + download anytime";
+        if (dropMeta && dropMeta.premium) msg += " · Premium ⭐ download anytime, anyday";
         else if (dropMeta && dropMeta.nextDrop) {
           const when = new Date(dropMeta.nextDrop).toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"short",hour:"numeric",minute:"2-digit"});
           msg += " · Free: released contacts download now, new ones at " + when + " Lagos" + (dropMeta.waitingCount ? " · " + dropMeta.waitingCount + " new waiting 🔒 Premium gets them now" : "");
@@ -1426,7 +1426,7 @@ footer{padding:26px 5vw 38px}
 
     async function openFile() {
       const btn = $("dl-btn");
-      if (btn.disabled) return;
+      if (btn.disabled||!window.__tbcSiteSettings.downloadsOpen){notice("Downloads locked 🔒","Downloads are locked for now. TheBetCeo will unlock them soon.");return;}
       // Snapshot at tap time: changing tab/pickers during the load can no
       // longer mislabel or mis-filter the file (Issue 8).
       const snap = { tab, state: pick.value, gender: ($("pick-gender")||{}).value || "all", tools: premiumToolState() };
@@ -1522,7 +1522,7 @@ footer{padding:26px 5vw 38px}
     renderHistory();
     function guardPremiumTool(el){
       if(isPremiumLocal())return true;
-      notice("Premium ⭐ tool","Premium-only file, multiple states, exact amount and verified directory are Premium "+window.__tbcPrice()+" one-time. Free is everybody together at the "+window.__tbcDropShort()+" drop; Premium gets early 6pm on drop days and anytime.");
+      notice("Premium ⭐ tool","Premium-only file, multiple states, exact amount and verified directory are Premium "+window.__tbcPrice()+" one-time. Free is everybody together at the "+window.__tbcDropShort()+" drop; Premium downloads anytime, anyday.");
       if(el){if(el.type==="checkbox")el.checked=false;else el.value="";}
       return false;}
     ["pick-premium-only","pick-amount"].forEach((id)=>{const el=$(id);if(el)el.addEventListener("change",()=>{if((id==="pick-amount"?String(el.value).trim()!=="":el.checked)){if(!guardPremiumTool(el))return;}showCount();});});
@@ -1545,7 +1545,7 @@ footer{padding:26px 5vw 38px}
     $("vcf-file").addEventListener("click", openShare);
     $("file-close").addEventListener("click", () => { $("filebox").classList.remove("show"); const d=$("save-details"); if(d) d.open=true; const t=$("save-guide"); if(t) t.scrollIntoView({behavior:"smooth"}); });
     $("filebox").addEventListener("click", (e) => { if (e.target === $("filebox")) $("filebox").classList.remove("show"); });
-    $("note-close").addEventListener("click", () => { $("overlay").classList.remove("show"); if(pendingScroll){ const t=$(pendingScroll); pendingScroll=null; if(t) t.scrollIntoView({behavior:"smooth"}); } });
+    $("overlay").addEventListener("click",(e)=>{if(e.target===$("overlay"))$("note-close").click();}); $("note-close").addEventListener("click", () => { $("overlay").classList.remove("show"); $("overlay").removeAttribute("inert"); try{$("overlay").inert=false;}catch(e){} if(pendingScroll){ const t=$(pendingScroll); pendingScroll=null; if(t) t.scrollIntoView({behavior:"smooth"}); } });
 
     // ---------- add contact ----------
     const form = $("form");
@@ -2154,7 +2154,7 @@ footer{padding:26px 5vw 38px}
       // it just because this app partition has no saved number yet
       // (that was the owner-app regression). Server check still runs
       // when a number is known.
-      if(window.__tbcOwner||store.get("bitplug-premium")==="1")applyPremiumView(true);
+      if(window.__tbcOwner)applyPremiumView(true);
       let checkSeq=0;
       async function check(){
         const phone=normalizePhone(phoneEl.value);
@@ -2162,12 +2162,11 @@ footer{padding:26px 5vw 38px}
         const seq=++checkSeq;
         store.set("bitplug-my-phone",phone);
         try{
-          const r=await (globalThis.__tbcFetch||fetch)("/api/premium?phone="+encodeURIComponent(phone));
+          const dt=store.get("tbc-device-token-"+phone); const r=await (globalThis.__tbcFetch||fetch)("/api/premium?phone="+encodeURIComponent(phone),{headers:dt?{"x-device-token":dt}:{}});
           if(!r.ok) throw new Error("premium check "+r.status); // unknown != not premium: keep prior state
           const j=await r.json();
           if(seq!==checkSeq||normalizePhone(phoneEl.value)!==phone) return null; // stale response (Issue 9)
-          store.set("bitplug-premium",j.premium?"1":"0");
-          applyPremiumView(!!j.premium);
+          applyPremiumFlag(!!j.premium,phone); applyPremiumView(!!j.premium);
           if(j.premium){setStatus("");setKeepStatus("Premium ⭐ active forever",false);}
           else setStatus("Not Premium yet. Pay "+window.__tbcPrice()+" once by bank transfer or Paystack.");if(j.premium&&window.__verifiedPollNow)window.__verifiedPollNow();
           showCount();
@@ -2175,7 +2174,7 @@ footer{padding:26px 5vw 38px}
         }catch(e){
           if(seq!==checkSeq) return null;
           setStatus("Could not check. Check your connection and try again.");
-          if(store.get("bitplug-premium")==="1"||window.__tbcOwner)
+          if(serverPremium||window.__tbcOwner)
             setKeepStatus("Premium ⭐ active — we could not refresh your profile. Check your connection and try again.",true);
           return null;}
       }
@@ -2205,10 +2204,10 @@ footer{padding:26px 5vw 38px}
           const r=await (globalThis.__tbcFetch||fetch)("/api/paystack-verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({reference:ref,claimToken:ct})});
           const j=await r.json().catch(()=>({}));
           if(r.ok&&j.premium){ try{localStorage.removeItem("tbc-paystack-claim-"+ref);localStorage.removeItem("tbc-paystack-claim-at-"+ref);}catch(e){}
-            store.set("bitplug-premium","1"); if(j.phone)store.set("bitplug-my-phone",j.phone);
+            if(j.phone)store.set("bitplug-my-phone",j.phone);
             if(st)st.textContent="";if(window.__showVerified)window.__showVerified(j.phone||myPhone(),"paystack-"+Date.now(),true);
             if(j.code){try{localStorage.setItem("tbc-proof-code-"+(j.phone||myPhone()),j.code);}catch(e){}}
-            if(j.deviceToken){try{localStorage.setItem("tbc-device-token-"+(j.phone||myPhone()),j.deviceToken);}catch(e){}} if(window.__applyPremiumView)window.__applyPremiumView(true); showCount(); return; } }
+            if(j.deviceToken){try{localStorage.setItem("tbc-device-token-"+(j.phone||myPhone()),j.deviceToken);}catch(e){}} applyPremiumFlag(true,j.phone||myPhone()); if(window.__applyPremiumView)window.__applyPremiumView(true); showCount(); return; } }
         if(st)st.textContent="Payment received — Premium ⭐ is activating by itself. Keep this page open a few seconds.";
       } }catch(e){} })();
     window.__tbcForegroundData = () => { window.__tbcInvalidateCounts(); showCount(); renderBatches(); updateStats(); };
@@ -2514,7 +2513,7 @@ footer{padding:26px 5vw 38px}
     verifiedShown[ph]=true;
     try{localStorage.setItem(seenKey(ph),String(since||"verified"));}catch(e){}
     if(window.__applyPremiumView)window.__applyPremiumView(true);
-    try{localStorage.setItem("bitplug-premium","1");}catch(e){}
+    if(window.__applyPremiumFlag)window.__applyPremiumFlag(true,ph);
     return true;
   }
   window.__showVerified=showVerified;
@@ -2551,7 +2550,7 @@ footer{padding:26px 5vw 38px}
       var j=await r.json().catch(function(){return{};});
       if(ownPhone()!==ph){polling=false;return;} // stale number (Issue 9)
       if(!r.ok){
-        if(window.__setKeepStatus&&(function(){try{return localStorage.getItem("bitplug-premium")==="1";}catch(e){return false;}})())
+        if(window.__setKeepStatus&&window.__serverPremium&&window.__serverPremium())
           window.__setKeepStatus("Premium ⭐ active — we could not refresh your profile. Check your connection and try again.",true);
         polling=false;return;}
       lastStatus=j.status;
@@ -2559,13 +2558,13 @@ footer{padding:26px 5vw 38px}
         try{localStorage.removeItem("tbc-pending-approval-"+ph);}catch(e){}
         var wasPremium=lastPremium;
         lastPremium=true;
-        try{localStorage.setItem("bitplug-premium","1");localStorage.setItem("bitplug-my-phone",ph);}catch(e){}if(window.__tbcSetCookie){window.__tbcSetCookie("tbc-premium","1");window.__tbcSetCookie("tbc-my-phone",ph);}
+        try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-my-phone",ph); if(window.__applyPremiumFlag)window.__applyPremiumFlag(true,ph);
         showProfile(j);
         var since=(j.profile&&j.profile.since)||j.status||"verified";
         if(wasPremium===false)showVerified(ph,since,false); // live moment only
       }else{
         lastPremium=false;
-        try{localStorage.setItem("bitplug-premium","0");}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-premium","0");
+        if(window.__applyPremiumFlag)window.__applyPremiumFlag(false,ph);
         if(window.__applyPremiumView)window.__applyPremiumView(false); // revoked/stale: selling sections come back (pickers reset inside)
         if(j.status==="pending"||j.status==="rejected")showProfile(j);
       }
@@ -2774,7 +2773,7 @@ footer{padding:26px 5vw 38px}
   function correctVerifiedFalse(j){
     if(j&&j.verified===false){
       document.documentElement.classList.remove("verified-member");
-      try{localStorage.setItem("bitplug-premium","0");}catch(e){}
+      try{localStorage.removeItem("bitplug-premium");}catch(e){}
       if(window.__applyPremiumView)window.__applyPremiumView(false);
     }
   }
@@ -2971,6 +2970,7 @@ footer{padding:26px 5vw 38px}
       premiumSalesOpen:raw.premiumSalesOpen!==false,
       taskOpen:raw.taskOpen!==false,
       sponsoredOpen:raw.sponsoredOpen!==false,
+      downloadsOpen:raw.downloadsOpen===true,
       maintenance:!!raw.maintenance,
       announcement:raw.announcement||""
     };
@@ -2986,6 +2986,7 @@ footer{padding:26px 5vw 38px}
     setClosed(["paystack-pay","premium-request"],m||!st.premiumSalesOpen,"Premium sales paused \u23f8\ufe0f");
     setClosed(["earn-upload"],m||!st.taskOpen,"Earn-by-task paused \u23f8\ufe0f");
     setClosed(["sponsored-apply","sponsored-paid","sponsored-paystack"],m||!st.sponsoredOpen,"Sponsored paused \u23f8\ufe0f");
+    setClosed(["dl-btn"],!st.downloadsOpen,"Downloads locked \ud83d\udd12");
     try{document.dispatchEvent(new CustomEvent("tbc-settings",{detail:st}));}catch(e){}
   }
   function loadSettings(){

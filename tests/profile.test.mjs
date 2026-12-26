@@ -3,6 +3,8 @@ import {mockDB,makeDocument,makeStorage,flush,readPage,ownerPhone,ownerLocal,val
 import {onRequest as photo,MAX_PHOTO_BYTES} from "../functions/api/profile-photo.js";
 import {onRequest as contacts,contactName} from "../functions/api/contacts.js";
 import {onRequest as admin} from "../functions/api/admin.js";
+import {onRequest as premiumApi} from "../functions/api/premium.js";
+import {onRequest as taskApi} from "../functions/api/task.js";
 
 const env={DB:mockDB()};
 const jpegA=validJpegBytes(0x11);
@@ -117,7 +119,7 @@ r=await readPhoto("08031234567",{"x-photo-token":bobToken});
 assert.strictEqual(r.status,401,"another user's token cannot read the photo");
 
 // Verified badge AFTER name in downloaded list
-r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=08031234567"),env});
+r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=08031234567",{headers:{"x-device-token":regDevice}}),env});
 const list=(await r.json()).contacts;
 assert.strictEqual(list[0].name,"Ada ⭐✅.TBC"); // star+verified AFTER name, priority first
 // .TBC exactly once, badge after name only; owner derived (167)
@@ -128,14 +130,14 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
 
 
 // ---- Premium upgrades (Diana 2026-12-26): premium-only file, multi-state,
-// verified directory, early 6pm meta, amount/history UI ----
+// verified directory, amount/history UI ----
 {
   const db=env.DB._db;
   db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Bola','+2348031111111','Oyo','female')").run();
   db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Chidi','+2348032222222','FCT','male')").run();
   db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348032222222','task')").run();
-  const get=async q=>(await contacts({request:new Request("https://x/api/contacts?"+q),env})).json();
-  const getR=q=>contacts({request:new Request("https://x/api/contacts?"+q),env});
+  const get=async q=>(await contacts({request:new Request("https://x/api/contacts?"+q,{headers:{"x-device-token":regDevice}}),env})).json();
+  const getR=q=>contacts({request:new Request("https://x/api/contacts?"+q,{headers:{"x-device-token":regDevice}}),env});
   let j=await get("action=list&phone=08031234567&premiumOnly=1");
   assert.deepStrictEqual(j.contacts.map(c=>c.phone).sort(),["+2348031234567","+2348032222222"],"premium-only file excludes free Bola");
   assert.ok(j.contacts.every(c=>c.name.includes("⭐✅")),"premium-only names carry star+verified");
@@ -143,8 +145,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   assert.deepStrictEqual(j.contacts.map(c=>c.city).sort(),["FCT","Oyo"],"multiple states together in one file");
   j=await get("action=count&phone=08031234567&states=Lagos,Oyo,FCT&premiumOnly=1");
   assert.strictEqual(j.count,2,"multi-state premium-only count");
-  assert.ok(j.premiumEarlyDrop&&j.nextDrop&&
-    new Date(j.nextDrop)-new Date(j.premiumEarlyDrop)===2*3600*1000,"early access = 2h before free drop (6pm vs 8pm)");
+  assert.strictEqual(j.premiumEarlyDrop,undefined,"no early-6pm meta (anytime covers it)");
   j=await get("action=directory&phone=08031234567&q=Chidi");
   assert.deepStrictEqual(j.members.map(m=>m.phone),["+2348032222222"],"verified directory search finds premium member");
   j=await get("action=directory&phone=08031234567&q=Bola");
@@ -158,7 +159,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   const page=readPage("index.html");
   for(const needle of ['id="pick-premium-only"','id="pick-amount"','type="number"','Type the exact amount','mark-seen','mode=',
     'id="multi-states"','id="directory-q"','id="download-history"','tbc-download-history',
-    "Premium-only file","Multiple states together","Early access 6pm","no duplicates"])
+    "Premium-only file","Multiple states together","Download anytime, anyday","no duplicates"])
     assert.ok(page.includes(needle),"premium upgrade UI: "+needle);
   db.prepare("DELETE FROM contacts WHERE phone IN ('+2348031111111','+2348032222222')").run();
   db.prepare("DELETE FROM premium WHERE phone='+2348032222222'").run();
@@ -353,7 +354,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   assert.strictEqual(doc.getElementById("proof-code").hidden,true,
     "proof code never displayed (automatic device token)");
   assert.strictEqual(doc.getElementById("proof-code-value").textContent,"");
-  assert.strictEqual(storage.data["bitplug-premium"],"1");
+  assert.strictEqual(storage.data["bitplug-premium"],undefined,"no local premium flag ever");
   // Share handler really shares
   await doc.getElementById("share-btn").click();await flush();
   assert.strictEqual(shared.length,1,"share handler invoked navigator.share");
@@ -424,11 +425,46 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
     "owner mode is verified-member pre-paint (no flash)");
   assert.doesNotMatch(html,/bitplug-premium"\)==="1"&&!myPhone\(\)/,
     "missing saved number must never clear verified flag");
-  assert.match(html,/if\(window\.__tbcOwner\|\|store\.get\("bitplug-premium"\)==="1"\)applyPremiumView\(true\)/,
-    "verified/owner removes selling sections at startup");
+  assert.match(html,/if\(window\.__tbcOwner\)applyPremiumView\(true\)/,
+    "owner path only removes selling sections at startup");
+  assert.doesNotMatch(html,/bitplug-premium"\)==="1"/,"local flag never grants Premium");
+  assert.match(html,/removeItem\("bitplug-premium"\)/,"stale local flag deleted on load");
+  // Notice Close topmost: above install/setup, first modal priority
+  assert.match(html,/\.overlay \{[^}]*z-index:97/,"notice above install/setup sheets");
+  assert.ok(html.indexOf('["overlay","note-close"]')<html.indexOf('["install-sheet","install-close"]'),
+    "notice modal priority above install sheet (Close never inert)");
   assert.match(html,/tbc-my-phone/,"phone persists in cookie across app partitions");
   assert.match(profile,/html\.verified-member #task-link,html\.verified-member #signin-form/,
     "profile premium/task entry hidden pre-paint for verified");
   assert.match(profile,/tbc-my-phone/,"profile restores phone cookie");
+}
+// STRICT identity: stranger typing Premium number = free, blocked.
+{
+  const ph="+2348031234567";
+  await env.DB.prepare("INSERT OR IGNORE INTO premium (phone,method) VALUES (?,?)").bind(ph,"paystack").run();
+  const {issueDeviceToken}=await import("../functions/api/device-token.js");
+  const idToken=await issueDeviceToken(env.DB,ph);
+  let rr=await premiumApi({request:new Request("https://x/api/premium?phone="+encodeURIComponent(ph)),env});
+  let jj=await rr.json();
+  assert.strictEqual(jj.premium,false,"no token: Premium not shown/granted");
+  assert.strictEqual(jj.identityRequired,true);
+  rr=await premiumApi({request:new Request("https://x/api/premium?phone="+encodeURIComponent(ph),
+    {headers:{"x-device-token":"f".repeat(64)}}),env});
+  assert.strictEqual((await rr.json()).premium,false,"wrong token blocked");
+  rr=await premiumApi({request:new Request("https://x/api/premium?phone="+encodeURIComponent(ph),
+    {headers:{"x-device-token":idToken}}),env});
+  assert.strictEqual((await rr.json()).premium,true,"identity token device gets Premium");
+  rr=await contacts({request:new Request(
+    "https://x/api/contacts?action=list&state=Lagos&phone="+encodeURIComponent(ph)),env});
+  assert.strictEqual(rr.status,403,"stranger filtered download blocked");
+  assert.strictEqual((await rr.json()).premium,false);
+  rr=await contacts({request:new Request(
+    "https://x/api/contacts?action=list&state=Lagos&phone="+encodeURIComponent(ph),
+    {headers:{"x-device-token":idToken}}),env});
+  assert.strictEqual(rr.status,200,"identity device filtered download ok");
+  rr=await taskApi({request:new Request("https://x/api/task?phone="+encodeURIComponent(ph)),env});
+  jj=await rr.json();
+  assert.strictEqual(jj.premium,false,"task/profile stranger sees free");
+  assert.strictEqual(jj.profile.premium,false);
 }
 console.log("profile.test.mjs all pass");

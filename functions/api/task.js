@@ -152,10 +152,10 @@ export async function onRequest({request,env}){
       const q=new URL(request.url).searchParams;
       const phone=normalizePhone(q.get("phone")||"");
       if(!phone)return json({error:"bad phone"},400);
-      const premium=await isPremium(env.DB,phone);
+      const premiumOnNumber=await isPremium(env.DB,phone);
       const prof=await env.DB.prepare("SELECT c.name,c.city,c.gender,p.method,p.activated_at,p.hidden FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first();
       const profile={name:prof?.name||null,phone,city:prof?.city||null,gender:prof?.gender||null,
-        premium,verified:premium,hidden:!!prof?.hidden,method:prof?.method||null,since:prof?.activated_at||null,registered:!!prof};
+        premium:false,verified:false,hidden:false,method:prof?.method||null,since:prof?.activated_at||null,registered:!!prof};
       const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first();
       // Claim via header (94: tokens in URLs leak via history/logs);
       // query claim still accepted for the current page until it moves
@@ -168,11 +168,11 @@ export async function onRequest({request,env}){
       // who only knows the number still gets null.
       const presented=String(request.headers.get("x-proof-code")||"").trim().toUpperCase();
       let proofOk=false;
-      if(premium&&presented){try{
+      if(premiumOnNumber&&presented){try{
         try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
         proofOk=!!await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND code=? AND COALESCE(revoked,0)=0").bind(phone,presented).first();
       }catch(e){}}
-      if(premium&&(mine||proofOk)){
+      if(premiumOnNumber&&(mine||proofOk)){
         try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
         const row=await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND COALESCE(revoked,0)=0 LIMIT 1").bind(phone).first().catch(()=>null);
         proofCode=row?.code||null;
@@ -197,6 +197,14 @@ export async function onRequest({request,env}){
       if(deviceOk)deviceToken=presentedDevice; // already proven: no new row per poll
       else if(mine||proofOk||photoOk)
         deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
+      // STRICT: Premium only for identity-token device (or a valid
+      // ownership credential exchanged for one above). Stranger typing
+      // the number sees free, never Premium before login.
+      const premium=premiumOnNumber&&!!deviceToken;
+      profile.premium=premium;profile.verified=premium;
+      profile.hidden=premium?!!prof?.hidden:false;
+      profile.method=premium?prof?.method||null:null;
+      profile.since=premium?prof?.activated_at||null:null;
       const resp=json({premium,deviceToken,status:mine?sub.status:"none",
         kind:mine?sub.kind:null,submittedAt:mine?sub.created_at:null,profile,
         verified:premium,message:premium?VERIFIED_MESSAGE:null,

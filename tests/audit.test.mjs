@@ -64,7 +64,7 @@ assert.strictEqual(normalizePhone("+23408031234567"),"+2348031234567");
 assert.strictEqual(normalizePhone("123"),"");
 // register + gender required + duplicate
 let r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
-assert.strictEqual(r.status,201);
+assert.strictEqual(r.status,201);const adaDevice=(await r.json()).deviceToken;const adaGet=url=>new Request(url,{headers:{"cf-connecting-ip":"1.1.1.1","x-device-token":adaDevice}});
 r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
 assert.strictEqual(r.status,409);
 r=await contacts({request:req({name:"Bob",phone:"08039876543",city:"Lagos"}),env});
@@ -110,7 +110,7 @@ assert.ok(row,"approve actually created the premium row");
 assert.strictEqual(env.DB._db.prepare(
   "SELECT status FROM premium_requests WHERE phone='+2348031234567'").get().status,
   "approved","request marked approved");
-r=await premium({request:get("https://x/api/premium?phone=08031234567"),env});
+r=await premium({request:adaGet("https://x/api/premium?phone=08031234567"),env});
 j=await r.json();assert.strictEqual(j.premium,true);assert.strictEqual(j.hidden,false);
 r=await admin({request:req({action:"list"},"9.9.9.9",{"x-admin-token":token}),env});
 j=await r.json(); const proof=j.premium[0].proof_code; assert.match(proof,/^TBC-.{10}$/);
@@ -121,18 +121,18 @@ assert.strictEqual(r.status,201);
 row=env.DB._db.prepare("SELECT phone FROM push_subscriptions WHERE endpoint LIKE '%ghi789'").get();
 assert.strictEqual(row.phone,"+2348031234567","proven normal number is tagged");
 // premium anytime + state + gender
-r=await contacts({request:get("https://x/api?action=list&state=Lagos&gender=female&phone=08031234567"),env});
+r=await contacts({request:adaGet("https://x/api?action=list&state=Lagos&gender=female&phone=08031234567"),env});
 j=await r.json(); assert.strictEqual(j.contacts.length,1); assert.match(j.contacts[0].name,/✅/);
 // hide with proof, hidden from list, show again AND refetch proves return
 r=await premium({request:req({phone:"08031234567",action:"hide",code:proof}),env}); assert.strictEqual(r.status,200);
-r=await contacts({request:get("https://x/api?action=list&phone=08031234567"),env});
+r=await contacts({request:adaGet("https://x/api?action=list&phone=08031234567"),env});
 j=await r.json(); assert.strictEqual(j.contacts.length,0);
 r=await premium({request:req({phone:"08031234567",action:"show",code:proof}),env}); assert.strictEqual(r.status,200);
-r=await contacts({request:get("https://x/api?action=list&phone=08031234567"),env});
+r=await contacts({request:adaGet("https://x/api?action=list&phone=08031234567"),env});
 j=await r.json();
 assert.deepStrictEqual(j.contacts.map(c=>c.phone),["+2348031234567"],
   "show actually relists the contact");
-r=await premium({request:get("https://x/api/premium?phone=08031234567"),env});
+r=await premium({request:adaGet("https://x/api/premium?phone=08031234567"),env});
 assert.strictEqual((await r.json()).hidden,false);
 
 // ---- 145: Paystack init amount/reference/metadata + underpayment ----
@@ -274,8 +274,11 @@ assert.strictEqual(premiumRow("+2348036660001"),undefined,"old key granted no pr
   seed("Unknown","+2348030000005","Unknown",null,released);
   seed("Waiting","+2348030000006","Lagos","female",waiting);
   env2.DB._db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348030000099','test')").run();
+  const {issueDeviceToken}=await import("../functions/api/device-token.js");
+  const premDevice=await issueDeviceToken(env2.DB,"+2348030000099");
   const phones=async qs=>{
-    const rr=await contacts({request:get("https://x/api?"+qs),env:env2});
+    const rr=await contacts({request:new Request("https://x/api?"+qs,
+      {headers:{"cf-connecting-ip":"1.1.1.1","x-device-token":premDevice}}),env:env2});
     assert.strictEqual(rr.status,200,qs);
     return (await rr.json()).contacts.map(c=>c.phone).sort();
   };
@@ -296,7 +299,7 @@ assert.strictEqual(premiumRow("+2348036660001"),undefined,"old key granted no pr
     ["+2348030000004"],"Oyo+male set exact");
   assert.deepStrictEqual(await phones(`action=list&state=Lagos&gender=male&${P}`),
     ["+2348030000002"],"Lagos+male set exact");
-  rr=await contacts({request:get(`https://x/api?action=count&state=Lagos&gender=female&${P}`),env:env2});
+  rr=await contacts({request:new Request(`https://x/api?action=count&state=Lagos&gender=female&${P}`,{headers:{"x-device-token":premDevice}}),env:env2});
   assert.strictEqual((await rr.json()).count,2,"premium count respects both filters");
   // drop release: once the waiting contact's drop time passes (backdate
   // to the cutoff), the free list includes her too
@@ -371,4 +374,20 @@ assert.strictEqual(r.status,201,"different number can still be added");
 {const src=await import("node:fs").then(fs=>fs.readFileSync(new URL("../functions/api/contacts.js",import.meta.url),"utf8"));
  assert.match(src,/contacts-count",600/,"carrier-NAT-safe anonymous count limit");
  assert.doesNotMatch(src,/contacts-count",120/,"old 120/hr count limit gone");}
+// Downloads locked until Diana unlocks: server + UI, everybody.
+{
+  const env3={DB:mockDB()};
+  await saveSettings(env3.DB,{downloadsOpen:false});
+  let rr=await contacts({request:get("https://x/api?action=list&state=all"),env:env3});
+  assert.strictEqual(rr.status,403,"locked: no file");
+  assert.match((await rr.json()).message,/Downloads are locked/);
+  rr=await contacts({request:get("https://x/api?action=count"),env:env3});
+  assert.strictEqual(rr.status,200,"count still shows while locked");
+  await saveSettings(env3.DB,{downloadsOpen:true});
+  rr=await contacts({request:get("https://x/api?action=list&state=all"),env:env3});
+  assert.strictEqual(rr.status,200,"Diana unlocks in Admin: downloads work");
+  const html=readPage("index.html"),panel=readPage("admin-panel.html");
+  assert.match(html,/id="dl-btn"[^>]*disabled>Downloads locked/,"UI locked by default");
+  assert.match(panel,/downloadsOpen/,"Admin unlock switch exists");
+}
 console.log("audit tests pass");

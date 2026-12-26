@@ -802,7 +802,7 @@ async function doLogin(auto){
     // upload is automatic, never a proof prompt (2026-12-26).
     try{if(j.ownerPhone&&j.deviceToken)localStorage.setItem("tbc-device-token-"+j.ownerPhone,j.deviceToken);
       if(j.ownerPhone&&j.ownerProof)localStorage.setItem("tbc-proof-code-"+j.ownerPhone,String(j.ownerProof).trim().toUpperCase());
-      if(j.ownerPhone){localStorage.setItem("bitplug-my-phone",j.ownerPhone);localStorage.setItem("bitplug-premium","1");}}catch(e){}
+      if(j.ownerPhone){localStorage.setItem("bitplug-my-phone",j.ownerPhone);localStorage.removeItem("bitplug-premium");}}catch(e){}
     $("owner-code").value="";showPanel();
   }catch(e){
     let text=e.message||String(e);
@@ -1022,6 +1022,7 @@ const SWITCHES=[
  ["premiumSalesOpen","Premium sales open","Pay / request Premium ⭐"],
  ["taskOpen","Earn-by-task open","Upload screenshot proofs"],
  ["sponsoredOpen","Sponsored ads open","Verified members can apply for the top"],
+ ["downloadsOpen","Downloads open 🔓","OFF = all downloads/files locked for everybody"],
  ["maintenance","Maintenance mode","Pauses registration, Premium, task and ads"],
 ];
 function renderSettings(s){

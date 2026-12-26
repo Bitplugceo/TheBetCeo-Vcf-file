@@ -176,7 +176,7 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     assert.strictEqual(got.length,1,"premium only — free Bob gets no digest");
     assert.strictEqual(got[0].name,"ada");
     assert.strictEqual(got[0].payload.body,
-      "2 new contacts since the last drop 🔥\nPremium ⭐ early access from 6pm today — download anytime, free waits till 8pm.");
+      "2 new contacts since the last drop 🔥\nPremium ⭐ download anytime, anyday — free waits till 8pm.");
     assert.strictEqual(got[0].headers.ttl,"7200");
     assert.ok(!/SecretName|803999/.test(got[0].payload.body),"no names/numbers leaked");
     // Same drop day again: deduped.

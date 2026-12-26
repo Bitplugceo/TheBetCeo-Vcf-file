@@ -32,8 +32,10 @@ async function analyticsStable(envArg,headers){
   throw new Error("Lagos boundary kept flipping during analytics");
 }
 // seed contacts + premium sales (paid, code, task) + sponsored paid live
+let adaDevice="";
 for(const [name,phone,city,gender] of [["Ada","08031234567","Lagos","female"],["Bob","08039876543","Oyo","male"],["Cee","08035554444","Lagos","female"]]){
   const r=await contacts({request:req({name,phone,city,gender}),env});assert.strictEqual(r.status,201);
+  if(name==="Ada")adaDevice=(await r.json()).deviceToken;
 }
 await ensureSponsoredTables(env.DB);
 const db=env.DB._db;
@@ -67,7 +69,7 @@ assert.ok(a.states.some(s=>s.city==="Lagos"&&s.n===2));
 // pair changes the saved object; asserted whole, then round-tripped.
 const savedSettings={premiumPriceNgn:1500,dropDays:"2,4",dropHourLagos:21,
   registrationOpen:false,premiumSalesOpen:true,taskOpen:false,
-  sponsoredOpen:true,maintenance:false,announcement:"Hello 🔥"};
+  sponsoredOpen:true,downloadsOpen:true,maintenance:false,announcement:"Hello 🔥"};
 r=await admin({request:req({action:"settings-save",settings:savedSettings},H),env});
 let j=await r.json();
 assert.deepStrictEqual(j.settings,savedSettings,
@@ -107,7 +109,7 @@ assert.strictEqual(j.members[0].method,"task-earned");
 // download tracking: list fetch records an event; downloadsToday
 // asserted unconditionally from the recorded event time vs the Lagos
 // today boundary stable across the analytics call (issue 138).
-r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=08031234567"),env});
+r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=08031234567",{headers:{"x-device-token":adaDevice}}),env});
 assert.strictEqual(r.status,200);
 {
   const stable=await analyticsStable(env,H);a=stable.analytics;
@@ -127,7 +129,7 @@ assert.strictEqual(db.prepare(
   "SELECT status FROM premium_requests WHERE phone='+2348031113333'").get().status,"approved");
 r=await contacts({request:new Request(
   "https://x/api/contacts?action=list&state=Lagos&phone=08031113333"),env});
-assert.strictEqual(r.status,200,"approved buyer can use premium state filter");
+assert.strictEqual(r.status,403,"approved number without identity token still blocked (strict)");
 r=await admin({request:req({action:"analytics"},H),env});a=(await r.json()).analytics;
 assert.strictEqual(a.revenue.lifetime.totalNgn,0); // approved on purpose, no payment ticked
 assert.strictEqual(a.counts.premium,4,"premium count reread includes new approval");
@@ -549,7 +551,7 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   assert.deepStrictEqual(saveCall.settings,{
     premiumPriceNgn:2000,dropHourLagos:21,dropDays:"1,3,6",
     announcement:"Hello",registrationOpen:false,premiumSalesOpen:true,
-    taskOpen:false,sponsoredOpen:true,maintenance:false},
+    taskOpen:false,sponsoredOpen:true,downloadsOpen:false,maintenance:false},
     "settings-save sends the exact inverse-pattern object + full dropDays");
   // Broadcast sends exact text/audience and reports the result.
   doc.getElementById("broadcast-text").value="New contacts tonight";

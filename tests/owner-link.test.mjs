@@ -43,9 +43,10 @@ function run({search="",pathname="/",standalone=false,stored=false,cookie=""}){
 assert.strictEqual(run({search:"?owner=1"}).owner,true,"fresh ?owner=1 shows star");
 assert.strictEqual(run({pathname:"/owner"}).owner,true);
 assert.strictEqual(run({pathname:"/admin"}).owner,true);
-// Installed owner app: query dropped by navigation, stored flag rescues it
-assert.strictEqual(run({standalone:true,stored:true}).owner,true,"installed owner app persistent");
-assert.strictEqual(run({standalone:true,cookie:"tbc-owner=1"}).owner,true,"cookie flag rescues");
+// STRICT: stored flag alone never makes normal app owner/Premium;
+// owner app starts at /owner (manifest start_url), tested above.
+assert.strictEqual(run({standalone:true,stored:true}).owner,false,"normal app stored flag no owner");
+assert.strictEqual(run({standalone:true,cookie:"tbc-owner=1"}).owner,false,"cookie flag no owner");
 // Normal users never get the star
 assert.strictEqual(run({}).owner,false,"normal browser no star");
 assert.strictEqual(run({standalone:true}).owner,false,"normal installed app no star");

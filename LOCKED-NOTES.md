@@ -1,3 +1,26 @@
+# LOCKED — downloads locked until Diana unlocks (2026-12-27)
+downloadsOpen defaults OFF: server refuses every contact file
+(action=list 403) for free/Premium/owner/admin-preview, UI download
+button disabled "Downloads locked 🔒" incl. Download again. Diana
+unlocks only via Admin Settings → Downloads open switch + Save.
+Counts/registration/Premium/task/sponsored unaffected.
+
+# LOCKED — no early 6pm wording (Diana, 2026-12-27)
+Premium downloads anytime, anyday — early 6pm is redundant and must
+not appear in Premium list, tools, count, notices, push or API meta.
+
+# LOCKED — Premium identity token only + notice Close (Diana, 2026-12-27)
+NO local Premium flag anywhere: bitplug-premium/tbc-premium are deleted
+on load and never grant/show Premium. Premium is server-confirmed in
+memory only, and server grants it ONLY to a device holding that
+number's device identity token (contacts/premium/task APIs). Typing a
+Premium number without its token = free view, filtered downloads 403.
+Normal installed app never becomes owner from a stored flag; owner is
+/owner (or /admin) path only. Result notice (Setup complete etc.) is
+topmost modal (z97, first in modal priority) — Close/backdrop always
+works even with install/setup sheets open underneath; it must never
+be made inert by another modal.
+
 # LOCKED — count never errors when known (Diana, 2026-12-27)
 A failed count refresh (429/slow LTE/5xx) must NEVER replace a known
 count with "We could not load the count". Client retries transient
@@ -38,8 +61,7 @@ members), multiple states together in one file, exact typed amount
 (rest stay New, no duplicates — see duplicate-battle lock above),
 verified members directory/search (Premium-only, capped 50,
 rate-limited, premium-table join — no per-load contacts scan),
-download history on phone + New never repeats, early access 6pm on
-drop days (free 8pm; Premium anytime), priority listing first with
+download history on phone + New never repeats, priority listing first with
 Name ⭐✅.TBC (star+verified after name). All filters server-enforced
 Premium; counts stay 60s edge-cached keyed by states+premiumOnly;
 amount downloads ask D1 only amount+seen rows.

@@ -87,6 +87,9 @@ export function ownerEmail(){
 // return uniform meta, BLOBs come back as ArrayBuffer.
 export function mockDB(){
   const db=new DatabaseSync(":memory:");
+  // Tests simulate Diana having unlocked downloads; live default is LOCKED.
+  db.prepare("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)").run();
+  db.prepare("INSERT INTO site_settings (key,value) VALUES ('downloadsOpen','true')").run();
   const conv=v=>v instanceof Uint8Array?Buffer.from(v.buffer,v.byteOffset,v.byteLength)
     :v instanceof ArrayBuffer?Buffer.from(v):v;
   const outRow=row=>{

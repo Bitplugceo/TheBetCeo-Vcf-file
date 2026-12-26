@@ -9,10 +9,11 @@ export const SETTING_DEFAULTS={
   premiumSalesOpen:true,
   taskOpen:true,
   sponsoredOpen:true,
+  downloadsOpen:false,           // LOCKED until Diana unlocks in Admin (2026-12-27)
   announcement:"",               // optional banner text (empty = none)
   maintenance:false,             // maintenance banner + blocks registration/premium/task/sponsored
 };
-const BOOLS=["registrationOpen","premiumSalesOpen","taskOpen","sponsoredOpen","maintenance"];
+const BOOLS=["registrationOpen","premiumSalesOpen","taskOpen","sponsoredOpen","downloadsOpen","maintenance"];
 const settingsEnsured=new WeakMap();
 export function ensureSettings(db){
   if(!settingsEnsured.has(db))

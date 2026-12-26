@@ -13,9 +13,10 @@ const req=(body,headers={})=>new Request("https://x/api",{method:"POST",
  headers:{"content-type":"application/json","cf-connecting-ip":"1.1.1.1",...headers},
  body:JSON.stringify(body)});
 const ada=await push.receiver(),bob=await push.receiver(),cara=await push.receiver();
+const deviceByPhone={};
 for(const [name,phone] of [["Ada","08031234567"],["Bob","08039876543"],["Cara","08035550101"]]){
   const r=await contacts({request:req({name,phone,city:"Lagos",gender:"female"}),env});
-  assert.strictEqual(r.status,201);
+  assert.strictEqual(r.status,201);deviceByPhone[phone]=(await r.json()).deviceToken;
 }
 await push.seedSub(env,"https://push.example/ada",ada,"+2348031234567");
 await push.seedSub(env,"https://push.example/bob",bob,"+2348039876543");
@@ -79,10 +80,10 @@ try{
   await push.assertVapid(stub.calls[2],86400,"mailto:test@example.com");
   assert.match((await push.decrypt(cara,stub.calls[2].body)).body,/You have been verified ✅/);
   // Status endpoints carry verified message + since
-  r=await task({request:new Request("https://x/api/task?phone=08031234567"),env});
+  r=await task({request:new Request("https://x/api/task?phone=08031234567",{headers:{"x-device-token":deviceByPhone["08031234567"]}}),env});
   j=await r.json();assert.strictEqual(j.verified,true);
   assert.match(j.message,/You have been verified ✅/);assert.ok(j.profile.since);
-  r=await premium({request:new Request("https://x/api/premium?phone=08039876543"),env});
+  r=await premium({request:new Request("https://x/api/premium?phone=08039876543",{headers:{"x-device-token":deviceByPhone["08039876543"]}}),env});
   j=await r.json();assert.strictEqual(j.verified,true);
   assert.match(j.message,/You have been verified ✅/);assert.ok(j.since);
   // Dead subscriptions pruned on 410/404; transient 500 kept (160)
@@ -167,7 +168,7 @@ async function runEarn({storage,premiumNow}){
   assert.strictEqual(banner.style.display,"flex");
   assert.ok(storage.getItem("tbc-verified-seen-+2348031234567"),
     "seen key written after showing");
-  assert.strictEqual(storage.getItem("bitplug-premium"),"1");
+  assert.strictEqual(storage.getItem("bitplug-premium"),null,"no local premium flag");
   await doc.getElementById("verified-close").click();
   assert.strictEqual(banner.hidden,true,"close hides banner");
   // Polling again / showVerified again must not reshow (once ever)
@@ -201,9 +202,11 @@ async function runEarn({storage,premiumNow}){
     ["OyoF","08035550003","Oyo","female"],
     ["OyoM","08035550004","Oyo","male"],
     ["NoGender","08035550005","Lagos","female"]];
+  let premDevice="";
   for(const [name,phone,city,gender] of people){
     const r=await contacts({request:req2({name,phone,city,gender}),env:env2});
     assert.strictEqual(r.status,201);
+    if(phone==="08035550001")premDevice=(await r.json()).deviceToken;
   }
   await env2.DB.prepare(
     "UPDATE contacts SET gender=NULL WHERE phone='+2348035550005'").run();
@@ -211,7 +214,7 @@ async function runEarn({storage,premiumNow}){
     "INSERT INTO premium (phone,method) VALUES ('+2348035550001','code')").run();
   const list=async qs=>{
     const r=await contacts({request:new Request(
-      "https://x/api/contacts?action=list&phone=08035550001&"+qs),env:env2});
+      "https://x/api/contacts?action=list&phone=08035550001&"+qs,{headers:{"x-device-token":premDevice}}),env:env2});
     return (await r.json()).contacts.map(c=>c.phone).sort();};
   assert.deepStrictEqual(await list("gender=female"),
     ["+2348035550001","+2348035550003"],"female filter exact set");

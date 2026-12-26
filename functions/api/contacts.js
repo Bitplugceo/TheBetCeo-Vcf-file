@@ -293,21 +293,28 @@ export async function onRequest(ctx){
       // Premium flag + settings (settings isolate-cached 30s) in parallel.
       // Issue 57 rate limit now applies only on an aggregate cache MISS:
       // a cache hit reads no contacts rows, so it cannot amplify D1.
+      // STRICT (Diana 2026-12-27): Premium only with this number's
+      // device identity token — typing a Premium number grants nothing.
       const [premium,siteSettings]=await Promise.all([
-        isPremium(env.DB,phone),
+        (async()=>await isPremium(env.DB,phone)&&await seenIdentity(env,request,phone))(),
         getSettings(env.DB)]);
       const {last,next}=dropTimesFrom(siteSettings);
       const LAUNCH=new Date("2026-12-26T08:15:00Z"); const cutoff=premium?null:sqlTime(last>LAUNCH?last:LAUNCH);
       const meta={premium,nextDrop:next.toISOString(),lastDrop:last.toISOString(),
-        premiumEarlyDrop:new Date(next.getTime()-2*3600*1000).toISOString(),waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance}};
+waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance,downloadsOpen:!!siteSettings.downloadsOpen}};
       const gender=(url.searchParams.get("gender")||"all").toLowerCase();
       if(!["all","male","female"].includes(gender)) return json({error:"bad gender"},400);
       // Free: everyone (all states, all gender) but only contacts released at Mon/Wed/Fri 8pm drop.
       // Premium: anytime + specific state + gender filter.
       // Same rule for list, count AND by-state (Issue 89): filtered
       // counts are part of the Premium value, not a free leak.
+      // LOCKED downloads (Diana 2026-12-27): NO file for anybody —
+      // free, Premium, owner, admin preview — until Diana unlocks
+      // downloadsOpen in Admin Settings. Counts still show.
+      if(action==="list"&&!siteSettings.downloadsOpen)
+        return json({error:"downloads locked",message:"Downloads are locked for now 🔒 TheBetCeo will unlock them soon.",...meta},403);
       if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||amount||action==="directory"))
-        return json({error:"premium batch",message:"Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: Premium-only file, multiple states, Male/Female filter, verified directory, early 6pm drop-day access, anytime.",...meta},403);
+        return json({error:"premium batch",message:"Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: Premium-only file, multiple states, Male/Female filter, verified directory, download anytime, anyday.",...meta},403);
       if(action==="directory"){
         // Verified members directory/search (Premium only). Reads the
         // small premium table joined by phone PK, capped 50, rate-limited
