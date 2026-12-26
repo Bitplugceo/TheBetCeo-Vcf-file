@@ -1,7 +1,7 @@
 // /api/paystack-init — start ₦1,000 Premium checkout. POST {phone,email?}
 // Needs Cloudflare Pages secret PAYSTACK_SECRET_KEY. Until Paystack approval +
 // secret are set, returns 503 and the page falls back to OPay manual transfer.
-import {normalizePhone} from "./contacts.js";
+import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
@@ -9,6 +9,8 @@ export async function onRequest({request,env}){
   let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
   const phone=normalizePhone(body.phone);
   if(!phone)return json({error:"Enter your WhatsApp number first"},400);
+  if(env.DB){await ensureTables(env.DB);
+    if(await isPremium(env.DB,phone))return json({error:"Premium ⭐ is already active on this number — do not pay again.",premium:true},409);}
   const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email||"")?body.email:phone.replace("+","")+"@thebetceo-vcf-file.pages.dev";
   const origin=new URL(request.url).origin;
   const r=await fetch("https://api.paystack.co/transaction/initialize",{

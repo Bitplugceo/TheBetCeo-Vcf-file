@@ -34,7 +34,28 @@ self.addEventListener('pushsubscriptionchange', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close(); const data_url=e.notification.data?.url;
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    for (const c of list) if ('focus' in c) return c.focus();
+    for (const c of list) if ('focus' in c) { if (data_url && c.navigate) c.navigate(data_url).catch(()=>{}); return c.focus(); }
     return clients.openWindow(data_url||'./#download');
   }));
+});
+
+// Refresh-on-open: page asks if a newer copy arrived; compare index size+etag.
+self.addEventListener('message', (e) => {
+  if (!e.data) return;
+  if (e.data.type === 'SKIP_WAITING') { self.skipWaiting(); return; }
+  if (e.data.type !== 'APP_REFRESH') return;
+  e.waitUntil((async () => {
+    let changed = false;
+    try {
+      const cache = await caches.open('tbc-vcf-meta');
+      const prev = await cache.match('/__index_meta');
+      const prevText = prev ? await prev.text() : '';
+      const r = await fetch('/?__refresh=' + Date.now(), { cache: 'no-store' });
+      const meta = (r.headers.get('etag') || '') + ':' + (r.headers.get('content-length') || (await r.clone().text()).length);
+      if (prevText && prevText !== meta) changed = true;
+      await cache.put('/__index_meta', new Response(meta));
+    } catch (_) {}
+    const clientsList = await self.clients.matchAll({ includeUncontrolled: true });
+    clientsList.forEach((c) => c.postMessage({ type: 'APP_REFRESHED', changed }));
+  })());
 });

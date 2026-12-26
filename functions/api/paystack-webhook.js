@@ -5,6 +5,7 @@
 // Verifies x-paystack-signature = HMAC-SHA512(raw body, secret key), then on
 // charge.success >= ₦1,000 activates Premium for metadata.phone. Idempotent by reference.
 import {normalizePhone,ensureTables} from "./contacts.js";
+import {ensureProofCode} from "./admin.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
@@ -22,15 +23,21 @@ export async function onRequest({request,env}){
   const d=evt.data||{};
   const phone=normalizePhone(d.metadata?.phone||d.customer?.phone||"");
   if(!phone)return json({ok:true,ignored:"no phone in metadata"});
+  if(d.status&&d.status!=="success")return json({ok:true,ignored:"not successful"});
+  if(d.currency&&d.currency!=="NGN")return json({ok:true,ignored:"wrong currency"});
   if((d.amount||0)<100000)return json({ok:true,ignored:"amount below ₦1,000"});
+  if(!d.reference)return json({ok:true,ignored:"no reference"});
   await ensureTables(env.DB);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS paystack_payments (reference TEXT PRIMARY KEY, phone TEXT NOT NULL, amount INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-  const ref=String(d.reference||"");
-  if(ref){
-    const seen=await env.DB.prepare("SELECT reference FROM paystack_payments WHERE reference=?").bind(ref).first();
-    if(seen)return json({ok:true,duplicate:true});
-    await env.DB.prepare("INSERT INTO paystack_payments (reference,phone,amount) VALUES (?,?,?)").bind(ref,phone,d.amount).run();
-  }
+  const ref=String(d.reference);
+  const seen=await env.DB.prepare("SELECT reference FROM paystack_payments WHERE reference=?").bind(ref).first();
+  if(seen)return json({ok:true,duplicate:true});
+  try{await env.DB.prepare("INSERT INTO paystack_payments (reference,phone,amount) VALUES (?,?,?)").bind(ref,phone,d.amount).run();}
+  catch(e){return json({ok:true,duplicate:true});} // concurrent retry won the race
   await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'paystack') ON CONFLICT(phone) DO NOTHING").bind(phone).run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  await ensureProofCode(env.DB,phone);
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
+  await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
   return json({ok:true,premium:true});
 }

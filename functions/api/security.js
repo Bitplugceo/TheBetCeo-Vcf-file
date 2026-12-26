@@ -24,7 +24,7 @@ export async function securityStatus(env,request,kind,deviceId){
   await ensureSecurity(env.DB);
   const keys=await keysFor(request,deviceId);
   for(const k of keys){
-    const r=await env.DB.prepare("SELECT fails,locked_until FROM security_attempts WHERE kind=? AND key_hash=?").bind(kind,k).first();
+    const r=await env.DB.prepare("SELECT fails,locked_until,updated_at FROM security_attempts WHERE kind=? AND key_hash=?").bind(kind,k).first();
     if(r?.locked_until&&parse(r.locked_until)>new Date())
       return {locked:true,until:r.locked_until,keys};
   }
@@ -54,9 +54,11 @@ export async function recordFail(env,request,kind,deviceId,phone){
   const keys=await keysFor(request,deviceId);
   let maxFails=0,until=null;
   for(const k of keys){
-    const r=await env.DB.prepare("SELECT fails,locked_until FROM security_attempts WHERE kind=? AND key_hash=?").bind(kind,k).first();
+    const r=await env.DB.prepare("SELECT fails,locked_until,updated_at FROM security_attempts WHERE kind=? AND key_hash=?").bind(kind,k).first();
     if(r?.locked_until&&parse(r.locked_until)>new Date()){until=r.locked_until;maxFails=2;continue;}
-    const fails=(r?.fails||0)+1;maxFails=Math.max(maxFails,fails);
+    // trials decay after 24h so one typo today + one next month is not a ban
+    const stale=r&&r.updated_at&&parse(r.updated_at)<new Date(Date.now()-24*3600000);
+    const fails=(stale?0:(r?.fails||0))+1;maxFails=Math.max(maxFails,fails);
     const lock=fails>=2?fmt(new Date(Date.now()+24*3600000)):null;
     if(lock)until=lock;
     await env.DB.prepare("INSERT INTO security_attempts (kind,key_hash,fails,locked_until,updated_at) VALUES (?,?,?,?,datetime('now')) ON CONFLICT(kind,key_hash) DO UPDATE SET fails=excluded.fails,locked_until=excluded.locked_until,updated_at=datetime('now')")
@@ -102,4 +104,16 @@ export async function liftBan(db,kind,keyHash){
   await ensureSecurity(db);
   await db.prepare("DELETE FROM security_attempts WHERE kind=? AND key_hash=?").bind(kind,keyHash).run();
   await db.prepare("INSERT INTO security_events (kind,detail) VALUES (?,?)").bind(kind,"ban lifted by Diana in admin Security").run();
+}
+
+// Simple per-IP rate limit for public writes (registration, premium requests).
+export async function rateLimited(env,request,kind,limit,windowSec){
+  await ensureSecurity(env.DB);
+  const ip=request.headers.get("cf-connecting-ip")||request.headers.get("x-forwarded-for")||"unknown";
+  const key=await sha256("ip:"+ip);
+  const r=await env.DB.prepare("SELECT fails,updated_at FROM security_attempts WHERE kind=? AND key_hash=?").bind(kind,key).first();
+  const fresh=r&&r.updated_at&&parse(r.updated_at)>new Date(Date.now()-windowSec*1000);
+  const n=fresh?(r.fails||0)+1:1;
+  await env.DB.prepare("INSERT INTO security_attempts (kind,key_hash,fails,locked_until,updated_at) VALUES (?,?,?,NULL,datetime('now')) ON CONFLICT(kind,key_hash) DO UPDATE SET fails=excluded.fails,updated_at=datetime('now')").bind(kind,key,n).run();
+  return n>limit;
 }

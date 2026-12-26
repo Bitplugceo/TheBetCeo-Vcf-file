@@ -63,10 +63,7 @@ export async function onRequest({request,env}){
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   const cnt=await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first();
   const configured=Boolean(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY&&env.SEND_SECRET);
-  if(body.dry){
-    const {results:subs}=await env.DB.prepare("SELECT endpoint,created_at FROM push_subscriptions").all();
-    return json({dry:true,configured,subscriptions:cnt?.n??0,hosts:subs.map(s=>{try{return new URL(s.endpoint).host}catch{return "bad"}}),created:subs.map(s=>s.created_at)});
-  }
+  if(body.dry) return json({dry:true,configured,subscriptions:cnt?.n??0});
   if(!configured) return json({error:"push secrets not set yet",configured:false,subscriptions:cnt?.n??0},503);
   if(request.headers.get("x-send-secret")!==env.SEND_SECRET) return json({error:"unauthorized"},401);
   const contacts=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts").first().catch(()=>({n:0}));

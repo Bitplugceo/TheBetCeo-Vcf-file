@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="https://thebetceo-basketball.pages.dev/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="https://thebetceo-basketball.pages.dev/icons/app-192.png">
   <link rel="manifest" href="manifest.json" id="app-manifest">
-  <script>(function(){try{var q=new URLSearchParams(location.search);if(q.get("owner")==="1")localStorage.setItem("tbc-owner-mode","1");if(q.get("owner")==="0"){localStorage.removeItem("tbc-owner-mode");localStorage.removeItem("tbc-admin-device");}var owner=localStorage.getItem("tbc-owner-mode")==="1"||localStorage.getItem("tbc-admin-device")==="1";if(owner){document.getElementById("app-manifest").href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";}}catch(e){}})();</script>
+  <script>(function(){try{var q=new URLSearchParams(location.search);var cookieOwner=/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie);if(q.get("owner")==="0"){localStorage.removeItem("tbc-owner-mode");localStorage.removeItem("tbc-admin-device");document.cookie="tbc-owner=;path=/;max-age=0;SameSite=Lax";cookieOwner=false;}var owner=q.get("owner")==="1"||cookieOwner||localStorage.getItem("tbc-owner-mode")==="1"||localStorage.getItem("tbc-admin-device")==="1";window.__tbcOwner=owner;if(owner){localStorage.setItem("tbc-owner-mode","1");document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax";document.getElementById("app-manifest").href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";}}catch(e){}})();</script>
   <!-- Pinned version so a future breaking release can't kill the page -->
   <style>
     :root { --green:#25d366; --deep:#075e54; --ink:#111b21; --muted:#667781; --line:#e6eeea; --chip:#f4f7f6; }
@@ -764,7 +764,7 @@ html { scroll-behavior:smooth; }
     const isPremiumLocal = () => store.get("bitplug-premium") === "1";
     let dropMeta = null;
     async function countFor(val) {
-      try { const j = await api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(($("pick-gender")||{}).value||"all") + "&phone=" + encodeURIComponent(myPhone())); dropMeta = j; if (j.premium) store.set("bitplug-premium","1"); return j.count; } catch (e) { return null; }
+      try { const j = await api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(($("pick-gender")||{}).value||"all") + "&phone=" + encodeURIComponent(myPhone())); dropMeta = j; if (myPhone()) store.set("bitplug-premium", j.premium ? "1" : "0"); return j.count; } catch (e) { return null; }
     }
 
     async function loadBatch() {
@@ -804,7 +804,9 @@ html { scroll-behavior:smooth; }
       document.querySelectorAll("#pills .pill").forEach((p) => p.classList.toggle("on", p.dataset.state === pick.value));
     }
     function choose(val) {
-      pick.value = val;
+      // Free download is everybody together; a state batch is Premium.
+      // Only Premium users get the download picker set to a state.
+      pick.value = isPremiumLocal() ? val : "all";
       if (val !== "all") city.value = val;
       syncPills();
       showCount();
@@ -813,8 +815,8 @@ html { scroll-behavior:smooth; }
       choose(p.dataset.state);
       $("add").scrollIntoView({ behavior: "smooth" });
     }));
-    pick.addEventListener("change", () => { if (pick.value !== "all") city.value = pick.value; syncPills(); showCount(); });
-    city.addEventListener("change", () => { if (city.value) { pick.value = city.value; syncPills(); showCount(); } });
+    pick.addEventListener("change", () => { if (pick.value !== "all" && !isPremiumLocal()) { notice("Premium batch ⭐","Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: specific state, Male/Female filter, anytime."); pick.value="all"; } if (pick.value !== "all") city.value = pick.value; syncPills(); showCount(); });
+    city.addEventListener("change", () => { if (city.value && isPremiumLocal()) { pick.value = city.value; } syncPills(); showCount(); });
     $("retry-btn").addEventListener("click", () => { showCount(); renderBatches(); updateStats(); });
     document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
       tab = b.dataset.tab;
@@ -1283,7 +1285,7 @@ html { scroll-behavior:smooth; }
     });
     function maybeShowInstall(tries) {
       tries = tries || 0;
-      if (installStandalone() || appAlreadyInstalled() || isPremiumLocal()) return; // never in / after the app; Premium: no install prompt
+      if (installStandalone() || appAlreadyInstalled() || isPremiumLocal() || window.__tbcOwner) return; // never in / after the app; Premium: no install prompt
       if (installDismissedThisPage) return; // dismissed on this page only
       // Diana: install prompt is FIRST on website load, every website open.
       // Never stack over another modal/page: result notice, file page, picture viewer.
@@ -1362,19 +1364,31 @@ html { scroll-behavior:smooth; }
         const hide=hideBtn.textContent.startsWith("Hide");
         try{
           const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,action:hide?"hide":"show",code:codeEl.value.trim()})});
+          const j=await r.json().catch(()=>({}));
           if(r.ok){hideBtn.textContent=hide?"Show my number again":"Hide my number";setStatus(hide?"Your number is hidden from downloads.":"Your number is showing again.");}
-          else setStatus("Enter your activation code above to hide/show, or message the owner on WhatsApp.");
+          else setStatus(j.message||j.error||"Enter your activation code above to hide/show, or message the owner on WhatsApp.");
         }catch(e){setStatus("Could not update. Try again.");}
       });
       phoneEl.addEventListener("change",()=>{const ph=normalizePhone(phoneEl.value);if(ph)store.set("bitplug-my-phone",ph);});
       const formPhone=$("phone");
       if(formPhone) formPhone.addEventListener("change",()=>{const ph=normalizePhone(formPhone.value);if(ph){store.set("bitplug-my-phone",ph);phoneEl.value=ph;}});
-      const pg=$("pick-gender"); if(pg) pg.addEventListener("change",showCount); if(myPhone()) check();
+      const pg=$("pick-gender"); if(pg) pg.addEventListener("change",()=>{ if(pg.value!=="all"&&!isPremiumLocal()){ notice("Premium filter ⭐","Male/Female filter is Premium ₦1,000 one-time. Free is everybody together at the drop."); pg.value="all"; } showCount(); }); if(myPhone()) check();
     })();
 
     showCount();
     renderBatches();
     updateStats();
+    // Returning from Paystack: verify directly (webhook may lag), then refresh status
+    (async()=>{ try{ const q=new URLSearchParams(location.search);
+      if(q.get("premium")==="paid"){ const ref=q.get("reference")||q.get("trxref");
+        const st=$("premium-status");
+        if(ref){ const r=await fetch("/api/paystack-verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({reference:ref})});
+          const j=await r.json().catch(()=>({}));
+          if(r.ok&&j.premium){ store.set("bitplug-premium","1"); if(j.phone)store.set("bitplug-my-phone",j.phone);
+            if(st)st.textContent="Premium ⭐ active! Download anytime, anyday."+(j.code?" Your proof code for hide/show: "+j.code+" — keep it safe.":"");
+            const ce=$("premium-code"); if(ce&&j.code)ce.value=j.code; showCount(); return; } }
+        if(st)st.textContent="Payment received — Premium ⭐ is activating. Tap Check my Premium in a few seconds.";
+      } }catch(e){} })();
     window.__tbcForegroundData = () => { showCount(); renderBatches(); updateStats(); };
     
     // ---------- premium layer: countdown, dark mode, guide labels, reveal, copy/share ----------
@@ -1541,7 +1555,7 @@ html { scroll-behavior:smooth; }
 
     var psBtn=document.getElementById('paystack-pay');
     if(psBtn)psBtn.addEventListener('click',async function(){
-      var phone=(document.getElementById('premium-phone')||{}).value||'';
+      var phone=(document.getElementById('premium-phone')||{}).value||''; try{var d=phone.replace(/\D/g,''); if(d.startsWith('0'))d='234'+d.slice(1); else if(d.length===10)d='234'+d; if(/^234[789]\d{9}$/.test(d))localStorage.setItem('bitplug-my-phone','+'+d);}catch(e){}
       var st=document.getElementById('paystack-status');
       if(!phone.trim()){st.textContent='Enter your WhatsApp number above first, then tap Pay.';document.getElementById('premium-phone').focus();return;}
       st.textContent='Opening secure Paystack payment…';
@@ -1563,7 +1577,7 @@ html { scroll-behavior:smooth; }
 </div>
 <script>
 (function adminHeader(){
-  var isOwner=false; try{isOwner=localStorage.getItem("tbc-owner-mode")==="1"||localStorage.getItem("tbc-admin-device")==="1";}catch(e){}
+  var isOwner=!!window.__tbcOwner; try{isOwner=isOwner||localStorage.getItem("tbc-owner-mode")==="1"||localStorage.getItem("tbc-admin-device")==="1"||/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie);}catch(e){}
   if(!isOwner) return; // normal users keep Contact owner, no star
   var a=document.getElementById("header-owner"); if(!a) return;
   a.href="#admin"; a.textContent="⭐ Admin";

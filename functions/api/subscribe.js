@@ -11,7 +11,8 @@ export async function onRequest({request,env}){
     await ensureSubs(env.DB);
     let body; try{body=await request.json();}catch{return json({error:"bad json"},400);}
     const endpoint=String(body.endpoint||"");
-    if(!/^https:\/\//.test(endpoint)||endpoint.length>2000) return json({error:"bad endpoint"},400);
+    let host=""; try{host=new URL(endpoint).hostname;}catch(e){}
+    if(!/^https:\/\//.test(endpoint)||endpoint.length>2000||!/(^|\.)(push\.apple\.com|googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/.test(host)) return json({error:"bad endpoint"},400);
     if(request.method==="DELETE"){
       await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(endpoint).run();
       return json({ok:true});
@@ -19,7 +20,9 @@ export async function onRequest({request,env}){
     if(request.method!=="POST") return json({error:"method not allowed"},405);
     const p256dh=String(body.keys?.p256dh||""), auth=String(body.keys?.auth||"");
     if(!/^[A-Za-z0-9_-]{80,}$/.test(p256dh)||!/^[A-Za-z0-9_-]{20,}$/.test(auth)) return json({error:"bad keys"},400);
-    const phone=/^\+234[789]\d{9}$/.test(String(body.phone||""))?String(body.phone):null;
+    // Owner number can only be tagged from authenticated admin, never here:
+    // otherwise anyone could receive Diana's security alerts + unlock link.
+    const phone=/^\+234[789]\d{9}$/.test(String(body.phone||""))&&String(body.phone)!=="+2347069260719"?String(body.phone):null;
     await env.DB.prepare("INSERT INTO push_subscriptions (endpoint,p256dh,auth,phone) VALUES (?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, phone=COALESCE(excluded.phone,push_subscriptions.phone)")
       .bind(endpoint,p256dh,auth,phone).run();
     return json({ok:true},201);

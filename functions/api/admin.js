@@ -29,6 +29,13 @@ async function checkCode(env,code){code=String(code).trim().toUpperCase();
   if(!row)return false;
   return timingSafe(await sha(row.salt+":"+code),row.hash);
 }
+export async function ensureProofCode(db,phone){
+  const ex=await db.prepare("SELECT code FROM premium_codes WHERE used_by=?").bind(phone).first();
+  if(ex)return ex.code;
+  const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(10))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
+  await db.prepare("INSERT INTO premium_codes (code,used_by) VALUES (?,?)").bind(code,phone).run();
+  return code;
+}
 async function authed(env,request){
   const token=request.headers.get("x-admin-token")||"";
   if(!token)return false;
@@ -63,6 +70,7 @@ export async function onRequest({request,env}){
           :"Wrong PIN. 1 trial left — one more wrong trial locks admin for 24 hours.",triesLeft:f.triesLeft,locked:f.locked},401);
       }
       await clearFails(env,request,"admin",body.deviceId);
+      await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at<datetime('now')").run();
       const token=hex(crypto.getRandomValues(new Uint8Array(32)));
       const exp=new Date(Date.now()+12*3600000).toISOString().slice(0,19).replace("T"," ");
       await env.DB.prepare("INSERT INTO admin_sessions (token_hash,expires_at) VALUES (?,?)").bind(await sha(token),exp).run();
@@ -71,7 +79,7 @@ export async function onRequest({request,env}){
     if(!(await authed(env,request)))return json({error:"login first"},401);
     if(body.action==="list"){
       const {results}=await env.DB.prepare(
-        `SELECT p.phone,p.method,p.hidden,p.activated_at,c.name,c.city,c.gender
+        `SELECT p.phone,p.method,p.hidden,p.activated_at,c.name,c.city,c.gender,(SELECT code FROM premium_codes WHERE used_by=p.phone LIMIT 1) AS proof_code
          FROM premium p LEFT JOIN contacts c ON c.phone=p.phone ORDER BY p.activated_at DESC`).all();
       const codes=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_codes WHERE used_by IS NULL").first();
       const contacts=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts").first();
@@ -86,6 +94,7 @@ export async function onRequest({request,env}){
       if(!phone)return json({error:"bad phone"},400);
       if(body.action==="activate"){
         await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'owner-admin') ON CONFLICT(phone) DO NOTHING").bind(phone).run();
+        await ensureProofCode(env.DB,phone);
         await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
       }else await env.DB.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run();
       return json({ok:true,phone,premium:body.action==="activate"});
@@ -93,8 +102,9 @@ export async function onRequest({request,env}){
     if(body.action==="approve"||body.action==="reject"){
       const phone=normalizePhone(body.phone);
       if(!phone)return json({error:"bad phone"},400);
-      if(body.action==="approve")
+      if(body.action==="approve"){
         await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'owner-approved') ON CONFLICT(phone) DO NOTHING").bind(phone).run();
+        await ensureProofCode(env.DB,phone);}
       await env.DB.prepare("UPDATE premium_requests SET status=?,decided_at=datetime('now') WHERE phone=? AND status='pending'")
         .bind(body.action==="approve"?"approved":"rejected",phone).run();
       const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
@@ -114,7 +124,7 @@ export async function onRequest({request,env}){
       return json({ok:true});
     }
     if(body.action==="make-code"){
-      const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(6))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
+      const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(10))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
       await env.DB.prepare("INSERT INTO premium_codes (code) VALUES (?)").bind(code).run();
       return json({code},201);
     }

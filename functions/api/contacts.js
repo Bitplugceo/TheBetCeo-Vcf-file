@@ -2,6 +2,7 @@
 // Premium (verified phone in premium table): anytime, all-states/whole, priority+verified in list.
 const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
 const OWNER="+2347069260719";
+import {rateLimited} from "./security.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export function normalizePhone(raw){let d=String(raw||"").replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);if(d.startsWith("2340"))d="234"+d.slice(4);else if(!d.startsWith("234")){if(d.length===11&&d[0]==="0")d="234"+d.slice(1);else if(d.length===10)d="234"+d;}return /^234[789]\d{9}$/.test(d)?"+"+d:"";}
 // Drops Mon(1)/Wed(3)/Fri(5) 20:00 Africa/Lagos = 19:00 UTC. Returns {last,next} Dates.
@@ -63,7 +64,7 @@ export async function onRequest(ctx){
         const q=`SELECT contacts.id,contacts.name,contacts.phone,contacts.city,contacts.gender,
           EXISTS(SELECT 1 FROM premium p WHERE p.phone=contacts.phone) AS is_premium
           FROM contacts WHERE ${vis}${gfilter}${state==="all"?"":" AND city=?"}
-          ORDER BY is_premium DESC, contacts.id ASC`;
+          ORDER BY is_premium DESC, contacts.id ASC LIMIT 50000`;
         const binds=[...(cutoff?[cutoff]:[]),...(state==="all"?[]:[state])];
         const {results}=await env.DB.prepare(q).bind(...binds).all();
         const contacts=results.map(c=>({...c,premium:!!c.is_premium,
@@ -73,6 +74,7 @@ export async function onRequest(ctx){
       return json({error:"bad action"},400);
     }
     if(request.method==="POST"){
+      if(await rateLimited(env,request,"register",15,3600)) return json({error:"too many registrations from this connection, try again later"},429);
       let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
       const phone=normalizePhone(body.phone);
       const city=String(body.city||"").trim();

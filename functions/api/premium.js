@@ -5,7 +5,7 @@
 // POST {phone,admin:true} + header x-send-secret=SEND_SECRET -> owner activates after manual proof
 // POST {action:"make-code"} + admin header -> {code} one-time activation code for Diana to give payer
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
-import {securityStatus,recordFail,clearFails} from "./security.js";
+import {securityStatus,recordFail,clearFails,rateLimited} from "./security.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(!env.DB) return json({error:"database not bound yet"},503);
@@ -29,13 +29,14 @@ export async function onRequest({request,env}){
     const admin=env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET;
     if(body.action==="make-code"){
       if(!admin) return json({error:"unauthorized"},401);
-      const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(6))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
+      const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(10))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
       await env.DB.prepare("INSERT INTO premium_codes (code) VALUES (?)").bind(code).run();
       return json({code},201);
     }
     const phone=normalizePhone(body.phone);
     if(!phone) return json({error:"bad phone"},400);
     if(body.action==="request"){ // manual payment proof submission -> pending queue for owner
+      if(await rateLimited(env,request,"premium-request",10,3600)) return json({error:"too many requests, try again later"},429);
       if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
       const ex=await env.DB.prepare("SELECT id FROM premium_requests WHERE phone=? AND status='pending'").bind(phone).first();
       if(!ex) await env.DB.prepare("INSERT INTO premium_requests (phone) VALUES (?)").bind(phone).run();
@@ -71,7 +72,9 @@ export async function onRequest({request,env}){
           return json({error:f.locked?"Wrong activation key. You are banned for 24 hours. The owner has been alerted."
             :"Wrong activation key. ⚠️ 1 trial left — one more wrong key and you will be banned for 24 hours.",triesLeft:f.triesLeft,locked:f.locked},403);
         }
-        await env.DB.prepare("UPDATE premium_codes SET used_by=? WHERE code=?").bind(phone,code).run();
+        const claim=await env.DB.prepare("UPDATE premium_codes SET used_by=? WHERE code=? AND (used_by IS NULL OR used_by=?)").bind(phone,code,phone).run();
+        if(claim.meta&&claim.meta.changes===0){const f=await recordFail(env,request,"activation",body.deviceId,phone);
+          return json({error:"That activation key was already used on another number.",triesLeft:f.triesLeft,locked:f.locked},403);}
       }
     }
     if(!body.admin)await clearFails(env,request,"activation",body.deviceId);

@@ -90,6 +90,7 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
 
 <script>
 const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let token=""; // memory only: password required every open
 const deviceId=(()=>{try{let d=localStorage.getItem("tbc-device-id");if(!d){d=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("tbc-device-id",d);}return d;}catch(e){return "";}})();
 function msg(t,ok){const m=$("msg");m.textContent=t;m.className=ok?"ok":"err";}
@@ -107,7 +108,7 @@ async function loadList(){
   const pend=j.pending||[];
   $("pending-count").hidden=!pend.length; $("pending-count").textContent=pend.length;
   $("pending-list").innerHTML=pend.length?pend.map(r=>
-    `<div class="row"><div><b>${(r.name||"").replace(/</g,"&lt;")||"Payment request"}</b>
+    `<div class="row"><div><b>${esc(r.name)||"Payment request"}</b>
      <small>${r.phone} · ${r.city||""} ${r.gender||""} · ${String(r.created_at||"").slice(0,16)}</small></div>
      <span style="display:flex;gap:6px"><button class="small" data-approve="${r.phone}">Approve ⭐</button>
      <button class="small ghost" data-reject="${r.phone}">Reject</button></span></div>`).join("")
@@ -125,12 +126,12 @@ async function loadList(){
   document.querySelectorAll("[data-lift]").forEach(b=>b.onclick=async()=>{
     const [kind,keyHash]=b.dataset.lift.split("|");await api({action:"lift-ban",kind,keyHash});loadList();});
   $("security-events").innerHTML=(sec.events||[]).slice(0,10).map(e=>
-    `<div class="row"><div><b>${e.kind}</b><small>${String(e.detail||"").replace(/</g,"&lt;")} · ${String(e.created_at||"").slice(0,16)}</small></div></div>`).join("")||'<p class="sub">No events.</p>';
+    `<div class="row"><div><b>${e.kind}</b><small>${esc(e.detail)} · ${String(e.created_at||"").slice(0,16)}</small></div></div>`).join("")||'<p class="sub">No events.</p>';
   $("stat-contacts").textContent=j.totalContacts;
   $("stat-codes").textContent=j.unusedCodes;
   $("list").innerHTML=j.premium.length?j.premium.map(p=>
-    `<div class="row"><div><b>${(p.name||"").replace(/</g,"&lt;")||"Premium member"}</b>
-     <small>${p.phone} · ${p.city||""} · ${p.method||""} · ${String(p.activated_at||"").slice(0,10)}${p.hidden?" · hidden":""}</small></div>
+    `<div class="row"><div><b>${esc(p.name)||"Premium member"}</b>
+     <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")}${p.proof_code?" · proof "+esc(p.proof_code):""} · ${String(p.activated_at||"").slice(0,10)}${p.hidden?" · hidden":""}</small></div>
      <button class="small ghost" data-remove="${p.phone}">Remove</button></div>`).join("")
     :'<p class="sub">No Premium members yet.</p>';
   document.querySelectorAll("[data-remove]").forEach(b=>b.onclick=async()=>{
