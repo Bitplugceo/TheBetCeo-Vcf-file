@@ -57,12 +57,13 @@ assert.match(profile,/\(pr\.verified\?BLUE_BADGE:""\)\+'<span class="name">'/); 
 assert.match(profile,/Share the page to your loved ones/);
 assert.match(profile,/id="share-btn"/);
 assert.match(profile,/\$\("task-link"\)\.hidden=!!j\.premium/); // no task again
-assert.match(profile,/seen\?"Premium ⭐ active forever/); // message only once
+assert.match(profile,/st\.hidden=seen/); // duplicate banner removed, share section kept
+assert.doesNotMatch(profile,/Premium ⭐ active forever · Verified account\. Share/);
 const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 assert.match(html,/Share the page to your loved ones/);
 assert.match(html,/id="share-loved-btn"/);
 assert.doesNotMatch(html,/Diana reviews|Diana is reviewing|Diana verifies|only Diana sees/);
-assert.match(html,/seenOnce\?"Premium ⭐ active forever/);
+assert.doesNotMatch(html,/Premium ⭐ active forever · Verified account/);
 assert.match(profile,/id="signin-form"/);
 assert.match(profile,/\$\("signin-form"\)\.hidden=signedIn/); // form only if not signed in
 assert.match(profile,/id="change-account" hidden>Change account/);

@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#063f3a">
-<title>My Profile 👤 TheBetCeo 📲</title>
+<title>My Profile</title>
 <meta name="apple-mobile-web-app-title" content="TheBetCeo 📲">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" sizes="180x180" href="https://thebetceo-basketball.pages.dev/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://thebetceo-basketball.pages.dev/icons/app-192.png">
 <link rel="manifest" href="manifest.json">
+<script>(function(){var DEFAULT=0.8;function valid(v){v=parseFloat(v);return (isFinite(v)&&v>=0.7&&v<=1.15)?v:null;}function apply(v){document.documentElement.style.setProperty("--tbc-page-size",String(v));window.__tbcPageSize=v;}var chosen=null;try{chosen=valid(localStorage.getItem("tbc-page-size"));}catch(e){}apply(chosen===null?DEFAULT:chosen);window.__tbcSetPageSize=function(v){v=valid(v);if(v===null)return;try{localStorage.setItem("tbc-page-size",String(v));}catch(e){}apply(v);};})();</script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#e7f8ee,#fff 460px);color:#10201c;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
+body{zoom:var(--tbc-page-size,.8);margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#e7f8ee,#fff 460px);color:#10201c;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
 header{position:sticky;top:0;z-index:3;background:linear-gradient(100deg,#043f38,#075e54 55%,#0a7a63);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top)) 6vw 12px;box-shadow:0 10px 30px rgba(4,63,56,.25)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:19px}
 .brand img{width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.35)}
@@ -41,7 +42,7 @@ h1{text-align:center;margin:6px 0 18px;font-size:30px}
 .code{margin-top:14px;background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:13px}
 .code b{font-size:22px;letter-spacing:.04em}
 label{display:block;text-align:left;font-weight:800;margin:18px 0 7px}
-input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-radius:13px}
+input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.8));border:2px solid #d7e3de;border-radius:13px}
 .btn{display:block;width:100%;margin-top:13px;padding:16px;border:0;border-radius:14px;background:linear-gradient(135deg,#1fbf5f,#128c7e);color:#fff;font-size:17px;font-weight:900;text-decoration:none;text-align:center;cursor:pointer}
 .btn.ghost{background:#fff;color:#063f3a;border:2px solid #cdeeda}
 .note{color:#5a6b66;font-size:14px;line-height:1.55;margin-top:14px}
@@ -52,11 +53,17 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
 .celebrate p{font-size:18px;line-height:1.55;margin:0}
 .celebrate .btn{background:#f5c542;color:#063f3a}
 .celebrate .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.65)}
+.settings{text-align:left;margin-top:22px;border-top:2px solid #e2efe7;padding-top:6px}
+.settings h2{font-size:20px;margin:14px 0 4px}
+.zoom-row{display:flex;gap:8px;align-items:center;margin-top:10px}
+.zoom-row button{flex:1;padding:12px;border-radius:12px;border:2px solid #cdeeda;background:#fff;font-weight:900;font-size:15px;cursor:pointer;color:#063f3a}
+#zoom-range{flex:2;accent-color:#0a7a5c;height:36px}
+.gender-prompt{background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:12px;font-weight:800;color:#6b5200;margin-top:12px}
 </style>
 </head>
 <body>
 <header>
-  <div class="brand"><img src="https://thebetceo-basketball.pages.dev/icons/app-192.png" alt=""><div>TheBetCeo 📲<small>MY PROFILE</small></div></div>
+  <div class="brand">My Profile</div>
   <a class="home" href="/">⌂ Home</a>
 </header>
 
@@ -71,9 +78,6 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
 </div>
 
 <main>
-  <div class="kicker">THEBETCEO 📲 ACCOUNT</div>
-  <h1>My Profile 👤</h1>
-
   <section class="card" id="profile-card" aria-live="polite">
     <div class="avatar" id="avatar">👤</div>
     <button type="button" class="photo-btn" id="photo-btn">📷 Add / change picture</button>
@@ -94,10 +98,26 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
       <button type="button" class="btn" id="profile-check">Show my profile 👤</button>
     </div>
     <button type="button" class="photo-btn" id="change-account" hidden>Change account</button>
-    <a class="btn ghost" href="/#download">Download contacts 📲</a>
     <a class="btn ghost" id="task-link" href="/#premium">Premium ⭐ / Earn free by task 🎁</a>
     <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">You are verified — no task again. Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
-    <p class="note">This page checks live every 5 seconds while you wait. The moment TheBetCeo verifies you, you will get the message here — and a push notification if notifications are on.</p>
+    <div class="settings" id="settings">
+      <h2>⚙️ Settings</h2>
+      <label for="zoom-range">Page zoom — <span id="zoom-value">80%</span></label>
+      <div class="zoom-row">
+        <button type="button" id="zoom-small">Smaller</button>
+        <input type="range" id="zoom-range" min="70" max="110" step="5" value="80" aria-label="Page zoom">
+        <button type="button" id="zoom-normal">Normal</button>
+      </div>
+      <div id="gender-prompt" class="gender-prompt" hidden>⚠️ Please add your gender below — so Male / Female downloads work perfectly.</div>
+      <label for="settings-gender">Your gender</label>
+      <select id="settings-gender">
+        <option value="">Select gender</option>
+        <option value="female">Female</option>
+        <option value="male">Male</option>
+      </select>
+      <button type="button" class="btn" id="gender-save">Save gender</button>
+      <p class="note" id="gender-status"></p>
+    </div>
   </section>
 </main>
 
@@ -119,13 +139,16 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
   function storedPhone(){
     try{return normalizePhone(new URLSearchParams(location.search).get("phone")||localStorage.getItem("bitplug-my-phone")||"");}catch(e){return "";}
   }
-  var lastPremium=null,lastStatus=null,polling=false;
+  var lastPremium=null,lastStatus=null,polling=false,verifiedShown=false;
+  function ownPhone(){try{return normalizePhone(localStorage.getItem("bitplug-my-phone")||"");}catch(e){return "";}}
   function showVerified(ph,since){
-    var key=String(since||"verified");
+    // ONLY own saved number, once ever, live transition only (caller checks).
+    if(!ph||ph!==ownPhone()||verifiedShown)return;
     try{
-      if(localStorage.getItem("tbc-verified-seen-"+ph)===key)return;
-      localStorage.setItem("tbc-verified-seen-"+ph,key);
+      if(localStorage.getItem("tbc-verified-seen-"+ph))return;
+      localStorage.setItem("tbc-verified-seen-"+ph,String(since||"verified"));
     }catch(e){}
+    verifiedShown=true;
     $("verified-banner").hidden=false;
   }
   $("verified-close").addEventListener("click",function(){$("verified-banner").hidden=true;});
@@ -152,24 +175,26 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
       '<div class="row"><span>Gender</span><b>'+esc(pr.gender||"—")+'</b></div>'+
       '<div class="row"><span>Premium ⭐</span><b>'+(pr.premium?"Active forever":"Not active")+'</b></div>'+
       '<div class="row"><span>Verified badge</span><b>'+(pr.verified?"Blue badge ON":"OFF")+'</b></div>'+
-      '<div class="row"><span>Task status</span><b>'+esc(taskText)+'</b></div>'+
+
       (pr.premium?'<div class="row"><span>How you got it</span><b>'+esc(method)+'</b></div>':"")+
       (pr.since?'<div class="row"><span>Verified since</span><b>'+esc(String(pr.since).slice(0,10))+'</b></div>':"");
+    var gs=$("settings-gender");if(gs&&document.activeElement!==gs)gs.value=(pr.gender==="male"||pr.gender==="female")?pr.gender:"";
+    var gp=$("gender-prompt");if(gp)gp.hidden=!(signedIn&&!pr.gender);
     var st=$("profile-status");
     $("share-box").hidden=!j.premium;
     $("task-link").hidden=!!j.premium;
     if(j.premium){
       st.className="status";
-      var seen=false;try{seen=localStorage.getItem("tbc-verified-seen-"+ph)===String(pr.since||"verified");}catch(e){}
-      st.textContent=seen?"Premium ⭐ active forever · Verified account. Share the page to your loved ones ❤️":
-        (j.message||"🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female.");
-    }else if(j.status==="pending"){
+      var seen=false;try{seen=!!localStorage.getItem("tbc-verified-seen-"+ph);}catch(e){}
+      st.hidden=seen; // no duplicate banner — share section below covers it
+      st.textContent=seen?"":(j.message||"🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female.");
+    }else if(j.status==="pending"){st.hidden=false;
       st.className="status wait";
       st.textContent="⏳ Proof received — TheBetCeo is reviewing it. Keep this page open: the moment you are verified, the message will show here.";
-    }else if(j.status==="rejected"){
+    }else if(j.status==="rejected"){st.hidden=false;
       st.className="status bad";
       st.textContent="❌ Task not approved yet — post again, record clearly, and upload again from the Premium section.";
-    }else{
+    }else{st.hidden=false;
       st.className="status wait";
       st.textContent="Free account. Pay ₦1,000 once for Premium ⭐ forever — or earn it FREE by task in the Premium section.";
     }
@@ -212,9 +237,7 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
       try{localStorage.setItem("bitplug-premium",j.premium?"1":"0");}catch(e){}
       if(j.premium){
         var since=(j.profile&&j.profile.since)||"verified";
-        var sinceMs=Date.parse(String(since).replace(" ","T")+"Z");
-        var recent=!sinceMs||(Date.now()-sinceMs<30*24*3600000);
-        if(wasPremium===false||recent)showVerified(ph,since);
+        if(wasPremium===false)showVerified(ph,since); // live moment only, never first load
       }
     }catch(e){
       $("profile-status").className="status bad";
@@ -273,6 +296,27 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
     var data={title:"TheBetCeo 📲",text:"Get more WhatsApp status views 🔥 Save contacts free here 👉",url:"https://thebetceo-vcf-file.pages.dev"};
     try{if(navigator.share)await navigator.share(data);
       else{await navigator.clipboard.writeText(data.text+" "+data.url);$("share-btn").textContent="Link copied ✅ Share it";}}catch(e){}
+  });
+  // ---- Settings: page zoom (stored) + gender (stored in D1) ----
+  function syncZoom(){var v=window.__tbcPageSize||0.8;$("zoom-range").value=Math.round(v*100);$("zoom-value").textContent=Math.round(v*100)+"%";}
+  $("zoom-range").addEventListener("input",function(){window.__tbcSetPageSize(Number(this.value)/100);syncZoom();});
+  $("zoom-small").addEventListener("click",function(){window.__tbcSetPageSize(0.8);syncZoom();});
+  $("zoom-normal").addEventListener("click",function(){window.__tbcSetPageSize(1);syncZoom();});
+  syncZoom();
+  $("gender-save").addEventListener("click",async function(){
+    var ph=normalizePhone($("profile-phone").value)||storedPhone();
+    var g=$("settings-gender").value,st=$("gender-status");
+    if(!ph){st.textContent="Enter your WhatsApp number first.";$("profile-phone").focus();return;}
+    if(g!=="male"&&g!=="female"){st.textContent="Select Female or Male first.";return;}
+    st.textContent="Saving… ⏳";
+    try{
+      var r=await fetch("/api/contacts",{method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({action:"set-gender",phone:ph,gender:g})});
+      var j=await r.json().catch(function(){return{};});
+      if(!r.ok)throw new Error(j.error||"save");
+      st.textContent="Gender saved ✅ Male / Female downloads will find you perfectly.";
+      $("gender-prompt").hidden=true;lastPremium=null;load();
+    }catch(e){st.textContent="Could not save gender. Check connection and try again.";}
   });
   var initial=storedPhone();if(initial){$("profile-phone").value=initial;$("signin-form").hidden=true;$("change-account").hidden=false;}
   load();

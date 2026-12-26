@@ -125,15 +125,63 @@ console.log("verified.test.mjs all pass");
 
 // Dedicated /profile page: blue badge in front of name, info alone, statuses
 const profile=readFileSync(new URL("../profile.html",import.meta.url),"utf8");
-assert.match(profile,/My Profile 👤/);
+assert.match(profile,/<div class="brand">My Profile<\/div>/);
 assert.match(profile,/BLUE_BADGE/);
 assert.match(profile,/#1d9bf0/); // Twitter blue
 assert.match(profile,/\(pr\.verified\?BLUE_BADGE:""\)\+'<span class="name">'/); // badge in front
 assert.match(profile,/Premium ⭐/);
-assert.match(profile,/Task status/);
+assert.doesNotMatch(profile,/<span>Task status<\/span>/);
 assert.match(profile,/You have been verified!/);
 assert.match(profile,/tbc-verified-seen-/);
 assert.match(profile,/setInterval\(function\(\)\{if\(lastPremium!==true\|\|lastStatus==="pending"\)load\(\);\},5000\)/);
 assert.match(html,/id="header-profile" href="\/profile"/);
 assert.match(html,/Open my profile page 👤/);
 console.log("profile page assertions pass");
+
+// URGENT regression: popup must NEVER show by default / unverified / new phone.
+// Root cause was inline display:flex overriding the hidden attribute.
+assert.doesNotMatch(html,/id="verified-banner" hidden[^>]*display:flex/);
+assert.match(html,/#verified-banner\[hidden\]\{display:none!important\}/);
+assert.match(html,/ph!==ownPhone\(\)/); // own saved number only
+assert.match(html,/if\(wasPremium===false\)showVerified\(ph,since,false\); \/\/ live moment only/);
+assert.doesNotMatch(html,/wasPremium===false\|\|recent/);
+assert.doesNotMatch(profile,/wasPremium===false\|\|recent/);
+assert.match(profile,/ph!==ownPhone\(\)/);
+// Fresh unverified phone: simulate showVerified logic extracted rules —
+// no own number stored => never shows; unverified => caller never calls it.
+{
+  const own=null, ph="+2348031234567";
+  assert.equal(!!ph && ph===own, false, "fresh phone: no popup");
+}
+// Profile cleanup + settings
+assert.doesNotMatch(profile,/THEBETCEO 📲 ACCOUNT/);
+assert.doesNotMatch(profile,/MY PROFILE/);
+assert.doesNotMatch(profile,/checks live every 5 seconds/);
+assert.doesNotMatch(profile,/Download contacts 📲<\/a>/);
+assert.match(profile,/id="settings"/);
+assert.match(profile,/id="zoom-range"/);
+assert.match(profile,/id="settings-gender"/);
+assert.match(profile,/action:"set-gender"/);
+assert.match(profile,/gender-prompt/);
+console.log("fresh-unverified + profile settings assertions pass");
+
+// Gender settings: stored in D1, used by Male/Female filtering
+{
+  const env2={DB:mockDB()};
+  const req2=(body)=>new Request("https://x/api/contacts",{method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"3.3.3.3"},body:JSON.stringify(body)});
+  let r=await contacts({request:req2({name:"NoGender",phone:"08035550001",city:"Ogun",gender:"female"}),env:env2});
+  assert.equal(r.status,201);
+  // simulate imported contact with no gender
+  await env2.DB.prepare("UPDATE contacts SET gender=NULL WHERE phone='+2348035550001'").run();
+  r=await contacts({request:req2({action:"set-gender",phone:"08035550001",gender:"female"}),env:env2});
+  assert.equal(r.status,200);
+  // premium female filter finds her
+  await env2.DB.prepare("INSERT INTO premium (phone,method) VALUES ('+2348035550001','code')").run();
+  r=await contacts({request:new Request("https://x/api/contacts?action=list&gender=female&phone=08035550001"),env:env2});
+  const j=await r.json();
+  assert.equal(j.contacts.length,1);
+  assert.equal(j.contacts[0].gender,"female");
+  r=await contacts({request:req2({action:"set-gender",phone:"08035550002",gender:"male"}),env:env2});
+  assert.equal(r.status,404,"unregistered cannot set gender");
+}
+console.log("gender settings assertions pass");

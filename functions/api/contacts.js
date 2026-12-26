@@ -87,6 +87,14 @@ export async function onRequest(ctx){
       if(await rateLimited(env,request,"register",15,3600)) return json({error:"too many registrations from this connection, try again later"},429);
       let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
       const phone=normalizePhone(body.phone);
+      if(body.action==="set-gender"){ // Settings: store gender in D1 for Male/Female filtering
+        const gender=String(body.gender||"").toLowerCase();
+        if(!phone) return json({error:"bad phone"},400);
+        if(!["male","female"].includes(gender)) return json({error:"bad gender"},400);
+        const r=await env.DB.prepare("UPDATE contacts SET gender=? WHERE phone=?").bind(gender,phone).run();
+        if(!r.meta?.changes) return json({error:"number not registered yet — save your contact first"},404);
+        return json({ok:true,gender});
+      }
       const city=String(body.city||"").trim();
       let name=String(body.name||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,80);
       if(!phone) return json({error:"bad phone"},400);
