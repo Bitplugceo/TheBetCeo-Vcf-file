@@ -39,3 +39,5 @@ Price and drop schedule are controlled live from Admin → Settings
 (2026-12-26): Premium ₦1,000 one-time; free drop Mon/Wed/Fri 8pm Lagos.
 If Settings has been changed since, the live site follows Settings,
 not these defaults — quote the price/schedule shown on the site.
+
+Launch: Sunday 2026-12-27 8pm Lagos.
