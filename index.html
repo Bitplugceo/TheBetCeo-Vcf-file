@@ -266,6 +266,8 @@ html { scroll-behavior:smooth; }
     .setup-row .btn{min-height:52px}
     .setup-resume{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:20;border:0;border-radius:999px;padding:14px 18px;background:linear-gradient(135deg,#064e45,#128c7e);color:#fff;font:inherit;font-weight:800;box-shadow:0 18px 40px rgba(4,63,56,.4);cursor:pointer;display:none}
     .setup-resume.show{display:block}
+    .install-highlight{outline:4px solid #ff3b30!important;outline-offset:4px;border-radius:20px;animation:installPulse 1s ease-in-out 4}
+    @keyframes installPulse{50%{outline-color:#d4af37;transform:scale(1.02)}}
   </style>
 </head>
 <body>
@@ -1153,8 +1155,7 @@ html { scroll-behavior:smooth; }
     function maybeShowInstall(tries) {
       tries = tries || 0;
       if (installStandalone()) return;
-      const later = Number(store.get("bitplug-install-later") || 0);
-      if (later && Date.now() - later < 7 * 24 * 60 * 60 * 1000) return;
+      // Diana: install prompt is FIRST on website load, every time until installed.
       // Never stack over another modal/page: result notice, file page, picture viewer.
       if ($("overlay").classList.contains("show") || $("filebox").classList.contains("show") || $("viewer").classList.contains("show")) {
         if (tries < 10) { const rt = setTimeout(() => maybeShowInstall(tries + 1), 3000); if (rt && rt.unref) rt.unref(); }
@@ -1180,12 +1181,17 @@ html { scroll-behavior:smooth; }
       // iPhone (and Android without a real prompt): open Diana's Share/Home Screen guide.
       hideInstall(true);
       store.set("bitplug-setup-pending", "1");
-      setOS(/Android/i.test(navigator.userAgent) ? "android" : "iphone");
+      const os = /Android/i.test(navigator.userAgent) ? "android" : "iphone";
+      setOS(os);
       const d = $("app-details"); if (d) d.open = true;
-      const t = $("app-guide"); if (t) t.scrollIntoView({ behavior: "smooth" });
+      // Apple blocks websites from auto-opening Add to Home Screen.
+      // Closest possible: open Diana's 3-picture guide immediately, Share highlighted.
+      const first = document.querySelector(os === "iphone" ? "#app-iphone .shots figure" : "#app-android .shots figure");
+      if (first) { first.classList.add("install-highlight"); first.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      else { const t = $("app-guide"); if (t) t.scrollIntoView({ behavior: "smooth" }); }
     });
     maybeStartSetup();
-    const installTimer = setTimeout(() => maybeShowInstall(0), 900); if (installTimer && installTimer.unref) installTimer.unref();
+    const installTimer = setTimeout(() => maybeShowInstall(0), 250); if (installTimer && installTimer.unref) installTimer.unref();
 
     showCount();
     renderBatches();
