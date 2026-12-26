@@ -171,6 +171,24 @@ html { scroll-behavior:smooth; }
     .install-actions { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
     .install-actions .btn { min-height:54px; font-size:17px; }
     .install-note { color:var(--muted); line-height:1.5; margin-top:16px; font-size:15px; }
+    /* iPhone Install pop-up guide: Diana's 3 real screenshots, one at a time */
+    .iphone-install-backdrop{position:fixed;inset:0;z-index:20;background:rgba(7,30,26,.72);display:none;align-items:center;justify-content:center;padding:14px;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+    .iphone-install-backdrop.show{display:flex}
+    .iphone-install{width:min(430px,100%);max-height:94dvh;overflow:auto;background:#fff;border-radius:28px;box-shadow:0 22px 60px rgba(0,0,0,.35);animation:installUp .28s ease-out;padding:20px 20px 22px;position:relative}
+    .iphone-install h3{font-size:26px;line-height:1.1;margin:4px 44px 6px 0}
+    .iphone-install-count{color:var(--muted);font-weight:700;font-size:14px}
+    .iphone-install-instruction{font-size:19px;line-height:1.4;margin:8px 0 14px}
+    .iphone-install-shot{position:relative;border:4px solid #ff3b30;border-radius:22px;overflow:hidden;background:#f2f7f4;animation:installPulse 1s ease-in-out 3}
+    .iphone-install-shot img{display:block;width:100%;max-height:52dvh;object-fit:contain}
+    .iphone-install-arrow{position:absolute;top:10px;right:10px;background:#ff3b30;color:#fff;font-weight:800;border-radius:999px;padding:8px 12px;box-shadow:0 8px 22px rgba(0,0,0,.28);animation:iphoneArrowBounce .8s ease-in-out infinite alternate}
+    @keyframes iphoneArrowBounce{from{transform:translateY(0)}to{transform:translateY(6px)}}
+    .iphone-install-dots{display:flex;gap:8px;justify-content:center;margin:16px 0}
+    .iphone-install-dots i{width:10px;height:10px;border-radius:50%;background:#cfe3d8;display:block}
+    .iphone-install-dots i.on{background:#128c4b;transform:scale(1.25)}
+    .iphone-install-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:12px}
+    .iphone-install-actions .btn{min-height:54px;font-size:17px}
+    .iphone-install-actions .btn:disabled{opacity:.45}
+    body.dark .iphone-install{background:#12241f;color:#eef7f2}
     @media (max-width:520px) { .hero-ctas { grid-template-columns:1fr; } .stat b { font-size:20px; } .install-actions { grid-template-columns:1fr 1fr; } }
 
     /* ===== PREMIUM IDENTITY LAYER — unique TheBetCeo, guides/design kept ===== */
@@ -548,6 +566,26 @@ html { scroll-behavior:smooth; }
           <button type="button" class="btn ghost" id="install-later">Maybe later</button>
         </div>
         <p class="install-note" id="install-note">On iPhone, open Share and choose Add to Home Screen.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- iPhone Install pop-up guide: Diana's 3 real full screenshots, one at a time -->
+  <div class="iphone-install-backdrop" id="iphone-install" role="dialog" aria-modal="true" aria-labelledby="iphone-install-title">
+    <div class="iphone-install">
+      <button type="button" class="install-x" id="iphone-install-close" aria-label="Close iPhone install guide">×</button>
+      <div class="kicker">THEBETCEO 📲 · IPHONE</div>
+      <h3 id="iphone-install-title">Install the app</h3>
+      <div class="iphone-install-count" id="iphone-install-count">Step 1 of 3</div>
+      <p class="iphone-install-instruction" id="iphone-install-instruction">Tap <b>Share</b> ⬆️</p>
+      <div class="iphone-install-shot">
+        <img id="iphone-install-img" alt="1. Tap Share">
+        <span class="iphone-install-arrow" id="iphone-install-arrow">👇 Tap here</span>
+      </div>
+      <div class="iphone-install-dots" id="iphone-install-dots" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+      <div class="iphone-install-actions">
+        <button type="button" class="btn ghost" id="iphone-install-back">Back</button>
+        <button type="button" class="btn" id="iphone-install-next">Next</button>
       </div>
     </div>
   </div>
@@ -1157,20 +1195,54 @@ html { scroll-behavior:smooth; }
       const seenAt = Number(store.get("bitplug-install-later"));
       return Number.isFinite(seenAt) && seenAt > 0 && (Date.now() - seenAt) < INSTALL_SEEN_MS;
     }
+    // iPhone Install pop-up guide — reuses Diana's 3 real full screenshots from #app-iphone
+    const IPHONE_INSTALL_STEPS = [
+      { title: "1. Tap Share", html: "Tap <b>Share</b> ⬆️ — the square with the arrow pointing up.", arrow: "👇 Tap Share" },
+      { title: "2. Tap Add to Home Screen", html: "Scroll down and tap <b>Add to Home Screen</b>.", arrow: "👇 Tap this" },
+      { title: "3. Tap Add", html: "Keep <b>Open as Web App</b> on, then tap <b>Add</b> ✅ at the top right.", arrow: "👆 Tap Add" }
+    ];
+    let iphoneInstallStep = 0;
+    function renderIphoneInstallGuide() {
+      const step = IPHONE_INSTALL_STEPS[iphoneInstallStep];
+      const shots = document.querySelectorAll("#app-iphone .shots figure img");
+      const img = $("iphone-install-img");
+      if (shots[iphoneInstallStep] && shots[iphoneInstallStep].src) img.src = shots[iphoneInstallStep].src;
+      img.alt = step.title;
+      $("iphone-install-count").textContent = "Step " + (iphoneInstallStep + 1) + " of 3";
+      $("iphone-install-instruction").innerHTML = step.html;
+      $("iphone-install-arrow").textContent = step.arrow;
+      $("iphone-install-back").disabled = iphoneInstallStep === 0;
+      $("iphone-install-next").textContent = iphoneInstallStep === 2 ? "Done ✅" : "Next";
+      document.querySelectorAll("#iphone-install-dots i").forEach((d, i) => d.classList.toggle("on", i === iphoneInstallStep));
+    }
+    function openIphoneInstallGuide() {
+      iphoneInstallStep = 0;
+      setOS("iphone");
+      renderIphoneInstallGuide();
+      $("iphone-install").classList.add("show");
+    }
+    function closeIphoneInstallGuide() { $("iphone-install").classList.remove("show"); }
+    $("iphone-install-close").addEventListener("click", closeIphoneInstallGuide);
+    $("iphone-install").addEventListener("click", (e) => { if (e.target === $("iphone-install")) closeIphoneInstallGuide(); });
+    $("iphone-install-back").addEventListener("click", () => { if (iphoneInstallStep > 0) { iphoneInstallStep--; renderIphoneInstallGuide(); } });
+    $("iphone-install-next").addEventListener("click", () => {
+      if (iphoneInstallStep >= 2) { closeIphoneInstallGuide(); return; }
+      iphoneInstallStep++; renderIphoneInstallGuide();
+    });
     function maybeShowInstall(tries) {
       tries = tries || 0;
       if (installStandalone()) return; // never in the installed app
       if (installSeenRecently()) return; // Maybe later / X / Install guide already seen in this browser
       // Diana: install prompt is FIRST on website load, once per new browser.
       // Never stack over another modal/page: result notice, file page, picture viewer.
-      if ($("overlay").classList.contains("show") || $("filebox").classList.contains("show") || $("viewer").classList.contains("show")) {
+      if ($("overlay").classList.contains("show") || $("filebox").classList.contains("show") || $("viewer").classList.contains("show") || $("iphone-install").classList.contains("show")) {
         if (tries < 10) { const rt = setTimeout(() => maybeShowInstall(tries + 1), 3000); if (rt && rt.unref) rt.unref(); }
         return;
       }
       const isAndroid = /Android/i.test(navigator.userAgent);
       $("install-note").textContent = isAndroid
         ? "Tap Install. If your phone does not show an install box, we will open the picture guide."
-        : "On iPhone, open Share and choose Add to Home Screen. Tap Install and we will show you the pictures.";
+        : "Tap Install and we will guide you step by step with pictures: Share → Add to Home Screen → Add.";
       $("install-sheet").classList.add("show");
     }
     $("install-close").addEventListener("click", () => hideInstall(true));
@@ -1184,14 +1256,15 @@ html { scroll-behavior:smooth; }
         try { await promptEvent.prompt(); const choice = await promptEvent.userChoice; if (choice && choice.outcome === "accepted") { store.set("bitplug-install-later", String(Date.now())); store.set("bitplug-setup-pending", "1"); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); } else store.set("bitplug-install-later", String(Date.now())); } catch (e) { store.set("bitplug-install-later", String(Date.now())); }
         return;
       }
-      // iPhone (and Android without a real prompt): open Diana's Share/Home Screen guide.
       hideInstall(true);
       store.set("bitplug-setup-pending", "1");
+      // Diana: iPhone Install immediately pops up her 3-picture guide, one step at a time.
+      // Apple blocks websites from auto-opening Add to Home Screen, so this guides each tap.
+      if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) { openIphoneInstallGuide(); return; }
+      // Android without a real prompt (and other browsers): open the picture guide.
       const os = /Android/i.test(navigator.userAgent) ? "android" : "iphone";
       setOS(os);
       const d = $("app-details"); if (d) d.open = true;
-      // Apple blocks websites from auto-opening Add to Home Screen.
-      // Closest possible: open Diana's 3-picture guide immediately, Share highlighted.
       const first = document.querySelector(os === "iphone" ? "#app-iphone .shots figure" : "#app-android .shots figure");
       if (first) { first.classList.add("install-highlight"); first.scrollIntoView({ behavior: "smooth", block: "center" }); }
       else { const t = $("app-guide"); if (t) t.scrollIntoView({ behavior: "smooth" }); }
