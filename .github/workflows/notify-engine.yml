@@ -25,9 +25,8 @@ jobs:
             echo "::error::PUSH_SEND_SECRET secret is not set."
             exit 1
           fi
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --max-time 60 --connect-timeout 10 --retry 3 --retry-delay 5 --retry-all-errors \
             --proto '=https' --tlsv1.2 \
-            --connect-timeout 10 --max-time 60 \
             -X POST https://thebetceo-vcf-file.pages.dev/api/notify-cron \
             -H "Content-Type: application/json" \
             -H "x-send-secret: ${PUSH_SEND_SECRET}" \
