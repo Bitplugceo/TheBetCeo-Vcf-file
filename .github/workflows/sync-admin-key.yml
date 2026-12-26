@@ -1,6 +1,19 @@
 name: Sync ADMIN_KEY to Cloudflare Pages
 
-# Manual only: run this from the Actions tab after rotating ADMIN_KEY in GitHub.
+# ROTATION PROCEDURE (ADMIN_KEY / admin PIN):
+#   1. Generate a new admin PIN and store it in your password manager.
+#   2. Update the ADMIN_KEY repository secret
+#      (Settings > Secrets and variables > Actions).
+#   3. Run this workflow manually from the Actions tab
+#      (Sync ADMIN_KEY to Cloudflare Pages > Run workflow).
+#   4. Wait for it to succeed, including the "Redeploy verified" step,
+#      then confirm the new PIN logs in. The old PIN stops working once
+#      the redeploy finishes.
+# Preview deployments never receive the production PIN: they are given a
+# random dummy value instead, so preview admin access stays disabled.
+# Rollback: restore the previous ADMIN_KEY value in the GitHub secret and
+# re-run this workflow.
+#
 # Required repository secrets (Settings > Secrets and variables > Actions):
 #   - ADMIN_KEY
 #   - CLOUDFLARE_API_TOKEN (API token with Account > Cloudflare Pages > Edit)
@@ -36,30 +49,126 @@ jobs:
           if [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then echo "::error::CLOUDFLARE_ACCOUNT_ID (or ACCOUNT_ID) secret is not set."; missing=1; fi
           exit "${missing}"
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Sync ADMIN_KEY to Cloudflare Pages (production)
+      - name: Sync ADMIN_KEY to production, isolate preview, redeploy
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          printf '%s' "${ADMIN_KEY}" | npx --yes wrangler@4 pages secret put ADMIN_KEY --project-name "${CLOUDFLARE_PAGES_PROJECT}"
+          python3 - <<'PY'
+          import copy
+          import json
+          import os
+          import secrets
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
 
-      - name: Verify ADMIN_KEY is listed (name only)
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          output="$(npx --yes wrangler@4 pages secret list --project-name "${CLOUDFLARE_PAGES_PROJECT}")"
-          if printf '%s' "${output}" | grep -q 'ADMIN_KEY'; then
-            echo "ADMIN_KEY is present on the Cloudflare Pages project."
-          else
-            echo "::error::ADMIN_KEY was not found after sync."
-            exit 1
-          fi
+          admin_key = os.environ["ADMIN_KEY"]
+          token = os.environ["CLOUDFLARE_API_TOKEN"]
+          account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          project = os.environ["CLOUDFLARE_PAGES_PROJECT"]
+          base = f"https://api.cloudflare.com/client/v4/accounts/{account}/pages/projects/{project}"
+
+          def api(method, url, payload=None):
+              data = json.dumps(payload).encode() if payload is not None else None
+              req = urllib.request.Request(
+                  url,
+                  data=data,
+                  method=method,
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Content-Type": "application/json",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as resp:
+                      body = json.load(resp)
+              except urllib.error.HTTPError as err:
+                  detail = err.read().decode("utf-8", "replace")[:500]
+                  print(f"::error::Cloudflare API {method} failed with HTTP {err.code}: {detail}")
+                  sys.exit(1)
+              except urllib.error.URLError as err:
+                  print(f"::error::Cloudflare API {method} request failed: {err.reason}")
+                  sys.exit(1)
+              if not body.get("success"):
+                  print(f"::error::Cloudflare API {method} was not successful: {body.get('errors')}")
+                  sys.exit(1)
+              return body.get("result")
+
+          def env_names(configs, environment):
+              config = configs.get(environment) or {}
+              return set((config.get("env_vars") or {}).keys())
+
+          project_data = api("GET", base)
+          configs = project_data.get("deployment_configs") or {}
+          expected = {
+              environment: env_names(configs, environment) | {"ADMIN_KEY"}
+              for environment in ("production", "preview")
+          }
+          production_config = copy.deepcopy(configs.get("production") or {})
+          preview_config = copy.deepcopy(configs.get("preview") or {})
+          production_env = dict(production_config.pop("env_vars", None) or {})
+          production_env.pop("ADMIN_KEY", None)
+          preview_env = dict(preview_config.pop("env_vars", None) or {})
+          preview_env.pop("ADMIN_KEY", None)
+
+          preview_dummy="preview-disabled-"+secrets.token_hex(16)
+          payload = {
+              "deployment_configs": {
+                  "production": {
+                      "env_vars": {
+                          "ADMIN_KEY": {"type": "secret_text", "value": admin_key},
+                          **production_env,
+                      },
+                      **production_config,
+                  },
+                  "preview":{"env_vars":{"ADMIN_KEY":{"type":"secret_text","value":preview_dummy},**preview_env},**preview_config},
+              }
+          }
+          api("PATCH", base, payload)
+
+          updated = api("GET", base)
+          updated_configs = updated.get("deployment_configs") or {}
+          lost = {
+              environment: sorted(expected[environment] - env_names(updated_configs, environment))
+              for environment in ("production", "preview")
+          }
+          if lost["production"] or lost["preview"]:
+              print(f"::error::env vars lost in sync: {lost}")
+              sys.exit(1)
+          print("ADMIN_KEY synced to production; preview isolated with a dummy value.")
+          print("All pre-existing env vars are still present.")
+
+          deployments = api("GET", f"{base}/deployments?per_page=25") or []
+          latest = next(
+              (d for d in deployments if d.get("environment") == "production"),
+              None,
+          )
+          if not latest:
+              print("::error::No production deployment found to redeploy.")
+              sys.exit(1)
+          redeploy = api("POST", f"{base}/deployments/{latest['id']}/retry")
+          redeploy_id = (redeploy or {}).get("id")
+          if not redeploy_id:
+              print("::error::Redeploy did not return a deployment id.")
+              sys.exit(1)
+
+          deadline = time.time() + 300
+          while time.time() < deadline:
+              deployment = api("GET", f"{base}/deployments/{redeploy_id}") or {}
+              stages = deployment.get("stages") or []
+              failed = [s for s in stages if s.get("status") in ("failure", "canceled", "cancelled")]
+              if failed:
+                  print(f"::error::Redeploy stage failed: {failed[-1].get('name')}")
+                  sys.exit(1)
+              if stages and stages[-1].get("name") == "deploy" and stages[-1].get("status") == "success":
+                  print(f"Redeploy verified: deployment {redeploy_id} deployed successfully.")
+                  break
+              time.sleep(10)
+          else:
+              print("::error::Redeploy was not verified within 300 seconds.")
+              sys.exit(1)
+          PY
