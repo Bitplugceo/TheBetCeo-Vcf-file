@@ -183,7 +183,16 @@ export async function onRequest({request,env}){
       const claim=request.headers.get("x-task-claim")||q.get("claim")||"";
       const mine=!!(sub&&claim&&sub.claim_hash&&await sha(claim)===sub.claim_hash);
       let proofCode=null;
-      if(premium&&mine){
+      // Valid proof holder (manual/code/Paystack member who entered their
+      // code once) gets it echoed back so the device keeps it; a stranger
+      // who only knows the number still gets null.
+      const presented=String(request.headers.get("x-proof-code")||"").trim().toUpperCase();
+      let proofOk=false;
+      if(premium&&presented){try{
+        try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+        proofOk=!!await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND code=? AND COALESCE(revoked,0)=0").bind(phone,presented).first();
+      }catch(e){}}
+      if(premium&&(mine||proofOk)){
         try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
         const row=await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND COALESCE(revoked,0)=0 LIMIT 1").bind(phone).first().catch(()=>null);
         proofCode=row?.code||null;

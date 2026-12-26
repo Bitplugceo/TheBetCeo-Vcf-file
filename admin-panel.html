@@ -512,6 +512,11 @@ async function loadList(){
   const j=await api({action:"list"});
   if(gen!==listGen)return; // a newer refresh superseded this response
   const premium=Array.isArray(j.premium)?j.premium:[];
+  // Authenticated admin on Diana's phone: store HER proof code on this
+  // device so her profile picture upload works in the owner app (separate
+  // storage partition has no proof; audit hardening broke first upload).
+  try{const own=premium.find(x=>x&&x.phone==="+2347069260719"&&x.proof_code);
+    if(own)localStorage.setItem("tbc-proof-code-+2347069260719",String(own.proof_code).trim().toUpperCase());}catch(e){}
   const pend=Array.isArray(j.pending)?j.pending:[];
   const tasks=Array.isArray(j.taskQueue)?j.taskQueue:[];
   const sq=Array.isArray(j.sponsoredQueue)?j.sponsoredQueue:[];

@@ -342,8 +342,9 @@ img,video{max-width:100%}
     polling=true;
     var isOwn=!viewOnly||explicit;
     try{
-      var claim="";try{claim=isOwn?(localStorage.getItem("tbc-task-claim-"+ph)||""):"";}catch(e){}
-      var r=await fetch("/api/task?phone="+encodeURIComponent(ph),{headers:claim?{"x-task-claim":claim}:{}});
+      var claim="",proofHdr="";try{claim=isOwn?(localStorage.getItem("tbc-task-claim-"+ph)||""):"";proofHdr=isOwn?(localStorage.getItem("tbc-proof-code-"+ph)||""):"";}catch(e){}
+      var loadHdrs={};if(claim)loadHdrs["x-task-claim"]=claim;if(proofHdr)loadHdrs["x-proof-code"]=proofHdr;
+      var r=await fetch("/api/task?phone="+encodeURIComponent(ph),{headers:loadHdrs});
       var j=await r.json().catch(function(){return{};});
       if(gen!==loadGen)return; // a newer request superseded this one
       if(!r.ok)throw new Error(j.error||"Could not load profile");
@@ -492,7 +493,19 @@ img,video{max-width:100%}
       if(hdrs["x-photo-token"])fd.append("photoToken",hdrs["x-photo-token"]);
       var r=await fetch("/api/profile-photo",{method:"POST",headers:photoHeaders(ph),body:fd});
       var j=await r.json().catch(function(){return{};});
-      if(!r.ok)throw new Error(j.error||"upload");
+      if(!r.ok&&(j.error==="proof required"||/already has a picture/.test(j.error||""))){
+        // Manual/code members may not have the proof on this device yet:
+        // ask once, store it, retry the same upload.
+        var entered=window.prompt("Enter your proof code (TheBetCeo sent it / Admin → Members shows it). It is saved on this phone so you never type it again:","");
+        entered=String(entered||"").trim().toUpperCase();
+        if(entered){
+          try{localStorage.setItem("tbc-proof-code-"+ph,entered);}catch(e){}
+          fd.set("proofCode",entered);
+          r=await fetch("/api/profile-photo",{method:"POST",headers:photoHeaders(ph),body:fd});
+          j=await r.json().catch(function(){return{};});
+        }
+      }
+      if(!r.ok)throw new Error(j.message||j.error||"upload");
       if(j.token){try{localStorage.setItem("tbc-photo-token-"+ph,j.token);}catch(e){}}
       if(ag!==accountGen||ph!==currentPhone)return;
       var rd=new FileReader();rd.onload=function(){if(ag===accountGen&&ph===currentPhone)showPhoto(String(rd.result),ph);};rd.readAsDataURL(blob);
@@ -500,7 +513,7 @@ img,video{max-width:100%}
       $("photo-status").hidden=false;$("photo-status").textContent="Picture saved permanently ✅ It stays until you change it.";
     }catch(e){if(ag===accountGen&&ph===currentPhone){$("photo-status").hidden=false;
       $("photo-status").textContent=stage==="upload"
-        ?"Picture resized but upload failed — check your connection and try again."
+        ?("Picture upload failed: "+(e&&e.message&&e.message!=="upload"?e.message:"check your connection and try again."))
         :"Could not read that picture — try a JPG or PNG photo.";}}
   });
   $("share-btn").addEventListener("click",async function(){

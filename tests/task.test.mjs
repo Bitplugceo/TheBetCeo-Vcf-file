@@ -131,4 +131,13 @@ assert.strictEqual(r.status,201);
   assert.strictEqual(j2.profile.registered,false,"unregistered profile flagged");
   assert.strictEqual(j2.premium,false,"upload alone grants no premium");
 }
+// Regression (Diana picture upload): valid proof holder gets code echoed,
+// so manual/owner-approved members keep it on device; stranger still null.
+{
+  const code=env.DB._db.prepare("SELECT code FROM premium_codes WHERE used_by='+2348031234567'").get().code;
+  r=await task({request:new Request("https://x/api/task?phone=08031234567",{headers:{"x-proof-code":code}}),env});
+  j=await r.json();assert.strictEqual(j.proofCode,code,"valid proof holder: code echoed");
+  r=await task({request:new Request("https://x/api/task?phone=08031234567",{headers:{"x-proof-code":"TBC-WRONGWRONG"}}),env});
+  j=await r.json();assert.strictEqual(j.proofCode,null,"wrong proof: no code");
+}
 console.log("task.test.mjs all pass");
