@@ -309,4 +309,16 @@ assert.strictEqual(premiumRow("+2348036660001"),undefined,"old key granted no pr
   rr=await contacts({request:get("https://x/api?action=count"),env:env2});
   j=await rr.json();assert.strictEqual(j.count,6);assert.strictEqual(j.waitingCount,0);
 }
+// Logo splash (Diana): main/profile/admin/owner, hides on DOM ready, no artificial delay
+{
+  const fs=await import("node:fs");
+  for(const f of ["index.html","profile.html","admin-panel.html","owner.html"]){
+    const h=fs.readFileSync(new URL("../"+f,import.meta.url),"utf8");
+    assert.ok(h.includes('id="tbc-splash"'),f+" splash");
+    assert.ok(h.includes('/api/icon?size=192'),f+" logo");
+    assert.ok(h.includes('tbc-splash-spin'),f+" spinner");
+    assert.ok(h.includes('DOMContentLoaded'),f+" hide ready");
+    assert.ok(!/setTimeout\(hide,(?!4000)/.test(h),f+" no delay except failsafe");
+  }
+}
 console.log("audit tests pass");
