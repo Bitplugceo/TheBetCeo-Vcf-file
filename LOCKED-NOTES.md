@@ -1,3 +1,8 @@
+# LOCKED — splash only first entry (Diana, 2026-12-27)
+Logo splash 2s only on first entry in a session (sessionStorage
+tbc-splash-shown); never on toggles, internal navigation, or
+profile return. Admin panel has no splash.
+
 # LOCKED — Sunday launch (Diana, 2026-12-27)
 Launch Sunday 2026-12-27 20:00 Lagos (launchAt 19:00Z, extra drop):
 free downloads locked till then with countdown, Premium downloads
