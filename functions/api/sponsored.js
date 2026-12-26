@@ -23,11 +23,12 @@ export async function ensureSponsoredTables(db){
     id INTEGER PRIMARY KEY CHECK(id=1), price_ngn INTEGER NOT NULL DEFAULT 2000,
     days INTEGER NOT NULL DEFAULT 7, max_slots INTEGER NOT NULL DEFAULT 5)`).run();
   await db.prepare("INSERT OR IGNORE INTO sponsored_settings (id,price_ngn,days,max_slots) VALUES (1,2000,7,5)").run();
+  try{await db.prepare("ALTER TABLE sponsored_settings ADD COLUMN show_example INTEGER NOT NULL DEFAULT 1").run();}catch(e){}
 }
 export async function sponsoredSettings(db){
   await ensureSponsoredTables(db);
-  const r=await db.prepare("SELECT price_ngn,days,max_slots FROM sponsored_settings WHERE id=1").first();
-  return {priceNgn:r?.price_ngn??2000,days:r?.days??7,maxSlots:r?.max_slots??5};
+  const r=await db.prepare("SELECT price_ngn,days,max_slots,show_example FROM sponsored_settings WHERE id=1").first();
+  return {priceNgn:r?.price_ngn??2000,days:r?.days??7,maxSlots:r?.max_slots??5,showExample:r?.show_example!==0};
 }
 const sqlNow=()=>new Date().toISOString().slice(0,19).replace("T"," ");
 // Auto-expire: live ads past ends_at leave the top section by themselves,
@@ -90,7 +91,13 @@ export async function onRequest({request,env}){
         if(row)mine={id:row.id,status:row.status,paid:!!row.paid,business:row.business,
           priceNgn:row.price_ngn,days:row.days,endsAt:row.ends_at,appliedAt:row.created_at};
       }
-      return json({ads,settings,slotsLeft:Math.max(0,settings.maxSlots-ads.length),mine});
+      // EXAMPLE ad: shows only while no real ad is live; admin can remove it.
+      const example=settings.showExample&&ads.length===0?{example:true,business:"TheBetCeo 📲",
+        text:"This is how your business will look at the very top ⭐ Everybody who opens this page sees you first — tap Chat on WhatsApp and they add you and buy.",
+        name:"TheBetCeo ✅",city:"Nigeria",
+        image:"https://thebetceo-basketball.pages.dev/apple-touch-icon.png",
+        whatsapp:"https://wa.me/2347069260719?text="+encodeURIComponent("Hello TheBetCeo, I want my business at the top like the EXAMPLE Sponsored ad ⭐")}:null;
+      return json({ads,example,settings,slotsLeft:Math.max(0,settings.maxSlots-ads.length),mine});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     const ct=request.headers.get("content-type")||"";

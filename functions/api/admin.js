@@ -228,6 +228,11 @@ export async function onRequest({request,env}){
       await env.DB.prepare("UPDATE sponsored_settings SET price_ngn=?,days=?,max_slots=? WHERE id=1").bind(price,days,slots).run();
       return json({ok:true,sponsoredCfg:{priceNgn:price,days,maxSlots:slots}});
     }
+    if(body.action==="sponsored-example"){
+      const show=body.show?1:0;
+      await env.DB.prepare("UPDATE sponsored_settings SET show_example=? WHERE id=1").bind(show).run();
+      return json({ok:true,showExample:!!show});
+    }
     if(["sponsored-approve","sponsored-reject","sponsored-extend","sponsored-remove"].includes(body.action)){
       await sweepExpired(env);
       const ad=await env.DB.prepare("SELECT * FROM sponsored_ads WHERE id=?").bind(+body.id||0).first();

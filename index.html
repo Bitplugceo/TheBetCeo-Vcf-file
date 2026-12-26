@@ -1938,11 +1938,12 @@ footer{padding:26px 5vw 38px}
     $("sponsored-days").textContent=settings.days+" days";
     $("sponsored-slots").textContent=j.slotsLeft>0?j.slotsLeft+" top slot(s) free":"Top slots full — apply to join the queue";
     var ads=j.ads||[];
+    if(!ads.length&&j.example)ads=[j.example];
     $("sponsored-empty").hidden=ads.length>0;
     $("sponsored-list").innerHTML=ads.map(function(a){
-      return '<article style="background:#fff;border:2px solid #d4af37;border-radius:18px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.08)">'+
-      (a.hasImage?'<img src="/api/sponsored?image='+a.id+'" alt="'+esc(a.business)+'" loading="lazy" style="width:100%;height:170px;object-fit:cover;display:block">':"")+
-      '<div style="padding:14px"><div style="font-size:calc(11px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900;letter-spacing:.12em;color:#8a6d00">⭐ SPONSORED</div>'+
+      return '<article style="background:#fff;border:2px '+(a.example?"dashed":"solid")+' #d4af37;border-radius:18px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.08)">'+
+      (a.example?'<img src="'+esc(a.image)+'" alt="TheBetCeo" loading="lazy" style="width:100%;height:170px;object-fit:contain;background:#06231f;display:block;padding:10px;box-sizing:border-box">':a.hasImage?'<img src="/api/sponsored?image='+a.id+'" alt="'+esc(a.business)+'" loading="lazy" style="width:100%;height:170px;object-fit:cover;display:block">':"")+
+      '<div style="padding:14px"><div style="font-size:calc(11px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900;letter-spacing:.12em;color:#8a6d00">'+(a.example?"⭐ SPONSORED · EXAMPLE":"⭐ SPONSORED")+'</div>'+
       '<h3 style="margin:4px 0;font-size:calc(20px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">'+esc(a.business)+'</h3>'+
       '<p style="margin:0 0 8px;line-height:1.5">'+esc(a.text)+'</p>'+
       '<p class="helper" style="margin:0 0 12px">'+esc(a.name)+(a.city?" · "+esc(a.city):"")+'</p>'+
