@@ -12,6 +12,23 @@ function magic(bytes){
   if(String.fromCharCode(...bytes.slice(0,4))==="RIFF"&&String.fromCharCode(...bytes.slice(8,12))==="WEBP")return "image/webp";
   return null;
 }
+// D1 BLOBs can come back as ArrayBuffer; older rows bound as Uint8Array may
+// return as array/JSON text. Normalise every shape back to real image bytes
+// so a stored picture is restored, never served broken/empty.
+export function storedBytes(data){
+  if(!data)return new Uint8Array();
+  if(data instanceof ArrayBuffer)return new Uint8Array(data);
+  if(ArrayBuffer.isView(data))return new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
+  if(Array.isArray(data))return Uint8Array.from(data);
+  if(typeof data==="string"){
+    try{const j=JSON.parse(data);if(Array.isArray(j))return Uint8Array.from(j);
+      if(j&&Array.isArray(j.data))return Uint8Array.from(j.data);}catch(e){}
+    try{const bin=atob(data);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch(e){}
+    return Uint8Array.from(data,c=>c.charCodeAt(0)&255);
+  }
+  if(Array.isArray(data.data))return Uint8Array.from(data.data);
+  return new Uint8Array();
+}
 async function ensure(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS profile_photos (
     phone TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL,
@@ -24,10 +41,21 @@ export async function onRequest({request,env}){
     const token=request.headers.get("x-photo-token")||"";
     if(request.method==="GET"){
       const phone=normalizePhone(new URL(request.url).searchParams.get("phone")||"");
-      if(!phone||!token)return json({error:"private"},401);
+      if(!phone)return json({error:"private"},401);
       const row=await env.DB.prepare("SELECT mime,data,token_hash FROM profile_photos WHERE phone=?").bind(phone).first();
-      if(!row||await sha256(token)!==row.token_hash)return json({error:"private"},401);
-      return new Response(row.data,{headers:{"content-type":row.mime,"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
+      if(!row)return json({error:"no picture"},404);
+      // Owner proof: photo token, OR their premium proof code, OR task claim
+      // token — so the picture restores even if app storage lost the token.
+      let ok=!!token&&await sha256(token)===row.token_hash;
+      const proof=request.headers.get("x-proof-code")||"";
+      if(!ok&&proof){try{const c=await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND code=?").bind(phone,proof).first();ok=!!c;}catch(e){}}
+      const claim=request.headers.get("x-task-claim")||"";
+      if(!ok&&claim){try{const s=await env.DB.prepare("SELECT claim_hash FROM task_submissions WHERE phone=?").bind(phone).first();
+        ok=!!s?.claim_hash&&await sha256(claim)===s.claim_hash;}catch(e){}}
+      if(!ok)return json({error:"private"},401);
+      const bytes=storedBytes(row.data);
+      if(!bytes.length||!magic(bytes))return json({error:"picture unreadable"},410);
+      return new Response(bytes,{headers:{"content-type":magic(bytes),"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     if(await rateLimited(env,request,"profile-photo",20,3600))
@@ -44,14 +72,17 @@ export async function onRequest({request,env}){
     const existing=await env.DB.prepare("SELECT token_hash FROM profile_photos WHERE phone=?").bind(phone).first();
     let newToken=null;
     if(existing){
-      if(!token||await sha256(token)!==existing.token_hash)
+      let owner=!!token&&await sha256(token)===existing.token_hash;
+      const proof=request.headers.get("x-proof-code")||"";
+      if(!owner&&proof){try{owner=!!await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND code=?").bind(phone,proof).first();}catch(e){}}
+      if(!owner)
         return json({error:"This number already has a picture. Change it from the phone that added it."},403);
       await env.DB.prepare("UPDATE profile_photos SET mime=?,data=?,updated_at=datetime('now') WHERE phone=?")
-        .bind(mime,bytes,phone).run();
+        .bind(mime,bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),phone).run();
     }else{
       newToken=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,"0")).join("");
       await env.DB.prepare("INSERT INTO profile_photos (phone,mime,data,token_hash) VALUES (?,?,?,?)")
-        .bind(phone,mime,bytes,await sha256(newToken)).run();
+        .bind(phone,mime,bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),await sha256(newToken)).run();
     }
     return json({ok:true,token:newToken,message:"Picture saved ✅"},existing?200:201);
   }catch(e){return json({error:"server error"},500);}

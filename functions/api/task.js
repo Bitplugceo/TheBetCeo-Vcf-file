@@ -53,7 +53,7 @@ export async function onRequest({request,env}){
       }
       return json({premium,status:sub.status,kind:sub.kind,submittedAt:sub.created_at,profile,
         verified:premium,message:premium?VERIFIED_MESSAGE:null,
-        badge:premium?"✅ Verified — ✅ shows in front of your name in every downloaded file":null,proofCode});
+        badge:premium?"✅ Verified — ✅ shows after your name in every downloaded file":null,proofCode});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     if(await rateLimited(env,request,"task-upload",5,3600))

@@ -123,12 +123,12 @@ const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 assert.match(panel,/push message sent to their phone/);
 console.log("verified.test.mjs all pass");
 
-// Dedicated /profile page: blue badge in front of name, info alone, statuses
+// Dedicated /profile page: blue badge after name, info alone, statuses
 const profile=readFileSync(new URL("../profile.html",import.meta.url),"utf8");
 assert.match(profile,/<div class="brand">My Profile<\/div>/);
 assert.match(profile,/BLUE_BADGE/);
 assert.match(profile,/#1d9bf0/); // Twitter blue
-assert.match(profile,/\(pr\.verified\?BLUE_BADGE:""\)\+'<span class="name">'/); // badge in front
+assert.match(profile,/'<span class=\"name\">'\+esc\(name\)\+'<\/span>'\+\(pr\.verified\?BLUE_BADGE/); // badge AFTER name
 assert.match(profile,/Premium ⭐/);
 assert.doesNotMatch(profile,/<span>Task status<\/span>/);
 assert.match(profile,/You have been verified!/);

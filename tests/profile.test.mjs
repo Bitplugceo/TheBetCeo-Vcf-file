@@ -36,16 +36,16 @@ assert.equal(r.status,200);assert.equal(r.headers.get("content-type"),"image/jpe
 assert.match(r.headers.get("cache-control"),/private/);
 r=await up("08031234567",jpeg,"image/jpeg",token);assert.equal(r.status,200);
 
-// Verified badge in FRONT of name in downloaded list
+// Verified badge AFTER name in downloaded list
 const req=(body)=>new Request("https://x/api",{method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"4.4.4.4"},body:JSON.stringify(body)});
 r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
 assert.equal(r.status,201);
 await env.DB.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031234567','paystack')").run();
 r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=08031234567"),env});
 const list=(await r.json()).contacts;
-assert.equal(list[0].name,"✅ Ada.TBC"); // badge front, not back
+assert.equal(list[0].name,"Ada ✅.TBC"); // badge AFTER name
 
-// Pages: picture upload resized, Activated by TheBetCeo, badge front,
+// Pages: picture upload resized, Activated by TheBetCeo, badge after name,
 // verified message once, verified = share instead of task
 const profile=readFileSync(new URL("../profile.html",import.meta.url),"utf8");
 assert.match(profile,/Add \/ change picture/);
@@ -53,11 +53,12 @@ assert.match(profile,/c\.width=c\.height=512/); // resized on phone
 assert.match(profile,/\/api\/profile-photo/);
 assert.match(profile,/Activated by TheBetCeo/);
 assert.doesNotMatch(profile,/Activated by Diana|Approved by Diana|Diana verifies|Diana is reviewing/);
-assert.match(profile,/\(pr\.verified\?BLUE_BADGE:""\)\+'<span class="name">'/); // badge front
+assert.match(profile,/'<span class="name">'\+esc\(name\)\+'<\/span>'\+\(pr\.verified\?BLUE_BADGE:""\)/); // badge AFTER name
 assert.match(profile,/Share the page to your loved ones/);
 assert.match(profile,/id="share-btn"/);
 assert.match(profile,/id="task-link"[^>]*hidden/); // hidden by default, never flashes for verified
-assert.match(profile,/\$\("task-link"\)\.hidden=!!j\.premium\|\|localVerified/); // server + local, permanent
+assert.match(profile,/tl\.remove\(\)/); // verified: removed permanently, no flash
+assert.match(profile,/\[hidden\]\{display:none!important\}/); // .btn display cannot override hidden
 assert.match(profile,/main\{width:100%;max-width:none/); // full screen width, not slim card
 assert.match(profile,/id="gender-settings" hidden/); // gender settings hidden by default
 assert.match(profile,/tbc-gender-saved-/); // once saved, hidden forever
@@ -75,11 +76,11 @@ assert.match(html,/applyPremiumView/);
 for(const id of ["premium-title","premium-compare","premium-code","premium-activate","paystack-block","premium-bank","premium-request-block"])
   assert.ok(html.includes('"'+id+'"'),id+" hidden for verified");
 assert.match(html,/window\.__applyPremiumView=applyPremiumView/);
-// .TBC exactly once, badge front only
+// .TBC exactly once, badge after name only
 assert.equal(contactName("Ada","+2348031234567",false),"Ada.TBC");
 assert.equal(contactName("Ada.TBC.TBC","+2348031234567",false),"Ada.TBC");
-assert.equal(contactName("✅ ✅ Ada ✅.TBC","+2348031234567",true),"✅ Ada.TBC");
-assert.equal(contactName("Whatever","+2347069260719",true),"✅ TheBetCeo");
+assert.equal(contactName("✅ ✅ Ada ✅.TBC","+2348031234567",true),"Ada ✅.TBC");
+assert.equal(contactName("Whatever","+2347069260719",true),"TheBetCeo ✅");
 // Admin remove contacts (search + list), owner kept, auth required
 const aenv={DB:env.DB,ADMIN_CODE:"OwnerPin9"};
 let ar=await admin({request:req({action:"remove-contacts",phones:["08031234567"]}),env:aenv});
@@ -94,3 +95,8 @@ const aj=await ar.json();assert.equal(aj.removed,1);assert.equal(aj.notFound.len
 const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 assert.match(panel,/Remove contacts/);assert.match(panel,/remove-list/);
 console.log("profile.test.mjs all pass");
+
+// Picture persistence: local backup + proof-code restore + header space
+assert.match(profile,/tbc-photo-data-/);
+assert.match(profile,/x-proof-code/);
+assert.match(profile,/padding:calc\(30px \+ env\(safe-area-inset-top\)\)/);

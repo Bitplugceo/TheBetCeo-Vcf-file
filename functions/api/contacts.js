@@ -4,15 +4,16 @@ const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue",
 const OWNER="+2347069260719";
 import {rateLimited} from "./security.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
-// Every saved/downloaded name: exactly one .TBC suffix, verified badge in
-// FRONT only. Strips repeated ✅ / .TBC so it can never double up.
+// Every saved/downloaded name: exactly one .TBC suffix, verified badge
+// AFTER the name (Name ✅.TBC). Strips repeated ✅ / .TBC, never doubles.
 export function contactName(name,phone,premium){
   let base=String(name||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim();
   base=base.replace(/^(?:✅\s*)+/,"").replace(/(?:\s*✅)+(?=\.TBC$|$)/i,"");
   while(/\.TBC$/i.test(base))base=base.replace(/\.TBC$/i,"").trim();
   if(phone===OWNER)base="TheBetCeo";
   else base=(base||"Contact")+".TBC";
-  return premium?"✅ "+base:base;
+  if(!premium)return base;
+  return base.endsWith(".TBC")?base.slice(0,-4)+" ✅.TBC":base+" ✅";
 }
 export function normalizePhone(raw){let d=String(raw||"").replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);if(d.startsWith("2340"))d="234"+d.slice(4);else if(!d.startsWith("234")){if(d.length===11&&d[0]==="0")d="234"+d.slice(1);else if(d.length===10)d="234"+d;}return /^234[789]\d{9}$/.test(d)?"+"+d:"";}
 // Drops Mon(1)/Wed(3)/Fri(5) 20:00 Africa/Lagos = 19:00 UTC. Returns {last,next} Dates.

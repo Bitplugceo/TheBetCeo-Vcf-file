@@ -14,8 +14,9 @@
 <script>(function(){var DEFAULT=0.75;var STEPS=[0.5,0.75,0.85,1,1.15,1.25,1.5];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.5||v>1.5)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-page-size",String(v));document.documentElement.dataset.pageSize=String(v);window.__tbcPageSize=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-page-size"));}catch(e){}apply(chosen===null?DEFAULT:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-page-size",String(v));}catch(e){}apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=STEPS.indexOf(DEFAULT);i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
 <style>
 *{box-sizing:border-box}
-body{zoom:var(--tbc-page-size,.75);margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#e7f8ee,#fff 460px);color:#10201c;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
-header{position:sticky;top:0;z-index:3;background:linear-gradient(100deg,#043f38,#075e54 55%,#0a7a63);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top)) 6vw 12px;box-shadow:0 10px 30px rgba(4,63,56,.25)}
+[hidden]{display:none!important}
+body{zoom:1;margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#e7f8ee,#fff 460px);color:#10201c;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;z-index:3;background:linear-gradient(100deg,#043f38,#075e54 55%,#0a7a63);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:calc(30px + env(safe-area-inset-top)) 6vw 18px;box-shadow:0 10px 30px rgba(4,63,56,.25)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:19px}
 .brand img{width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.35)}
 .brand small{display:block;font-size:10px;letter-spacing:.18em;color:#bff0d4}
@@ -42,7 +43,7 @@ h1{text-align:center;margin:6px 0 18px;font-size:30px}
 .code{margin-top:14px;background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:13px}
 .code b{font-size:22px;letter-spacing:.04em}
 label{display:block;text-align:left;font-weight:800;margin:18px 0 7px}
-input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.75));border:2px solid #d7e3de;border-radius:13px}
+input,select{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-radius:13px}
 .btn{display:block;width:100%;margin-top:13px;padding:16px;border:0;border-radius:14px;background:linear-gradient(135deg,#1fbf5f,#128c7e);color:#fff;font-size:17px;font-weight:900;text-decoration:none;text-align:center;cursor:pointer}
 .btn.ghost{background:#fff;color:#063f3a;border:2px solid #cdeeda}
 .note{color:#5a6b66;font-size:14px;line-height:1.55;margin-top:14px}
@@ -75,7 +76,7 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
   <div class="celebrate">
     <div style="font-size:72px;line-height:1">✅</div>
     <h2>You have been verified!</h2>
-    <p>Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>Your blue verified badge is now in front of your name.</p>
+    <p>Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>Your blue verified badge is now after your name.</p>
     <a class="btn" href="/#download">Download contacts now 📲</a>
     <button type="button" class="btn ghost" id="verified-close">Close</button>
   </div>
@@ -102,11 +103,11 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
       <button type="button" class="btn" id="profile-check">Show my profile 👤</button>
     </div>
     <button type="button" class="photo-btn" id="change-account" hidden>Change account</button>
-    <a class="btn ghost" id="task-link" href="/#premium" hidden>Premium ⭐ / Earn free by task 🎁</a>
+    <a class="btn ghost" id="task-link" href="/#premium" hidden>Premium ⭐ / Earn free by task 🎁</a><script>try{if(localStorage.getItem("bitplug-premium")==="1")document.getElementById("task-link").remove();}catch(e){}</script>
     <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">You are verified — no task again. Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
     <div class="settings" id="settings">
       <h2>⚙️ Settings</h2>
-      <label>Page zoom</label>
+      <label>Main page zoom</label><p class="note" style="margin:4px 0 0">This changes the main page only — your profile page always stays normal size.</p>
       <div class="zoom-row" role="group" aria-label="Page zoom">
         <button type="button" id="zoom-down" aria-label="Zoom out">A−</button>
         <span id="zoom-value" aria-live="polite">75%</span>
@@ -167,8 +168,8 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
     $("change-account").hidden=!signedIn;
     var name=pr.name||"Your account";
     if(!$("avatar").querySelector("img"))$("avatar").textContent=(name.replace(/\.TBC$/i,"").trim()[0]||"👤").toUpperCase();
-    // Blue verified badge IN FRONT of the name, like Twitter.
-    $("name-row").innerHTML=(pr.verified?BLUE_BADGE:"")+'<span class="name">'+esc(name)+'</span>';
+    // Blue verified badge AFTER the name, like Twitter.
+    $("name-row").innerHTML='<span class="name">'+esc(name)+'</span>'+(pr.verified?BLUE_BADGE:"");
     $("profile-sub").textContent=ph+(pr.city?" · "+pr.city:"")+(pr.gender?" · "+pr.gender:"");
     $("profile-pills").innerHTML=pr.premium
       ? '<span class="pill gold">⭐ Premium forever</span><span class="pill blue">Verified account</span>'
@@ -199,7 +200,7 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
     // Verified = no Premium/Earn button ever again: server premium OR the
     // local verified flag both keep it hidden permanently.
     var localVerified=false;try{localVerified=localStorage.getItem("bitplug-premium")==="1";}catch(e){}
-    $("task-link").hidden=!!j.premium||localVerified;
+    var tl=$("task-link");if(tl){if(j.premium||localVerified)tl.remove();else tl.hidden=false;}
     if(j.premium){
       st.className="status";
       var seen=false;try{seen=!!localStorage.getItem("tbc-verified-seen-"+ph);}catch(e){}
@@ -271,14 +272,27 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
 
   // ---- Profile picture: resized on phone (512px square JPEG), private ----
   function photoToken(ph){try{return localStorage.getItem("tbc-photo-token-"+ph)||"";}catch(e){return "";}}
+  function showPhoto(src,ph){
+    var img=new Image();img.alt="Your profile picture";
+    img.onload=function(){$("avatar").innerHTML="";$("avatar").appendChild(img);$("photo-btn").textContent="📷 Change picture";
+      // Permanent local backup: picture survives reloads/app storage even if
+      // the server copy cannot be fetched. Only replaced when user changes it.
+      try{if(src.startsWith("data:image/"))localStorage.setItem("tbc-photo-data-"+ph,src);}catch(e){}};
+    img.src=src;
+  }
   async function loadPhoto(ph){
-    var tok=photoToken(ph);if(!tok)return;
+    try{var local=localStorage.getItem("tbc-photo-data-"+ph);if(local)showPhoto(local,ph);}catch(e){}
+    var tok=photoToken(ph),proof="",claim="";
+    try{proof=localStorage.getItem("tbc-proof-code-"+ph)||"";claim=localStorage.getItem("tbc-task-claim-"+ph)||"";}catch(e){}
+    if(!tok&&!proof&&!claim)return;
     try{
-      var r=await fetch("/api/profile-photo?phone="+encodeURIComponent(ph),{headers:{"x-photo-token":tok}});
+      var r=await fetch("/api/profile-photo?phone="+encodeURIComponent(ph),
+        {headers:{"x-photo-token":tok,"x-proof-code":proof,"x-task-claim":claim}});
       if(!r.ok)return;
-      var url=URL.createObjectURL(await r.blob());
-      $("avatar").innerHTML='<img alt="Your profile picture" src="'+url+'">';
-      $("photo-btn").textContent="📷 Change picture";
+      var blob=await r.blob();if(!blob.size||!/^image\//.test(blob.type))return;
+      var reader=new FileReader();
+      reader.onload=function(){showPhoto(String(reader.result),ph);};
+      reader.readAsDataURL(blob);
     }catch(e){}
   }
   $("photo-btn").addEventListener("click",function(){
@@ -300,13 +314,13 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
       if(!blob)throw new Error("resize");
       var fd=new FormData();fd.append("phone",ph);fd.append("photo",blob,"profile.jpg");
       var tok=photoToken(ph);
-      var r=await fetch("/api/profile-photo",{method:"POST",headers:tok?{"x-photo-token":tok}:{},body:fd});
+      var r=await fetch("/api/profile-photo",{method:"POST",headers:{"x-photo-token":tok,"x-proof-code":(function(){try{return localStorage.getItem("tbc-proof-code-"+ph)||"";}catch(e){return "";}})()},body:fd});
       var j=await r.json().catch(function(){return{};});
       if(!r.ok)throw new Error(j.error||"upload");
       if(j.token){try{localStorage.setItem("tbc-photo-token-"+ph,j.token);}catch(e){}}
-      $("avatar").innerHTML='<img alt="Your profile picture" src="'+URL.createObjectURL(blob)+'">';
+      var rd=new FileReader();rd.onload=function(){showPhoto(String(rd.result),ph);};rd.readAsDataURL(blob);
       $("photo-btn").textContent="📷 Change picture";
-      $("photo-status").textContent="Picture saved ✅ It is private on your profile.";
+      $("photo-status").textContent="Picture saved permanently ✅ It stays until you change it.";
     }catch(e){$("photo-status").textContent="Could not save that picture. Try another photo.";}
   });
   $("share-btn").addEventListener("click",async function(){
@@ -335,7 +349,7 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
       var gw=$("gender-settings");if(gw)gw.hidden=true;lastPremium=null;load();
     }catch(e){st.textContent="Could not save gender. Check connection and try again.";}
   });
-  var initial=storedPhone();if(initial){$("profile-phone").value=initial;$("signin-form").hidden=true;$("change-account").hidden=false;}
+  var initial=storedPhone();if(initial)loadPhoto(initial);if(initial){$("profile-phone").value=initial;$("signin-form").hidden=true;$("change-account").hidden=false;}
   load();
   setInterval(function(){if(lastPremium!==true||lastStatus==="pending")load();},5000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")load();});
