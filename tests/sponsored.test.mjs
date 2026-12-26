@@ -120,7 +120,7 @@ assert.match(html,/sponsored-apply/);assert.match(html,/6112434689/);
 assert.doesNotMatch(html,/top slot\(s\) free/); // never say free — they are paying
 assert.match(html,/SPONSORED · TOP 5 ONLY/);
 assert.match(html,/id="sponsored-slots"/); // live remaining count urgency in public header
-assert.match(html,/Hurry up before the slots are taken — it is 5 only for a week/);
+assert.match(html,/Top 5 only Hurry to secure the slot for a week 🤝/);
 assert.match(html,/slots left — hurry/);
 assert.match(html,/All .*slots taken this week/);
 const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
