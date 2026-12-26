@@ -5,7 +5,7 @@ const OWNER="+2347069260719";
 import {rateLimited,writeGuard,sha256,securityStatus,recordFail} from "./security.js";
 import {getSettings,dropTimesFrom} from "./settings.js";
 import {maybeNotifyTick} from "./notify-cron.js";
-import {issueDeviceToken,deviceCookie} from "./device-token.js";
+import {issueDeviceToken,deviceCookie,hasDeviceToken,deviceTokenFromCookie} from "./device-token.js";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // Clean a display name (Issue 61): C0/C1 controls, bidi overrides/isolates
@@ -78,8 +78,40 @@ async function ensureTablesOnce(db){
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_contacts_gender_city_created ON contacts(gender,city,created_at,phone)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_hidden_phone ON premium(hidden,phone)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_activated ON premium(activated_at)").run();
+  // Duplicate battle (Diana 2026-12-26): server-side seen per NUMBER,
+  // verified by that number's device token, so New contacts never
+  // repeats people already downloaded — even on a new phone/browser
+  // or after local storage is wiped. Whole file repeats on purpose.
+  await db.prepare(`CREATE TABLE IF NOT EXISTS download_seen (
+    phone TEXT NOT NULL, contact_phone TEXT NOT NULL,
+    seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (phone,contact_phone))`).run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_download_seen_phone ON download_seen(phone)").run();
 }
 export async function isPremium(db,phone){ if(!phone) return false; const r=await db.prepare("SELECT phone FROM premium WHERE phone=?").bind(phone).first(); return !!r; }
+// One card per real number: 0706..., 234706... and +234706... are the
+// same person. Returns the normalized key used in files + seen rows.
+export function phoneKey(raw){return normalizePhone(raw)||String(raw||"").replace(/[^\d+]/g,"");}
+export function dedupeContacts(rows){
+  const seen=new Set(),out=[];
+  for(const c of rows||[]){const k=phoneKey(c.phone);if(!k||seen.has(k))continue;
+    seen.add(k);out.push({...c,phone:k});}
+  return out;
+}
+// Seen is only read/written for a number whose device token (header,
+// cookie or body) proves this device belongs to that number — typing
+// somebody else's number can never hide contacts from them.
+export async function seenIdentity(env,request,phone,body={}){
+  if(!phone)return false;
+  const tok=request.headers.get("x-device-token")||body.deviceToken||deviceTokenFromCookie(request);
+  return hasDeviceToken(env.DB,phone,tok);
+}
+async function loadSeen(env,phone){
+  const {results}=await env.DB.prepare(
+    "SELECT contact_phone FROM download_seen WHERE phone=?").bind(phone).all();
+  return new Set(results.map(r=>phoneKey(r.contact_phone)));
+}
+const newCountMemo=new Map(); // 30s isolate memo, download list stays fresh
 // Strict ownership proof (Issue 66), implemented here because security.js
 // hasPhoneProof still accepts the shared env PREMIUM_CODE for ANY phone and
 // any-status task claims. A proof here must be bound to THIS phone and to a
@@ -244,6 +276,18 @@ export async function onRequest(ctx){
       const states=[...new Set((url.searchParams.get("states")||"").split(",").map(x=>x.trim()).filter(Boolean))];
       if(states.some(x=>!STATES.includes(x))) return json({error:"bad state"},400);
       const premiumOnly=["1","true"].includes((url.searchParams.get("premiumOnly")||"").toLowerCase());
+      // Duplicate battle: mode=new excludes this number's server seen
+      // (device-token verified); mode=whole repeats intentionally.
+      // amount = typed exact amount (Premium), empty = all.
+      const mode=(url.searchParams.get("mode")||"").toLowerCase();
+      if(mode&&!["new","whole"].includes(mode)) return json({error:"bad mode"},400);
+      const rawAmount=url.searchParams.get("amount");
+      let amount=0;
+      if(rawAmount!==null&&rawAmount.trim()!==""){
+        amount=Number(rawAmount);
+        if(!Number.isInteger(amount)||amount<1||amount>50000)
+          return json({error:"bad amount",message:"Type an amount from 1 to 50,000, or leave it empty for all."},400);
+      }
       const filterKey=states.join(",")+"|"+(premiumOnly?1:0);
       const phone=normalizePhone(url.searchParams.get("phone")||"");
       // Premium flag + settings (settings isolate-cached 30s) in parallel.
@@ -262,7 +306,7 @@ export async function onRequest(ctx){
       // Premium: anytime + specific state + gender filter.
       // Same rule for list, count AND by-state (Issue 89): filtered
       // counts are part of the Premium value, not a free leak.
-      if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||action==="directory"))
+      if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||amount||action==="directory"))
         return json({error:"premium batch",message:"Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: Premium-only file, multiple states, Male/Female filter, verified directory, early 6pm drop-day access, anytime.",...meta},403);
       if(action==="directory"){
         // Verified members directory/search (Premium only). Reads the
@@ -282,6 +326,27 @@ export async function onRequest(ctx){
       // visible = not hidden by premium owner; free also only released (created_at<=cutoff)
       const gfilter=gender==="all"?"":" AND contacts.gender='"+gender+"'";
       const vis="NOT EXISTS (SELECT 1 FROM premium p WHERE p.phone=contacts.phone AND p.hidden=1)"+(cutoff?" AND contacts.created_at<=?":"");
+      if(action==="count"&&mode==="new"&&await seenIdentity(env,request,phone)){
+        // Unseen count for THIS number (30s isolate memo; the download
+        // list itself is always fresh). No token = total count below
+        // and the phone's local seen filters on the client.
+        const memoKey=[phone,state,states.join(","),gender,premiumOnly?1:0,cutoff||""].join("|");
+        const hit=newCountMemo.get(memoKey);
+        if(hit&&Date.now()-hit.at<30000)
+          return json({count:hit.count,serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});
+        if(await rateLimited(env,request,"contacts-count",120,3600))
+          return json({error:"too many requests from this connection, try again later",retryAfter:3600},429,{"retry-after":"3600"});
+        const seen=await loadSeen(env,phone);
+        const cityCond2=states.length?" AND city IN ("+states.map(()=>"?").join(",")+")":(state==="all"?"":" AND city=?");
+        const premCond2=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone AND pv.hidden=0)":"";
+        const binds2=[...(cutoff?[cutoff]:[]),...(states.length?states:(state==="all"?[]:[state]))];
+        const {results:rows2}=await env.DB.prepare(
+          "SELECT phone FROM contacts WHERE "+vis+gfilter+cityCond2+premCond2)
+          .bind(...binds2).all();
+        const count=dedupeContacts(rows2).filter(c=>!seen.has(c.phone)).length;
+        newCountMemo.set(memoKey,{at:Date.now(),count});
+        return json({count,serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});
+      }
       if(action==="count"||action==="by-state"){
         const key=aggKey(action,state,gender,premium,cutoff,filterKey);
         let agg=await aggGet(env,key);
@@ -329,7 +394,7 @@ export async function onRequest(ctx){
         if(!agg){agg=await computeCount(env,state,gender,premium,cutoff,states,premiumOnly);
           await aggPut(env,ctx,countKey,agg);}
         const total=agg.count;
-        const pageRows=Math.min(limit,Math.max(0,total-offset));
+        const pageRows=Math.min(amount||limit,Math.max(0,total-offset));
         const budget=await reserveListRows(env,request,pageRows);
         if(!budget.ok)
           return json({error:"too many downloads from this connection, try again later",
@@ -339,9 +404,38 @@ export async function onRequest(ctx){
           EXISTS(SELECT 1 FROM premium p WHERE p.phone=contacts.phone) AS is_premium
           FROM contacts WHERE ${where}
           ORDER BY is_premium DESC, contacts.id ASC LIMIT ? OFFSET ?`;
-        const {results}=await env.DB.prepare(q).bind(...binds,limit,offset).all();
-        const truncated=offset+results.length<total;
-        const nextOffset=truncated?offset+results.length:null;
+        // Duplicate battle: mode=new + valid device token excludes this
+        // number's server seen; every file is deduped by normalized
+        // number (0706... = 234706... = +234706...). Typed amount =
+        // exactly that many unseen; the rest stay New, nothing lost.
+        // Whole mode never excludes — repeats are intentional there.
+        const serverSeen=mode==="new"&&await seenIdentity(env,request,phone);
+        const seen=serverSeen?await loadSeen(env,phone):new Set();
+        const want=amount||limit;
+        let results=[],scanned=0,exhausted=false;
+        if(!serverSeen&&!amount){
+          const r=await env.DB.prepare(q).bind(...binds,limit,offset).all();
+          results=dedupeContacts(r.results);scanned=r.results.length;
+          exhausted=offset+scanned>=total;
+        }else{
+          // Page through until the exact amount of unseen, deduped
+          // contacts is collected or the batch is exhausted.
+          const keys=new Set();let off=offset;
+          while(results.length<want&&!exhausted){
+            const chunk=Math.min(1000,Math.max(100,want-results.length+seen.size));
+            const r=await env.DB.prepare(q).bind(...binds,chunk,off).all();
+            if(!r.results.length){exhausted=true;break;}
+            off+=r.results.length;scanned+=r.results.length;
+            for(const c of dedupeContacts(r.results)){
+              if(keys.has(c.phone)||seen.has(c.phone))continue;
+              keys.add(c.phone);results.push(c);
+              if(results.length>=want)break;
+            }
+            if(r.results.length<chunk)exhausted=true;
+          }
+        }
+        const truncated=!exhausted;
+        const nextOffset=truncated?offset+scanned:null;
         // Download analytics (Issue 60): only a non-empty first page is a
         // download; dedupe per phone when known, else per IP, so different
         // people on one carrier IP each count. One atomic INSERT..SELECT
@@ -369,7 +463,7 @@ export async function onRequest(ctx){
           ?{id:c.id,name:contactName(c.name,c.phone,!!c.is_premium),phone:c.phone,
             city:c.city,gender:c.gender,is_premium:c.is_premium,premium:!!c.is_premium}
           :{name:contactName(c.name,c.phone,!!c.is_premium),phone:c.phone});
-        return json({contacts,total,truncated,nextOffset,
+        return json({contacts,total,truncated,nextOffset,serverSeen,mode:mode||null,amount:amount||null,
           nextCursor:truncated?await makeCursor(env,nextOffset,state+"|"+filterKey,gender,phone,premium):null,
           remainingRows:budget.remaining,
           filters:{state,states,gender,premiumOnly},...meta});
@@ -377,11 +471,38 @@ export async function onRequest(ctx){
       return json({error:"bad action"},400);
     }
     if(request.method==="POST"){
-      if(await rateLimited(env,request,"register",15,3600)) return json({error:"too many registrations from this connection, try again later"},429);
       let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
       // Issue 63: null/array/string/number bodies are 400, never a 500.
       if(!isPlainObject(body)) return json({error:"bad json"},400);
       const phone=normalizePhone(body.phone);
+      // Duplicate battle: mark/reset this number's server seen. Device
+      // token required — nobody can mark/reset another number's seen.
+      if(body.action==="mark-seen"||body.action==="reset-seen"){
+        if(!phone) return json({error:"bad phone"},400);
+        if(await rateLimited(env,request,"mark-seen",120,3600))
+          return json({error:"too many requests, try again later"},429);
+        if(!(await seenIdentity(env,request,phone,body)))
+          return json({error:"device not recognised for this number"},403);
+        if(body.action==="reset-seen"){
+          await env.DB.prepare("DELETE FROM download_seen WHERE phone=?").bind(phone).run();
+          for(const k of [...newCountMemo.keys()])if(k.startsWith(phone+"|"))newCountMemo.delete(k);
+          return json({ok:true,reset:true});
+        }
+        const phones=[...new Set((Array.isArray(body.phones)?body.phones:[])
+          .slice(0,50000).map(phoneKey).filter(Boolean))];
+        // Batched INSERT OR IGNORE (100/statement): re-marking is a
+        // no-op, variants of one number collapse to one seen row.
+        for(let i=0;i<phones.length;i+=100){
+          const part=phones.slice(i,i+100);
+          await env.DB.prepare(
+            "INSERT OR IGNORE INTO download_seen (phone,contact_phone) VALUES "+
+            part.map(()=>"(?,?)").join(","))
+            .bind(...part.flatMap(cp=>[phone,cp])).run();
+        }
+        for(const k of [...newCountMemo.keys()])if(k.startsWith(phone+"|"))newCountMemo.delete(k);
+        return json({ok:true,marked:phones.length});
+      }
+      if(await rateLimited(env,request,"register",15,3600)) return json({error:"too many registrations from this connection, try again later"},429);
       const adminProof=!!(env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET);
       if(body.action==="set-gender"){ // Settings: store gender in D1 for Male/Female filtering
         const gender=String(body.gender||"").toLowerCase();
@@ -427,7 +548,7 @@ export async function onRequest(ctx){
       // duplicate still 409s and changes nothing.
       const correcting=body.action==="correct"||body.action==="update-contact";
       if(body.action!==undefined&&body.action!==null&&body.action!==""&&!correcting)
-        return json({error:"bad action",actions:["set-gender","correct"]},400);
+        return json({error:"bad action",actions:["set-gender","correct","mark-seen","reset-seen"]},400);
       const paused=await writeGuard(env,"registration");
       if(paused)return json({error:paused},403);
       const city=String(body.city||"").trim();

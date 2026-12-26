@@ -156,12 +156,76 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   const rr=await getR("action=list&phone=08031234567&states=Lagos,Atlantis");
   assert.strictEqual(rr.status,400,"bad multi-state rejected");
   const page=readPage("index.html");
-  for(const needle of ['id="pick-premium-only"','id="pick-amount"','value="100"','value="500"','value="1000"',
+  for(const needle of ['id="pick-premium-only"','id="pick-amount"','type="number"','Type the exact amount','mark-seen','mode=',
     'id="multi-states"','id="directory-q"','id="download-history"','tbc-download-history',
     "Premium-only file","Multiple states together","Early access 6pm","no duplicates"])
     assert.ok(page.includes(needle),"premium upgrade UI: "+needle);
   db.prepare("DELETE FROM contacts WHERE phone IN ('+2348031111111','+2348032222222')").run();
   db.prepare("DELETE FROM premium WHERE phone='+2348032222222'").run();
+}
+
+// ---- Duplicate battle + typed amount (Diana 2026-12-26): server seen
+// per number (device-token verified), New excludes, Whole repeats,
+// typed amount exact unseen, variants dedupe to one card ----
+{
+  const db=env.DB._db;
+  for(const [n,ph] of [["D1","+2347031112222"],["D1dup","07031112222"],
+      ["D2","+2347033334444"],["D3","+2347035556666"],["D4","+2347037778888"]])
+    db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES (?,?,?,?)")
+      .run(n,ph,"Lagos","female");
+  const hdr={"x-device-token":regDevice};
+  const get=async(q,h=hdr)=>(await contacts({request:new Request(
+    "https://x/api/contacts?"+q,{headers:h}),env})).json();
+  const post=async(body,h=hdr)=>contacts({request:new Request("https://x/api/contacts",
+    {method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"4.4.4.4",...h},
+     body:JSON.stringify(body)}),env});
+  // mark D1 seen (local variant form) — server normalizes
+  let rr=await post({action:"mark-seen",phone:"08031234567",phones:["07031112222","2347031112222"]});
+  assert.strictEqual(rr.status,200,"mark-seen with device token");
+  assert.strictEqual(db.prepare(
+    "SELECT COUNT(*) n FROM download_seen WHERE phone='+2348031234567'").get().n,1,
+    "variants collapse to one seen row");
+  // stranger (no/wrong token) cannot mark or reset Ada's seen
+  rr=await post({action:"mark-seen",phone:"08031234567",phones:["+2347033334444"]},{});
+  assert.strictEqual(rr.status,403,"no token cannot mark another number seen");
+  rr=await post({action:"reset-seen",phone:"08031234567"},{"x-device-token":"f".repeat(64)});
+  assert.strictEqual(rr.status,403,"wrong token cannot reset seen");
+  // New: D1 excluded, variant duplicate gone, typed amount exact
+  let j=await get("action=list&mode=new&amount=2&phone=08031234567");
+  assert.strictEqual(j.serverSeen,true);
+  assert.strictEqual(j.contacts.length,2,"typed amount = exactly 2 unseen");
+  assert.ok(!j.contacts.some(c=>c.phone==="+2347031112222"),"seen excluded from New");
+  // mark those 2, next New gives the remaining unseen, never repeats
+  const first=j.contacts.map(c=>c.phone);
+  await post({action:"mark-seen",phone:"08031234567",phones:first});
+  j=await get("action=list&mode=new&phone=08031234567");
+  const rest=j.contacts.map(c=>c.phone);
+  assert.ok(rest.includes("+2347037778888")||rest.length>=1,"rest stay New");
+  assert.ok(!rest.some(ph=>first.includes(ph)||ph==="+2347031112222"),
+    "New never repeats downloaded people");
+  assert.strictEqual(new Set(rest).size,rest.length,"file deduped by normalized number");
+  // Whole repeats intentionally, still one card per real number
+  j=await get("action=list&mode=whole&phone=08031234567");
+  const whole=j.contacts.map(c=>c.phone);
+  assert.ok(whole.includes("+2347031112222"),"Whole repeats intentionally");
+  assert.strictEqual(whole.filter(ph=>ph==="+2347031112222").length,1,
+    "0706/234706 variants = one card in file");
+  // bad typed amounts + free amount blocked
+  for(const q of ["action=list&mode=new&amount=0&phone=08031234567",
+                  "action=list&mode=new&amount=2.5&phone=08031234567",
+                  "action=list&mode=new&amount=99999&phone=08031234567"]){
+    rr=await contacts({request:new Request("https://x/api/contacts?"+q,{headers:hdr}),env});
+    assert.strictEqual(rr.status,400,"bad amount rejected: "+q);}
+  rr=await contacts({request:new Request(
+    "https://x/api/contacts?action=list&mode=new&amount=2&phone=08031111111"),env});
+  assert.strictEqual(rr.status,403,"typed amount is Premium");
+  // reset with token clears server seen
+  rr=await post({action:"reset-seen",phone:"08031234567"});
+  assert.strictEqual(rr.status,200);
+  j=await get("action=count&mode=new&phone=08031234567");
+  assert.ok(j.count>=5,"after reset everybody is New again");
+  db.prepare("DELETE FROM contacts WHERE phone LIKE '+234703%' OR phone='07031112222'").run();
+  db.prepare("DELETE FROM download_seen WHERE phone='+2348031234567'").run();
 }
 
 // ---- 151: remove-contacts identity exact, owner kept, cleanup rows ----

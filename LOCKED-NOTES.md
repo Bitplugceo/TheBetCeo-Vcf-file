@@ -1,7 +1,20 @@
+# LOCKED — typed amount + duplicate battle (Diana, 2026-12-26)
+Premium types the EXACT amount (empty = all, 1..50,000; no fixed
+100/500/1,000 picker). Duplicates battled server-side: download_seen
+per NUMBER, read/written only with that number's device token (typing
+another number can never hide/mark their contacts). New contacts
+excludes server seen + phone local seen (local syncs up first), on
+any device/browser, even after storage wipe; marked seen only after
+the share/download actually happens, never on cancel. Whole file
+repeats intentionally; Download again = last file. Every file deduped
+by normalized number (0706... = 234706... = +234706... = one card).
+Typed amount = exactly that many unseen; rest stay New. Reset my
+downloads clears local + server seen. Remove-contacts erases seen rows.
+
 # LOCKED — Premium upgrades (Diana, 2026-12-26)
 Premium worth it: Premium-only contacts file (only verified Premium
-members), multiple states together in one file, exact amount
-100/500/1,000/all new contacts (rest stay New, no duplicates),
+members), multiple states together in one file, exact typed amount
+(rest stay New, no duplicates — see duplicate-battle lock above),
 verified members directory/search (Premium-only, capped 50,
 rate-limited, premium-table join — no per-load contacts scan),
 download history on phone + New never repeats, early access 6pm on

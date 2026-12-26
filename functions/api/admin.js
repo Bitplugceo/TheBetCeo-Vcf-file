@@ -837,7 +837,7 @@ export async function onRequest({request,env}){
         `SELECT name FROM sqlite_master WHERE type='table' AND name IN
          ('profile_photos','reviews','sponsored_ads','download_events','device_tokens',
           'paystack_inits','paystack_payments','push_subscriptions',
-          'notify_events','revenue_events','task_submissions')`).all()).results;
+          'notify_events','revenue_events','task_submissions','download_seen')`).all()).results;
       const has=new Set(tableRows.map(r=>r.name));
       const countIn=async(table,col,vals)=>{
         if(!has.has(table)||!vals.length)return 0;let n=0;
@@ -885,6 +885,8 @@ export async function onRequest({request,env}){
           add("sponsoredAds",`DELETE FROM sponsored_ads WHERE phone IN (${ph})`);
         if(has.has("download_events"))
           add("downloadEvents",`DELETE FROM download_events WHERE phone IN (${ph})`);
+        if(has.has("download_seen"))
+          add("downloadSeen",`DELETE FROM download_seen WHERE phone IN (${ph}) OR contact_phone IN (${ph})`,[...part,...part]);
         if(has.has("paystack_inits"))
           add("paystackInits",`DELETE FROM paystack_inits WHERE phone IN (${ph})`);
         if(has.has("push_subscriptions"))
