@@ -130,10 +130,8 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
       <div><label for="sponsored-slots">Max slots</label><input id="sponsored-slots" type="number" min="1" max="50"></div>
     </div>
     <button id="sponsored-settings-save" class="gold">Save Sponsored price / days / slots</button>
-    <div class="row" style="margin-top:12px"><div><b>⭐ 5 EXAMPLE ads</b><small id="sponsored-example-state">Show at the top until a real ad goes live.</small></div>
-    <button class="small ghost" id="sponsored-example-toggle">Remove EXAMPLES</button></div>
-    <div class="row" style="margin-top:12px"><div><b>👀 Preview / Live</b><small id="sponsored-preview-state">Preview: EXAMPLES count as 5/5 full.</small></div>
-    <button class="small ghost" id="sponsored-preview-toggle">Switch to Live</button></div>
+    <div class="row" style="margin-top:12px"><div><b>⭐ Sponsored section</b><small id="sponsored-example-state">Shown. Empty top shows 1 EXAMPLE card so people know, apply open; a real ad replaces it.</small></div>
+    <button class="small ghost" id="sponsored-example-toggle">Hide Sponsored section</button></div>
     <h2 style="margin-top:18px">⏳ Waiting for approval</h2>
     <div id="sponsored-queue"><p class="sub">Loading…</p></div>
     <h2 style="margin-top:18px">⭐ Live at the top</h2>
@@ -146,10 +144,15 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
     <p class="sub">Buyer paid by OPay transfer? Enter their WhatsApp number — Premium starts immediately.</p>
     <label for="buyer-phone">Buyer WhatsApp number</label>
     <input id="buyer-phone" type="tel" inputmode="tel" placeholder="0803 123 4567">
+    <label style="display:flex;gap:8px;align-items:center;font-weight:700;margin-top:10px">
+      <input id="activate-collected" type="checkbox" style="width:auto"> 💰 Payment collected (counts in Money made)</label>
+    <label for="activate-amount">Amount collected ₦</label>
+    <input id="activate-amount" type="number" min="0" step="100" value="1000">
     <button id="activate">Activate Premium ⭐</button>
     <button id="make-code" class="gold">Generate activation code instead</button>
     <div class="code" id="new-code" hidden></div>
     <p class="sub" id="code-note" hidden>Send this code to the buyer on WhatsApp. It works once, on their number.</p>
+    <p class="sub">Code uses the same tick above: ticked = money counted, unticked = free code, ₦0.</p>
   </div>
 
   <div class="card">
@@ -247,6 +250,19 @@ async function api(body){
   if(!r.ok)throw new Error(j.error||"Something went wrong");
   return j;
 }
+// Payment collected tick: approve flows ask tick + amount. Unchecked = ₦0.
+function payTick(id,amount){return `<label style="display:flex;gap:6px;align-items:center;font-weight:700;font-size:13px">
+  <input type="checkbox" data-pay-tick="${id}" style="width:auto"> 💰 Payment collected</label>
+  <input type="number" min="0" step="100" value="${amount}" data-pay-amount="${id}" aria-label="Amount collected ₦" style="max-width:130px">`;}
+function payBody(id){const t=document.querySelector('[data-pay-tick="'+id+'"]');
+  const a=document.querySelector('[data-pay-amount="'+id+'"]');
+  return {paymentCollected:!!(t&&t.checked),amountNgn:a?+a.value||0:0};}
+function askPay(defaultAmount,label){
+  if(!confirm("💰 Payment collected for "+label+"?\n\nOK = YES, I collected the money (counts in Money made)\nCancel = NO, free approval (₦0)"))
+    return {paymentCollected:false,amountNgn:0};
+  const v=prompt("Amount collected ₦",String(defaultAmount));
+  const amount=Math.round(+v||0);
+  return {paymentCollected:amount>0,amountNgn:amount};}
 async function loadList(){
   const j=await api({action:"list"});
   $("stat-premium").textContent=j.premium.length;
@@ -255,11 +271,11 @@ async function loadList(){
   $("pending-list").innerHTML=pend.length?pend.map(r=>
     `<div class="row"><div><b>${esc(r.name)||"Payment request"}</b>
      <small>${r.phone} · ${r.city||""} ${r.gender||""} · ${String(r.created_at||"").slice(0,16)}</small></div>
-     <span style="display:flex;gap:6px"><button class="small" data-approve="${r.phone}">Approve ⭐</button>
+     <span style="display:flex;flex-direction:column;gap:6px">${payTick("prem-"+r.phone,1000)}<button class="small" data-approve="${r.phone}">Approve ⭐</button>
      <button class="small ghost" data-reject="${r.phone}">Reject</button></span></div>`).join("")
     :'<p class="sub">Nothing waiting ✅</p>';
   document.querySelectorAll("[data-approve]").forEach(b=>b.onclick=async()=>{
-    const j=await api({action:"approve",phone:b.dataset.approve});
+    const j=await api({action:"approve",phone:b.dataset.approve,...payBody("prem-"+b.dataset.approve)});
     alert("Verified ✅ "+j.phone+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));loadList();});
   document.querySelectorAll("[data-reject]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Reject "+b.dataset.reject+"?"))return;
@@ -272,6 +288,7 @@ async function loadList(){
      <video controls playsinline preload="none" style="width:100%;max-width:320px;border-radius:12px;margin-top:8px;background:#000" data-task-video="${t.id}"></video></div>
      <span style="display:flex;flex-direction:column;gap:6px">
      <button class="small ghost" data-task-watch="${t.id}">▶ Watch proof</button>
+     ${payTick("task-"+t.id,1000)}
      <button class="small" data-task-verify="${t.id}">Verify account ✅</button>
      <button class="small ghost" data-task-reject="${t.id}">Reject</button></span></div>`).join("")
     :'<p class="sub">No task proofs waiting ✅</p>';
@@ -286,7 +303,7 @@ async function loadList(){
     b.disabled=false;});
   document.querySelectorAll("[data-task-verify]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Verify this account? Premium ⭐ + Verified ✅ badge start immediately, forever."))return;
-    const j=await api({action:"task-approve",id:+b.dataset.taskVerify});
+    const j=await api({action:"task-approve",id:+b.dataset.taskVerify,...payBody("task-"+b.dataset.taskVerify)});
     alert("Verified ✅ "+j.phone+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));loadList();});
   document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Reject this proof? They can post again and re-upload."))return;
@@ -296,29 +313,23 @@ async function loadList(){
   if(document.activeElement?.id?.indexOf("sponsored-")!==0){
     $("sponsored-price").value=cfg.priceNgn||2000;$("sponsored-days").value=cfg.days||7;$("sponsored-slots").value=cfg.maxSlots||5;}
   $("sponsored-count").hidden=!sq.length;$("sponsored-count").textContent=sq.length;
-  const exOn=cfg.showExample!==false;
-  $("sponsored-example-state").textContent=exOn?(sl.length?"Hidden now — a real ad is live. It returns if the top empties.":"Showing at the top until a real ad goes live."):"Removed — whole Sponsored section hidden unless a real ad is live.";
-  $("sponsored-example-toggle").textContent=exOn?"Remove EXAMPLES":"Show EXAMPLES again";
-  $("sponsored-example-toggle").onclick=async()=>{try{await api({action:"sponsored-example",show:!exOn});loadList();}catch(e){alert(e.message);}};
-  const pvOn=exOn&&cfg.previewFull!==false;
-  $("sponsored-preview-state").textContent=!exOn?
-    "Preview OFF — it only works while EXAMPLES are visible. Show EXAMPLES first.":
-    pvOn?
-    "PREVIEW ON — EXAMPLES count as 5/5: Slots Full, countdown, apply/payment removed."+(cfg.previewEndsAt?" Ends "+String(cfg.previewEndsAt).slice(0,10)+".":""):
-    "LIVE — real slots count, apply & payment open.";
-  $("sponsored-preview-toggle").textContent=pvOn?"Switch to Live":"Switch to Preview";
-  $("sponsored-preview-toggle").onclick=async()=>{try{await api({action:"sponsored-preview",preview:!pvOn});loadList();}catch(e){alert(e.message);}};
+  const secOn=cfg.sectionVisible!==false;
+  $("sponsored-example-state").textContent=secOn?(sl.length?"Shown — real ad(s) live at the top.":"Shown — empty top shows 1 EXAMPLE awareness card + apply open. A real ad replaces the EXAMPLE."):"Hidden — whole Sponsored section, nav and apply are hidden.";
+  $("sponsored-example-toggle").textContent=secOn?"Hide Sponsored section":"Show Sponsored section";
+  $("sponsored-example-toggle").onclick=async()=>{try{await api({action:"sponsored-section",show:!secOn});loadList();}catch(e){alert(e.message);}};
   const adRow=(a,buttons)=>`<div class="row" style="align-items:flex-start"><div>
     ${a.has_image?`<img alt="" style="width:100%;max-width:320px;border-radius:12px;margin-bottom:8px" data-sponsored-img="${a.id}">`:""}
     <b>⭐ ${esc(a.business)}</b><small>${esc(a.ad_text)}</small>
     <small>${esc(a.name||"")} · ${esc(a.phone)} · ${esc(a.city||"")} · ₦${Number(a.price_ngn||0).toLocaleString()} / ${a.days} days · ${a.paid?"Paid ✅ "+esc(a.payment_method||""):"Not paid yet ⚠️"}${a.ends_at?" · live until "+String(a.ends_at).slice(0,10):""}</small></div>
     <span style="display:flex;flex-direction:column;gap:6px">${buttons}</span></div>`;
   $("sponsored-queue").innerHTML=sq.length?sq.map(a=>adRow(a,
-    `<button class="small" data-sponsored-approve="${a.id}">Approve — go live ⭐</button>
+    `${payTick("ad-"+a.id,a.price_ngn||cfg.priceNgn||2000)}
+     <button class="small" data-sponsored-approve="${a.id}">Approve — go live ⭐</button>
      <button class="small ghost" data-sponsored-reject="${a.id}">Reject</button>`)).join("")
     :'<p class="sub">No Sponsored applications waiting ✅</p>';
   $("sponsored-live").innerHTML=sl.length?sl.map(a=>adRow(a,
-    `<button class="small" data-sponsored-extend="${a.id}">Extend +${cfg.days||7} days</button>
+    `${payTick("ext-"+a.id,a.price_ngn||cfg.priceNgn||2000)}
+     <button class="small" data-sponsored-extend="${a.id}">Extend +${cfg.days||7} days</button>
      <button class="small ghost" data-sponsored-remove="${a.id}">Remove from top</button>`)).join("")
     :'<p class="sub">No ad live at the top yet.</p>';
   document.querySelectorAll("[data-sponsored-img]").forEach(async img=>{
@@ -327,7 +338,8 @@ async function loadList(){
       if(r.ok)img.src=URL.createObjectURL(await r.blob());}catch(e){}});
   const sponsoredAct=async(action,id,confirmText)=>{
     if(confirmText&&!confirm(confirmText))return;
-    try{const r=await api({action,id});alert("Sponsored ⭐ "+r.status+(r.endsAt?" until "+String(r.endsAt).slice(0,10):"")+(r.pushSent?" — push sent 📲":""));loadList();}
+    const pay=action==="sponsored-approve"?payBody("ad-"+id):action==="sponsored-extend"?payBody("ext-"+id):{};
+    try{const r=await api({action,id,...pay});alert("Sponsored ⭐ "+r.status+(r.endsAt?" until "+String(r.endsAt).slice(0,10):"")+(r.pushSent?" — push sent 📲":""));loadList();}
     catch(e){alert(e.message);}};
   document.querySelectorAll("[data-sponsored-approve]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-approve",+b.dataset.sponsoredApprove,"Approve this ad? It goes to the very top immediately."));
   document.querySelectorAll("[data-sponsored-reject]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-reject",+b.dataset.sponsoredReject,"Reject this Sponsored application?"));
@@ -420,13 +432,15 @@ $("owner-code").addEventListener("input",()=>{
 $("owner-code").addEventListener("keydown",e=>{if(e.key==="Enter")$("login").click();});
 $("activate").onclick=async()=>{
   try{
-    const j=await api({action:"activate",phone:$("buyer-phone").value});
+    const j=await api({action:"activate",phone:$("buyer-phone").value,
+      paymentCollected:$("activate-collected").checked,amountNgn:+$("activate-amount").value||0});
     alert("Verified ✅ Premium ⭐ active on "+j.phone+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));$("buyer-phone").value="";loadList();
   }catch(e){alert(e.message);}
 };
 $("make-code").onclick=async()=>{
   try{
-    const j=await api({action:"make-code"});
+    const j=await api({action:"make-code",
+      paymentCollected:$("activate-collected").checked,amountNgn:+$("activate-amount").value||0});
     $("new-code").textContent=j.code;$("new-code").hidden=false;$("code-note").hidden=false;loadList();
   }catch(e){alert(e.message);}
 };
@@ -488,7 +502,7 @@ function bars(el,xel,rows,key,label){
 async function loadAnalytics(){
   const j=await api({action:"analytics"});const a=j.analytics;lastAnalytics=a;
   const R=a.revenue;
-  $("rev-note").textContent="Premium "+ngn(a.premiumPriceNgn)+" once · Sponsored from real paid ads. Past Premium sales use today's price (old prices were not stored per sale). Downloads counted from now on.";
+  $("rev-note").textContent="Real collected money ONLY 💰 Approvals without the Payment collected tick count ₦0 (old approvals reset to ₦0). Paystack counts automatically. Premium "+ngn(a.premiumPriceNgn)+" once.";
   $("rev-kpis").innerHTML=[["Today",R.today],["This week",R.week],["This month",R.month],["This year",R.year],["Lifetime",R.lifetime]]
     .map(([k,v],i)=>`<div class="kpi${i===4?" gold":""}"><span>${k.toUpperCase()}</span><b>${ngn(v.totalNgn)}</b><span>${v.premiumSales+v.codeSales} Premium · ${v.sponsoredSales} ads</span></div>`).join("");
   const row=(k,v)=>`<tr><td><b>${k}</b></td><td class="r">${v.premiumSales}</td><td class="r">${ngn(v.premiumNgn)}</td>
@@ -570,7 +584,7 @@ async function searchMembers(){
      `<button class="small" data-member-activate="${esc(m.phone)}">Verify ⭐</button>`}</div>`).join("")
     :'<p class="sub">No member found.</p>';
   document.querySelectorAll("[data-member-activate]").forEach(b=>b.onclick=async()=>{
-    const j=await api({action:"activate",phone:b.dataset.memberActivate});
+    const j=await api({action:"activate",phone:b.dataset.memberActivate,...askPay(1000,"this Premium")});
     alert("Verified ✅ "+j.phone);searchMembers();loadList();loadAnalytics().catch(()=>{});});
   document.querySelectorAll("[data-member-remove]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Remove Premium from "+b.dataset.memberRemove+"?"))return;

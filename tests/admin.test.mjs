@@ -33,20 +33,18 @@ const token=(await r.json()).token;assert.ok(token);
 const H={"x-admin-token":token};
 r=await admin({request:req({action:"analytics"},H),env});assert.equal(r.status,200);
 let a=(await r.json()).analytics;
-// lifetime: 1 paystack ₦1000 + 1 code ₦1000 + 1 ad ₦2000 = ₦4000; task free not counted
-assert.equal(a.revenue.lifetime.premiumSales,1);
-assert.equal(a.revenue.lifetime.codeSales,1);
+// Existing approvals reset to ₦0: no tick / no ledger = no money, even
+// paystack-method premium, code premium and a paid live ad from before.
+assert.equal(a.revenue.lifetime.premiumSales,0);
+assert.equal(a.revenue.lifetime.codeSales,0);
 assert.equal(a.revenue.lifetime.taskFree,1);
-assert.equal(a.revenue.lifetime.sponsoredNgn,2000);
-assert.equal(a.revenue.lifetime.totalNgn,4000);
-assert.equal(a.revenue.today.totalNgn,4000);
-assert.equal(a.revenue.week.totalNgn,4000);
-assert.equal(a.revenue.month.totalNgn,4000);
-assert.equal(a.revenue.year.totalNgn,4000);
+assert.equal(a.revenue.lifetime.sponsoredNgn,0);
+assert.equal(a.revenue.lifetime.totalNgn,0);
+assert.equal(a.revenue.today.totalNgn,0);
 assert.equal(a.counts.contacts,3);assert.equal(a.counts.premium,3);
 assert.equal(a.counts.female,2);assert.equal(a.counts.male,1);
 assert.equal(a.daily.length,14);assert.equal(a.monthly.length,12);
-assert.equal(a.daily[13].revenueNgn,4000);
+assert.equal(a.daily[13].revenueNgn,0);
 assert.ok(a.states.some(s=>s.city==="Lagos"&&s.n===2));
 // settings save + enforcement: price, drop schedule, registration closed
 r=await admin({request:req({action:"settings-save",settings:{premiumPriceNgn:1500,dropDays:"2,4",dropHourLagos:21,registrationOpen:false,announcement:"Hello 🔥"}},H),env});
@@ -58,9 +56,9 @@ assert.equal(new Date(next.getTime()+3600000).getUTCDay(),2); // next drop Tue L
 assert.equal(next.getUTCHours(),20); // 21:00 Lagos = 20:00 UTC
 r=await contacts({request:req({name:"Dee",phone:"08031112222",city:"Lagos",gender:"male"}),env});
 assert.equal(r.status,403); // registration closed by admin setting
-// analytics price follows settings
+// price change alone creates no revenue
 r=await admin({request:req({action:"analytics"},H),env});a=(await r.json()).analytics;
-assert.equal(a.revenue.lifetime.totalNgn,1500+1500+2000);
+assert.equal(a.revenue.lifetime.totalNgn,0);
 // bad settings rejected
 r=await admin({request:req({action:"settings-save",settings:{premiumPriceNgn:10}},H),env});
 assert.equal(r.status,400);
@@ -76,6 +74,24 @@ r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=
 assert.equal(r.status,200);
 r=await admin({request:req({action:"analytics"},H),env});a=(await r.json()).analytics;
 assert.equal(a.counts.downloads,1);assert.equal(a.counts.downloadsToday,1);
+// Approve flows: unticked = ₦0, ticked + amount = counted once
+db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Dee2','+2348031113333','Lagos','female')").run();
+db.prepare("INSERT INTO premium_requests (phone) VALUES ('+2348031113333')").run();
+r=await admin({request:req({action:"approve",phone:"08031113333"},H),env});assert.equal(r.status,200);
+r=await admin({request:req({action:"analytics"},H),env});a=(await r.json()).analytics;
+assert.equal(a.revenue.lifetime.totalNgn,0); // approved on purpose, no payment ticked
+db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Efe','+2348031114444','Lagos','male')").run();
+db.prepare("INSERT INTO premium_requests (phone) VALUES ('+2348031114444')").run();
+r=await admin({request:req({action:"approve",phone:"08031114444",paymentCollected:true,amountNgn:1000},H),env});
+assert.equal(r.status,200);
+r=await admin({request:req({action:"make-code"},H),env});assert.equal(r.status,201); // free code ₦0
+r=await admin({request:req({action:"make-code",paymentCollected:true,amountNgn:1500},H),env});
+assert.equal((await r.json()).paymentCollected,true);
+r=await admin({request:req({action:"analytics"},H),env});a=(await r.json()).analytics;
+assert.equal(a.revenue.lifetime.premiumNgn,1000);
+assert.equal(a.revenue.lifetime.codeNgn,1500);
+assert.equal(a.revenue.lifetime.totalNgn,2500);
+assert.equal(a.revenue.today.totalNgn,2500);assert.equal(a.daily[13].revenueNgn,2500);
 // page: full-page tabs, fluid reduced, charts, settings, export, PIN lock kept
 const page=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 for(const t of ["overview","approvals","sponsored","members","settings","security"])
@@ -85,6 +101,7 @@ assert.match(page,/--fluid:\.85/);
 assert.ok(page.includes('id="chart-daily"')&&page.includes('id="chart-monthly"'));
 assert.ok(page.includes('id="rev-kpis"')&&page.includes("This week")&&page.includes("Lifetime"));
 assert.ok(page.includes('id="settings-save"')&&page.includes('id="broadcast-send"'));
+assert.ok(page.includes("Payment collected")&&page.includes("Hide Sponsored section"));
 assert.ok(page.includes('id="export-analytics"')&&page.includes('id="export-members"'));
 assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"')); // PIN security kept
 assert.ok(!/font-size:24px/.test(page)); // reduced, not zoomed

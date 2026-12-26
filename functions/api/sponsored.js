@@ -31,24 +31,16 @@ export async function ensureSponsoredTables(db){
   // shows before any real ad. Admin toggles Preview/Live.
   try{await db.prepare("ALTER TABLE sponsored_settings ADD COLUMN preview_full INTEGER NOT NULL DEFAULT 1").run();}catch(e){}
   try{await db.prepare("ALTER TABLE sponsored_settings ADD COLUMN preview_ends_at TEXT").run();}catch(e){}
+  // Section visibility is Diana's switch alone (default shown). Empty top
+  // shows 1 EXAMPLE awareness card + apply; a real ad replaces it.
+  try{await db.prepare("ALTER TABLE sponsored_settings ADD COLUMN section_hidden INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
 }
 export async function sponsoredSettings(db){
   await ensureSponsoredTables(db);
-  let r=await db.prepare("SELECT price_ngn,days,max_slots,show_example,preview_full,preview_ends_at FROM sponsored_settings WHERE id=1").first();
-  let previewFull=r?.preview_full!==0,previewEndsAt=r?.preview_ends_at||null;
-  const days=r?.days??7;
-  if(previewFull&&!previewEndsAt){ // start the preview week countdown
-    previewEndsAt=new Date(Date.now()+days*864e5).toISOString().slice(0,19).replace("T"," ");
-    await db.prepare("UPDATE sponsored_settings SET preview_ends_at=? WHERE id=1").bind(previewEndsAt).run();
-  }else if(previewFull&&previewEndsAt<=sqlNow()){ // preview week finished: go live, payment returns
-    previewFull=false;previewEndsAt=null;
-    await db.prepare("UPDATE sponsored_settings SET preview_full=0,preview_ends_at=NULL WHERE id=1").run();
-  }
-  const showExample=r?.show_example!==0;
-  // Preview only with EXAMPLES visible (also normalizes old DB state).
-  if(!showExample){previewFull=false;previewEndsAt=null;}
-  return {priceNgn:r?.price_ngn??2000,days,maxSlots:r?.max_slots??5,showExample,
-    previewFull,previewEndsAt};
+  const r=await db.prepare("SELECT price_ngn,days,max_slots,show_example,section_hidden FROM sponsored_settings WHERE id=1").first();
+  const sectionVisible=r?.section_hidden!==1;
+  return {priceNgn:r?.price_ngn??2000,days:r?.days??7,maxSlots:r?.max_slots??5,
+    showExample:sectionVisible,sectionVisible,previewFull:false,previewEndsAt:null};
 }
 const sqlNow=()=>new Date().toISOString().slice(0,19).replace("T"," ");
 // Auto-expire: live ads past ends_at leave the top section by themselves,
@@ -116,38 +108,23 @@ export async function onRequest({request,env}){
         if(row)mine={id:row.id,status:row.status,paid:!!row.paid,business:row.business,
           priceNgn:row.price_ngn,days:row.days,endsAt:row.ends_at,appliedAt:row.created_at};
       }
-      // EXAMPLE ads: 5 varied examples show only while no real ad is live;
-      // the first real ad replaces all of them. Admin can remove them.
+      // Empty top: ONE EXAMPLE awareness card so people know what Sponsored
+      // is; apply stays open. First real ad replaces it.
       const exampleWa=biz=>"https://wa.me/2347069260719?text="+
         encodeURIComponent("Hello TheBetCeo, I want my business at the top like the EXAMPLE Sponsored ad ⭐ ("+biz+")");
-      const examples=settings.showExample&&ads.length===0?[
+      const examples=settings.sectionVisible&&ads.length===0?[
         {example:true,business:"TheBetCeo 📲",emoji:"📲",color:"linear-gradient(135deg,#06231f,#0a7a5c)",
          text:"This is how your business will look at the very top ⭐ Everybody who opens this page sees you first.",
          name:"TheBetCeo ✅",city:"Nigeria",
          image:"/api/icon?size=full",whatsapp:exampleWa("TheBetCeo")},
-        {example:true,business:"Ada Fashion Store",emoji:"👗",color:"linear-gradient(135deg,#7c2d12,#db2777)",
-         text:"Quality clothes & shoes 👠 New arrivals every week — Lagos delivery, pay on delivery.",
-         name:"Ada ✅",city:"Lagos",whatsapp:exampleWa("Ada Fashion Store")},
-        {example:true,business:"Tunde Phones",emoji:"📱",color:"linear-gradient(135deg,#1e3a8a,#0891b2)",
-         text:"UK-used iPhones & Samsung 📱 Tested, warranty included. Swap deals available.",
-         name:"Tunde",city:"Abuja",whatsapp:exampleWa("Tunde Phones")},
-        {example:true,business:"Glow by Bisi",emoji:"💄",color:"linear-gradient(135deg,#581c87,#c026d3)",
-         text:"Hair, wigs & makeup 💄 Home service available. Book your slot today ✨",
-         name:"Bisi ✅",city:"Ibadan",whatsapp:exampleWa("Glow by Bisi")},
-        {example:true,business:"Mama Nkechi Kitchen",emoji:"🍲",color:"linear-gradient(135deg,#7f1d1d,#ea580c)",
-         text:"Hot party jollof & small chops 🍲 Events and daily orders — taste the difference!",
-         name:"Nkechi",city:"Port Harcourt",whatsapp:exampleWa("Mama Nkechi Kitchen")},
       ]:[];
       const ends=ads.map(a=>a.endsAt).filter(Boolean).sort();
-      // Preview: examples count as full (5/5) until admin switches to Live.
-      const preview=settings.previewFull&&examples.length>0;
-      // Hide examples = whole Sponsored section gone, unless a real ad is
-      // live. Preview only exists while examples are visible.
-      const visible=ads.length>0||examples.length>0;
-      return json({ads,example:examples[0]||null,examples,settings,preview,visible,
-        slotsLeft:preview?0:Math.max(0,settings.maxSlots-ads.length),
-        full:preview||ads.length>=settings.maxSlots,
-        nextSlotAt:preview?settings.previewEndsAt:(ends[0]||null),mine});
+      // Section hidden only when Diana hides it in Admin.
+      const visible=settings.sectionVisible;
+      return json({ads,example:examples[0]||null,examples,settings,preview:false,visible,
+        slotsLeft:Math.max(0,settings.maxSlots-ads.length),
+        full:ads.length>=settings.maxSlots,
+        nextSlotAt:ends[0]||null,mine});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     const ct=request.headers.get("content-type")||"";
@@ -185,9 +162,8 @@ export async function onRequest({request,env}){
     await sweepExpired(env);
     const fullSettings=await sponsoredSettings(env.DB);
     const liveCount=await env.DB.prepare("SELECT COUNT(*) AS n,MIN(ends_at) AS next_at FROM sponsored_ads WHERE status='live'").first();
-    if(fullSettings.previewFull&&fullSettings.showExample&&(liveCount?.n||0)===0)
-      return json({error:"Slots Full — Check back next week ⛔ The posts leave automatically and payment will be available again when the countdown finishes.",
-        full:true,preview:true,nextSlotAt:fullSettings.previewEndsAt},409);
+    if(!fullSettings.sectionVisible)
+      return json({error:"Sponsored ads are paused right now ⏸️"},403);
     if((liveCount?.n||0)>=fullSettings.maxSlots)
       return json({error:"All Sponsored slots are taken for a week ⛔ The posts leave automatically and payment will be available again when the countdown finishes.",
         full:true,nextSlotAt:liveCount?.next_at||null},409);

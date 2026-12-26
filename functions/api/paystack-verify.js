@@ -3,6 +3,7 @@
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {ensureProofCode} from "./admin.js";
 import {activatePremiumAndNotify} from "./verified.js";
+import {recordRevenue} from "./revenue.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
@@ -21,6 +22,7 @@ export async function onRequest({request,env}){
   await ensureTables(env.DB);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS paystack_payments (reference TEXT PRIMARY KEY, phone TEXT NOT NULL, amount INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   try{await env.DB.prepare("INSERT INTO paystack_payments (reference,phone,amount) VALUES (?,?,?)").bind(ref,phone,d.amount).run();}catch(e){}
+  await recordRevenue(env.DB,{ref:`paystack:${ref}`,kind:"premium",method:"paystack",phone,amountNgn:Math.round((d.amount||0)/100)});
   const note=await activatePremiumAndNotify(env,phone,"paystack");
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   const code=await ensureProofCode(env.DB,phone);

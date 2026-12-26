@@ -9,6 +9,7 @@ import {securityStatus,recordFail,clearFails,rateLimited,sha256} from "./securit
 import {activatePremiumAndNotify,VERIFIED_MESSAGE} from "./verified.js";
 import {getSettings} from "./settings.js";
 import {notifyOwner} from "./notify.js";
+import {recordRevenue,paymentFrom} from "./revenue.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(!env.DB) return json({error:"database not bound yet"},503);
@@ -94,6 +95,8 @@ export async function onRequest({request,env}){
     }
     if(!body.admin)await clearFails(env,request,"activation",body.deviceId);
     const note=await activatePremiumAndNotify(env,phone,body.admin?"manual-proof":"code");
+    if(body.admin){const pay=paymentFrom(body,1000);
+      if(pay.collected)await recordRevenue(env.DB,{ref:`premium-manual:${phone}:${Date.now()}`,kind:"premium",method:"manual-proof",phone,amountNgn:pay.amountNgn});}
     await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
     return json({ok:true,premium:true,...note});
   }catch(e){return json({error:"server error"},500);}

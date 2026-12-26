@@ -25,19 +25,11 @@ async function apply(phone,business="Ada Fashion",text="Quality clothes, DM to o
 // defaults ₦2000 / 7 days / 5 slots, empty top
 let r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 let j=await r.json();assert.equal(j.settings.priceNgn,2000);assert.equal(j.settings.days,7);
-assert.equal(j.settings.maxSlots,5);assert.equal(j.settings.showExample,true);
+assert.equal(j.settings.maxSlots,5);assert.equal(j.settings.sectionVisible,true);
 assert.equal(j.example.example,true);
-assert.equal(j.examples.length,5);assert.ok(j.examples.every(a=>a.example===true));
-assert.equal(new Set(j.examples.map(a=>a.business)).size,5); // 5 varied businesses
-assert.equal(j.ads.length,0);
-// PREVIEW mode default: examples count as 5/5 full, countdown ~7d
-assert.equal(j.preview,true);assert.equal(j.full,true);assert.equal(j.slotsLeft,0);
-assert.ok(j.nextSlotAt);const pvMs=Date.parse(j.nextSlotAt.replace(" ","T")+"Z")-Date.now();
-assert.ok(pvMs>6.9*864e5&&pvMs<=7*864e5,"preview countdown 7d: "+pvMs);
-// go Live for the rest of the flow (admin toggle tested below)
-env.DB._db.prepare("UPDATE sponsored_settings SET preview_full=0,preview_ends_at=NULL").run();
-r=await sponsored({request:new Request("https://x/api/sponsored"),env});j=await r.json();
-assert.equal(j.preview,false);assert.equal(j.full,false);assert.equal(j.slotsLeft,5);
+assert.equal(j.examples.length,1); // ONE EXAMPLE awareness card when empty
+assert.equal(j.ads.length,0);assert.equal(j.visible,true);
+assert.equal(j.preview,false);assert.equal(j.full,false);assert.equal(j.slotsLeft,5); // apply open
 // unregistered number cannot apply
 r=await apply("08031234567");assert.equal(r.status,403);
 assert.match((await r.json()).message,/Save your contact/);
@@ -115,33 +107,22 @@ assert.equal((await r.json()).status,"removed");
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 assert.equal((await r.json()).ads.length,0);
 // page: sponsored section is before hero (very top), label + WhatsApp + apply form
-// 5 EXAMPLE ads: show with no real ad live, admin can remove/restore them
+// Empty top: 1 EXAMPLE awareness card + apply open; Hide Sponsored section hides all
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
-j=await r.json();assert.equal(j.ads.length,0);assert.equal(j.examples.length,5);
-assert.match(j.examples[0].business,/TheBetCeo/);assert.ok(j.examples.every(a=>/wa\.me/.test(a.whatsapp)));
-r=await admin({request:req({action:"sponsored-example",show:false},{"x-admin-token":token}),env});
-j=await r.json();assert.equal(j.showExample,false);assert.equal(j.previewFull,false); // preview dies with examples
+j=await r.json();assert.equal(j.ads.length,0);assert.equal(j.examples.length,1);assert.equal(j.visible,true);
+assert.match(j.examples[0].business,/TheBetCeo/);assert.match(j.examples[0].whatsapp,/wa\.me/);
+r=await admin({request:req({action:"sponsored-section",show:false},{"x-admin-token":token}),env});
+j=await r.json();assert.equal(j.sectionVisible,false);
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 j=await r.json();assert.equal(j.example,null);assert.deepEqual(j.examples,[]);
-// hide examples + no real ad = whole Sponsored section hidden, no preview/full
-assert.equal(j.visible,false);assert.equal(j.preview,false);assert.equal(j.full,false);
-r=await admin({request:req({action:"sponsored-example",show:true},{"x-admin-token":token}),env});
-assert.equal((await r.json()).showExample,true);
-r=await sponsored({request:new Request("https://x/api/sponsored"),env});
-assert.equal((await r.json()).examples.length,5);
-// admin Preview/Live toggle: preview = examples 5/5 full, apply blocked; live reopens
-r=await admin({request:req({action:"sponsored-preview",preview:true},{"x-admin-token":token}),env});
-j=await r.json();assert.equal(j.previewFull,true);assert.ok(j.previewEndsAt);
+assert.equal(j.visible,false);assert.equal(j.preview,false);
+r=await apply("08031234567","Ada Hidden","Section hidden, apply blocked");
+assert.equal(r.status,403);
+r=await admin({request:req({action:"sponsored-section",show:true},{"x-admin-token":token}),env});
+assert.equal((await r.json()).sectionVisible,true);
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});j=await r.json();
-assert.equal(j.preview,true);assert.equal(j.full,true);assert.equal(j.slotsLeft,0);assert.equal(j.examples.length,5);
-assert.ok(j.nextSlotAt);
-r=await apply("08031234567","Ada Preview","Should be blocked in preview");
-assert.equal(r.status,409);j=await r.json();assert.equal(j.full,true);assert.equal(j.preview,true);
-assert.match(j.error,/Slots Full/);
-r=await admin({request:req({action:"sponsored-preview",preview:false},{"x-admin-token":token}),env});
-assert.equal((await r.json()).previewFull,false);
-r=await sponsored({request:new Request("https://x/api/sponsored"),env});j=await r.json();
-assert.equal(j.preview,false);assert.equal(j.full,false);assert.equal(j.slotsLeft,j.settings.maxSlots);
+assert.equal(j.examples.length,1);assert.equal(j.visible,true);assert.equal(j.full,false);
+assert.equal(j.slotsLeft,j.settings.maxSlots);
 // admin cannot approve an unverified advertiser; paid-claim also verified-only
 const adU=Number(env.DB._db.prepare("INSERT INTO sponsored_ads (phone,business,ad_text) VALUES ('+2348055555555','Unverified Biz','Ads')").run().lastInsertRowid);
 r=await admin({request:req({action:"sponsored-approve",id:adU},{"x-admin-token":token}),env});
@@ -153,7 +134,7 @@ const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 assert.match(html,/SPONSORED · EXAMPLE/);
 assert.match(html,/overflow-x:auto;scroll-snap-type:x mandatory/); // compact swipe strip, no tall stack
 assert.match(html,/flex:0 0 min\(72vw,262px\)/);
-assert.match(html,/Swipe sideways to see all 5/);
+assert.match(html,/Swipe sideways to see all/);
 assert.ok(html.indexOf('id="sponsored"')<html.indexOf('class="hero"'),"sponsored must be above hero");
 assert.match(html,/SPONSORED/);assert.match(html,/Chat on WhatsApp/);
 assert.match(html,/sponsored-apply/);assert.match(html,/6112434689/);
@@ -178,9 +159,8 @@ const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 assert.match(panel,/Sponsored ads \(top of page\)/);
 assert.match(panel,/Max slots/);
 assert.match(panel,/sponsored-approve/);assert.match(panel,/sponsored-settings/);
-assert.match(panel,/sponsored-preview-toggle/);assert.match(panel,/Switch to Live/);assert.match(panel,/PREVIEW ON/);
-assert.match(panel,/whole Sponsored section hidden unless a real ad is live/);
-assert.match(panel,/Preview OFF — it only works while EXAMPLES are visible/);
+assert.match(panel,/Hide Sponsored section/);assert.match(panel,/1 EXAMPLE awareness card/);
+assert.match(panel,/Payment collected/);
 assert.match(html,/id="sponsored" hidden/); // no flash before API decides
 assert.match(html,/id="nav-sponsored" hidden/);
 assert.match(html,/sponsoredVisible/);

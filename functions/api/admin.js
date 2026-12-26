@@ -10,6 +10,7 @@ import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired} from "./sponsored.js";
 import {getSettings,saveSettings} from "./settings.js";
 import {notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
+import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -48,11 +49,9 @@ async function authed(env,request){
   return !!row&&new Date(row.expires_at.replace(" ","T")+"Z")>new Date();
 }
 // ---------- Analytics (Diana's money + growth, from real D1 records) ----------
-// Premium revenue: paid methods at current premium price (historical price
-// changes are not stored per sale, so past sales use today's price — noted
-// in the UI). Task-earned = free. Code = counted separately.
-// Sponsored revenue: paid ads that were approved (live/expired/removed).
-const PAID_METHODS=["paystack","owner-approved","manual-proof","owner-admin"];
+// Revenue = revenue_events ledger ONLY: money Diana ticked as collected,
+// plus Paystack-confirmed payments. Approving (manual/code/task/ad) without
+// the tick counts ₦0; all pre-ledger approvals reset to ₦0.
 async function analytics(env){
   const db=env.DB;const settings=await getSettings(db);
   const price=settings.premiumPriceNgn;
@@ -71,21 +70,20 @@ async function analytics(env){
   const year=new Date(Date.UTC(lagos.getUTCFullYear(),0,1)-3600000);
   const sqlT=d=>d.toISOString().slice(0,19).replace("T"," ");
   const periods={today:sqlT(today),week:sqlT(week),month:sqlT(month),year:sqlT(year),lifetime:"1970-01-01 00:00:00"};
-  const paidIn=PAID_METHODS.map(m=>"'"+m+"'").join(",");
+  await ensureRevenueTables(db);
   const revenue={};
   for(const [k,from] of Object.entries(periods)){
-    const prem=await one(`SELECT COUNT(*) AS n FROM premium WHERE method IN (${paidIn}) AND activated_at>=?`,from);
-    const code=await one("SELECT COUNT(*) AS n FROM premium WHERE method='code' AND activated_at>=?",from);
+    const prem=await one("SELECT COUNT(*) AS n,COALESCE(SUM(amount_ngn),0) AS total FROM revenue_events WHERE kind='premium' AND COALESCE(method,'')<>'code' AND created_at>=?",from);
+    const code=await one("SELECT COUNT(*) AS n,COALESCE(SUM(amount_ngn),0) AS total FROM revenue_events WHERE kind='premium' AND method='code' AND created_at>=?",from);
     const task=await one("SELECT COUNT(*) AS n FROM premium WHERE method='task-earned' AND activated_at>=?",from);
-    const ads=await one("SELECT COUNT(*) AS n,COALESCE(SUM(price_ngn),0) AS total FROM sponsored_ads WHERE paid=1 AND status IN ('live','expired','removed') AND COALESCE(decided_at,created_at)>=?",from);
-    const premiumNgn=(prem.n||0)*price, sponsoredNgn=ads.total||0;
-    revenue[k]={premiumSales:prem.n||0,premiumNgn,codeSales:code.n||0,codeNgn:(code.n||0)*price,
-      taskFree:task.n||0,sponsoredSales:ads.n||0,sponsoredNgn,
-      totalNgn:premiumNgn+(code.n||0)*price+sponsoredNgn};
+    const ads=await one("SELECT COUNT(*) AS n,COALESCE(SUM(amount_ngn),0) AS total FROM revenue_events WHERE kind='sponsored' AND created_at>=?",from);
+    revenue[k]={premiumSales:prem.n||0,premiumNgn:prem.total||0,codeSales:code.n||0,codeNgn:code.total||0,
+      taskFree:task.n||0,sponsoredSales:ads.n||0,sponsoredNgn:ads.total||0,
+      totalNgn:(prem.total||0)+(code.total||0)+(ads.total||0)};
   }
   const byMethod=await all("SELECT COALESCE(method,'unknown') AS method,COUNT(*) AS n FROM premium GROUP BY method ORDER BY n DESC");
-  const adByMethod=await all("SELECT COALESCE(payment_method,'unpaid') AS method,COUNT(*) AS n,COALESCE(SUM(price_ngn),0) AS total FROM sponsored_ads WHERE paid=1 GROUP BY payment_method");
-  const paystack=await one("SELECT COUNT(*) AS n,COALESCE(SUM(amount),0) AS kobo FROM paystack_payments");
+  const adByMethod=await all("SELECT COALESCE(method,'collected') AS method,COUNT(*) AS n,COALESCE(SUM(amount_ngn),0) AS total FROM revenue_events WHERE kind='sponsored' GROUP BY method");
+  const paystack=await one("SELECT COUNT(*) AS n,COALESCE(SUM(amount_ngn),0) AS total FROM revenue_events WHERE method='paystack'");
   const counts={
     contacts:(await one("SELECT COUNT(*) AS n FROM contacts")).n||0,
     contactsToday:(await one("SELECT COUNT(*) AS n FROM contacts WHERE created_at>=?",periods.today)).n||0,
@@ -115,26 +113,24 @@ async function analytics(env){
   const daily=[];
   for(let i=13;i>=0;i--){
     const d=new Date(today.getTime()-i*864e5),next=new Date(d.getTime()+864e5);
-    const prem=await one(`SELECT COUNT(*) AS n FROM premium WHERE method IN (${paidIn},'code') AND activated_at>=? AND activated_at<?`,sqlT(d),sqlT(next));
-    const ad=await one("SELECT COALESCE(SUM(price_ngn),0) AS total FROM sponsored_ads WHERE paid=1 AND status IN ('live','expired','removed') AND COALESCE(decided_at,created_at)>=? AND COALESCE(decided_at,created_at)<?",sqlT(d),sqlT(next));
+    const rev=await one("SELECT COALESCE(SUM(amount_ngn),0) AS total FROM revenue_events WHERE created_at>=? AND created_at<?",sqlT(d),sqlT(next));
     const reg=await one("SELECT COUNT(*) AS n FROM contacts WHERE created_at>=? AND created_at<?",sqlT(d),sqlT(next));
     const dl=await one("SELECT COUNT(*) AS n FROM download_events WHERE created_at>=? AND created_at<?",sqlT(d),sqlT(next));
     daily.push({date:new Date(d.getTime()+3600000).toISOString().slice(0,10),
-      revenueNgn:(prem.n||0)*price+(ad.total||0),newContacts:reg.n||0,downloads:dl.n||0});
+      revenueNgn:rev.total||0,newContacts:reg.n||0,downloads:dl.n||0});
   }
   const monthly=[];
   for(let i=11;i>=0;i--){
     const m=new Date(Date.UTC(lagos.getUTCFullYear(),lagos.getUTCMonth()-i,1)-3600000);
     const next=new Date(Date.UTC(lagos.getUTCFullYear(),lagos.getUTCMonth()-i+1,1)-3600000);
-    const prem=await one(`SELECT COUNT(*) AS n FROM premium WHERE method IN (${paidIn},'code') AND activated_at>=? AND activated_at<?`,sqlT(m),sqlT(next));
-    const ad=await one("SELECT COALESCE(SUM(price_ngn),0) AS total FROM sponsored_ads WHERE paid=1 AND status IN ('live','expired','removed') AND COALESCE(decided_at,created_at)>=? AND COALESCE(decided_at,created_at)<?",sqlT(m),sqlT(next));
+    const rev=await one("SELECT COALESCE(SUM(amount_ngn),0) AS total FROM revenue_events WHERE created_at>=? AND created_at<?",sqlT(m),sqlT(next));
     monthly.push({month:new Date(m.getTime()+3600000).toISOString().slice(0,7),
-      revenueNgn:(prem.n||0)*price+(ad.total||0)});
+      revenueNgn:rev.total||0});
   }
   const recentPremium=await all(`SELECT p.phone,p.method,p.activated_at,c.name,c.city FROM premium p LEFT JOIN contacts c ON c.phone=p.phone ORDER BY p.activated_at DESC LIMIT 10`);
   const recentContacts=await all("SELECT name,phone,city,gender,created_at FROM contacts ORDER BY id DESC LIMIT 10");
   return {settings,premiumPriceNgn:price,revenue,byMethod,adByMethod,
-    paystack:{payments:paystack.n||0,totalNgn:Math.round((paystack.kobo||0)/100)},
+    paystack:{payments:paystack.n||0,totalNgn:paystack.total||0},
     counts,states,tasks,ads,requests,daily,monthly,recentPremium,recentContacts,
     generatedAt:new Date().toISOString()};
 }
@@ -263,6 +259,8 @@ export async function onRequest({request,env}){
       if(!phone)return json({error:"bad phone"},400);
       if(body.action==="activate"){
         const note=await activatePremiumAndNotify(env,phone,"owner-admin");
+        const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
+        if(pay.collected)await recordRevenue(env.DB,{ref:`premium-manual:${phone}:${Date.now()}`,kind:"premium",method:"owner-admin",phone,amountNgn:pay.amountNgn});
         await ensureProofCode(env.DB,phone);
         await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
         return json({ok:true,phone,premium:true,...note});
@@ -275,7 +273,10 @@ export async function onRequest({request,env}){
       if(!phone)return json({error:"bad phone"},400);
       let note=null;
       if(body.action==="approve"){
+        const reqRow=await env.DB.prepare("SELECT id FROM premium_requests WHERE phone=? AND status='pending' ORDER BY id DESC LIMIT 1").bind(phone).first();
         note=await activatePremiumAndNotify(env,phone,"owner-approved");
+        const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
+        if(pay.collected)await recordRevenue(env.DB,{ref:reqRow?`premium-request:${reqRow.id}`:`premium-approved:${phone}:${Date.now()}`,kind:"premium",method:"owner-approved",phone,amountNgn:pay.amountNgn});
         await ensureProofCode(env.DB,phone);}
       await env.DB.prepare("UPDATE premium_requests SET status=?,decided_at=datetime('now') WHERE phone=? AND status='pending'")
         .bind(body.action==="approve"?"approved":"rejected",phone).run();
@@ -302,6 +303,8 @@ export async function onRequest({request,env}){
       let note=null;
       if(approve){
         note=await activatePremiumAndNotify(env,sub.phone,"task-earned");
+        const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
+        if(pay.collected)await recordRevenue(env.DB,{ref:`task:${sub.id}`,kind:"premium",method:"task-earned",phone:sub.phone,amountNgn:pay.amountNgn});
         await ensureProofCode(env.DB,sub.phone);
       }
       await env.DB.prepare("UPDATE task_submissions SET status=?,decided_at=datetime('now') WHERE id=?")
@@ -367,13 +370,13 @@ export async function onRequest({request,env}){
           slotsLeft:cfg.maxSlots-(live?.n||0),maxSlots:cfg.maxSlots});}
       return json({ok:true,previewFull:!!on,previewEndsAt:ends});
     }
-    if(body.action==="sponsored-example"){
+    if(body.action==="sponsored-example"||body.action==="sponsored-section"){
       const show=body.show?1:0;
-      // Hide EXAMPLES = entire Sponsored section/nav/apply hidden unless a
-      // real ad is live; Preview only exists with EXAMPLES visible.
-      if(show)await env.DB.prepare("UPDATE sponsored_settings SET show_example=1 WHERE id=1").run();
-      else await env.DB.prepare("UPDATE sponsored_settings SET show_example=0,preview_full=0,preview_ends_at=NULL WHERE id=1").run();
-      return json({ok:true,showExample:!!show,previewFull:false});
+      // Hide Sponsored section = whole section/nav/apply hidden. Shown =
+      // real ads, or 1 EXAMPLE awareness card + apply when top is empty.
+      await ensureSponsoredTables(env.DB);
+      await env.DB.prepare("UPDATE sponsored_settings SET section_hidden=?,show_example=1,preview_full=0,preview_ends_at=NULL WHERE id=1").bind(show?0:1).run();
+      return json({ok:true,showExample:!!show,sectionVisible:!!show,previewFull:false});
     }
     if(["sponsored-approve","sponsored-reject","sponsored-extend","sponsored-remove"].includes(body.action)){
       await sweepExpired(env);
@@ -390,6 +393,8 @@ export async function onRequest({request,env}){
         const ends=new Date(Date.now()+days*86400000).toISOString().slice(0,19).replace("T"," ");
         await env.DB.prepare("UPDATE sponsored_ads SET status='live',starts_at=datetime('now'),ends_at=?,decided_at=datetime('now'),expired_notified=0 WHERE id=?")
           .bind(ends,ad.id).run();
+        const pay=paymentFrom(body,ad.price_ngn||cfg.priceNgn);
+        if(pay.collected)await recordRevenue(env.DB,{ref:`sponsored:${ad.id}`,kind:"sponsored",method:ad.payment_method||"collected",phone:ad.phone,adId:ad.id,amountNgn:pay.amountNgn});
         const pushSent=await notifyUserEvent(env,ad.phone,
           `Sponsored ⭐ is LIVE\nYour ad \u201c${ad.business}\u201d is now at the very top of TheBetCeo 📲 for ${days===7?"a week":days+" days"}.`,"/#sponsored");
         const nowLive=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
@@ -414,6 +419,8 @@ export async function onRequest({request,env}){
         const ends=new Date(base.getTime()+extra*86400000).toISOString().slice(0,19).replace("T"," ");
         await env.DB.prepare("UPDATE sponsored_ads SET status='live',starts_at=COALESCE(starts_at,datetime('now')),ends_at=?,expired_notified=0 WHERE id=?")
           .bind(ends,ad.id).run();
+        const pay=paymentFrom(body,ad.price_ngn||cfg.priceNgn);
+        if(pay.collected)await recordRevenue(env.DB,{ref:`sponsored-extend:${ad.id}:${ends}`,kind:"sponsored",method:"extend-collected",phone:ad.phone,adId:ad.id,amountNgn:pay.amountNgn});
         const pushSent=await notifyUserEvent(env,ad.phone,
           `Sponsored ⭐ extended\nYour ad \u201c${ad.business}\u201d stays at the top until ${ends.slice(0,10)}.`,"/#sponsored");
         if(ad.status!=="live"){const nowLive=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
@@ -446,7 +453,9 @@ export async function onRequest({request,env}){
     if(body.action==="make-code"){
       const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(10))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
       await env.DB.prepare("INSERT INTO premium_codes (code) VALUES (?)").bind(code).run();
-      return json({code},201);
+      const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
+      if(pay.collected)await recordRevenue(env.DB,{ref:`code:${code}`,kind:"premium",method:"code",amountNgn:pay.amountNgn});
+      return json({code,paymentCollected:pay.collected,amountNgn:pay.amountNgn},201);
     }
     if(body.action==="change-code"){
       if(env.ADMIN_KEY||env.ADMIN_CODE)return json({error:"Admin PIN is set in Cloudflare secret ADMIN_KEY. Change it there (Pages > Settings > Variables and secrets), then redeploy."},400);

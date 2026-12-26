@@ -9,6 +9,7 @@ import {ensureProofCode} from "./admin.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables} from "./sponsored.js";
 import {getSettings} from "./settings.js";
+import {recordRevenue} from "./revenue.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
@@ -47,9 +48,11 @@ export async function onRequest({request,env}){
     if(!ad)return json({ok:true,ignored:"no pending sponsored ad"});
     if((d.amount||0)<(ad.price_ngn||2000)*100)return json({ok:true,ignored:"amount below sponsored price"});
     await env.DB.prepare("UPDATE sponsored_ads SET paid=1,payment_method='paystack' WHERE id=?").bind(ad.id).run();
+    await recordRevenue(env.DB,{ref:`paystack:${ref}`,kind:"sponsored",method:"paystack",phone,adId:ad.id,amountNgn:Math.round((d.amount||0)/100)});
     await notifyUserEvent(env,phone,"Sponsored ⭐ payment received ✅\nTheBetCeo will check your ad and put it at the very top.","/#sponsored");
     return json({ok:true,sponsored:true,paid:true,adId:ad.id});
   }
+  await recordRevenue(env.DB,{ref:`paystack:${ref}`,kind:"premium",method:"paystack",phone,amountNgn:Math.round((d.amount||0)/100)});
   const note=await activatePremiumAndNotify(env,phone,"paystack");
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   await ensureProofCode(env.DB,phone);
