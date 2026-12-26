@@ -31,3 +31,54 @@ self.addEventListener('notificationclick', (e) => {
     return clients.openWindow('./');
   }));
 });
+
+
+// Refresh on open: the page asks for the newest copy on open and on coming
+// back after a minute away; it reloads once only if a new version arrived.
+const VCF_CACHE = 'vcf-app-v1';
+async function vcfNewest() {
+  const cache = await caches.open(VCF_CACHE);
+  const saved = await cache.match('./');
+  const res = await fetch('./', { cache: 'no-store', credentials: 'same-origin' });
+  if (!res.ok) throw new Error('http ' + res.status);
+  const text = await res.clone().text();
+  const old = saved ? await saved.text() : null;
+  await cache.put('./', res.clone());
+  return old !== null && old !== text;
+}
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET' || req.mode !== 'navigate') return;
+  const u = new URL(req.url);
+  if (u.origin !== self.location.origin) return;
+  e.respondWith((async () => {
+    const cache = await caches.open(VCF_CACHE);
+    const saved = await cache.match('./');
+    if (!saved) { try { await vcfNewest(); } catch (_e) {} return fetch(req); }
+    const job = vcfNewest();
+    e.waitUntil(job.catch(() => undefined));
+    try {
+      const changed = await Promise.race([job, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 1500))]);
+      if (changed) return (await cache.match('./')) || saved;
+      return saved;
+    } catch (_e) {
+      job.then((changed) => {
+        if (changed) self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+          .then((all) => all.forEach((c) => { try { c.postMessage({ type: 'APP_UPDATED', changed: true }); } catch (_p) {} }))
+          .catch(() => undefined);
+      }).catch(() => undefined);
+      return saved;
+    }
+  })());
+});
+self.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.type === 'SKIP_WAITING') self.skipWaiting();
+  if (d.type === 'APP_REFRESH') {
+    e.waitUntil((async () => {
+      let ok = false, changed = false;
+      try { changed = await vcfNewest(); ok = true; } catch (_e) { ok = false; }
+      try { if (e.source && e.source.postMessage) e.source.postMessage({ type: 'APP_REFRESHED', ok: ok, changed: changed }); } catch (_p) {}
+    })());
+  }
+});
