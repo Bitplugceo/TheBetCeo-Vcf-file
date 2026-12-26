@@ -1,143 +1,169 @@
-import assert from "node:assert";
-import {DatabaseSync} from "node:sqlite";
+import assert from "node:assert/strict";
+import {mockDB,makeDocument,makeStorage,flush,readPage,paymentAccount,ownerPhone,scriptContaining} from "./helpers.test.mjs";
 import {readFileSync} from "node:fs";
 import {onRequest as sponsored} from "../functions/api/sponsored.js";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
 import {onRequest as premium} from "../functions/api/premium.js";
-function mockDB(){const db=new DatabaseSync(":memory:");
- const prep=sql=>{let args=[];const st={bind(...a){args=a;return st;},
-  async run(){const r=db.prepare(sql).run(...args.map(a=>a instanceof Uint8Array?Buffer.from(a):a));
-    return{meta:{changes:Number(r.changes),last_row_id:Number(r.lastInsertRowid)}};},
-  async first(){return db.prepare(sql).get(...args)||null;},
-  async all(){return{results:db.prepare(sql).all(...args)};}};return st;};
- return {prepare:prep,async batch(stmts){const out=[];for(const s of stmts)out.push(await s.run());return out;},_db:db};}
 const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9"};
 const req=(body,headers={})=>new Request("https://x/api",{method:"POST",
  headers:{"content-type":"application/json","cf-connecting-ip":"1.1.1.1",...headers},body:JSON.stringify(body)});
-const jpg=()=>new File([new Uint8Array([0xff,0xd8,0xff,0xe0,1,2,3,4,5])],"ad.jpg",{type:"image/jpeg"});
+const jpgBytes=new Uint8Array([0xff,0xd8,0xff,0xe0,1,2,3,4,5]);
+const jpg=()=>new File([jpgBytes],"ad.jpg",{type:"image/jpeg"});
+const PROOFS={"08031234567":"TBC-ADAPROOF99","08039876543":"TBC-BOBPROOF99"};
 let ipN=2;
 async function apply(phone,business="Ada Fashion",text="Quality clothes, DM to order",file=jpg()){
  const fd=new FormData();fd.append("phone",phone);fd.append("business",business);
  fd.append("text",text);if(file)fd.append("picture",file);
+ if(PROOFS[phone])fd.append("proofCode",PROOFS[phone]);
  return sponsored({request:new Request("https://x/api/sponsored",{method:"POST",
   headers:{"cf-connecting-ip":"3.3.3."+(ipN++)},body:fd}),env});}
 // defaults ₦2000 / 7 days / 5 slots, empty top
 let r=await sponsored({request:new Request("https://x/api/sponsored"),env});
-let j=await r.json();assert.equal(j.settings.priceNgn,2000);assert.equal(j.settings.days,7);
-assert.equal(j.settings.maxSlots,5);assert.equal(j.settings.sectionVisible,true);
-assert.equal(j.example.example,true);
-assert.equal(j.examples.length,3); // THREE EXAMPLE awareness cards when empty
-assert.equal(j.ads.length,0);assert.equal(j.visible,true);
-assert.equal(j.preview,false);assert.equal(j.full,false);assert.equal(j.slotsLeft,5); // apply open
+let j=await r.json();assert.strictEqual(j.settings.priceNgn,2000);assert.strictEqual(j.settings.days,7);
+assert.strictEqual(j.settings.maxSlots,5);assert.strictEqual(j.settings.sectionVisible,true);
+assert.strictEqual(j.example.example,true);
+assert.strictEqual(j.examples.length,3); // THREE EXAMPLE awareness cards when empty
+assert.strictEqual(new Set(j.examples.map(e=>e.business)).size,3,"example businesses distinct");
+for(const ex of j.examples){
+  assert.strictEqual(ex.example,true);
+  assert.ok(ex.text.length>20,"example text present");
+  assert.ok(ex.whatsapp.startsWith("https://wa.me/"+ownerPhone().slice(1)),
+    "example WhatsApp goes to the owner (derived)");
+}
+assert.strictEqual(j.ads.length,0);assert.strictEqual(j.visible,true);
+assert.strictEqual(j.preview,false);assert.strictEqual(j.full,false);assert.strictEqual(j.slotsLeft,5); // apply open
 // unregistered number cannot apply
-r=await apply("08031234567");assert.equal(r.status,403);
+r=await apply("08031234567");assert.strictEqual(r.status,403);
 assert.match((await r.json()).message,/Save your contact/);
 // register, then fake picture / missing picture rejected, real apply pending
 r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
-assert.equal(r.status,201);
+assert.strictEqual(r.status,201);
 // registered but UNVERIFIED cannot post ads (server enforced)
-r=await apply("08031234567");assert.equal(r.status,403);
-j=await r.json();assert.equal(j.verified,false);assert.match(j.message,/Only verified members can post Sponsored ads/);
+r=await apply("08031234567");assert.strictEqual(r.status,403);
+j=await r.json();assert.strictEqual(j.verified,false);assert.match(j.message,/Only verified members can post Sponsored ads/);
 env.DB._db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031234567','test')").run();
+env.DB._db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT)").run();
+env.DB._db.prepare("INSERT INTO premium_codes (code,used_by) VALUES ('TBC-ADAPROOF99','+2348031234567')").run();
 r=await apply("08031234567","Ada Fashion","Quality clothes",new File([new Uint8Array(50)],"x.jpg",{type:"image/jpeg"}));
-assert.equal(r.status,415);
-r=await apply("08031234567","Ada Fashion","Quality clothes",null);assert.equal(r.status,400);
-r=await apply("08031234567");assert.equal(r.status,201);
-j=await r.json();assert.equal(j.status,"pending");assert.equal(j.priceNgn,2000);assert.equal(j.days,7);
+assert.strictEqual(r.status,415);
+r=await apply("08031234567","Ada Fashion","Quality clothes",null);assert.strictEqual(r.status,400);
+r=await apply("08031234567");assert.strictEqual(r.status,201);
+j=await r.json();assert.strictEqual(j.status,"pending");assert.strictEqual(j.priceNgn,2000);assert.strictEqual(j.days,7);
 const adId=j.id;
 // duplicate pending blocked; not public yet; image not public while pending
-r=await apply("08031234567");assert.equal(r.status,409);
+r=await apply("08031234567");assert.strictEqual(r.status,409);
 r=await sponsored({request:new Request("https://x/api/sponsored?phone=08031234567"),env});
-j=await r.json();assert.equal(j.ads.length,0);assert.equal(j.mine.status,"pending");assert.equal(j.mine.paid,false);
+j=await r.json();assert.strictEqual(j.ads.length,0);assert.strictEqual(j.mine.status,"pending");assert.strictEqual(j.mine.paid,false);
 r=await sponsored({request:new Request("https://x/api/sponsored?image="+adId),env});
-assert.equal(r.status,404);
+assert.strictEqual(r.status,404);
 // pending badge count includes sponsored
 r=await premium({request:new Request("https://x/api/premium?pending=1"),env});
-assert.equal((await r.json()).pending,1);
+assert.strictEqual((await r.json()).pending,1);
 // OPay paid claim
-r=await sponsored({request:req({action:"paid-claim",phone:"08031234567"}),env});
-assert.equal(r.status,200);
+r=await sponsored({request:req({action:"paid-claim",phone:"08031234567",proofCode:PROOFS["08031234567"]}),env});
+assert.strictEqual(r.status,200);
 // admin: login, queue shows paid, settings configurable, approve -> live at top
 r=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"diana"}),env});
 const token=(await r.json()).token;assert.ok(token);
-r=await admin({request:req({action:"list"}),env});assert.equal(r.status,401);
+r=await admin({request:req({action:"list"}),env});assert.strictEqual(r.status,401);
 r=await admin({request:req({action:"list"},{"x-admin-token":token}),env});
-j=await r.json();assert.equal(j.sponsoredQueue.length,1);assert.equal(j.sponsoredQueue[0].paid,1);
-assert.equal(j.pendingCount,1);
+j=await r.json();assert.strictEqual(j.sponsoredQueue.length,1);assert.strictEqual(j.sponsoredQueue[0].paid,1);
+assert.strictEqual(j.pendingCount,1);
 r=await admin({request:req({action:"sponsored-settings",priceNgn:3000,days:14,maxSlots:1},{"x-admin-token":token}),env});
-j=await r.json();assert.deepEqual(j.sponsoredCfg,{priceNgn:3000,days:14,maxSlots:1});
-r=await admin({request:req({action:"sponsored-approve",id:adId},{"x-admin-token":token}),env});
-j=await r.json();assert.equal(j.status,"live");assert.ok(j.endsAt);
+j=await r.json();assert.deepStrictEqual(j.sponsoredCfg,{priceNgn:3000,days:14,maxSlots:1});
+const approveStart=Date.now();
+r=await admin({request:req({action:"sponsored-approve",id:adId,
+  paymentCollected:true,amountNgn:2000},{"x-admin-token":token}),env});
+j=await r.json();assert.strictEqual(j.status,"live");assert.ok(j.endsAt);
+{ // 156: ad applied at 7 days ends 7 days out (14-day case below)
+  const endsMs=new Date(j.endsAt.replace(" ","T")+"Z").getTime();
+  assert.ok(Math.abs(endsMs-(approveStart+7*864e5))<10000,
+    "7-day ad ends in 7 days: "+j.endsAt);
+  const ledger=env.DB._db.prepare(
+    "SELECT kind,method,amount_ngn FROM revenue_events WHERE ref=?").get("sponsored:"+adId);
+  assert.ok(ledger,"ticked sponsored approve records revenue");
+  assert.strictEqual(ledger.amount_ngn,2000,"sponsored revenue exact amount");
+  assert.strictEqual(ledger.kind,"sponsored");
+}
 // public top: sponsored label data, WhatsApp button link, picture served
 r=await sponsored({request:new Request("https://x/api/sponsored?phone=08031234567"),env});
-j=await r.json();assert.equal(j.ads.length,1);assert.equal(j.ads[0].business,"Ada Fashion");
+j=await r.json();assert.strictEqual(j.ads.length,1);assert.strictEqual(j.ads[0].business,"Ada Fashion");
 assert.match(j.ads[0].whatsapp,/^https:\/\/wa\.me\/2348031234567\?text=/);
-assert.equal(j.ads[0].hasImage,true);assert.equal(j.example,null);assert.deepEqual(j.examples,[]); // EXAMPLES replaced when a real ad is live
-assert.equal(j.mine.status,"live");assert.equal(j.slotsLeft,0);
-assert.equal(j.full,true);assert.ok(j.nextSlotAt);assert.equal(j.nextSlotAt,j.ads[0].endsAt); // countdown to earliest expiry
+assert.strictEqual(j.ads[0].hasImage,true);assert.strictEqual(j.example,null);assert.deepStrictEqual(j.examples,[]); // EXAMPLES replaced when a real ad is live
+assert.strictEqual(j.mine.status,"live");assert.strictEqual(j.slotsLeft,0);
+assert.strictEqual(j.full,true);assert.ok(j.nextSlotAt);assert.strictEqual(j.nextSlotAt,j.ads[0].endsAt); // countdown to earliest expiry
 r=await sponsored({request:new Request("https://x/api/sponsored?image="+adId),env});
-assert.equal(r.status,200);assert.equal(r.headers.get("content-type"),"image/jpeg");
+assert.strictEqual(r.status,200);assert.strictEqual(r.headers.get("content-type"),"image/jpeg");
+assert.deepStrictEqual([...new Uint8Array(await r.arrayBuffer())],[...jpgBytes],
+  "ad image bytes roundtrip exact");
 // second advertiser: slots full (max 1) -> approve blocked, reject works
 r=await contacts({request:req({name:"Bob",phone:"08039876543",city:"Oyo",gender:"male"}),env});
-assert.equal(r.status,201);
+assert.strictEqual(r.status,201);
 env.DB._db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348039876543','test')").run();
+env.DB._db.prepare("INSERT INTO premium_codes (code,used_by) VALUES ('TBC-BOBPROOF99','+2348039876543')").run();
 r=await apply("08039876543","Bob Phones","Phones for sale, best price");
-assert.equal(r.status,409);j=await r.json();assert.equal(j.full,true);assert.ok(j.nextSlotAt);
+assert.strictEqual(r.status,409);j=await r.json();assert.strictEqual(j.full,true);assert.ok(j.nextSlotAt);
 assert.match(j.error,/taken for a week/); // apply/payment gone while full
 const ad2=Number(env.DB._db.prepare("INSERT INTO sponsored_ads (phone,business,ad_text) VALUES ('+2348039876543','Bob Phones','Phones')").run().lastInsertRowid);
 r=await admin({request:req({action:"sponsored-approve",id:ad2},{"x-admin-token":token}),env});
-assert.equal(r.status,409);assert.match((await r.json()).error,/full/);
+assert.strictEqual(r.status,409);assert.match((await r.json()).error,/full/);
 r=await admin({request:req({action:"sponsored-reject",id:ad2},{"x-admin-token":token}),env});
-assert.equal((await r.json()).status,"rejected");
+assert.strictEqual((await r.json()).status,"rejected");
 // extend live ad, then auto-expire sweep removes it from top
 const before=env.DB._db.prepare("SELECT ends_at FROM sponsored_ads WHERE id=?").get(adId).ends_at;
 r=await admin({request:req({action:"sponsored-extend",id:adId,days:7},{"x-admin-token":token}),env});
-j=await r.json();assert.equal(j.status,"live");assert.ok(j.endsAt>before);
+j=await r.json();assert.strictEqual(j.status,"live");
+assert.strictEqual(j.endsAt,
+  new Date(new Date(before.replace(" ","T")+"Z").getTime()+7*864e5)
+    .toISOString().slice(0,19).replace("T"," "),
+  "extend adds exactly 7 days to the previous end");
 env.DB._db.prepare("UPDATE sponsored_ads SET ends_at=datetime('now','-1 hour') WHERE id=?").run(adId);
 r=await sponsored({request:new Request("https://x/api/sponsored?phone=08031234567"),env});
-j=await r.json();assert.equal(j.ads.length,0);assert.equal(j.mine.status,"expired");
+j=await r.json();assert.strictEqual(j.ads.length,0);assert.strictEqual(j.mine.status,"expired");
 // can apply again after expiry; admin remove takes it off
 r=await apply("08031234567","Ada Fashion 2","New stock just landed");
-assert.equal(r.status,201);const ad3=(await r.json()).id;
+assert.strictEqual(r.status,201);const ad3=(await r.json()).id;
 r=await admin({request:req({action:"sponsored-approve",id:ad3},{"x-admin-token":token}),env});
-assert.equal((await r.json()).status,"live");
+assert.strictEqual((await r.json()).status,"live");
 r=await admin({request:req({action:"sponsored-remove",id:ad3},{"x-admin-token":token}),env});
-assert.equal((await r.json()).status,"removed");
+assert.strictEqual((await r.json()).status,"removed");
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
-assert.equal((await r.json()).ads.length,0);
+assert.strictEqual((await r.json()).ads.length,0);
 // page: sponsored section is before hero (very top), label + WhatsApp + apply form
 // Empty top: 3 EXAMPLE awareness cards + apply open; Hide Sponsored section hides all
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
-j=await r.json();assert.equal(j.ads.length,0);assert.equal(j.examples.length,3);assert.equal(j.visible,true);
+j=await r.json();assert.strictEqual(j.ads.length,0);assert.strictEqual(j.examples.length,3);assert.strictEqual(j.visible,true);
 assert.match(j.examples[0].business,/TheBetCeo/);assert.match(j.examples[0].whatsapp,/wa\.me/);
 r=await admin({request:req({action:"sponsored-section",show:false},{"x-admin-token":token}),env});
-j=await r.json();assert.equal(j.sectionVisible,false);
+j=await r.json();assert.strictEqual(j.sectionVisible,false);
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
-j=await r.json();assert.equal(j.example,null);assert.deepEqual(j.examples,[]);
-assert.equal(j.visible,false);assert.equal(j.preview,false);
+j=await r.json();assert.strictEqual(j.example,null);assert.deepStrictEqual(j.examples,[]);
+assert.strictEqual(j.visible,false);assert.strictEqual(j.preview,false);
 r=await apply("08031234567","Ada Hidden","Section hidden, apply blocked");
-assert.equal(r.status,403);
+assert.strictEqual(r.status,403);
 r=await admin({request:req({action:"sponsored-section",show:true},{"x-admin-token":token}),env});
-assert.equal((await r.json()).sectionVisible,true);
+assert.strictEqual((await r.json()).sectionVisible,true);
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});j=await r.json();
-assert.equal(j.examples.length,3);assert.equal(j.visible,true);assert.equal(j.full,false);
-assert.equal(j.slotsLeft,j.settings.maxSlots);
+assert.strictEqual(j.examples.length,3);assert.strictEqual(j.visible,true);assert.strictEqual(j.full,false);
+assert.strictEqual(j.slotsLeft,j.settings.maxSlots);
 // admin cannot approve an unverified advertiser; paid-claim also verified-only
 const adU=Number(env.DB._db.prepare("INSERT INTO sponsored_ads (phone,business,ad_text) VALUES ('+2348055555555','Unverified Biz','Ads')").run().lastInsertRowid);
 r=await admin({request:req({action:"sponsored-approve",id:adU},{"x-admin-token":token}),env});
-assert.equal(r.status,403);assert.match((await r.json()).error,/Only verified members/);
+assert.strictEqual(r.status,403);assert.match((await r.json()).error,/Only verified members/);
 r=await sponsored({request:req({action:"paid-claim",phone:"08055555555"}),env});
-assert.equal(r.status,403);assert.equal((await r.json()).verified,false);
+assert.strictEqual(r.status,403);assert.strictEqual((await r.json()).verified,false);
 env.DB._db.prepare("DELETE FROM sponsored_ads WHERE id=?").run(adU);
-const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
+const html=readPage("index.html");
 assert.match(html,/SPONSORED · EXAMPLE/);
 assert.match(html,/overflow-x:auto;scroll-snap-type:x mandatory/); // compact swipe strip, no tall stack
 assert.match(html,/flex:0 0 min\(72vw,262px\)/);
 assert.match(html,/Swipe sideways to see all/);
 assert.ok(html.indexOf('id="sponsored"')<html.indexOf('class="hero"'),"sponsored must be above hero");
 assert.match(html,/SPONSORED/);assert.match(html,/Chat on WhatsApp/);
-assert.match(html,/sponsored-apply/);assert.match(html,/6112434689/);
+assert.match(html,/sponsored-apply/);
+assert.ok(html.split(paymentAccount()).length-1>=2,
+  "payment account visible + in copy handler (derived, issue 167)");
 assert.doesNotMatch(html,/top slot\(s\) free/); // never say free — they are paying
 assert.match(html,/SPONSORED · TOP 5 ONLY/);
 assert.match(html,/id="sponsored-slots"/); // live remaining count urgency in public header
@@ -154,7 +180,6 @@ assert.match(html,/Only verified members can post Sponsored ads/);
 assert.match(html,/id="sponsored-verify-first"/);assert.match(html,/Get verified first ✅/);
 assert.match(html,/html:not\(\.verified-member\) #sponsored-apply-box/);
 assert.match(html,/sponsored-verify-first"\)\)\$\("sponsored-verify-first"\)\.hidden=full/);
-assert.doesNotMatch(html,/7 days/); // public wording: for a week
 const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 assert.match(panel,/Sponsored ads \(top of page\)/);
 assert.match(panel,/Max slots/);
@@ -165,4 +190,120 @@ assert.match(html,/id="sponsored" hidden/); // no flash before API decides
 assert.match(html,/id="nav-sponsored" hidden/);
 assert.match(html,/sponsoredVisible/);
 assert.match(html,/nav-sponsored/);
+
+// ---- 156: 14-day duration, hide-while-live, unauth actions, analytics ----
+{
+  const env2={DB:mockDB(),ADMIN_CODE:"OwnerPin9"};
+  const req2=(body,headers={})=>new Request("https://x/api",{method:"POST",
+    headers:{"content-type":"application/json","cf-connecting-ip":"4.4.4.4",...headers},
+    body:JSON.stringify(body)});
+  let rr=await contacts({request:req2({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env:env2});
+  assert.strictEqual(rr.status,201);
+  env2.DB._db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031234567','test')").run();
+  env2.DB._db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT)").run();
+  env2.DB._db.prepare("INSERT INTO premium_codes (code,used_by) VALUES ('TBC-ADAPROOF99','+2348031234567')").run();
+  rr=await admin({request:req2({action:"login",code:"OwnerPin9",deviceId:"d"}),env:env2});
+  const tok2=(await rr.json()).token,H2={"x-admin-token":tok2};
+  rr=await admin({request:req2({action:"sponsored-settings",priceNgn:3000,days:14,maxSlots:5},H2),env:env2});
+  assert.strictEqual(rr.status,200);
+  const fd=new FormData();fd.append("phone","08031234567");
+  fd.append("business","Ada Fashion");fd.append("text","Quality clothes");
+  fd.append("picture",jpg());fd.append("proofCode","TBC-ADAPROOF99");
+  rr=await sponsored({request:new Request("https://x/api/sponsored",
+    {method:"POST",headers:{"cf-connecting-ip":"4.4.4.5"},body:fd}),env:env2});
+  assert.strictEqual(rr.status,201);
+  const ad14=(await rr.json()).id;
+  // Unauthenticated sponsored actions: all 401, state unchanged (156)
+  for(const action of ["sponsored-approve","sponsored-reject","sponsored-extend",
+      "sponsored-remove","sponsored-settings","sponsored-section"]){
+    rr=await admin({request:req2({action,id:ad14,priceNgn:1,days:1,maxSlots:1,show:false}),env:env2});
+    assert.strictEqual(rr.status,401,action+" requires admin auth");
+  }
+  assert.strictEqual(env2.DB._db.prepare(
+    "SELECT status FROM sponsored_ads WHERE id=?").get(ad14).status,"pending",
+    "unauthenticated actions changed nothing");
+  const start14=Date.now();
+  rr=await admin({request:req2({action:"sponsored-approve",id:ad14,
+    paymentCollected:true,amountNgn:3000},H2),env:env2});
+  const j14=await rr.json();assert.strictEqual(j14.status,"live");
+  const ends14=new Date(j14.endsAt.replace(" ","T")+"Z").getTime();
+  assert.ok(Math.abs(ends14-(start14+14*864e5))<10000,
+    "paid 14 days ends in 14 days, not 7: "+j14.endsAt);
+  // Analytics sponsored revenue includes the ticked ad exactly
+  rr=await admin({request:req2({action:"analytics"},H2),env:env2});
+  const an=(await rr.json()).analytics;
+  assert.strictEqual(an.revenue.lifetime.sponsoredNgn,3000);
+  assert.strictEqual(an.revenue.lifetime.sponsoredSales,1);
+  // Hide section while the ad is LIVE: public sees zero ads
+  rr=await sponsored({request:new Request("https://x/api/sponsored"),env:env2});
+  assert.strictEqual((await rr.json()).ads.length,1);
+  rr=await admin({request:req2({action:"sponsored-section",show:false},H2),env:env2});
+  assert.strictEqual((await rr.json()).sectionVisible,false);
+  rr=await sponsored({request:new Request("https://x/api/sponsored"),env:env2});
+  const hidden=await rr.json();
+  assert.deepStrictEqual(hidden.ads,[],"hidden section serves zero live ads");
+  assert.strictEqual(hidden.visible,false);
+  assert.deepStrictEqual(hidden.examples,[]);
+  rr=await admin({request:req2({action:"sponsored-section",show:true},H2),env:env2});
+  rr=await sponsored({request:new Request("https://x/api/sponsored"),env:env2});
+  assert.strictEqual((await rr.json()).ads.length,1,"ad returns when section shown");
+}
+
+// ---- 157: execute sponsored render/countdown/copy with stub API+clock ----
+{
+  const doc=makeDocument(html);
+  let nowMs=Date.UTC(2026,11,28,12,0,0);
+  class FakeDate extends Date{static now(){return nowMs;}}
+  const endsAt=new Date(nowMs+2*864e5+3*3600e3+4*60000+5000)
+    .toISOString().slice(0,19).replace("T"," ");
+  let fetchCount=0;
+  const payload={ads:[{id:1,business:"Ada Fashion",text:"Clothes",name:"Ada ✅",
+      city:"Lagos",endsAt,hasImage:true,
+      whatsapp:"https://wa.me/2348031234567?text=hi"}],
+    examples:[],example:null,visible:true,slotsLeft:0,full:true,nextSlotAt:endsAt,
+    settings:{priceNgn:3000,days:14,maxSlots:5,sectionVisible:true},mine:null};
+  const intervals=new Map();let nextTimer=1;
+  const copied=[];
+  const script=scriptContaining(html,"sponsored-countdown");
+  const timeouts=[];
+  new Function("document","localStorage","window","navigator","fetch",
+    "setInterval","clearInterval","setTimeout","location","Date","Image",script)(
+    doc,makeStorage(),{},{clipboard:{writeText:async t=>{copied.push(t);}}},
+    async()=>{fetchCount++;return new Response(JSON.stringify(payload),
+      {status:200,headers:{"content-type":"application/json"}});},
+    (fn,ms)=>{const id=nextTimer++;intervals.set(id,{fn,ms});return id;},
+    id=>intervals.delete(id),(fn,ms)=>{timeouts.push({fn,ms});return timeouts.length;},
+    {href:""},FakeDate,class{});
+  await flush();
+  assert.strictEqual(doc.getElementById("sponsored").hidden,false);
+  assert.strictEqual(doc.getElementById("sponsored-price").textContent,"₦3,000 for 2 weeks",
+    "price/duration text from API settings, not hardcoded");
+  assert.match(doc.getElementById("sponsored-slots").textContent,/Slots Full/);
+  assert.strictEqual(doc.getElementById("sponsored-apply-box").hidden,true,
+    "apply box hidden when full");
+  assert.strictEqual(doc.getElementById("sponsored-verify-first").hidden,true);
+  const box=doc.getElementById("sponsored-countdown");
+  assert.strictEqual(box.hidden,false,"countdown shown when full");
+  assert.match(box.innerHTML,/Next slot opens in 2d 3h 4m 5s/,
+    "countdown exact: "+box.innerHTML);
+  assert.match(doc.getElementById("sponsored-list").innerHTML,/Ada Fashion/);
+  assert.match(doc.getElementById("sponsored-list").innerHTML,/Chat on WhatsApp/);
+  // Tick one second: countdown decrements (dead countdown would fail)
+  const tick=[...intervals.values()].find(t=>t.ms===1000);
+  assert.ok(tick,"1s countdown interval registered");
+  nowMs+=1000;tick.fn();
+  assert.match(box.innerHTML,/Next slot opens in 2d 3h 4m 4s/,"countdown ticks down");
+  // Expiry: slot opening triggers a reload of the sponsored data
+  const beforeFetches=fetchCount;
+  nowMs=new Date(endsAt.replace(" ","T")+"Z").getTime()+1000;
+  tick.fn();await flush();
+  assert.match(box.textContent,/slot is opening/i);
+  assert.ok(timeouts.length>=1,"countdown expiry schedules a reload");
+  timeouts[timeouts.length-1].fn();await flush();
+  assert.ok(fetchCount>beforeFetches,"countdown expiry reloads sponsored data");
+  // Copy button copies the derived payment account exactly
+  await doc.getElementById("sponsored-copy").click();await flush();
+  assert.deepStrictEqual(copied,[paymentAccount()],
+    "copy writes the account shown on the page");
+}
 console.log("sponsored.test.mjs all pass");

@@ -1,111 +1,267 @@
-import assert from "node:assert";
-import {readFileSync} from "node:fs";
-import {DatabaseSync} from "node:sqlite";
-import {onRequest as photo} from "../functions/api/profile-photo.js";
+import assert from "node:assert/strict";
+import {mockDB,makeDocument,makeStorage,flush,readPage,ownerPhone,ownerLocal} from "./helpers.test.mjs";
+import {onRequest as photo,MAX_PHOTO_BYTES} from "../functions/api/profile-photo.js";
 import {onRequest as contacts,contactName} from "../functions/api/contacts.js";
 import {onRequest as admin} from "../functions/api/admin.js";
 
-function mockDB(){const db=new DatabaseSync(":memory:");
- const prep=sql=>{let args=[];const st={bind(...a){args=a;return st;},
-  async run(){const r=db.prepare(sql).run(...args);return{meta:{changes:Number(r.changes),last_row_id:Number(r.lastInsertRowid)}};},
-  async first(){return db.prepare(sql).get(...args)||null;},
-  async all(){return{results:db.prepare(sql).all(...args)};}};return st;};
- return {prepare:prep,async batch(s){const o=[];for(const x of s)o.push(await x.run());return o;}};}
 const env={DB:mockDB()};
-const jpeg=new Uint8Array([0xff,0xd8,0xff,0xe0,1,2,3,4,5]);
-const up=(phone,bytes,type="image/jpeg",token="")=>{const fd=new FormData();
+const jpegA=new Uint8Array([0xff,0xd8,0xff,0xe0,1,2,3,4,5,6,7,8]);
+const jpegB=new Uint8Array([0xff,0xd8,0xff,0xe1,9,9,9,9,9,9,9]);
+const png=new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,1,2,3]);
+const webp=new Uint8Array([... "RIFF"].map(c=>c.charCodeAt(0))
+  .concat([16,0,0,0],[... "WEBP"].map(c=>c.charCodeAt(0)),[1,2,3]));
+const PROOF="TBC-PROOF1234";
+const up=(phone,bytes,type="image/jpeg",headers={})=>{const fd=new FormData();
  fd.append("phone",phone);fd.append("photo",new File([bytes],"p.jpg",{type}));
  return photo({request:new Request("https://x/api/profile-photo",{method:"POST",
-  headers:{"cf-connecting-ip":"3.3.3.3",...(token?{"x-photo-token":token}:{})},body:fd}),env});};
+  headers:{"cf-connecting-ip":"3.3.3.3",...headers},body:fd}),env});};
+const readPhoto=(phone,headers={})=>photo({request:new Request(
+  "https://x/api/profile-photo?phone="+phone,{headers}),env});
+const bytesOf=async r=>[...new Uint8Array(await r.arrayBuffer())];
 
-// fake image rejected
-let r=await up("08031234567",new TextEncoder().encode("not a photo"));
-assert.equal(r.status,415);
-// first upload issues private token
-r=await up("08031234567",jpeg);assert.equal(r.status,201);
-const {token}=await r.json();assert.ok(token);
-// private: no token / wrong token cannot read or change
-r=await photo({request:new Request("https://x/api/profile-photo?phone=08031234567"),env});
-assert.equal(r.status,401);
-r=await photo({request:new Request("https://x/api/profile-photo?phone=08031234567",{headers:{"x-photo-token":"wrong"}}),env});
-assert.equal(r.status,401);
-r=await up("08031234567",jpeg);assert.equal(r.status,403);
-// owner token reads + changes
-r=await photo({request:new Request("https://x/api/profile-photo?phone=08031234567",{headers:{"x-photo-token":token}}),env});
-assert.equal(r.status,200);assert.equal(r.headers.get("content-type"),"image/jpeg");
+// Register Ada + premium proof code (first upload needs ownership proof)
+const req=(body,ip="4.4.4.4")=>new Request("https://x/api",{method:"POST",
+ headers:{"content-type":"application/json","cf-connecting-ip":ip},body:JSON.stringify(body)});
+let r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
+assert.strictEqual(r.status,201);
+await env.DB.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031234567','paystack')").run();
+await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT)").run();
+await env.DB.prepare("INSERT INTO premium_codes (code,used_by) VALUES (?,?)")
+  .bind(PROOF,"+2348031234567").run();
+
+// fake image rejected; unproven first upload rejected (no squatting)
+r=await up("08031234567",new TextEncoder().encode("not a photo"),"image/jpeg",
+  {"x-proof-code":PROOF});
+assert.strictEqual(r.status,415);
+r=await up("08031234567",jpegA);
+assert.strictEqual(r.status,403,"first upload without ownership proof refused");
+// first upload with proof issues a strong private token (150)
+r=await up("08031234567",jpegA,"image/jpeg",{"x-proof-code":PROOF});
+assert.strictEqual(r.status,201);
+const {token}=await r.json();
+assert.match(token,/^[0-9a-f]{48}$/,"token is 24 random bytes hex, not guessable");
+const stored=env.DB._db.prepare(
+  "SELECT token_hash,mime FROM profile_photos WHERE phone='+2348031234567'").get();
+assert.notStrictEqual(stored.token_hash,token,"token never stored in plaintext");
+const digest=[...new Uint8Array(await crypto.subtle.digest(
+  "SHA-256",new TextEncoder().encode(token)))]
+  .map(b=>b.toString(16).padStart(2,"0")).join("");
+assert.strictEqual(stored.token_hash,digest,"stored hash is sha256(token)");
+// private: no token / wrong token cannot read or change; bytes unchanged
+r=await readPhoto("08031234567");assert.strictEqual(r.status,401);
+r=await readPhoto("08031234567",{"x-photo-token":"wrong"});assert.strictEqual(r.status,401);
+r=await up("08031234567",jpegB);assert.strictEqual(r.status,403);
+// owner token reads EXACT bytes A
+r=await readPhoto("08031234567",{"x-photo-token":token});
+assert.strictEqual(r.status,200);assert.strictEqual(r.headers.get("content-type"),"image/jpeg");
 assert.match(r.headers.get("cache-control"),/private/);
-r=await up("08031234567",jpeg,"image/jpeg",token);assert.equal(r.status,200);
+assert.deepStrictEqual(await bytesOf(r),[...jpegA],"photo bytes roundtrip exact");
+// replacement with distinct bytes B: read back B, not A
+r=await up("08031234567",jpegB,"image/jpeg",{"x-photo-token":token});
+assert.strictEqual(r.status,200);
+r=await readPhoto("08031234567",{"x-photo-token":token});
+assert.deepStrictEqual(await bytesOf(r),[...jpegB],"replaced photo bytes exact");
+// oversize rejected and previous photo retained
+const big=new Uint8Array(MAX_PHOTO_BYTES+1);big.set([0xff,0xd8,0xff,0xe0]);
+r=await up("08031234567",big,"image/jpeg",{"x-photo-token":token});
+assert.strictEqual(r.status,413,"oversize photo rejected");
+r=await readPhoto("08031234567",{"x-photo-token":token});
+assert.deepStrictEqual(await bytesOf(r),[...jpegB],"oversize attempt kept old photo");
+// PNG and WebP accepted with correct type + exact bytes
+r=await up("08031234567",png,"image/png",{"x-photo-token":token});
+assert.strictEqual(r.status,200);
+r=await readPhoto("08031234567",{"x-photo-token":token});
+assert.strictEqual(r.headers.get("content-type"),"image/png");
+assert.deepStrictEqual(await bytesOf(r),[...png]);
+r=await up("08031234567",webp,"image/webp",{"x-photo-token":token});
+assert.strictEqual(r.status,200);
+r=await readPhoto("08031234567",{"x-photo-token":token});
+assert.strictEqual(r.headers.get("content-type"),"image/webp");
+assert.deepStrictEqual(await bytesOf(r),[...webp]);
+// another user's token cannot read Ada's photo
+await env.DB.prepare("INSERT INTO premium_codes (code,used_by) VALUES ('TBC-BOBPROOF99','+2348039876543')").run();
+r=await up("08039876543",jpegA,"image/jpeg",{"x-proof-code":"TBC-BOBPROOF99"});
+assert.strictEqual(r.status,201);
+const bobToken=(await r.json()).token;
+assert.notStrictEqual(bobToken,token,"tokens differ per user");
+r=await readPhoto("08031234567",{"x-photo-token":bobToken});
+assert.strictEqual(r.status,401,"another user's token cannot read the photo");
 
 // Verified badge AFTER name in downloaded list
-const req=(body)=>new Request("https://x/api",{method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"4.4.4.4"},body:JSON.stringify(body)});
-r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
-assert.equal(r.status,201);
-await env.DB.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031234567','paystack')").run();
 r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=08031234567"),env});
 const list=(await r.json()).contacts;
-assert.equal(list[0].name,"Ada ✅.TBC"); // badge AFTER name
+assert.strictEqual(list[0].name,"Ada ✅.TBC"); // badge AFTER name
+// .TBC exactly once, badge after name only; owner derived (167)
+assert.strictEqual(contactName("Ada","+2348031234567",false),"Ada.TBC");
+assert.strictEqual(contactName("Ada.TBC.TBC","+2348031234567",false),"Ada.TBC");
+assert.strictEqual(contactName("✅ ✅ Ada ✅.TBC","+2348031234567",true),"Ada ✅.TBC");
+assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ✅");
 
-// Pages: picture upload resized, Activated by TheBetCeo, badge after name,
-// verified message once, verified = share instead of task
-const profile=readFileSync(new URL("../profile.html",import.meta.url),"utf8");
-assert.match(profile,/Add \/ change picture/);
-assert.match(profile,/c\.width=c\.height=512/); // resized on phone
-assert.match(profile,/\/api\/profile-photo/);
-assert.match(profile,/Activated by TheBetCeo/);
-assert.doesNotMatch(profile,/Activated by Diana|Approved by Diana|Diana verifies|Diana is reviewing/);
-assert.match(profile,/'<span class="name">'\+esc\(name\)\+'<\/span>'\+\(pr\.verified\?BLUE_BADGE:""\)/); // badge AFTER name
-assert.match(profile,/Share the page to your loved ones/);
-assert.match(profile,/id="share-btn"/);
-assert.match(profile,/id="task-link"[^>]*hidden/); // hidden by default, never flashes for verified
-assert.match(profile,/tl\.remove\(\)/); // verified: removed permanently, no flash
-assert.match(profile,/\[hidden\]\{display:none!important\}/); // .btn display cannot override hidden
-assert.match(profile,/main\{width:100%;max-width:none/); // full screen width, not slim card
-assert.match(profile,/id="gender-settings" hidden/); // gender settings hidden by default
-assert.match(profile,/tbc-gender-saved-/); // once saved, hidden forever
-assert.match(profile,/st\.hidden=true;st\.textContent=""/); // no verified section
-assert.doesNotMatch(profile,/Premium ⭐ active forever · Verified account\. Share/);
-const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
-assert.match(html,/Share the page to your loved ones/);
-assert.match(html,/id="share-loved-btn"/);
-assert.doesNotMatch(html,/Diana reviews|Diana is reviewing|Diana verifies|only Diana sees/);
-assert.doesNotMatch(html,/Premium ⭐ active forever · Verified account/);
-assert.match(profile,/id="signin-form"/);
-assert.match(profile,/\$\("signin-form"\)\.hidden=signedIn/); // form only if not signed in
-assert.match(profile,/id="change-account" hidden>Change account/);
-assert.match(html,/applyPremiumView/);
-assert.match(html,/html\.verified-member #premium \.card>\*:not\(#verified-keep\)/); // immediate, before paint
-assert.match(html,/\["profile-card","share-loved","premium-hide","open-profile"\]/); // keep only profile+share+hide
-assert.match(html,/\[\.\.\.card\.children\]\.forEach\(el=>\{if\(el!==keep\)el\.remove\(\);\}\)/); // removed permanently
-assert.doesNotMatch(html,/You are verified/);
-assert.doesNotMatch(html,/in front of/);assert.doesNotMatch(profile,/in front of/);
-assert.match(profile,/<circle cx="12" cy="12" r="10" fill="#1d9bf0"\/>/); assert.doesNotMatch(profile,/Your picture is private/);
-assert.match(html,/<circle cx="12" cy="12" r="10" fill="#1d9bf0"\/>/); assert.match(html,/rel="prefetch" href="\/profile"/);
-assert.match(html,/window\.__applyPremiumView=applyPremiumView/);
-// .TBC exactly once, badge after name only
-assert.equal(contactName("Ada","+2348031234567",false),"Ada.TBC");
-assert.equal(contactName("Ada.TBC.TBC","+2348031234567",false),"Ada.TBC");
-assert.equal(contactName("✅ ✅ Ada ✅.TBC","+2348031234567",true),"Ada ✅.TBC");
-assert.equal(contactName("Whatever","+2347069260719",true),"TheBetCeo ✅");
-// Admin remove contacts (search + list), owner kept, auth required
-const aenv={DB:env.DB,ADMIN_CODE:"OwnerPin9"};
-let ar=await admin({request:req({action:"remove-contacts",phones:["08031234567"]}),env:aenv});
-assert.equal(ar.status,401);
-ar=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"d"}),env:aenv});
-const atok=(await ar.json()).token;
-const areq=(body)=>new Request("https://x/api",{method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"5.5.5.5","x-admin-token":atok},body:JSON.stringify(body)});
-ar=await admin({request:areq({action:"search-contacts",query:"Ada"}),env:aenv});
-assert.equal((await ar.json()).contacts.length,1);
-ar=await admin({request:areq({action:"remove-contacts",text:"08031234567\n07069260719\n08030000000"}),env:aenv});
-const aj=await ar.json();assert.equal(aj.removed,1);assert.equal(aj.notFound.length,2);
-const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
-assert.match(panel,/Remove contacts/);assert.match(panel,/remove-list/);
+// ---- 151: remove-contacts identity exact, owner kept, cleanup rows ----
+{
+  const db=env.DB._db;
+  db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Owner','"+ownerPhone()+"','Lagos','female')").run();
+  db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Bob','+2348039876543','Oyo','male')").run();
+  db.prepare(`CREATE TABLE IF NOT EXISTS premium_requests
+    (id INTEGER PRIMARY KEY AUTOINCREMENT,phone TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'pending')`).run();
+  db.prepare("INSERT INTO premium_requests (phone) VALUES ('+2348031234567')").run();
+  const aenv={DB:env.DB,ADMIN_CODE:"OwnerPin9"};
+  let ar=await admin({request:req({action:"remove-contacts",phones:["08031234567"]},"5.5.5.5"),env:aenv});
+  assert.strictEqual(ar.status,401,"remove requires admin auth");
+  ar=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"d"},"5.5.5.5"),env:aenv});
+  const atok=(await ar.json()).token;
+  const areq=body=>new Request("https://x/api",{method:"POST",
+    headers:{"content-type":"application/json","cf-connecting-ip":"5.5.5.5","x-admin-token":atok},
+    body:JSON.stringify(body)});
+  ar=await admin({request:areq({action:"search-contacts",query:"Ada"}),env:aenv});
+  assert.deepStrictEqual((await ar.json()).contacts.map(c=>c.phone),["+2348031234567"]);
+  ar=await admin({request:areq({action:"remove-contacts",
+    text:"08031234567\n"+ownerLocal()+"\n08030000000"}),env:aenv});
+  const aj=await ar.json();
+  assert.strictEqual(aj.removed,1);
+  assert.deepStrictEqual(aj.notFound,[ownerPhone()+" (owner, kept)","+2348030000000"],
+    "notFound identifies owner-kept and unknown exactly");
+  assert.strictEqual(aj.totalContacts,2,"Bob + owner remain");
+  ar=await admin({request:areq({action:"search-contacts",query:"Ada"}),env:aenv});
+  assert.deepStrictEqual((await ar.json()).contacts,[],"Ada gone");
+  ar=await admin({request:areq({action:"search-contacts",query:"Owner"}),env:aenv});
+  assert.deepStrictEqual((await ar.json()).contacts.map(c=>c.phone),[ownerPhone()],
+    "owner contact kept");
+  assert.strictEqual(db.prepare(
+    "SELECT COUNT(*) n FROM premium WHERE phone='+2348031234567'").get().n,0,
+    "removed contact's premium row cleaned");
+  assert.strictEqual(db.prepare(
+    "SELECT COUNT(*) n FROM profile_photos WHERE phone='+2348031234567'").get().n,0,
+    "removed contact's photo cleaned");
+  assert.strictEqual(db.prepare(
+    "SELECT COUNT(*) n FROM premium_requests WHERE phone='+2348031234567'").get().n,0,
+    "removed contact's requests cleaned");
+  assert.ok(db.prepare("SELECT phone FROM contacts WHERE phone='+2348039876543'").get(),
+    "unrelated contact untouched");
+  const panel=readPage("admin-panel.html");
+  assert.match(panel,/Remove contacts/);assert.match(panel,/remove-list/);
+}
+
+// ---- 152: execute profile page render free -> verified, share, gender ----
+{
+  const profile=readPage("profile.html");
+  const doc=makeDocument(profile);
+  const storage=makeStorage({"bitplug-my-phone":"+2348031234567"});
+  const calls=[];
+  let premiumNow=false;
+  const fetchStub=async(url,opts={})=>{
+    calls.push({url:String(url),body:opts.body?JSON.parse(opts.body):null});
+    if(String(url).startsWith("/api/task"))
+      return new Response(JSON.stringify({premium:premiumNow,
+        status:premiumNow?"approved":"none",proofCode:premiumNow?PROOF:null,
+        profile:{name:"Ada.TBC",phone:"+2348031234567",city:"Lagos",
+          gender:premiumNow?"female":null,premium:premiumNow,verified:premiumNow,
+          method:premiumNow?"paystack":null,since:premiumNow?"2026-12-26":null,
+          registered:true}}),{status:200,headers:{"content-type":"application/json"}});
+    return new Response(JSON.stringify({ok:true}),
+      {status:200,headers:{"content-type":"application/json"}});
+  };
+  const shared=[];
+  const script=[...profile.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map(m=>m[1]).sort((x,y)=>y.length-x.length)[0];
+  const intervals=[];
+  new Function("document","localStorage","location","history","window",
+    "navigator","fetch","setInterval","setTimeout","requestAnimationFrame",
+    "Image","FileReader",script)(
+    doc,storage,{search:"",pathname:"/profile"},
+    {replaceState(){}},
+    {__tbcSetCookie(){},addEventListener(){},prompt(){}},
+    {share:async d=>{shared.push(d);},clipboard:{writeText:async()=>{}}},
+    fetchStub,(fn,ms)=>{intervals.push(ms);return intervals.length;},()=>1,
+    fn=>fn(),class{set src(v){this._src=v;if(this.onload)this.onload();}},
+    class{readAsDataURL(){}});
+  await flush();
+  // Free render: visible elements exact
+  assert.strictEqual(doc.getElementById("signin-form").hidden,true);
+  assert.strictEqual(doc.getElementById("change-account").hidden,false);
+  assert.match(doc.getElementById("name-row").innerHTML,/Ada\.TBC/);
+  assert.doesNotMatch(doc.getElementById("name-row").innerHTML,/blue-badge/,
+    "free user has no verified badge");
+  assert.match(doc.getElementById("profile-pills").innerHTML,/Free account/);
+  assert.strictEqual(doc.getElementById("share-box").hidden,true,"share hidden for free");
+  assert.strictEqual(doc.getElementById("task-link").hidden,false,"earn link shown for free");
+  assert.strictEqual(doc.getElementById("gender-settings").hidden,false,
+    "gender settings shown until saved");
+  assert.strictEqual(doc.getElementById("verified-banner").hidden,true,
+    "no verified banner for free user");
+  // Gender save: fetch exact + local flag written (dead handler would fail)
+  doc.getElementById("settings-gender").value="female";
+  await doc.getElementById("gender-save").click();await flush();
+  const genderCall=calls.find(c=>c.body?.action==="set-gender");
+  assert.deepStrictEqual(genderCall.body,
+    {action:"set-gender",phone:"+2348031234567",gender:"female"});
+  assert.strictEqual(storage.data["tbc-gender-saved-+2348031234567"],"female");
+  // Becomes premium: poll/check re-renders verified state
+  premiumNow=true;
+  await doc.getElementById("profile-check").click();await flush();
+  assert.match(doc.getElementById("name-row").innerHTML,
+    /Ada\.TBC<\/span><svg class="blue-badge"/,"badge AFTER name when verified");
+  assert.match(doc.getElementById("profile-pills").innerHTML,/Premium forever/);
+  assert.match(doc.getElementById("profile-pills").innerHTML,/Verified account/);
+  assert.strictEqual(doc.getElementById("share-box").hidden,false,"share shown for verified");
+  assert.strictEqual(doc.getElementById("task-link").hidden,true,"earn link hidden for verified");
+  assert.strictEqual(doc.getElementById("profile-status").hidden,true);
+  assert.strictEqual(doc.getElementById("proof-code").hidden,false);
+  assert.strictEqual(doc.getElementById("proof-code-value").textContent,PROOF);
+  assert.strictEqual(storage.data["bitplug-premium"],"1");
+  // Share handler really shares
+  await doc.getElementById("share-btn").click();await flush();
+  assert.strictEqual(shared.length,1,"share handler invoked navigator.share");
+  assert.match(shared[0].text,/Save contacts free/);
+  assert.ok(intervals.includes(15000),"15s poll interval registered");
+  // Brand wording still present in markup
+  assert.match(profile,/Share the page to your loved ones/);
+  assert.match(profile,/Activated by TheBetCeo/);
+  assert.doesNotMatch(profile,/Activated by Diana|Diana verifies/);
+  assert.match(profile,/\[hidden\]\{display:none!important\}/);
+  assert.match(profile,/tbc-photo-data-/);
+  assert.match(profile,/x-proof-code/);
+}
+
+// ---- 152: execute index applyPremiumView free/verified/revoked ----
+{
+  const html=readPage("index.html");
+  const fnText=html.match(/let removedNodes=null[\s\S]*?window\.__applyPremiumView=applyPremiumView;/);
+  assert.ok(fnText,"applyPremiumView extractable");
+  const doc=makeDocument(html);
+  const card=doc.getElementById("premium-card"),keep=doc.getElementById("verified-keep");
+  const selling=doc.getElementById("selling-section");
+  for(const id of ["profile-card","share-loved","premium-hide","open-profile"]){
+    const el=doc.getElementById(id);el.dataset.populated="1";card.appendChild(el);
+  }
+  card.appendChild(keep);card.appendChild(selling);
+  const nav=doc.getElementById("nav-premium");
+  doc.body.appendChild(nav);
+  const hideBtn=doc.getElementById("premium-hide");
+  const window={};
+  new Function("$","document","window","hideBtn",
+    fnText[0]+"\nreturn applyPremiumView;")(
+    id=>doc.getElementById(id),doc,window,hideBtn);
+  const apply=window.__applyPremiumView;
+  assert.strictEqual(typeof apply,"function");
+  // Free: selling sections stay
+  apply(false);
+  assert.ok(card.children.includes(selling),"free view keeps selling sections");
+  assert.strictEqual(keep.hidden,true);
+  // Verified: selling removed, keep visible, nav gone, hide shown
+  apply(true);
+  assert.ok(!card.children.includes(selling),"verified view removes selling sections");
+  assert.strictEqual(keep.hidden,false);
+  assert.ok(keep.children.includes(doc.getElementById("profile-card")));
+  assert.strictEqual(nav.removed,true,"premium nav removed for verified");
+  assert.strictEqual(hideBtn.hidden,false);
+  assert.ok(doc.documentElement.classList.contains("verified-member"));
+  // Revoked/stale: everything restored without reload
+  apply(false);
+  assert.ok(card.children.includes(selling),"revoked view restores selling sections");
+  assert.ok(!doc.documentElement.classList.contains("verified-member"));
+  assert.match(html,/Share the page to your loved ones/);
+  assert.doesNotMatch(html,/Diana reviews|Diana is reviewing|Diana verifies/);
+}
 console.log("profile.test.mjs all pass");
-
-// Picture persistence: local backup + proof-code restore + header space
-assert.match(profile,/tbc-photo-data-/);
-assert.match(profile,/x-proof-code/);
-assert.match(profile,/padding:calc\(52px \+ env\(safe-area-inset-top\)\)/);
-// Share sits fixed at bottom of profile screen, content padded clear
-assert.match(profile,/\.share-box\{position:fixed;left:4vw;right:4vw;bottom:calc\(10px \+ env\(safe-area-inset-bottom\)\)/);
-assert.match(profile,/body\.share-fixed \.card\{padding-bottom:calc\(270px \+ env\(safe-area-inset-bottom\)\)\}/);
-assert.match(profile,/classList\.toggle\("share-fixed",!!j\.premium\)/);

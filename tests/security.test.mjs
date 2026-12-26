@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import {mockDB,makePush,ownerPhone,sqlTime} from "./helpers.test.mjs";
+import {onRequest as admin} from "../functions/api/admin.js";
+import {onRequest as premium} from "../functions/api/premium.js";
+import {useUnlockToken,securityStatus,sha256} from "../functions/api/security.js";
+
+const push=await makePush();
+const env={DB:mockDB(),ADMIN_CODE:"SecretPin9",SEND_SECRET:"s",
+  RESEND_API_KEY:"re_test_key",...push.envFields};
+const ownerRec=await push.receiver();
+await push.seedSub(env,"https://push.example/owner",ownerRec,ownerPhone());
+const otherRec=await push.receiver();
+await push.seedSub(env,"https://push.example/other",otherRec,"+2348031234567");
+const stub=push.stubFetch(call=>call.url.includes("resend")
+  ?new Response(JSON.stringify({id:"email1"}),{status:200,
+      headers:{"content-type":"application/json"}})
+  :new Response("",{status:201}));
+const req=(body,ip="1.2.3.4",headers={})=>new Request("https://x/api",{method:"POST",
+ headers:{"content-type":"application/json","cf-connecting-ip":ip,...headers},
+ body:JSON.stringify(body)});
+const login=(code,ip,deviceId)=>admin({request:req({action:"login",code,deviceId},ip),env});
+try{
+  // Wrong x1 warns (401, 1 left), wrong x2 bans (401, locked), correct
+  // while banned is 429 — status codes exact (155).
+  let r=await login("wrong1","1.2.3.4","d1");assert.strictEqual(r.status,401);
+  let j=await r.json();assert.strictEqual(j.triesLeft,1);assert.strictEqual(j.locked,false);
+  const banStart=Date.now();
+  r=await login("wrong2","1.2.3.4","d1");assert.strictEqual(r.status,401);
+  j=await r.json();assert.strictEqual(j.locked,true);assert.strictEqual(j.triesLeft,0);
+  r=await login("SecretPin9","1.2.3.4","d1");assert.strictEqual(r.status,429);
+  // Ban scope (155, as redesigned for shared/carrier IPs): the DEVICE
+  // is banned wherever it goes; a clean device on the same shared IP
+  // is not locked out by someone else's two typos.
+  r=await login("SecretPin9","9.9.9.9","d1");
+  assert.strictEqual(r.status,429,"different IP, same device still banned");
+  r=await login("SecretPin9","9.9.9.9","diana");
+  assert.strictEqual(r.status,200,"different IP+device can login");
+  const token=(await r.json()).token;assert.ok(token);
+  const st=await securityStatus(env,req({},"1.2.3.4"),"admin","d1");
+  assert.strictEqual(st.locked,true);
+  // Ban duration is 24h (not 1 minute, not permanent).
+  const rows=env.DB._db.prepare(
+    "SELECT locked_until FROM security_attempts WHERE kind='admin' AND locked_until IS NOT NULL").all();
+  assert.strictEqual(rows.length,1,"device key banned (IP escalates only at 10 fails)");
+  for(const row of rows){
+    const until=new Date(row.locked_until.replace(" ","T")+"Z").getTime();
+    assert.ok(until-banStart>23.9*3600e3&&until-banStart<24.1*3600e3,
+      "ban lasts 24h, until="+row.locked_until);
+  }
+  // 154: alert actually delivered — email to owner only + push to owner
+  // subscription only, both carrying the one-time unlock link.
+  const emails=stub.calls.filter(c=>c.url.includes("api.resend.com"));
+  assert.strictEqual(emails.length,1,"one security email sent");
+  assert.strictEqual(emails[0].headers.authorization,"Bearer re_test_key");
+  const emailBody=JSON.parse(emails[0].body);
+  assert.strictEqual(emailBody.to.length,1,"email to exactly one recipient");
+  assert.match(emailBody.to[0],/@/);
+  assert.match(emailBody.subject,/security alert/i);
+  const unlockMatch=emailBody.text.match(/unlock=([0-9a-f]{32,})/);
+  assert.ok(unlockMatch,"email carries the unlock link");
+  const unlockToken=unlockMatch[1];
+  const pushes=stub.calls.filter(c=>c.url.includes("push.example"));
+  assert.deepStrictEqual(pushes.map(c=>c.url),["https://push.example/owner"],
+    "security push only to the owner subscription");
+  await push.assertVapid(pushes[0]);
+  const payload=await push.decrypt(ownerRec,pushes[0].body);
+  assert.match(payload.title,/security alert/i);
+  assert.ok(payload.url.includes("unlock="+unlockToken),
+    "push opens the same unlock link");
+  // Wrong token does not lift; correct token lifts once; reuse fails.
+  assert.deepStrictEqual(await useUnlockToken(env,"0".repeat(64)),{ok:false});
+  r=await login("SecretPin9","1.2.3.4","d1");assert.strictEqual(r.status,429,
+    "wrong unlock token left the ban in place");
+  r=await admin({request:req({action:"unlock-link",token:unlockToken},"1.2.3.4"),env});
+  assert.strictEqual(r.status,200,"unlock link lifts the ban");
+  r=await login("SecretPin9","1.2.3.4","d1");
+  assert.strictEqual(r.status,200,"login works after unlock");
+  r=await admin({request:req({action:"unlock-link",token:unlockToken},"1.2.3.4"),env});
+  assert.strictEqual(r.status,403,"unlock link cannot be reused");
+  assert.strictEqual((await useUnlockToken(env,unlockToken)).ok,false);
+  // Expired token fails even if never used.
+  await env.DB.prepare(
+    "INSERT INTO security_unlocks (token_hash,kind,keys,expires_at,used) VALUES (?,?,?,?,0)")
+    .bind(await sha256("expired-token-value"),"admin","[]",
+      sqlTime(new Date(Date.now()-3600e3))).run();
+  assert.strictEqual((await useUnlockToken(env,"expired-token-value")).ok,false,
+    "expired unlock token rejected");
+  // Security overview + manual lift still work.
+  r=await login("wrong1","1.2.3.4","d1");assert.strictEqual(r.status,401);
+  r=await login("wrong2","1.2.3.4","d1");j=await r.json();
+  assert.strictEqual(j.locked,true,"re-ban after two fresh wrong trials");
+  r=await admin({request:req({action:"list"},"9.9.9.9",{"x-admin-token":token}),env});
+  j=await r.json();
+  assert.ok(j.security.bans.length>=1);assert.ok(j.security.events.length>=2);
+  for(const b of j.security.bans)
+    await admin({request:req({action:"lift-ban",kind:b.kind,keyHash:b.key_hash},
+      "9.9.9.9",{"x-admin-token":token}),env});
+  r=await login("SecretPin9","1.2.3.4","d1");assert.strictEqual(r.status,200);
+  // Ban expiry: after locked_until passes, login succeeds again (155).
+  await login("wrong1","1.2.3.4","d1");
+  r=await login("wrong2","1.2.3.4","d1");assert.strictEqual((await r.json()).locked,true);
+  r=await login("SecretPin9","1.2.3.4","d1");assert.strictEqual(r.status,429);
+  env.DB._db.prepare(
+    "UPDATE security_attempts SET locked_until=? WHERE kind='admin'")
+    .run(sqlTime(new Date(Date.now()-1000)));
+  r=await login("SecretPin9","1.2.3.4","d1");
+  assert.strictEqual(r.status,200,"login succeeds after ban expiry");
+
+  // Activation guessing: same scope/duration/status rules (155).
+  env.PREMIUM_CODE="TBC-GOOD99";
+  const activate=(code,ip,deviceId,phone="08031234567")=>
+    premium({request:req({phone,code,deviceId},ip),env});
+  r=await activate("TBC-BAD111","5.5.5.5","a1");assert.strictEqual(r.status,403);
+  j=await r.json();assert.strictEqual(j.triesLeft,1);assert.strictEqual(j.locked,false);
+  r=await activate("TBC-BAD222","5.5.5.5","a1");assert.strictEqual(r.status,403);
+  j=await r.json();assert.strictEqual(j.locked,true);
+  r=await activate("TBC-GOOD99","5.5.5.5","a1");assert.strictEqual(r.status,429,
+    "correct code blocked while banned");
+  r=await activate("TBC-GOOD99","6.6.6.6","a1");assert.strictEqual(r.status,429,
+    "activation ban follows the device");
+  r=await activate("TBC-GOOD99","5.5.5.5","fresh-device");assert.strictEqual(r.status,200,
+    "clean device on shared IP can activate");
+  assert.ok(env.DB._db.prepare(
+    "SELECT phone FROM premium WHERE phone='+2348031234567'").get(),
+    "activation actually granted premium");
+  // Activation ban expiry.
+  await activate("TBC-BAD111","5.5.5.9","a2","08039876543");
+  r=await activate("TBC-BAD222","5.5.5.9","a2","08039876543");
+  assert.strictEqual((await r.json()).locked,true);
+  env.DB._db.prepare(
+    "UPDATE security_attempts SET locked_until=? WHERE kind='activation'")
+    .run(sqlTime(new Date(Date.now()-1000)));
+  r=await activate("TBC-GOOD99","5.5.5.9","a2","08039876543");
+  assert.strictEqual(r.status,200,"activation works after ban expiry");
+  // IP hard lock: 10 wrong trials from one IP across rotating device
+  // ids escalates to an IP ban even for a clean device.
+  for(let i=0;i<10;i++)await login("wrong"+i,"8.8.8.8","rot-"+i);
+  r=await login("SecretPin9","8.8.8.8","clean-device");
+  assert.strictEqual(r.status,429,"IP hard-locked after 10 failures");
+  r=await login("SecretPin9","7.7.7.7","clean-device");
+  assert.strictEqual(r.status,200,"clean device on another IP unaffected");
+  // Alert rows logged for both kinds.
+  const alertRows=env.DB._db.prepare(
+    "SELECT kind,detail FROM security_events WHERE detail LIKE 'alert%'").all();
+  assert.ok(alertRows.length>=2,"alerts logged: "+JSON.stringify(alertRows));
+}finally{stub.restore();}
+console.log("security tests pass");

@@ -1,77 +1,124 @@
-import assert from 'node:assert';
-import fs from 'node:fs';
-import vm from 'node:vm';
-const base = new URL('../', import.meta.url);
-const read = f => fs.readFileSync(new URL(f, base), 'utf8');
-const index = read('index.html'), owner = read('owner.html'), admin = read('admin.html');
-const manifest = JSON.parse(read('manifest-admin.json'));
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import {readPage,siteDomain} from "./helpers.test.mjs";
+import {onRequest as middleware} from "../functions/_middleware.js";
+const index=readPage("index.html"),owner=readPage("owner.html"),admin=readPage("admin.html");
+const manifest=JSON.parse(readPage("manifest-admin.json"));
+const normal=JSON.parse(readPage("manifest.json"));
 
 // Head owner-detection script = first script that sets __tbcOwner
-const headScript = [...index.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-  .map(m => m[1]).find(s => s.includes('__tbcOwner') && s.includes('tbc-owner-mode'));
-assert.ok(headScript, 'head owner script exists');
+const headScript=[...index.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  .map(m=>m[1]).find(s=>s.includes("__tbcOwner")&&s.includes("tbc-owner-mode"));
+assert.ok(headScript,"head owner script exists");
 // Inline header swap must sit right after </header>, before sponsored section
-const swapAt = index.indexOf('a.textContent="⭐ Admin"');
-assert.ok(swapAt > 0 && swapAt < index.indexOf('id="sponsored"'), 'star swap is immediate, not end-of-page');
+const swapAt=index.indexOf('a.textContent="⭐ Admin"');
+assert.ok(swapAt>0&&swapAt<index.indexOf('id="sponsored"'),
+  "star swap is immediate, not end-of-page");
 
-function run({ search = '', pathname = '/', standalone = false, stored = false, cookie = '' }) {
-  const store = stored ? { 'tbc-owner-mode': '1' } : {};
-  const classes = new Set();
-  const manifestEl = { href: 'manifest.json' };
-  const titleEl = { content: '' };
-  const ctx = {
-    URLSearchParams, console,
-    location: { search, pathname }, history:{replaceState:(a,b,u)=>{ctx.__replaced=u;}},
-    navigator: { standalone },
-    localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
-    document: {
-      cookie, title: '',
-      documentElement: { classList: { add: c => classes.add(c) } },
-      getElementById: id => id === 'app-manifest' ? manifestEl : null,
-      querySelector: () => titleEl,
+function run({search="",pathname="/",standalone=false,stored=false,cookie=""}){
+  const store=stored?{"tbc-owner-mode":"1"}:{};
+  const classes=new Set();
+  const manifestEl={href:"manifest.json"};
+  const titleEl={content:""};
+  const ctx={
+    URLSearchParams,console,
+    location:{search,pathname},
+    history:{replaceState:(a,b,u)=>{ctx.__replaced=u;}},
+    navigator:{standalone},
+    localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=v;}},
+    document:{
+      cookie,title:"",
+      documentElement:{classList:{add:c=>classes.add(c)}},
+      getElementById:id=>id==="app-manifest"?manifestEl:null,
+      querySelector:()=>titleEl,
     },
   };
-  ctx.window = { matchMedia: () => ({ matches: standalone }) };
-  vm.createContext(ctx); vm.runInContext(headScript, ctx);
-  return { owner: ctx.window.__tbcOwner, store, manifestEl, title: ctx.document.title, classes };
+  ctx.window={matchMedia:()=>({matches:standalone})};
+  vm.createContext(ctx);vm.runInContext(headScript,ctx);
+  return {owner:ctx.window.__tbcOwner,store,manifestEl,title:ctx.document.title,
+    classes,replaced:ctx.__replaced,cookie:ctx.document.cookie};
 }
 // Fresh device via /owner or /admin redirect target
-assert.equal(run({ search: '?owner=1' }).owner, true, 'fresh ?owner=1 shows star');
-assert.equal(run({ pathname: '/owner' }).owner, true);
-assert.equal(run({ pathname: '/admin' }).owner, true);
+assert.strictEqual(run({search:"?owner=1"}).owner,true,"fresh ?owner=1 shows star");
+assert.strictEqual(run({pathname:"/owner"}).owner,true);
+assert.strictEqual(run({pathname:"/admin"}).owner,true);
 // Installed owner app: query dropped by navigation, stored flag rescues it
-assert.equal(run({ standalone: true, stored: true }).owner, true, 'installed owner app persistent');
-assert.equal(run({ standalone: true, cookie: 'tbc-owner=1' }).owner, true, 'cookie flag rescues');
+assert.strictEqual(run({standalone:true,stored:true}).owner,true,"installed owner app persistent");
+assert.strictEqual(run({standalone:true,cookie:"tbc-owner=1"}).owner,true,"cookie flag rescues");
 // Normal users never get the star
-assert.equal(run({}).owner, false, 'normal browser no star');
-assert.equal(run({ standalone: true }).owner, false, 'normal installed app no star');
-assert.equal(run({ stored: true }).owner, false, 'browser / after owner visit stays normal');
-// Owner run persists flag + admin manifest/title
-const r = run({ search: '?owner=1' });
-assert.equal(r.store['tbc-owner-mode'], '1');
-assert.equal(r.manifestEl.href, 'manifest-admin.json');
-assert.match(r.title, /⭐ Admin/);
+assert.strictEqual(run({}).owner,false,"normal browser no star");
+assert.strictEqual(run({standalone:true}).owner,false,"normal installed app no star");
+assert.strictEqual(run({stored:true}).owner,false,"browser / after owner visit stays normal");
+// Owner run persists flag + admin manifest/title, and rewrites the
+// address bar to /owner BEFORE Add to Home Screen (147: captured, exact)
+const r=run({search:"?owner=1"});
+assert.strictEqual(r.store["tbc-owner-mode"],"1");
+assert.strictEqual(r.manifestEl.href,"manifest-admin.json");
+assert.match(r.title,/⭐ Admin/);
+assert.ok(r.replaced&&r.replaced.startsWith("/owner"),
+  "?owner=1 rewrites address bar to /owner, got "+r.replaced);
+assert.ok(r.classes.has("owner-mode"),"owner-mode class set");
+const r2=run({pathname:"/owner"});
+assert.strictEqual(r2.replaced,undefined,"already /owner: no rewrite needed");
 
-// PERMANENT home-screen fix: /owner serves the site directly (middleware,
-// no redirect), so iOS saves /owner + admin title/manifest. Installed app
-// storage is separate from Safari, so pathname itself must carry owner mode.
-const mw = read('functions/_middleware.js');
-assert.match(mw, /url\.pathname==="\/owner"/);
-assert.match(mw, /manifest-admin\.json/);
-assert.match(mw, /apple-mobile-web-app-title" content="TheBetCeo ⭐ Admin"/);
-assert.doesNotMatch(owner, /location\.replace/, 'owner install page never redirects');
-assert.match(owner, /href="\/owner"/);
-assert.match(admin, /location\.replace\("\/owner"/);
-// ?owner=1 rewrites address bar to /owner before Add to Home Screen
-assert.match(index, /history\.replaceState\(null,"","\/owner"/);
-// Installed app launches /owner itself; distinct id from normal app
-assert.equal(manifest.start_url, '/owner');
-assert.equal(manifest.id, '/owner');
-assert.equal(manifest.scope, '/');
-const normal = JSON.parse(read('manifest.json'));
-assert.equal(normal.start_url, '/');assert.notEqual(normal.id, manifest.id);
-// README link + install steps
-const readme = read('README.md');
-assert.match(readme, /thebetceo-vcf-file\.pages\.dev\/owner/);
-assert.match(readme, /delete any old TheBetCeo icon/i);
-console.log('owner-link.test.mjs OK');
+// 147: invoke the real middleware with fake requests + ASSETS serving
+// the real index.html; assert the served body/headers, not regexes.
+async function invoke(path,method="GET"){
+  let nextCalled=false;
+  const res=await middleware({
+    request:new Request("https://x"+path,{method}),
+    env:{ASSETS:{fetch:async()=>new Response(index,
+      {status:200,headers:{"content-type":"text/html"}})}},
+    next:async()=>{nextCalled=true;return new Response("next",{status:200});},
+  });
+  return {res,nextCalled,body:await res.text()};
+}
+for(const path of ["/owner","/admin","/owner/"]){
+  const {res,nextCalled,body}=await invoke(path);
+  assert.strictEqual(nextCalled,false,path+" served directly, no redirect/next");
+  assert.strictEqual(res.status,200);
+  assert.match(body,/rel="manifest" href="\/manifest-admin\.json"/,
+    path+" serves admin manifest");
+  assert.doesNotMatch(body,/rel="manifest" href="manifest\.json"/,
+    path+" does not serve the normal manifest");
+  assert.match(body,/<title>TheBetCeo ⭐ Admin<\/title>/,path+" admin title");
+  assert.match(body,/apple-mobile-web-app-title" content="TheBetCeo ⭐ Admin"/,
+    path+" apple title");
+  assert.match(body,new RegExp("og:url\" content=\"https://"+siteDomain().replace(/\./g,"\\.")+"/owner\""),
+    path+" og:url points at /owner");
+  assert.strictEqual(res.headers.get("cache-control"),"no-store");
+  assert.match(res.headers.get("x-robots-tag")||"",/noindex/);
+  assert.strictEqual(res.headers.get("x-owner-rewrite"),"ok",
+    path+" rewrite reports ok (a partial rewrite would be caught)");
+}
+{
+  const {nextCalled}=await invoke("/owner?install=1");
+  assert.strictEqual(nextCalled,true,"install instructions page passes through");
+  const normalRes=await invoke("/");
+  assert.strictEqual(normalRes.nextCalled,true,"normal / untouched by middleware");
+  const post=await invoke("/owner","POST");
+  assert.strictEqual(post.res.status,405,"owner path is GET/HEAD only");
+}
+// Manifest identity: name, display, icons with sizes (147)
+assert.strictEqual(manifest.start_url,"/owner");
+assert.strictEqual(manifest.id,"/owner");
+assert.strictEqual(manifest.scope,"/");
+assert.strictEqual(manifest.name,"TheBetCeo ⭐ Admin");
+assert.strictEqual(manifest.short_name,"TheBetCeo ⭐ Admin");
+assert.strictEqual(manifest.display,"standalone");
+assert.deepStrictEqual(manifest.icons.map(i=>i.sizes).sort(),
+  ["192x192","512x512","512x512"],"admin icon sizes");
+assert.ok(manifest.icons.every(i=>i.type==="image/png"&&i.src.startsWith("/api/icon")));
+assert.strictEqual(normal.start_url,"/");
+assert.notStrictEqual(normal.id,manifest.id,"owner app distinct from normal app");
+assert.notStrictEqual(normal.name,manifest.name);
+// Install pages: owner never redirects away, admin forwards to /owner
+assert.doesNotMatch(owner,/location\.replace/,"owner install page never redirects");
+assert.match(owner,/href="\/owner"/);
+assert.match(admin,/location\.replace\("\/owner"/);
+// README link + install steps (domain derived, never hardcoded: 167)
+const readme=readPage("README.md");
+assert.ok(readme.includes(siteDomain()+"/owner"),
+  "README carries the owner link on the real domain");
+assert.match(readme,/delete any old TheBetCeo icon/i);
+console.log("owner-link.test.mjs OK");

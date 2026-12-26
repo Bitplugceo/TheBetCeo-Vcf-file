@@ -1,188 +1,228 @@
-import assert from "node:assert";
-import {readFileSync} from "node:fs";
-import {DatabaseSync} from "node:sqlite";
+import assert from "node:assert/strict";
+import {mockDB,makeDocument,makeStorage,flush,readPage,makePush,scriptContaining}
+  from "./helpers.test.mjs";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as premium} from "../functions/api/premium.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
 import {onRequest as task} from "../functions/api/task.js";
 
-function mockDB(){const db=new DatabaseSync(":memory:");
- const prep=sql=>{let args=[];const st={bind(...a){args=a;return st;},
-  async run(){const r=db.prepare(sql).run(...args);return{meta:{changes:Number(r.changes),last_row_id:Number(r.lastInsertRowid)}};},
-  async first(){return db.prepare(sql).get(...args)||null;},
-  async all(){return{results:db.prepare(sql).all(...args)};}};return st;};
- return {prepare:prep,async batch(stmts){const out=[];for(const s of stmts)out.push(await s.run());return out;},_db:db};}
-
-const b64u=b=>Buffer.from(b).toString("base64url");
-// VAPID keypair (test only)
-const vapid=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
-const vapidPub=new Uint8Array(await crypto.subtle.exportKey("raw",vapid.publicKey));
-const vapidJwk=await crypto.subtle.exportKey("jwk",vapid.privateKey);
-// Receiver (user phone) keypair for push encryption
-async function receiver(){
-  const kp=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
-  const pub=new Uint8Array(await crypto.subtle.exportKey("raw",kp.publicKey));
-  const auth=crypto.getRandomValues(new Uint8Array(16));
-  return {kp,pub,auth,p256dh:b64u(pub),authB64:b64u(auth)};
-}
-async function decryptPush(rec,bytes){
-  const salt=bytes.slice(0,16), senderPub=bytes.slice(21,86), cipher=bytes.slice(86);
-  const senderKey=await crypto.subtle.importKey("raw",senderPub,{name:"ECDH",namedCurve:"P-256"},false,[]);
-  const shared=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:senderKey},rec.kp.privateKey,256));
-  const hkdf=async(s,ikm,info,len)=>{
-    const k=await crypto.subtle.importKey("raw",ikm,"HKDF",false,["deriveBits"]);
-    return new Uint8Array(await crypto.subtle.deriveBits({name:"HKDF",hash:"SHA-256",salt:s,info},k,len*8));};
-  const info=new Uint8Array([...new TextEncoder().encode("WebPush: info\0"),...rec.pub,...senderPub]);
-  const ikm=await hkdf(rec.auth,shared,info,32);
-  const cek=await hkdf(salt,ikm,new TextEncoder().encode("Content-Encoding: aes128gcm\0"),16);
-  const nonce=await hkdf(salt,ikm,new TextEncoder().encode("Content-Encoding: nonce\0"),12);
-  const aes=await crypto.subtle.importKey("raw",cek,"AES-GCM",false,["decrypt"]);
-  const plain=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:nonce},aes,cipher));
-  assert.equal(plain[plain.length-1],2);
-  return JSON.parse(new TextDecoder().decode(plain.slice(0,-1)));
-}
-
-const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9",VAPID_PUBLIC_KEY:b64u(vapidPub),VAPID_PRIVATE_KEY:vapidJwk.d};
-const pushes=[];
-const realFetch=globalThis.fetch;
-globalThis.fetch=async(url,opts={})=>{
-  pushes.push({url:String(url),headers:opts.headers,body:new Uint8Array(opts.body)});
-  return new Response("",{status:201});
-};
+const push=await makePush();
+const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9",...push.envFields,
+  VAPID_SUBJECT:"mailto:test@example.com"};
 const req=(body,headers={})=>new Request("https://x/api",{method:"POST",
- headers:{"content-type":"application/json","cf-connecting-ip":"1.1.1.1",...headers},body:JSON.stringify(body)});
-
+ headers:{"content-type":"application/json","cf-connecting-ip":"1.1.1.1",...headers},
+ body:JSON.stringify(body)});
+const ada=await push.receiver(),bob=await push.receiver(),cara=await push.receiver();
+for(const [name,phone] of [["Ada","08031234567"],["Bob","08039876543"],["Cara","08035550101"]]){
+  const r=await contacts({request:req({name,phone,city:"Lagos",gender:"female"}),env});
+  assert.strictEqual(r.status,201);
+}
+await push.seedSub(env,"https://push.example/ada",ada,"+2348031234567");
+await push.seedSub(env,"https://push.example/bob",bob,"+2348039876543");
+await push.seedSub(env,"https://push.example/cara",cara,"+2348035550101");
+const statusByUrl={};
+const stub=push.stubFetch(call=>new Response("",{status:statusByUrl[call.url]||201}));
 try{
-  // Two users, both subscribed to push with their number tagged
-  const ada=await receiver(), bob=await receiver();
-  for(const [name,phone,rec] of [["Ada","08031234567",ada],["Bob","08039876543",bob]]){
-    const r=await contacts({request:req({name,phone,city:"Lagos",gender:"female"}),env});
-    assert.equal(r.status,201);
-  }
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY,p256dh TEXT NOT NULL,auth TEXT NOT NULL,phone TEXT,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-  await env.DB.prepare("INSERT INTO push_subscriptions (endpoint,p256dh,auth,phone) VALUES (?,?,?,?)")
-    .bind("https://push.example/ada",ada.p256dh,ada.authB64,"+2348031234567").run();
-  await env.DB.prepare("INSERT INTO push_subscriptions (endpoint,p256dh,auth,phone) VALUES (?,?,?,?)")
-    .bind("https://push.example/bob",bob.p256dh,bob.authB64,"+2348039876543").run();
-
-  // Ada uploads task proof; Diana verifies -> immediate push to Ada only
-  const mp4=new Uint8Array(1000);mp4.set([0,0,0,24],0);mp4.set([..."ftypisom"].map(c=>c.charCodeAt(0)),4);
+  // Ada task approve -> verified push to Ada only, VAPID verified (160)
+  const mp4=new Uint8Array(1000);
+  mp4.set([0,0,0,24],0);mp4.set([..."ftypisom"].map(c=>c.charCodeAt(0)),4);
   const fd=new FormData();fd.append("phone","08031234567");fd.append("kind","status");
   fd.append("proof",new File([mp4],"proof.mp4",{type:"video/mp4"}));
-  let r=await task({request:new Request("https://x/api/task",{method:"POST",headers:{"cf-connecting-ip":"2.2.2.2"},body:fd}),env});
-  assert.equal(r.status,201);
+  let r=await task({request:new Request("https://x/api/task",
+    {method:"POST",headers:{"cf-connecting-ip":"2.2.2.2"},body:fd}),env});
+  assert.strictEqual(r.status,201);
   r=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"diana"}),env});
   const token=(await r.json()).token;assert.ok(token);
   r=await admin({request:req({action:"list"},{"x-admin-token":token}),env});
   const id=(await r.json()).taskQueue[0].id;
   r=await admin({request:req({action:"task-approve",id},{"x-admin-token":token}),env});
   let j=await r.json();
-  assert.equal(j.premium,true);assert.equal(j.newlyVerified,true);assert.equal(j.pushSent,1);
+  assert.strictEqual(j.premium,true);assert.strictEqual(j.newlyVerified,true);
+  assert.strictEqual(j.pushSent,1);
   assert.match(j.message,/You have been verified ✅/);
-  assert.equal(pushes.length,1);assert.equal(pushes[0].url,"https://push.example/ada");
-  const payload=await decryptPush(ada,pushes[0].body);
-  assert.equal(payload.title,"TheBetCeo 📲");
+  assert.strictEqual(stub.calls.length,1,"only Ada pushed");
+  assert.strictEqual(stub.calls[0].url,"https://push.example/ada");
+  await push.assertVapid(stub.calls[0]);
+  let payload=await push.decrypt(ada,stub.calls[0].body);
+  assert.strictEqual(payload.title,"TheBetCeo 📲");
   assert.match(payload.body,/You have been verified ✅/);
   assert.match(payload.body,/Premium ⭐ is now active forever/);
-  assert.equal(payload.url,"/profile");
   assert.match(payload.body,/Task approved ✅/);
-
-  // Re-activating Ada does not spam another push
-  r=await admin({request:req({action:"activate",phone:"08031234567"},{"x-admin-token":token}),env});
-  j=await r.json();assert.equal(j.newlyVerified,false);assert.equal(j.pushSent,0);
-  assert.equal(pushes.length,1);
-
-  // Activation key redeem (Bob) -> verified message + push to Bob
+  assert.strictEqual(payload.url,"/profile");
+  // Re-activate: no spam
+  r=await admin({request:req({action:"activate",phone:"08031234567"},
+    {"x-admin-token":token}),env});
+  j=await r.json();assert.strictEqual(j.newlyVerified,false);
+  assert.strictEqual(j.pushSent,0);assert.strictEqual(stub.calls.length,1);
+  // Code redeem (Bob) -> push to Bob, headers verified
   await env.DB.prepare("INSERT INTO premium_codes (code) VALUES ('TBC-TESTKEY123')").run();
   r=await premium({request:req({phone:"08039876543",code:"TBC-TESTKEY123",deviceId:"bob"}),env});
   j=await r.json();
-  assert.equal(j.premium,true);assert.equal(j.verified,true);assert.equal(j.newlyVerified,true);
-  assert.equal(j.pushSent,1);assert.match(j.message,/You have been verified ✅/);
-  assert.equal(pushes.length,2);assert.equal(pushes[1].url,"https://push.example/bob");
-  assert.match((await decryptPush(bob,pushes[1].body)).body,/You have been verified ✅/);
-
-  // Profile/status endpoints carry the verified message for live poll + next open
+  assert.strictEqual(j.premium,true);assert.strictEqual(j.verified,true);
+  assert.strictEqual(j.newlyVerified,true);assert.strictEqual(j.pushSent,1);
+  assert.strictEqual(stub.calls.length,2);
+  assert.strictEqual(stub.calls[1].url,"https://push.example/bob");
+  await push.assertVapid(stub.calls[1]);
+  assert.match((await push.decrypt(bob,stub.calls[1].body)).body,/You have been verified ✅/);
+  // Manual admin approve/activate (Cara, paid path) -> push to Cara (160)
+  r=await admin({request:req({action:"activate",phone:"08035550101"},
+    {"x-admin-token":token}),env});
+  j=await r.json();
+  assert.strictEqual(j.newlyVerified,true);assert.strictEqual(j.pushSent,1);
+  assert.strictEqual(stub.calls.length,3);
+  assert.strictEqual(stub.calls[2].url,"https://push.example/cara");
+  await push.assertVapid(stub.calls[2]);
+  assert.match((await push.decrypt(cara,stub.calls[2].body)).body,/You have been verified ✅/);
+  // Status endpoints carry verified message + since
   r=await task({request:new Request("https://x/api/task?phone=08031234567"),env});
-  j=await r.json();assert.equal(j.verified,true);assert.match(j.message,/You have been verified ✅/);
-  assert.ok(j.profile.since);
+  j=await r.json();assert.strictEqual(j.verified,true);
+  assert.match(j.message,/You have been verified ✅/);assert.ok(j.profile.since);
   r=await premium({request:new Request("https://x/api/premium?phone=08039876543"),env});
-  j=await r.json();assert.equal(j.verified,true);assert.match(j.message,/You have been verified ✅/);assert.ok(j.since);
-}finally{globalThis.fetch=realFetch;}
+  j=await r.json();assert.strictEqual(j.verified,true);
+  assert.match(j.message,/You have been verified ✅/);assert.ok(j.since);
+  // Dead subscriptions pruned on 410/404; transient 500 kept (160)
+  const dave=await push.receiver();
+  await contacts({request:req({name:"Dave",phone:"08035550202",city:"Oyo",gender:"male"}),env});
+  await push.seedSub(env,"https://push.example/dave-gone",dave,"+2348035550202");
+  statusByUrl["https://push.example/dave-gone"]=410;
+  r=await admin({request:req({action:"activate",phone:"08035550202"},
+    {"x-admin-token":token}),env});
+  j=await r.json();assert.strictEqual(j.pushSent,0,"410 not counted sent");
+  assert.strictEqual(env.DB._db.prepare(
+    "SELECT COUNT(*) n FROM push_subscriptions WHERE endpoint='https://push.example/dave-gone'")
+    .get().n,0,"410 subscription pruned");
+  const erin=await push.receiver();
+  await contacts({request:req({name:"Erin",phone:"08035550303",city:"Oyo",gender:"female"}),env});
+  await push.seedSub(env,"https://push.example/erin-404",erin,"+2348035550303");
+  statusByUrl["https://push.example/erin-404"]=404;
+  r=await admin({request:req({action:"activate",phone:"08035550303"},
+    {"x-admin-token":token}),env});
+  assert.strictEqual((await r.json()).pushSent,0);
+  assert.strictEqual(env.DB._db.prepare(
+    "SELECT COUNT(*) n FROM push_subscriptions WHERE endpoint='https://push.example/erin-404'")
+    .get().n,0,"404 subscription pruned");
+  const fred=await push.receiver();
+  await contacts({request:req({name:"Fred",phone:"08035550404",city:"Oyo",gender:"male"}),env});
+  await push.seedSub(env,"https://push.example/fred-500",fred,"+2348035550404");
+  statusByUrl["https://push.example/fred-500"]=500;
+  r=await admin({request:req({action:"activate",phone:"08035550404"},
+    {"x-admin-token":token}),env});
+  assert.strictEqual((await r.json()).pushSent,0,"500 not counted sent");
+  assert.strictEqual(env.DB._db.prepare(
+    "SELECT COUNT(*) n FROM push_subscriptions WHERE endpoint='https://push.example/fred-500'")
+    .get().n,1,"500 subscription kept for retry");
+}finally{stub.restore();}
 
-// Page: big banner, live polling, next-open once, push tagging
-const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
-assert.match(html,/id="verified-banner"/);
-assert.match(html,/You have been verified!/);
-assert.match(html,/window\.__showVerified=showVerified/);
-assert.match(html,/tbc-verified-seen-/);
-assert.match(html,/setInterval\(function\(\)\{if\(lastPremium!==true\)pollVerified\(\);\},15000\)/);
-assert.match(html,/pollVerified\(\);\s*\n\s*setInterval/); // next-open check
-assert.match(html,/tagPushPhone\(ph\)/);
-assert.doesNotMatch(html,/You are verified/); // verified sections removed, popup once only
-assert.match(html,/verified-member/);
-const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
-assert.match(panel,/push message sent to their phone/);
-console.log("verified.test.mjs all pass");
-
-// Dedicated /profile page: blue badge after name, info alone, statuses
-const profile=readFileSync(new URL("../profile.html",import.meta.url),"utf8");
-assert.match(profile,/<div class="brand">My Profile<\/div>/);
-assert.match(profile,/BLUE_BADGE/);
-assert.match(profile,/#1d9bf0/); // Twitter blue
-assert.match(profile,/'<span class=\"name\">'\+esc\(name\)\+'<\/span>'\+\(pr\.verified\?BLUE_BADGE/); // badge AFTER name
-assert.match(profile,/Premium ⭐/);
-assert.doesNotMatch(profile,/<span>Task status<\/span>/);
-assert.match(profile,/You have been verified!/);
-assert.match(profile,/tbc-verified-seen-/);
-assert.match(profile,/setInterval\(function\(\)\{if\(lastPremium!==true\)load\(\);\},15000\)/);
-assert.match(html,/id="header-profile" href="\/profile"/);
-assert.match(html,/Open my profile page 👤/);
-console.log("profile page assertions pass");
-
-// URGENT regression: popup must NEVER show by default / unverified / new phone.
-// Root cause was inline display:flex overriding the hidden attribute.
-assert.doesNotMatch(html,/id="verified-banner" hidden[^>]*display:flex/);
+// ---- 159: execute the real earnPremium poll/banner (no tautology) ----
+const html=readPage("index.html");
+assert.doesNotMatch(html,/id="verified-banner" hidden[^>]*display:flex/,
+  "hidden banner must not carry inline display:flex");
 assert.match(html,/#verified-banner\[hidden\]\{display:none!important\}/);
-assert.match(html,/ph!==ownPhone\(\)/); // own saved number only
-assert.match(html,/if\(wasPremium===false\)showVerified\(ph,since,false\); \/\/ live moment only/);
-assert.doesNotMatch(html,/wasPremium===false\|\|recent/);
-assert.doesNotMatch(profile,/wasPremium===false\|\|recent/);
-assert.match(profile,/ph!==ownPhone\(\)/);
-// Fresh unverified phone: simulate showVerified logic extracted rules —
-// no own number stored => never shows; unverified => caller never calls it.
-{
-  const own=null, ph="+2348031234567";
-  assert.equal(!!ph && ph===own, false, "fresh phone: no popup");
+async function runEarn({storage,premiumNow}){
+  const doc=makeDocument(html);
+  const fetches=[];const intervals=new Map();let nextId=1;
+  const win={};
+  const script=scriptContaining(html,"earnPremium");
+  new Function("document","localStorage","window","navigator","fetch",
+    "setInterval","clearInterval","setTimeout","location","Notification",script)(
+    doc,storage,win,{},
+    async url=>{fetches.push(String(url));
+      return new Response(JSON.stringify(premiumNow()),
+        {status:200,headers:{"content-type":"application/json"}});},
+    (fn,ms)=>{const id=nextId++;intervals.set(id,{fn,ms});return id;},
+    id=>intervals.delete(id),(fn)=>{fn();return 0;},{href:""},
+    {permission:"default"});
+  await flush();
+  return {doc,win,fetches,intervals};
 }
-// Profile cleanup + settings
-assert.doesNotMatch(profile,/THEBETCEO 📲 ACCOUNT/);
-assert.doesNotMatch(profile,/MY PROFILE/);
-assert.doesNotMatch(profile,/checks live every 5 seconds/);
-assert.doesNotMatch(profile,/Download contacts 📲<\/a>/);
-assert.match(profile,/id="settings"/);
-assert.doesNotMatch(profile,/id="zoom-down"|id="zoom-up"|Page zoom/);
-assert.match(profile,/id="settings-gender"/);
-assert.match(profile,/action:"set-gender"/);
-assert.match(profile,/gender-prompt/);
-console.log("fresh-unverified + profile settings assertions pass");
+{ // fresh phone: no own number -> no fetch, banner stays hidden
+  const storage=makeStorage();
+  const {doc,fetches}=await runEarn({storage,
+    premiumNow:()=>({premium:true,status:"approved",profile:{}})});
+  assert.deepStrictEqual(fetches,[],"fresh phone never polls");
+  assert.strictEqual(doc.getElementById("verified-banner").hidden,true);
+}
+{ // own number unverified -> polls task status, no banner; flips live
+  // -> banner shows once, seen key + premium flag written; close works
+  const storage=makeStorage({"bitplug-my-phone":"+2348031234567"});
+  let premium=false;
+  const {doc,win,fetches,intervals}=await runEarn({storage,
+    premiumNow:()=>({premium,status:premium?"approved":"pending",
+      profile:{name:"Ada.TBC",phone:"+2348031234567",premium,
+        since:"2026-12-26 10:00:00"}})});
+  assert.ok(fetches.length>=1,"polls on open");
+  assert.match(fetches[0],/^\/api\/task\?phone=%2B2348031234567/);
+  assert.strictEqual(doc.getElementById("verified-banner").hidden,true,
+    "unverified: no banner");
+  const poll=[...intervals.values()].find(t=>t.ms===15000);
+  assert.ok(poll,"15s live poll registered");
+  premium=true;poll.fn();await flush();
+  const banner=doc.getElementById("verified-banner");
+  assert.strictEqual(banner.hidden,false,"banner shows at live verified moment");
+  assert.strictEqual(banner.style.display,"flex");
+  assert.ok(storage.getItem("tbc-verified-seen-+2348031234567"),
+    "seen key written after showing");
+  assert.strictEqual(storage.getItem("bitplug-premium"),"1");
+  await doc.getElementById("verified-close").click();
+  assert.strictEqual(banner.hidden,true,"close hides banner");
+  // Polling again / showVerified again must not reshow (once ever)
+  poll.fn();await flush();
+  assert.strictEqual(banner.hidden,true,"banner never reshows");
+  assert.strictEqual(win.__showVerified("+2348031234567","x",false),false);
+  assert.strictEqual(banner.hidden,true);
+  // A different number can never trigger this phone's banner
+  assert.strictEqual(win.__showVerified("+2348039876543","x",true),false);
+  assert.strictEqual(banner.hidden,true,"other number: no banner");
+}
+{ // already seen on a previous open: verified from the start, no banner
+  const storage=makeStorage({"bitplug-my-phone":"+2348031234567",
+    "tbc-verified-seen-+2348031234567":"2026-12-25"});
+  const {doc}=await runEarn({storage,
+    premiumNow:()=>({premium:true,status:"approved",
+      profile:{name:"Ada.TBC",phone:"+2348031234567",premium:true,
+        since:"2026-12-25 10:00:00"}})});
+  assert.strictEqual(doc.getElementById("verified-banner").hidden,true,
+    "seen before: no repeat banner on next open");
+}
 
-// Gender settings: stored in D1, used by Male/Female filtering
+// ---- 161: gender/state filters over a mixed population ----
 {
   const env2={DB:mockDB()};
-  const req2=(body)=>new Request("https://x/api/contacts",{method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"3.3.3.3"},body:JSON.stringify(body)});
-  let r=await contacts({request:req2({name:"NoGender",phone:"08035550001",city:"Ogun",gender:"female"}),env:env2});
-  assert.equal(r.status,201);
-  // simulate imported contact with no gender
-  await env2.DB.prepare("UPDATE contacts SET gender=NULL WHERE phone='+2348035550001'").run();
-  r=await contacts({request:req2({action:"set-gender",phone:"08035550001",gender:"female"}),env:env2});
-  assert.equal(r.status,200);
-  // premium female filter finds her
-  await env2.DB.prepare("INSERT INTO premium (phone,method) VALUES ('+2348035550001','code')").run();
-  r=await contacts({request:new Request("https://x/api/contacts?action=list&gender=female&phone=08035550001"),env:env2});
-  const j=await r.json();
-  assert.equal(j.contacts.length,1);
-  assert.equal(j.contacts[0].gender,"female");
-  r=await contacts({request:req2({action:"set-gender",phone:"08035550002",gender:"male"}),env:env2});
-  assert.equal(r.status,404,"unregistered cannot set gender");
+  const req2=body=>new Request("https://x/api/contacts",{method:"POST",
+    headers:{"content-type":"application/json","cf-connecting-ip":"3.3.3.3"},
+    body:JSON.stringify(body)});
+  const people=[["LagosF","08035550001","Lagos","female"],
+    ["LagosM","08035550002","Lagos","male"],
+    ["OyoF","08035550003","Oyo","female"],
+    ["OyoM","08035550004","Oyo","male"],
+    ["NoGender","08035550005","Lagos","female"]];
+  for(const [name,phone,city,gender] of people){
+    const r=await contacts({request:req2({name,phone,city,gender}),env:env2});
+    assert.strictEqual(r.status,201);
+  }
+  await env2.DB.prepare(
+    "UPDATE contacts SET gender=NULL WHERE phone='+2348035550005'").run();
+  await env2.DB.prepare(
+    "INSERT INTO premium (phone,method) VALUES ('+2348035550001','code')").run();
+  const list=async qs=>{
+    const r=await contacts({request:new Request(
+      "https://x/api/contacts?action=list&phone=08035550001&"+qs),env:env2});
+    return (await r.json()).contacts.map(c=>c.phone).sort();};
+  assert.deepStrictEqual(await list("gender=female"),
+    ["+2348035550001","+2348035550003"],"female filter exact set");
+  assert.deepStrictEqual(await list("gender=male"),
+    ["+2348035550002","+2348035550004"],"male filter exact set");
+  assert.deepStrictEqual(await list("state=Lagos&gender=male"),
+    ["+2348035550002"],"state+gender exact set");
+  // set-gender persists and moves her into the female set
+  let r=await contacts({request:req2({action:"set-gender",
+    phone:"08035550005",gender:"female"}),env:env2});
+  assert.strictEqual(r.status,200);
+  assert.deepStrictEqual(await list("gender=female"),
+    ["+2348035550001","+2348035550003","+2348035550005"],
+    "set-gender persisted into filter");
+  r=await contacts({request:req2({action:"set-gender",
+    phone:"08035559999",gender:"male"}),env:env2});
+  assert.strictEqual(r.status,404,"unregistered cannot set gender");
 }
-console.log("gender settings assertions pass");
+console.log("verified.test.mjs all pass");

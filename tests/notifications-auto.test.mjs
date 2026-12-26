@@ -1,4 +1,4 @@
-import assert from "node:assert";
+import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const index=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 const profile=readFileSync(new URL("../profile.html",import.meta.url),"utf8");

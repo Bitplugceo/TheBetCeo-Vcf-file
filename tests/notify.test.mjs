@@ -1,69 +1,232 @@
-import assert from "node:assert";
-import {DatabaseSync} from "node:sqlite";
-import {notifyBroadcast,notifyNewAdLive,notifySlotFree,claimEvent} from "../functions/api/notify.js";
+import assert from "node:assert/strict";
+import {mockDB,makePush,sqlTime} from "./helpers.test.mjs";
+import {notifyBroadcast,notifyNewAdLive,notifySlotFree,claimEvent,NOTIFY_TITLE} from "../functions/api/notify.js";
 import {notifyTick} from "../functions/api/notify-cron.js";
 import {ensureSponsoredTables} from "../functions/api/sponsored.js";
 import {ensureTables} from "../functions/api/contacts.js";
-function mockDB(){const db=new DatabaseSync(":memory:");
- const prep=sql=>{let args=[];const st={bind(...a){args=a;return st;},
-  async run(){const r=db.prepare(sql).run(...args.map(a=>a instanceof Uint8Array?Buffer.from(a):a));
-    return{meta:{changes:Number(r.changes),last_row_id:Number(r.lastInsertRowid)}};},
-  async first(){return db.prepare(sql).get(...args)||null;},
-  async all(){return{results:db.prepare(sql).all(...args)};}};return st;};
- return {prepare:prep,async batch(stmts){const out=[];for(const s of stmts)out.push(await s.run());return out;},_db:db};}
-const env={DB:mockDB()}; // no VAPID: sends return 0 but dedupe must still claim
-// dedupe: same key fires once, ever
-assert.equal(await claimEvent(env,"k1","all","hi","/"),true);
-assert.equal(await claimEvent(env,"k1","all","hi","/"),false);
-let r=await notifyBroadcast(env,{key:"b1",audience:"all",body:"hello",url:"/"});
-assert.equal(r.deduped,false);
-r=await notifyBroadcast(env,{key:"b1",audience:"all",body:"hello",url:"/"});
-assert.equal(r.deduped,true,"second broadcast same key deduped");
-// new ad + slots full, then slot free
-r=await notifyNewAdLive(env,{id:7,business:"Ada Fashion",ends_at:"2027-01-01 00:00:00"},{liveCount:5,maxSlots:5});
-assert.equal(r.newAd.deduped,false);assert.equal(r.full.deduped,false);
-r=await notifyNewAdLive(env,{id:7,business:"Ada Fashion",ends_at:"2027-01-01 00:00:00"},{liveCount:5,maxSlots:5});
-assert.equal(r.newAd.deduped,true);
-r=await notifySlotFree(env,{key:"slot-free:test:1",slotsLeft:1,maxSlots:5});
-assert.equal(r.deduped,false);
-r=await notifySlotFree(env,{key:"slot-free:test:2",slotsLeft:0,maxSlots:5});
-assert.equal(r.skipped,true,"no slot-free push when still full");
-// tick: drop reminder (Mon 19:30 UTC = 20:30 Lagos? drop 19:00 UTC; use 18:30 UTC Mon)
-await ensureTables(env.DB);await ensureSponsoredTables(env.DB);
-env.DB._db.prepare("UPDATE sponsored_settings SET preview_full=0,preview_ends_at=NULL").run();
-const monday1830=new Date(Date.UTC(2026,11,28,18,30)); // Mon 2026-12-28
-assert.equal(monday1830.getUTCDay(),1);
-let t=await notifyTick(env,monday1830);
-assert.ok(t.fired.some(f=>f.event==="drop-reminder"),"drop reminder fired: "+JSON.stringify(t.fired));
-t=await notifyTick(env,monday1830);
-assert.ok(!t.fired.some(f=>f.event==="drop-reminder"),"drop reminder deduped on re-tick");
-// tick: drop live just after 19:00 UTC
-t=await notifyTick(env,new Date(Date.UTC(2026,11,28,19,5)));
-assert.ok(t.fired.some(f=>f.event==="drop-live"),"drop live fired");
-// tick: full slots countdown ending within 1h + advertiser expiry warning
-const soon=new Date(Date.now()+30*60000).toISOString().slice(0,19).replace("T"," ");
-for(let i=0;i<5;i++)
-  env.DB._db.prepare("INSERT INTO sponsored_ads (phone,business,ad_text,status,ends_at) VALUES (?,?,?,?,?)")
-    .run("+234803123456"+i,"Biz"+i,"text","live",soon);
-t=await notifyTick(env,new Date());
-assert.ok(t.fired.some(f=>f.event==="slot-countdown-1h"),"countdown 1h: "+JSON.stringify(t.fired.map(f=>f.event)));
-assert.ok(t.fired.some(f=>f.event==="ad-expiry-1h"),"advertiser expiry warning");
-// tick: expiry sweep frees slot + slot-free broadcast claimed
-const past=new Date(Date.now()-60000).toISOString().slice(0,19).replace("T"," ");
-env.DB._db.prepare("UPDATE sponsored_ads SET ends_at=? WHERE business='Biz0'").run(past);
-t=await notifyTick(env,new Date());
-const row=env.DB._db.prepare("SELECT status FROM sponsored_ads WHERE business='Biz0'").get();
-assert.equal(row.status,"expired");
-const ev=env.DB._db.prepare("SELECT event_key FROM notify_events WHERE event_key LIKE 'slot-free:expired:%'").get();
-assert.ok(ev,"slot-free event claimed on expiry");
-// digest: contacts joined in previous hour
-const hourStart=new Date();hourStart.setUTCMinutes(0,0,0);
-const now=new Date(hourStart.getTime()+65*60000); // next hour: digest window = this hour
-const inPrev=new Date(hourStart.getTime()+30*60000).toISOString().slice(0,19).replace("T"," ");
-env.DB._db.prepare("INSERT INTO contacts (name,phone,city,created_at) VALUES (?,?,?,?)")
-  .run("New Person.TBC","+2348039999999","Lagos",inPrev);
-t=await notifyTick(env,now);
-assert.ok(t.fired.some(f=>f.event==="digest"),"hourly digest fired: "+JSON.stringify(t.fired.map(f=>f.event)));
-t=await notifyTick(env,now);
-assert.ok(!t.fired.some(f=>f.event==="digest"),"digest deduped same hour");
+
+const push=await makePush();
+// Fresh env with real VAPID + subscribed receivers, so delivery (not
+// just claiming) is proven: exact recipients, payload, headers (146).
+async function scenario(people){
+  const env={DB:mockDB(),...push.envFields};
+  await ensureTables(env.DB);await ensureSponsoredTables(env.DB);
+  const recs={};
+  for(const [name,phone,premium] of people){
+    recs[name]=await push.receiver();
+    await push.seedSub(env,"https://push.example/"+name,recs[name],phone);
+    if(premium)env.DB._db.prepare(
+      "INSERT INTO premium (phone,method) VALUES (?,'test')").run(phone);
+  }
+  const stub=push.stubFetch();
+  const payloads=async()=>{
+    const out=[];
+    for(const call of stub.calls){
+      const name=call.url.split("/").pop();
+      out.push({name,url:call.url,headers:call.headers,
+        payload:await push.decrypt(recs[name],call.body)});
+    }
+    return out;
+  };
+  return {env,recs,stub,payloads};
+}
+const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
+      CAROL=["carol","+2348035554444",true];
+
+// Dedupe claim: same key fires once, ever; stored row exact.
+{
+  const {env,stub,payloads}=await scenario([ADA,BOB,CAROL]);
+  try{
+    assert.strictEqual(await claimEvent(env,"k1","all","hi","/"),true);
+    assert.strictEqual(await claimEvent(env,"k1","all","hi","/"),false);
+    // Broadcast to ALL: every subscriber, exact payload + VAPID headers.
+    let r=await notifyBroadcast(env,{key:"b1",audience:"all",body:"hello all",url:"/#download"});
+    assert.strictEqual(r.deduped,false);assert.strictEqual(r.sent,3);
+    assert.deepStrictEqual(stub.calls.map(c=>c.url).sort(),
+      ["https://push.example/ada","https://push.example/bob","https://push.example/carol"],
+      "all-audience reaches every subscriber exactly once");
+    for(const call of stub.calls)await push.assertVapid(call);
+    let got=await payloads();
+    for(const g of got)assert.deepStrictEqual(g.payload,
+      {title:NOTIFY_TITLE,body:"hello all",url:"/#download",tag:"b1"},
+      "broadcast payload exact (title/body/url/tag)");
+    let row=env.DB._db.prepare(
+      "SELECT audience,title,body,url,sent FROM notify_events WHERE event_key='b1'").get();
+    assert.deepStrictEqual({...row},{audience:"all",title:NOTIFY_TITLE,
+      body:"hello all",url:"/#download",sent:3},"event row records delivery");
+    // Second broadcast same key: deduped, zero new sends.
+    r=await notifyBroadcast(env,{key:"b1",audience:"all",body:"hello all",url:"/#download"});
+    assert.strictEqual(r.deduped,true);
+    assert.strictEqual(stub.calls.length,3,"deduped broadcast sends nothing");
+    // Premium audience: premium subscribers ONLY, free Bob excluded.
+    r=await notifyBroadcast(env,{key:"b2",audience:"premium",body:"premium only",url:"/"});
+    assert.strictEqual(r.sent,2);
+    assert.deepStrictEqual(stub.calls.slice(3).map(c=>c.url).sort(),
+      ["https://push.example/ada","https://push.example/carol"],
+      "premium audience excludes free subscribers");
+    got=await payloads();
+    assert.strictEqual(got[3].payload.body,"premium only");
+    row=env.DB._db.prepare(
+      "SELECT audience,sent FROM notify_events WHERE event_key='b2'").get();
+    assert.deepStrictEqual({...row},{audience:"premium",sent:2});
+  }finally{stub.restore();}
+}
+
+// Sponsored events: new ad + full + slot-free payloads and dedupe.
+{
+  const {env,stub,payloads}=await scenario([ADA,BOB]);
+  try{
+    let r=await notifyNewAdLive(env,{id:7,business:"Ada Fashion",ends_at:"2027-01-01 00:00:00"},
+      {liveCount:5,maxSlots:5});
+    assert.strictEqual(r.newAd.deduped,false);assert.strictEqual(r.full.deduped,false);
+    assert.strictEqual(r.newAd.sent,2);assert.strictEqual(r.full.sent,2);
+    let bodies=(await payloads()).map(p=>p.payload.body);
+    assert.ok(bodies.some(b=>b.includes("New Sponsored")&&b.includes("Ada Fashion")),
+      "new-ad payload names the business: "+bodies.join(" | "));
+    assert.ok(bodies.some(b=>b.includes("Slots Full")&&b.includes("Top 5")),
+      "full payload exact slot count");
+    const before=stub.calls.length;
+    r=await notifyNewAdLive(env,{id:7,business:"Ada Fashion",ends_at:"2027-01-01 00:00:00"},
+      {liveCount:5,maxSlots:5});
+    assert.strictEqual(r.newAd.deduped,true);
+    assert.strictEqual(stub.calls.length,before,"re-announcing same ad sends nothing");
+    r=await notifySlotFree(env,{key:"slot-free:test:1",slotsLeft:1,maxSlots:5});
+    assert.strictEqual(r.deduped,false);assert.strictEqual(r.sent,2);
+    bodies=(await payloads()).map(p=>p.payload.body);
+    assert.ok(bodies.some(b=>b.includes("1/5 left hurry")),"slot-free payload exact count");
+    r=await notifySlotFree(env,{key:"slot-free:test:2",slotsLeft:0,maxSlots:5});
+    assert.strictEqual(r.skipped,true,"no slot-free push when still full");
+    assert.strictEqual(stub.calls.length,before+2,"skipped slot-free sends nothing");
+  }finally{stub.restore();}
+}
+
+// Drop reminder/live timing with injected clock (165): not before the
+// hour, yes at the hour, deduped, and again next drop (146).
+{
+  const {env,stub,payloads}=await scenario([ADA,BOB]);
+  try{
+    const mon1759=new Date(Date.UTC(2026,11,28,17,59)); // Mon, drop 19:00 UTC
+    let t=await notifyTick(env,mon1759);
+    assert.ok(!t.fired.some(f=>f.event==="drop-reminder"),
+      "no reminder before the final hour");
+    assert.strictEqual(stub.calls.length,0,"nothing sent at 17:59");
+    const mon1800=new Date(Date.UTC(2026,11,28,18,0));
+    t=await notifyTick(env,mon1800);
+    assert.ok(t.fired.some(f=>f.event==="drop-reminder"),"reminder at 18:00 UTC");
+    assert.strictEqual(stub.calls.length,2,"reminder to all subscribers");
+    let got=await payloads();
+    assert.deepStrictEqual(got[0].payload,{title:NOTIFY_TITLE,
+      body:"New contacts drop in 1 hour ⏰\nSave your contact now so you are inside the file when it opens!",
+      url:"/#download",tag:"drop-reminder:2026-12-28T19:00:00.000Z"});
+    t=await notifyTick(env,mon1800);
+    assert.ok(!t.fired.some(f=>f.event==="drop-reminder"),"reminder deduped on re-tick");
+    assert.strictEqual(stub.calls.length,2);
+    // Drop live just after 19:00, exact locked wording.
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,28,19,5)));
+    assert.ok(t.fired.some(f=>f.event==="drop-live"),"drop live fired");
+    got=await payloads();
+    const live=got.filter(g=>g.payload.body.startsWith("New contacts are ready"));
+    assert.strictEqual(live.length,2);
+    assert.deepStrictEqual(live[0].payload,{title:NOTIFY_TITLE,
+      body:"New contacts are ready\nDownload is now available for everyone",
+      url:"/#download",tag:"drop-live:2026-12-28T19:00:00.000Z"});
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,28,19,20)));
+    assert.ok(!t.fired.some(f=>f.event==="drop-live"),"drop live deduped");
+    // Next drop (Wed) reminder + live fire again with fresh keys.
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,30,18,0)));
+    assert.ok(t.fired.some(f=>f.event==="drop-reminder"),"next drop reminder fires");
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,30,19,5)));
+    assert.ok(t.fired.some(f=>f.event==="drop-live"),"next drop live fires");
+    const keys=env.DB._db.prepare(
+      "SELECT event_key FROM notify_events WHERE event_key LIKE 'drop-%' ORDER BY event_key")
+      .all().map(r=>r.event_key);
+    assert.deepStrictEqual(keys,[
+      "drop-live:2026-12-28T19:00:00.000Z","drop-live:2026-12-30T19:00:00.000Z",
+      "drop-reminder:2026-12-28T19:00:00.000Z","drop-reminder:2026-12-30T19:00:00.000Z"],
+      "exact dedupe keys per drop");
+  }finally{stub.restore();}
+}
+
+// Hourly digest: exact counts, no names/phones (privacy), dedupe,
+// next hour fires again. Fixed clock (165).
+{
+  const {env,stub,payloads}=await scenario([ADA,BOB]);
+  try{
+    const db=env.DB._db;
+    // Previous hour (09:xx): 2 contacts + 1 premium. Current hour: 1 more
+    // contact who must NOT be in this digest.
+    db.prepare("INSERT INTO contacts (name,phone,city,created_at) VALUES (?,?,?,?)")
+      .run("SecretNameOne.TBC","+2348039990001","Lagos","2026-12-30 09:15:00");
+    db.prepare("INSERT INTO contacts (name,phone,city,created_at) VALUES (?,?,?,?)")
+      .run("SecretNameTwo.TBC","+2348039990002","Oyo","2026-12-30 09:45:00");
+    db.prepare("INSERT INTO contacts (name,phone,city,created_at) VALUES (?,?,?,?)")
+      .run("CurrentHour.TBC","+2348039990003","Lagos","2026-12-30 10:02:00");
+    db.prepare("INSERT INTO premium (phone,method,activated_at) VALUES (?,?,?)")
+      .run("+2348039990001","paystack","2026-12-30 09:30:00");
+    let t=await notifyTick(env,new Date(Date.UTC(2026,11,30,10,5)));
+    assert.ok(t.fired.some(f=>f.event==="digest"),
+      "digest fired: "+JSON.stringify(t.fired.map(f=>f.event)));
+    let got=await payloads();
+    const digests=got.filter(g=>g.payload.body.includes("joined"));
+    assert.strictEqual(digests.length,2,"digest to all subscribers");
+    assert.strictEqual(digests[0].payload.body,
+      "2 new contacts joined 🔥\n1 new Premium ⭐ member\nOpen the app — download the newest file!",
+      "digest body exact counts");
+    assert.strictEqual(digests[0].payload.title,NOTIFY_TITLE);
+    assert.strictEqual(digests[0].payload.url,"/#download");
+    assert.ok(!/SecretName|803999/.test(digests[0].payload.body),
+      "digest leaks no joiner names or numbers");
+    const before=stub.calls.length;
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,30,10,20)));
+    assert.ok(!t.fired.some(f=>f.event==="digest"),"digest deduped same hour");
+    assert.strictEqual(stub.calls.length,before);
+    // Next hour: the 10:02 joiner is now counted, exactly 1.
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,30,11,5)));
+    assert.ok(t.fired.some(f=>f.event==="digest"),"next-hour digest fires");
+    got=await payloads();
+    const d2=got.filter(g=>g.payload.body.includes("joined")).slice(2);
+    assert.strictEqual(d2.length,2);
+    assert.strictEqual(d2[0].payload.body,
+      "1 new contact joined 🔥\nOpen the app — download the newest file!");
+  }finally{stub.restore();}
+}
+
+// Sponsored tick: countdown broadcast to all, expiry warning to the
+// advertiser only, expiry sweep frees the slot with a slot-free push.
+{
+  const {env,stub,payloads}=await scenario([ADA,BOB]);
+  try{
+    const db=env.DB._db;
+    const soon=sqlTime(new Date(Date.now()+30*60000));
+    for(let i=0;i<5;i++)
+      db.prepare("INSERT INTO sponsored_ads (phone,business,ad_text,status,ends_at) VALUES (?,?,?,?,?)")
+        .run(i===0?"+2348031234567":"+234803123456"+i,"Biz"+i,"text","live",soon);
+    let t=await notifyTick(env,new Date());
+    assert.ok(t.fired.some(f=>f.event==="slot-countdown-1h"),
+      "countdown 1h: "+JSON.stringify(t.fired.map(f=>f.event)));
+    assert.ok(t.fired.some(f=>f.event==="ad-expiry-1h"),"advertiser expiry warning");
+    let got=await payloads();
+    const countdown=got.filter(g=>g.payload.body.includes("slot opens in under 1 hour"));
+    assert.strictEqual(countdown.length,2,"countdown broadcast to all");
+    const expiry=got.filter(g=>g.payload.body.includes("ending soon"));
+    assert.deepStrictEqual(expiry.map(g=>g.name),["ada"],
+      "expiry warning only to the advertiser's phone");
+    assert.match(expiry[0].payload.body,/Biz0/);
+    // Expire Biz0: sweep marks it, slot-free broadcast claimed + sent.
+    db.prepare("UPDATE sponsored_ads SET ends_at=? WHERE business='Biz0'")
+      .run(sqlTime(new Date(Date.now()-60000)));
+    const before=stub.calls.length;
+    t=await notifyTick(env,new Date());
+    assert.strictEqual(db.prepare(
+      "SELECT status FROM sponsored_ads WHERE business='Biz0'").get().status,"expired");
+    const ev=db.prepare(
+      "SELECT event_key,audience,sent FROM notify_events WHERE event_key LIKE 'slot-free:expired:%'").get();
+    assert.ok(ev,"slot-free event claimed on expiry");
+    assert.strictEqual(ev.audience,"all");
+    got=await payloads();
+    const free=got.slice(before).filter(g=>g.payload.body.includes("slot is FREE"));
+    assert.strictEqual(free.length,2,"slot-free push delivered to all");
+    assert.strictEqual(ev.sent,2,"slot-free sent count recorded");
+  }finally{stub.restore();}
+}
 console.log("notify.test.mjs OK");
