@@ -1,3 +1,15 @@
+# Browser QA fixes (2026-12-27)
+Install prompt EVERY website load is Diana locked design — kept.
+Hero contrast darkened; launch copy Sunday 8pm then Mon/Wed/Fri
+(dynamic after launch); inline validation errors under fields (no
+native bubble hidden under sticky bars); batch chooser shows chosen
+state + free/Premium meaning inline (no modal reset); Android toggle
+opens save+app guides, eager-loads shown screenshots, Android app
+guide has styled steps + real Install button (no invented
+screenshots); sticky offset = measured header+nav (--sticky-h) for
+anchors/scrollIntoView; disabled download/Premium-request buttons
+show why + what turns them on; placeholders are "e.g. ..." examples.
+
 # LOCKED — amount never fills with duplicates (Diana, 2026-12-27)
 Typed amount/New: if fewer unseen contacts exist than requested, give
 ONLY the unseen (page says "Only X new contacts available — you asked

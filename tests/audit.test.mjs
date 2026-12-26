@@ -405,4 +405,19 @@ assert.strictEqual(r.status,201,"different number can still be added");
  assert.match(html,/font-size:12px[^"]*">.*dd/,"tiny countdown inside dl button");}
 {const src=await import("node:fs").then(fs=>fs.readFileSync(new URL("../functions/api/contacts.js",import.meta.url),"utf8"));
  assert.match(src,/ORDER BY is_premium DESC, contacts\.id ASC/,"amount file premium first, then others");}
+// Browser QA 1-8 (install prompt every website load stays, Diana locked)
+{const html=readPage("index.html");
+ assert.match(html,/EVERY website open, NEVER standalone/,"install prompt locked design kept");
+ assert.match(html,/--muted:#435c53/,"hero contrast darker muted");
+ assert.match(html,/Launch Sunday 8pm, then Mon, Wed & Fri 8pm/,"launch copy");
+ assert.match(html,/id="phone-error"/,"inline validation phone");
+ assert.match(html,/fieldError\(city,"Select your state\."\)/,"inline validation state");
+ assert.match(html,/id="batch-choice"/,"batch chooser status");
+ assert.match(html,/aria-pressed/,"batch chooser pressed state");
+ assert.match(html,/android-install-btn/,"Android guide install button, not blank");
+ assert.match(html,/sd\.open=true/,"OS toggle opens guides");
+ assert.match(html,/--sticky-h/,"sticky offset measured header+nav");
+ assert.match(html,/id="dl-reason"/,"disabled download reason");
+ assert.match(html,/id="premium-request-reason"/,"disabled premium request reason");
+ assert.match(html,/placeholder="e\.g\. TheBetCeo"/,"placeholder clearly an example");}
 console.log("audit tests pass");
