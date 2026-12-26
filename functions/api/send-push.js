@@ -13,20 +13,34 @@ export async function secretMatches(given,expected){
   let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
   return diff===0;
 }
-// Issue 137: throttle failed secret guesses per IP (additive table).
-async function secretGuessLimited(env,request){
+// Issue 137 + round-2 121/132: throttle failed secret guesses per IP on
+// EVERY branch that checks the secret (send-push dry/POST, notify-cron
+// GET/POST share this one budget). The increment is a single atomic
+// upsert with a FIXED window start: concurrent guesses cannot overwrite
+// each other's count, and spaced guesses cannot slide the window forever.
+export async function secretGuessLimited(env,request){
   try{
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS send_secret_attempts (
       key_hash TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0,
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
-    const ip=request.headers.get("cf-connecting-ip")||request.headers.get("x-forwarded-for")||"unknown";
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      window_started_at TEXT)`).run();
+    try{await env.DB.prepare(
+      "ALTER TABLE send_secret_attempts ADD COLUMN window_started_at TEXT").run();}catch(e){}
+    const ip=request.headers.get("cf-connecting-ip")||"unknown";
     const key=await sha256Hex("ip:"+ip);
-    const r=await env.DB.prepare("SELECT fails,updated_at FROM send_secret_attempts WHERE key_hash=?").bind(key).first();
-    const fresh=r&&r.updated_at&&new Date(String(r.updated_at).replace(" ","T")+"Z")>new Date(Date.now()-3600e3);
-    const n=fresh?(r.fails||0)+1:1;
-    await env.DB.prepare(`INSERT INTO send_secret_attempts (key_hash,fails,updated_at) VALUES (?,?,datetime('now'))
-      ON CONFLICT(key_hash) DO UPDATE SET fails=excluded.fails,updated_at=datetime('now')`).bind(key,n).run();
-    return n>10;
+    const nowS=new Date().toISOString().slice(0,19).replace("T"," ");
+    const windowStartS=new Date(Date.now()-3600e3).toISOString().slice(0,19).replace("T"," ");
+    const row=await env.DB.prepare(
+      `INSERT INTO send_secret_attempts (key_hash,fails,updated_at,window_started_at)
+       VALUES (?,1,?,?)
+       ON CONFLICT(key_hash) DO UPDATE SET
+         fails=CASE WHEN COALESCE(window_started_at,updated_at)<=? THEN 1 ELSE fails+1 END,
+         window_started_at=CASE WHEN COALESCE(window_started_at,updated_at)<=?
+           THEN ? ELSE COALESCE(window_started_at,updated_at) END,
+         updated_at=?
+       RETURNING fails`)
+      .bind(key,nowS,nowS,windowStartS,windowStartS,nowS,nowS).first();
+    return (row?.fails||0)>10;
   }catch(e){return false;}
 }
 async function hkdf(salt,ikm,info,len){
@@ -37,18 +51,24 @@ async function hkdf(salt,ikm,info,len){
 const jwtCache=new Map();
 async function vapidJwt(endpoint,env){
   const aud=new URL(endpoint).origin;
-  const cached=jwtCache.get(aud);
+  // Round-2 134: the cache is keyed by origin AND a fingerprint of the
+  // current VAPID public key + subject, so rotating keys in a warm
+  // isolate can never pair an old signature with the new public key.
+  const fingerprint=await sha256Hex(String(env.VAPID_PUBLIC_KEY||"")+"|"+
+    String(env.VAPID_SUBJECT||""));
+  const cacheKey=aud+"|"+fingerprint;
+  const cached=jwtCache.get(cacheKey);
   if(cached&&cached.exp>Date.now()+600e3)return cached.jwt;
   const pub=b64uToBytes(env.VAPID_PUBLIC_KEY);
   const jwk={kty:"EC",crv:"P-256",x:bytesToB64u(pub.slice(1,33)),y:bytesToB64u(pub.slice(33,65)),d:env.VAPID_PRIVATE_KEY};
   const key=await crypto.subtle.importKey("jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
   const enc=o=>bytesToB64u(new TextEncoder().encode(JSON.stringify(o)));
-  const exp=Math.floor(Date.now()/1000)+12*3600;
+  const exp=Math.floor(Date.now()/1000)+3600; // 1h JWT; signing is cheap
   const unsigned=enc({typ:"JWT",alg:"ES256"})+"."+enc({aud,exp,sub:env.VAPID_SUBJECT||"https://thebetceo-vcf-file.pages.dev"});
   const sig=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,new TextEncoder().encode(unsigned));
   const jwt=unsigned+"."+bytesToB64u(sig);
   if(jwtCache.size>50)jwtCache.clear();
-  jwtCache.set(aud,{jwt,exp:exp*1000});
+  jwtCache.set(cacheKey,{jwt,exp:exp*1000});
   return jwt;
 }
 export async function encryptPayload(sub,payload){
@@ -72,14 +92,31 @@ export async function encryptPayload(sub,payload){
 // Issue 136: payload is capped well under the ~4KB push limit; TTL is
 // per-event (urgent = 1-2h, owner/private = up to 24h), never blanket 24h.
 export const PUSH_LIMITS={title:120,body:1000,url:500,tag:100};
+// Round-2 131: slice by code points (never split an emoji into a lone
+// surrogate) and strip any lone surrogates already in the input.
+const cleanText=v=>String(v??"").replace(
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,"�");
+const slicePoints=(v,n)=>[...cleanText(v)].slice(0,n).join("");
+function tagFor(tag){
+  if(!tag)return undefined;
+  const t=cleanText(tag);
+  if([...t].length<=PUSH_LIMITS.tag)return t;
+  // Distinct long keys must not collide on a 100-char truncation (they
+  // would replace each other's notification): readable prefix + hash.
+  let h=1469598103934665603n;
+  for(const byte of new TextEncoder().encode(t)){
+    h^=BigInt(byte);h=(h*1099511628211n)&((1n<<64n)-1n);
+  }
+  return slicePoints(t,80)+":"+h.toString(16).padStart(16,"0");
+}
 export function buildPayload({title,body,url,tag}){
-  const t=String(title||"TheBetCeo 📲").slice(0,PUSH_LIMITS.title);
-  let b=String(body||"").slice(0,PUSH_LIMITS.body);
-  const u=String(url||"/").slice(0,PUSH_LIMITS.url);
-  const tg=tag?String(tag).slice(0,PUSH_LIMITS.tag):undefined;
+  const t=slicePoints(title||"TheBetCeo 📲",PUSH_LIMITS.title);
+  let b=slicePoints(body||"",PUSH_LIMITS.body);
+  const u=slicePoints(url||"/",PUSH_LIMITS.url);
+  const tg=tagFor(tag);
   let payload=JSON.stringify({title:t,body:b,url:u,tag:tg});
   while(new TextEncoder().encode(payload).length>3500&&b.length>0){
-    b=b.slice(0,Math.floor(b.length*0.8));
+    b=slicePoints(b,Math.floor([...b].length*0.8));
     payload=JSON.stringify({title:t,body:b,url:u,tag:tg});
   }
   return payload;
@@ -89,18 +126,70 @@ async function ensureSubsTable(env){
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   try{await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
 }
+// Round-2 126: canonical endpoint form (lowercase scheme/host, default
+// port and fragment dropped) — the same form subscribe.js stores, so
+// legacy variant rows can never double-notify one device.
+export function canonicalEndpoint(raw){
+  try{
+    const u=new URL(String(raw||""));
+    if(u.protocol!=="https:"||u.username||u.password)return null;
+    u.hash="";
+    return u.toString();
+  }catch(e){return null;}
+}
 // Issue 135: bounded concurrency (20) + 10s per-endpoint timeout, so one
 // hung push service can never stall the whole broadcast.
-async function deliverAll(env,subs,payload,ttlSeconds){
+async function deliverAll(env,rawSubs,payload,ttlSeconds){
+  // Dedupe variant rows of one endpoint before sending (126).
+  const seen=new Set(),subs=[];
+  for(const sub of rawSubs||[]){
+    const key=canonicalEndpoint(sub.endpoint);
+    if(!key){ // legacy non-https/credentialed endpoint: prune, never fetch
+      await env.DB.prepare(
+        "DELETE FROM push_subscriptions WHERE endpoint=? AND p256dh=? AND auth=?")
+        .bind(sub.endpoint,sub.p256dh,sub.auth).run().catch(()=>{});
+      continue;
+    }
+    if(seen.has(key))continue;
+    seen.add(key);subs.push({...sub,endpoint:key,_rawEndpoint:sub.endpoint});
+  }
   let sent=0,failed=0,removed=0;const statuses=[];const statusCounts={};
   let next=0;
+  // Round-2 133: cleanup deletes ONLY the exact row that was attempted
+  // (endpoint+keys) — a fresh re-subscription of the same endpoint with
+  // new keys during the broadcast survives. The stored row may still be
+  // a legacy variant form, so match on keys + canonical equivalence in
+  // SQL is impossible; delete by keys with either endpoint form.
+  const pruneAttempted=async(sub,rawEndpoint)=>{
+    const r=await env.DB.prepare(
+      "DELETE FROM push_subscriptions WHERE endpoint IN (?,?) AND p256dh=? AND auth=?")
+      .bind(sub.endpoint,rawEndpoint||sub.endpoint,sub.p256dh,sub.auth).run()
+      .catch(()=>null);
+    return !!(r?.meta?.changes);
+  };
   async function worker(){
     while(next<subs.length){
       const sub=subs[next++];
       const host=(()=>{try{return new URL(sub.endpoint).host}catch{return "bad"}})();
+      let jwt;
+      try{jwt=await vapidJwt(sub.endpoint,env);}
+      catch(e){ // config/signing failure: not this subscription's fault
+        failed++;statusCounts[0]=(statusCounts[0]||0)+1;
+        if(statuses.length<20)statuses.push({host,status:0,resp:String(e).slice(0,200)});
+        continue;
+      }
+      let bodyBytes;
+      try{bodyBytes=await encryptPayload(sub,payload);}
+      catch(e){
+        // Round-2 127: keys that cannot encrypt (invalid P-256 point)
+        // are pruned once instead of failing every broadcast forever.
+        if(await pruneAttempted(sub,sub._rawEndpoint))removed++;
+        else failed++;
+        statusCounts[0]=(statusCounts[0]||0)+1;
+        if(statuses.length<20)statuses.push({host,status:0,resp:"invalid subscription keys — pruned"});
+        continue;
+      }
       try{
-        const jwt=await vapidJwt(sub.endpoint,env);
-        const bodyBytes=await encryptPayload(sub,payload);
         const r=await fetch(sub.endpoint,{method:"POST",
           signal:AbortSignal.timeout(10000),
           headers:{"content-type":"application/octet-stream","content-encoding":"aes128gcm",
@@ -110,7 +199,7 @@ async function deliverAll(env,subs,payload,ttlSeconds){
         statusCounts[r.status]=(statusCounts[r.status]||0)+1;
         if(statuses.length<20)statuses.push({host,status:r.status,resp:respText});
         if(r.status===404||r.status===410){
-          await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(sub.endpoint).run();removed++;
+          if(await pruneAttempted(sub,sub._rawEndpoint))removed++;
         }else if(r.ok||r.status===201)sent++;else failed++;
       }catch(e){
         failed++;statusCounts[0]=(statusCounts[0]||0)+1;
@@ -159,37 +248,71 @@ export async function sendBroadcastPush(env,{audience="all",title,body,url,tag,t
   const payload=buildPayload({title,body,url,tag});
   return {...(await deliverAll(env,results,payload,clampTtl(ttlSeconds,7200))),configured:true};
 }
+// Round-2 130: strict boolean parsing — "false"/"0" mean false, junk is
+// a 400, never a truthy-string audience switch.
+function parseStrictBool(v){
+  if(v===undefined||v===null)return false;
+  if(v===true||v===1||v==="1"||v==="true")return true;
+  if(v===false||v===0||v==="0"||v==="false")return false;
+  return null;
+}
 export async function onRequest({request,env}){
-  if(request.method!=="POST") return json({error:"method not allowed"},405);
-  if(!env.DB) return json({error:"database not bound yet"},503);
-  // Issue 138: explicit JSON null/array/string is a 400, not a 500.
-  // (An empty body still means "send the default drop message".)
-  let body={};
-  const text=await request.text().catch(()=>"");
-  if(text.trim()){
-    try{body=JSON.parse(text);}catch{return json({error:"bad json"},400);}
-    if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"bad json"},400);
+  // Round-2 135: every branch answers JSON, even on DB failure.
+  try{
+    if(request.method!=="POST") return json({error:"method not allowed"},405);
+    if(!env.DB) return json({error:"database not bound yet"},503);
+    // Issue 138: explicit JSON null/array/string is a 400, not a 500.
+    // (An empty body still means "send the default drop message".)
+    let body={};
+    const text=await request.text().catch(()=>"");
+    if(text.trim()){
+      try{body=JSON.parse(text);}catch{return json({error:"bad json"},400);}
+      if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"bad json"},400);
+    }
+    await ensureSubsTable(env);
+    const configured=Boolean(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY&&env.SEND_SECRET);
+    const givenSecret=request.headers.get("x-send-secret");
+    const authed=await secretMatches(givenSecret,env.SEND_SECRET);
+    // Round-2 121: a presented-but-wrong secret counts toward the same
+    // 10/hour/IP budget on dry-run too (no unthrottled guessing oracle).
+    const guessThrottled=async()=>
+      !authed&&!!givenSecret&&!!env.SEND_SECRET&&
+      await secretGuessLimited(env,request);
+    const dry=parseStrictBool(body.dry);
+    if(dry===null)return json({error:"dry must be true or false"},400);
+    if(dry){ // Issue 137: counts only with the secret.
+      if(!authed){
+        if(await guessThrottled())return json({error:"too many attempts"},429);
+        return json({dry:true,configured});
+      }
+      const cnt=await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first();
+      return json({dry:true,configured,subscriptions:cnt?.n??0});
+    }
+    if(!configured) return json({error:"push secrets not set yet",configured:false},503);
+    if(!authed){
+      if(await secretGuessLimited(env,request))return json({error:"too many attempts"},429);
+      return json({error:"unauthorized"},401);
+    }
+    const premiumOnly=parseStrictBool(body.premiumOnly);
+    if(premiumOnly===null)return json({error:"premiumOnly must be true or false"},400);
+    for(const k of ["title","body","url","tag"])
+      if(body[k]!==undefined&&body[k]!==null&&typeof body[k]!=="string")
+        return json({error:k+" must be text"},400);
+    if(body.ttlSeconds!==undefined&&body.ttlSeconds!==null&&
+       !(typeof body.ttlSeconds==="number"&&Number.isFinite(body.ttlSeconds)))
+      return json({error:"ttlSeconds must be a number"},400);
+    // Issue 136: oversize manual broadcasts get a clear error up front.
+    if(String(body.title||"").length>PUSH_LIMITS.title||String(body.body||"").length>PUSH_LIMITS.body)
+      return json({error:"title max "+PUSH_LIMITS.title+" chars, body max "+PUSH_LIMITS.body+" chars"},400);
+    const audience=premiumOnly?"premium":"all";
+    const r=await sendBroadcastPush(env,{audience,
+      title:body.title||"TheBetCeo 📲",
+      body:body.body||"New contacts are ready\nDownload is now available for everyone",
+      url:body.url||"/#download",tag:body.tag,ttlSeconds:body.ttlSeconds});
+    return json({ok:true,audience,sent:r.sent,failed:r.failed,removed:r.removed,
+      subscriptions:r.subscriptions,statuses:r.statuses,statusCounts:r.statusCounts});
+  }catch(e){
+    console.error("send-push error",String(e).slice(0,200));
+    return json({error:"server error"},500);
   }
-  await ensureSubsTable(env);
-  const configured=Boolean(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY&&env.SEND_SECRET);
-  const authed=await secretMatches(request.headers.get("x-send-secret"),env.SEND_SECRET);
-  if(body.dry){ // Issue 137: counts only with the secret.
-    if(!authed)return json({dry:true,configured});
-    const cnt=await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first();
-    return json({dry:true,configured,subscriptions:cnt?.n??0});
-  }
-  if(!configured) return json({error:"push secrets not set yet",configured:false},503);
-  if(!authed){
-    if(await secretGuessLimited(env,request))return json({error:"too many attempts"},429);
-    return json({error:"unauthorized"},401);
-  }
-  // Issue 136: oversize manual broadcasts get a clear error up front.
-  if(String(body.title||"").length>PUSH_LIMITS.title||String(body.body||"").length>PUSH_LIMITS.body)
-    return json({error:"title max "+PUSH_LIMITS.title+" chars, body max "+PUSH_LIMITS.body+" chars"},400);
-  const r=await sendBroadcastPush(env,{audience:body.premiumOnly?"premium":"all",
-    title:body.title||"TheBetCeo 📲",
-    body:body.body||"New contacts are ready\nDownload is now available for everyone",
-    url:body.url||"/#download",tag:body.tag,ttlSeconds:body.ttlSeconds});
-  return json({ok:true,sent:r.sent,failed:r.failed,removed:r.removed,
-    subscriptions:r.subscriptions,statuses:r.statuses,statusCounts:r.statusCounts});
 }

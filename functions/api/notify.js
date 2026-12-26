@@ -45,42 +45,67 @@ export async function claimEvent(env,key,audience,body,url){
 // Claim for SENDING: first caller, or a retry whose backoff has elapsed,
 // or a stale 'sending' row whose worker died (>10 min). Atomic UPDATEs
 // mean racing ticks still send only once per attempt.
-async function claimForSend(env,key,audience,body,url){
+async function claimForSend(env,key,audience,title,body,url){
   await ensureNotifyTables(env.DB);
   const stored=await storedEventKey(key);
   const now=sqlTime(new Date());
+  // Round-2 117: the REAL title/body/url/audience are stored, and every
+  // re-claim refreshes them — a retry never resends stale first text.
+  const cleanTitle=String(title||NOTIFY_TITLE).slice(0,300);
+  const cleanBody=String(body||"").slice(0,1000);
+  const cleanUrl=url||"/";
   const ins=await env.DB.prepare(
     `INSERT OR IGNORE INTO notify_events (event_key,audience,title,body,url,status,attempts,last_attempt_at)
      VALUES (?,?,?,?,?,'sending',1,?)`)
-    .bind(stored,audience,NOTIFY_TITLE,String(body||"").slice(0,1000),url||"/",now).run();
+    .bind(stored,audience,cleanTitle,cleanBody,cleanUrl,now).run();
   if(ins.meta&&ins.meta.changes>0)return{claimed:true,stored,attempts:1};
   const staleBefore=sqlTime(new Date(Date.now()-10*60e3));
+  // RETURNING gives THIS claim's attempt number atomically (round-2 118:
+  // finishSend is guarded by it, so a stale worker cannot overwrite a
+  // newer attempt's result).
   const upd=await env.DB.prepare(
-    `UPDATE notify_events SET status='sending',attempts=attempts+1,last_attempt_at=?,next_retry_at=NULL
+    `UPDATE notify_events SET status='sending',attempts=attempts+1,last_attempt_at=?,next_retry_at=NULL,
+       audience=?,title=?,body=?,url=?
      WHERE event_key=? AND attempts<? AND (
        (status='failed' AND (next_retry_at IS NULL OR next_retry_at<=?)) OR
-       (status='sending' AND (last_attempt_at IS NULL OR last_attempt_at<=?)))`)
-    .bind(now,stored,MAX_ATTEMPTS,now,staleBefore).run();
-  if(upd.meta&&upd.meta.changes>0){
-    const row=await env.DB.prepare("SELECT attempts FROM notify_events WHERE event_key=?").bind(stored).first();
-    return{claimed:true,stored,attempts:row?.attempts||2};
-  }
+       (status='sending' AND (last_attempt_at IS NULL OR last_attempt_at<=?)))
+     RETURNING attempts`)
+    .bind(now,audience,cleanTitle,cleanBody,cleanUrl,stored,MAX_ATTEMPTS,now,staleBefore).first();
+  if(upd)return{claimed:true,stored,attempts:upd.attempts};
+  // Not due yet (or another worker is sending): still refresh the stored
+  // text on a failed/sending row so the eventual retry delivers the
+  // corrected announcement, not the first attempt's. A done row is never
+  // touched — dedupe stays forever.
+  await env.DB.prepare(
+    `UPDATE notify_events SET audience=?,title=?,body=?,url=?
+     WHERE event_key=? AND status IN ('failed','sending')`)
+    .bind(audience,cleanTitle,cleanBody,cleanUrl,stored).run().catch(()=>{});
   return{claimed:false,stored};
 }
 async function finishSend(env,stored,attempts,result){
-  // Failure = threw, push unconfigured, or nobody received it (including
+  // Failure = threw, push unconfigured, nobody received it (including
   // zero subscribers right now — a retry may reach people who subscribe
-  // within the backoff window instead of the event being lost).
-  const failed=!result||result.error||result.configured===false||(result.sent||0)===0;
+  // within the backoff window), OR any device failed (round-2 116: one
+  // success out of many 500s is NOT done; dead 404/410 and invalid-key
+  // endpoints are pruned in send-push and count as removed, not failed,
+  // so they cannot force retries forever). Retries reuse the same
+  // notification tag, so a re-send replaces rather than stacks.
+  const failed=!result||result.error||result.configured===false||
+    (result.sent||0)===0||(result.failed||0)>0;
   try{
+    // Round-2 118: only the worker that owns this attempt may finish it.
     if(!failed||attempts>=MAX_ATTEMPTS){
-      await env.DB.prepare("UPDATE notify_events SET sent=?,status='done',next_retry_at=NULL WHERE event_key=?")
-        .bind(result?.sent||0,stored).run();
+      const upd=await env.DB.prepare(
+        "UPDATE notify_events SET sent=?,status='done',next_retry_at=NULL WHERE event_key=? AND attempts=? AND status='sending'")
+        .bind(result?.sent||0,stored,attempts).run();
+      if(!(upd.meta?.changes))return{failed:false,superseded:true};
       return{failed:!!failed,exhausted:!!failed};
     }
     const retryAt=sqlTime(new Date(Date.now()+backoffMs(attempts)));
-    await env.DB.prepare("UPDATE notify_events SET sent=?,status='failed',next_retry_at=? WHERE event_key=?")
-      .bind(result?.sent||0,retryAt,stored).run();
+    const upd=await env.DB.prepare(
+      "UPDATE notify_events SET sent=?,status='failed',next_retry_at=? WHERE event_key=? AND attempts=? AND status='sending'")
+      .bind(result?.sent||0,retryAt,stored,attempts).run();
+    if(!(upd.meta?.changes))return{failed:false,superseded:true};
     return{failed:true,retryAt};
   }catch(e){return{failed:true};}
 }
@@ -97,13 +122,15 @@ async function runNotify(env,{key,audience,body,url,title,send}){
       const r=await send(ttlForKey(key,audience));
       return{...r,deduped:false};
     }
-    const claim=await claimForSend(env,key,audience,body,url);
+    const claim=await claimForSend(env,key,audience,title,body,url);
     if(!claim.claimed)return{sent:0,deduped:true};
     let result;
     try{result=await send(ttlForKey(key,audience));}
     catch(e){result={sent:0,subscriptions:0,configured:true,error:String(e).slice(0,120)};}
     const fin=await finishSend(env,claim.stored,claim.attempts,result);
-    return{...result,deduped:false,...(fin.failed?{failed:true,retryAt:fin.retryAt||null}:{})};
+    return{...result,deduped:false,
+      ...(fin.superseded?{superseded:true}:{}),
+      ...(fin.failed?{failed:true,failedCount:result.failed||0,retryAt:fin.retryAt||null}:{})};
   }catch(e){return{sent:0,error:String(e).slice(0,120)};}
 }
 // Deduped broadcast. key=null means intentional one-off (admin broadcast).
@@ -113,12 +140,12 @@ export async function notifyBroadcast(env,{key,audience="all",body,url="/",title
       tag:key||undefined,ttlSeconds:ttlSeconds??ttl})});
 }
 export async function notifyPhone(env,{key,phone,body,url="/profile",ttlSeconds}={}){
-  return runNotify(env,{key,audience:"phone:"+phone,body,url,
+  return runNotify(env,{key,audience:"phone:"+phone,title:NOTIFY_TITLE,body,url,
     send:ttl=>sendUserPushDetailed(env,phone,{title:NOTIFY_TITLE,body,url,
       tag:key||undefined,ttlSeconds:ttlSeconds??ttl})});
 }
 export async function notifyOwner(env,{key,body,url="/owner",ttlSeconds}={}){
-  return runNotify(env,{key,audience:"owner",body,url,
+  return runNotify(env,{key,audience:"owner",title:NOTIFY_TITLE,body,url,
     send:ttl=>sendOwnerPushDetailed(env,{title:NOTIFY_TITLE,body,url,ttlSeconds:ttlSeconds??ttl})});
 }
 // Issue 124: resend due failed events from their stored audience/body/url.
@@ -130,8 +157,9 @@ export async function retryFailedEvents(env,limit=20){
   const now=sqlTime(new Date());
   const staleBefore=sqlTime(new Date(Date.now()-10*60e3));
   const {results}=await env.DB.prepare(
+    // Round-2 117: empty-body events retry too (title-only announcements).
     `SELECT event_key,audience,title,body,url FROM notify_events
-     WHERE attempts<? AND body IS NOT NULL AND body<>''
+     WHERE attempts<?
        AND ((status='failed' AND (next_retry_at IS NULL OR next_retry_at<=?))
          OR (status='sending' AND (last_attempt_at IS NULL OR last_attempt_at<=?)))
      ORDER BY created_at ASC LIMIT ?`)
@@ -140,10 +168,10 @@ export async function retryFailedEvents(env,limit=20){
     const aud=ev.audience||"all";
     if(aud==="system")continue;
     let r;
-    if(aud==="owner")r=await notifyOwner(env,{key:ev.event_key,body:ev.body,url:ev.url||"/owner"});
+    if(aud==="owner")r=await notifyOwner(env,{key:ev.event_key,body:ev.body||"",url:ev.url||"/owner"});
     else if(aud.startsWith("phone:"))
-      r=await notifyPhone(env,{key:ev.event_key,phone:aud.slice(6),body:ev.body,url:ev.url||"/profile"});
-    else r=await notifyBroadcast(env,{key:ev.event_key,audience:aud,body:ev.body,url:ev.url||"/",title:ev.title||undefined});
+      r=await notifyPhone(env,{key:ev.event_key,phone:aud.slice(6),body:ev.body||"",url:ev.url||"/profile"});
+    else r=await notifyBroadcast(env,{key:ev.event_key,audience:aud,body:ev.body||"",url:ev.url||"/",title:ev.title||undefined});
     if(!r.deduped)out.push({event:"retry:"+ev.event_key.slice(0,60),...r});
   }
   return out;

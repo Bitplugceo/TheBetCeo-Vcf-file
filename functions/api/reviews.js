@@ -33,13 +33,17 @@ export async function onRequest({request,env}){
        !["issue","idea","opinion"].includes(body.category))
       return json({error:"Choose a category: issue, idea or opinion."},400);
     const category=body.category||"opinion";
+    // Round-2 125: rating normalises once — 0/"0"/""/null all mean no
+    // stars; anything else present must be a whole 1-5 ("5.0" = 5).
     let rating=null;
-    if(body.rating!==undefined&&body.rating!==null&&body.rating!==""&&body.rating!==0){
+    if(body.rating!==undefined&&body.rating!==null&&
+       !(typeof body.rating==="string"&&body.rating.trim()==="")){
       const n=typeof body.rating==="number"||typeof body.rating==="string"
         ?Number(body.rating):NaN;
-      if(!Number.isInteger(n)||n<1||n>5)
+      if(n===0)rating=null;
+      else if(!Number.isInteger(n)||n<1||n>5)
         return json({error:"Tap 1 to 5 stars to rate."},400);
-      rating=n;
+      else rating=n;
     }
     const message=clean(body.message,1000);
     if(message.length<3)return json({error:"Write a short message first."},400);
@@ -51,16 +55,30 @@ export async function onRequest({request,env}){
       proofCode:request.headers.get("x-proof-code")||body.proofCode||body.proof||"",
       claim:request.headers.get("x-task-claim")||body.claim||"",
       photoToken:request.headers.get("x-photo-token")||body.photoToken||""});
-    if(verified&&!name){ // auto person from saved contact — proven only
+    // Round-2 125: strip .TBC/badge suffixes to a fixed point and never
+    // store an empty verified name (a contact named ".TBC" is not nobody).
+    const plainName=v=>{
+      let base=String(v||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim(),prev;
+      do{prev=base;
+        base=base.replace(/^(?:✅\s*)+/,"").replace(/(?:\s*✅)+$/,"")
+                 .replace(/(?:\s*\.TBC)+$/i,"").trim();
+      }while(base!==prev);
+      return base;
+    };
+    if(verified&&!plainName(name)){ // auto person from saved contact — proven only
       const c=await env.DB.prepare("SELECT name FROM contacts WHERE phone=?").bind(phone).first();
-      if(c)name=String(c.name).replace(/(?:\.TBC)+$/i,"").trim();
-    }
+      name=plainName(c?.name)||"Verified member";
+    }else if(verified)name=plainName(name)||"Verified member";
     if(!verified)name=name?`${name} (unverified)`:"Unverified reviewer";
-    // Double-tap dedupe: identical review from same phone/name in 10 min.
-    const dupe=await env.DB.prepare(
-      `SELECT id FROM reviews WHERE message=? AND IFNULL(phone,'')=IFNULL(?,'')
+    // Round-2 124: double-tap dedupe ONLY for the same proven/claimed
+    // phone with the same rating+category+message+verified state.
+    // Anonymous reviews (phone NULL) never dedupe against each other —
+    // two people writing "not working" in an outage are two reviews.
+    const dupe=phone?await env.DB.prepare(
+      `SELECT id FROM reviews WHERE message=? AND phone=? AND category=?
+         AND rating IS ? AND verified=? AND IFNULL(name,'')=IFNULL(?,'')
          AND created_at>datetime('now','-10 minutes') ORDER BY id DESC LIMIT 1`)
-      .bind(message,phone).first();
+      .bind(message,phone,category,rating,verified?1:0,name).first():null;
     if(dupe)return json({ok:true,id:dupe.id,deduped:true,verified,
       message:"Thank you 🙏 TheBetCeo has received it."});
     const ins=await env.DB.prepare(

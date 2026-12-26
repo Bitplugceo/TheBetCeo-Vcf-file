@@ -17,18 +17,51 @@ const OWNER_EMAIL="ridwantunde636@gmail.com";
 const fmt=d=>d.toISOString().slice(0,19).replace("T"," ");
 const parse=s=>s?new Date(String(s).replace(" ","T")+"Z"):null;
 const IP_HARD_FAILS=10; // shared-IP hard lock threshold when a device id is present
+// Round-2 Issue 97: global admin-guessing budget. Per-device (2/24h) and
+// per-IP (10/24h) limits alone allow 10N guesses/day across N IPs against
+// a short PIN, so ALL admin failures also count into one global hourly
+// window; at the cap, admin login cools down until the window ends
+// (Diana's unlock link / Security lift clears it). Alerts are capped at
+// one per kind per hour so a distributed attack cannot flood her.
+const GLOBAL_ADMIN_FAILS=20, GLOBAL_WINDOW_SEC=3600, ALERT_GAP_SEC=3600;
+const globalKeyHash=()=>sha256("global:admin");
+// Round-2 Issue 95: only cf-connecting-ip (set by Cloudflare, not the
+// client) identifies a client. x-forwarded-for is client-spoofable, so
+// without the Cloudflare header everyone shares one "unknown" bucket
+// instead of minting a fresh bucket per rotated header. Exported so
+// sibling endpoints (contacts download dedupe, send-push) can share it.
+export function clientIp(request){
+  return request.headers.get("cf-connecting-ip")||"unknown";
+}
 
-export async function ensureSecurity(db){
+// Round-2 Issue 100: schema DDL runs once per DB object (per isolate in
+// production; keyed by the binding so a different DB still gets its
+// schema), not on every request. The one-time pass also prunes rows
+// older than 90 days so attempts/events/unlocks cannot grow forever;
+// live bans and unexpired unlock links are never pruned.
+const securityEnsured=new WeakMap();
+export function ensureSecurity(db){
+  if(!securityEnsured.has(db))
+    securityEnsured.set(db,ensureSecurityOnce(db).catch(e=>{
+      securityEnsured.delete(db);throw e;}));
+  return securityEnsured.get(db);
+}
+async function ensureSecurityOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS security_attempts (kind TEXT NOT NULL, key_hash TEXT NOT NULL, fails INTEGER NOT NULL DEFAULT 0, locked_until TEXT, updated_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(kind,key_hash))").run();
   // Additive columns only (safe on the live DB, no migration needed).
   try{await db.prepare("ALTER TABLE security_attempts ADD COLUMN window_started_at TEXT").run();}catch(e){}
   try{await db.prepare("ALTER TABLE security_attempts ADD COLUMN alerted INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
   await db.prepare("CREATE TABLE IF NOT EXISTS security_events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, detail TEXT, phone TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS security_unlocks (token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, keys TEXT NOT NULL, expires_at TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS security_alert_claims (kind TEXT PRIMARY KEY, last_alert_at TEXT NOT NULL)").run();
+  const cutoff=fmt(new Date(Date.now()-90*86400000));
+  await db.prepare("DELETE FROM security_events WHERE created_at<?").bind(cutoff).run().catch(()=>{});
+  await db.prepare("DELETE FROM security_unlocks WHERE expires_at<?").bind(cutoff).run().catch(()=>{});
+  await db.prepare("DELETE FROM security_attempts WHERE updated_at<? AND (locked_until IS NULL OR locked_until<?)")
+    .bind(cutoff,fmt(new Date())).run().catch(()=>{});
 }
 async function keysFor(request,deviceId){
-  const ip=request.headers.get("cf-connecting-ip")||request.headers.get("x-forwarded-for")||"unknown";
-  const keys=[{hash:await sha256("ip:"+ip),type:"ip"}];
+  const keys=[{hash:await sha256("ip:"+clientIp(request)),type:"ip"}];
   const dev=String(deviceId||"").slice(0,128);
   if(dev)keys.push({hash:await sha256("dev:"+dev),type:"device"});
   return keys;
@@ -36,6 +69,19 @@ async function keysFor(request,deviceId){
 export async function securityStatus(env,request,kind,deviceId){
   await ensureSecurity(env.DB);
   const keys=await keysFor(request,deviceId);
+  if(kind==="admin"){
+    // Global cooldown (Issue 97): checked before device/IP so a fresh
+    // device/IP cannot keep guessing once the hourly budget is spent.
+    const gk=await globalKeyHash();
+    const g=await env.DB.prepare("SELECT fails,locked_until FROM security_attempts WHERE kind='admin' AND key_hash=?")
+      .bind(gk).first();
+    if(g?.locked_until){
+      if(parse(g.locked_until)>new Date())
+        return {locked:true,global:true,until:g.locked_until,keys:keys.map(x=>x.hash),lockedBy:"global"};
+      await env.DB.prepare("DELETE FROM security_attempts WHERE kind='admin' AND key_hash=? AND locked_until<=?")
+        .bind(gk,fmt(new Date())).run();
+    }
+  }
   const hasDevice=keys.length>1;
   const now=new Date();
   for(const k of keys){
@@ -67,7 +113,10 @@ async function alertOwner(env,kind,detail,unlockUrl){
         headers:{authorization:"Bearer "+env.RESEND_API_KEY,"content-type":"application/json"},
         body:JSON.stringify({from:env.ALERT_FROM_EMAIL||"TheBetCeo <onboarding@resend.dev>",
           to:[OWNER_EMAIL],subject:title,
-          text:body+"\n\n"+(detail||"")+(unlockUrl?"\n\nLift this ban immediately (link works once, 24h):\n"+unlockUrl:"")})});
+          text:body+"\n\n"+(detail||"")+(unlockUrl?"\n\nLift this ban immediately (link works once, 24h):\n"+unlockUrl:"")}),
+        // Round-2 Issue 101: a hanging Resend must not hang the
+        // wrong-PIN reply that awaits this alert.
+        signal:AbortSignal.timeout(5000)});
       email=r.ok?"sent":"failed:"+r.status;
     }catch(e){email="failed";}
   }
@@ -130,33 +179,114 @@ export async function recordFail(env,request,kind,deviceId,phone){
       if(claim)newBan=true;
     }
   }
-  await env.DB.prepare("INSERT INTO security_events (kind,detail,phone) VALUES (?,?,?)")
-    .bind(kind,(locked?"BANNED 24h after wrong trials":"wrong trial, "+triesLeft+" left"),phone||null).run();
-  if(newBan){
-    // one-time unlock link for Diana only (email + her push)
-    const token=[...crypto.getRandomValues(new Uint8Array(32))].map(x=>x.toString(16).padStart(2,"0")).join("");
-    await env.DB.prepare("INSERT INTO security_unlocks (token_hash,kind,keys,expires_at) VALUES (?,?,?,?)")
-      .bind(await sha256(token),kind,JSON.stringify(keys.map(x=>x.hash)),lockS).run();
-    const unlockUrl="https://thebetceo-vcf-file.pages.dev/admin?unlock="+token;
-    const a=await alertOwner(env,kind,"Time (UTC): "+new Date().toISOString(),unlockUrl);
-    await env.DB.prepare("INSERT INTO security_events (kind,detail,phone) VALUES (?,?,?)")
-      .bind(kind,"alert email:"+a.email+" push:"+a.push,phone||null).run();
+  // Global admin budget (Issue 97): one atomic fixed-window counter for
+  // every admin failure, whatever device/IP it came from. At the cap the
+  // global row locks until the window ends; securityStatus then refuses
+  // every admin login (correct PIN included) until Diana lifts it with
+  // her unlock link / Security section, or the window expires.
+  let globalFails=0,globalLocked=false,globalUntil=null;
+  if(kind==="admin"){
+    const gk=await globalKeyHash();
+    const windowCutoff=fmt(new Date(now.getTime()-GLOBAL_WINDOW_SEC*1000));
+    const grow=await env.DB.prepare(
+      `INSERT INTO security_attempts (kind,key_hash,fails,locked_until,updated_at,window_started_at,alerted)
+       VALUES ('admin',?,1,NULL,?,?,0)
+       ON CONFLICT(kind,key_hash) DO UPDATE SET
+         fails=CASE WHEN COALESCE(window_started_at,updated_at)<=? THEN 1 ELSE fails+1 END,
+         window_started_at=CASE WHEN COALESCE(window_started_at,updated_at)<=? THEN ?
+                                ELSE COALESCE(window_started_at,updated_at) END,
+         locked_until=CASE WHEN COALESCE(window_started_at,updated_at)<=? THEN NULL ELSE locked_until END,
+         alerted=CASE WHEN COALESCE(window_started_at,updated_at)<=? THEN 0 ELSE alerted END,
+         updated_at=?
+       RETURNING fails,window_started_at,locked_until`)
+      .bind(gk,nowS,nowS,windowCutoff,windowCutoff,nowS,windowCutoff,windowCutoff,nowS).first();
+    globalFails=grow?.fails||0;
+    if(globalFails>=GLOBAL_ADMIN_FAILS){
+      const wStart=parse(grow.window_started_at)||now;
+      globalUntil=fmt(new Date(wStart.getTime()+GLOBAL_WINDOW_SEC*1000));
+      if(parse(globalUntil)<=now)globalUntil=fmt(new Date(now.getTime()+GLOBAL_WINDOW_SEC*1000));
+      await env.DB.prepare("UPDATE security_attempts SET locked_until=? WHERE kind='admin' AND key_hash=?")
+        .bind(globalUntil,gk).run();
+      globalLocked=true;locked=true;until=globalUntil;
+      // The global lock is the escalation Diana must hear about even if
+      // a device-ban alert already went out this hour (claimed once via
+      // the row's alerted flag, reset with each new window).
+      const claim=await env.DB.prepare(
+        "UPDATE security_attempts SET alerted=1 WHERE kind='admin' AND key_hash=? AND alerted=0 RETURNING key_hash")
+        .bind(gk).first();
+      if(claim)newBan=true;
+    }
   }
-  return {locked,triesLeft:locked?0:triesLeft,until};
+  await env.DB.prepare("INSERT INTO security_events (kind,detail,phone) VALUES (?,?,?)")
+    .bind(kind,(locked?"BANNED 24h after wrong trials":"wrong trial, "+triesLeft+" left")
+      +(kind==="admin"?" (global fails this hour: "+globalFails+")":""),phone||null).run();
+  if(newBan){
+    // Alert cap (Issue 97): at most one alert per kind per hour, claimed
+    // atomically. A global-lock escalation always alerts (it is the
+    // summary that matters and carries the lift link for the cooldown).
+    let mayAlert=globalLocked;
+    if(!mayAlert){
+      const gapCutoff=fmt(new Date(now.getTime()-ALERT_GAP_SEC*1000));
+      const claim=await env.DB.prepare(
+        `INSERT INTO security_alert_claims (kind,last_alert_at) VALUES (?,?)
+         ON CONFLICT(kind) DO UPDATE SET last_alert_at=excluded.last_alert_at
+           WHERE security_alert_claims.last_alert_at<=?
+         RETURNING kind`).bind(kind,nowS,gapCutoff).first();
+      mayAlert=!!claim;
+    }else{
+      await env.DB.prepare(
+        `INSERT INTO security_alert_claims (kind,last_alert_at) VALUES (?,?)
+         ON CONFLICT(kind) DO UPDATE SET last_alert_at=excluded.last_alert_at`)
+        .bind(kind,nowS).run().catch(()=>{});
+    }
+    if(!mayAlert){
+      await env.DB.prepare("INSERT INTO security_events (kind,detail,phone) VALUES (?,?,?)")
+        .bind(kind,"alert suppressed (one per hour cap)",phone||null).run();
+    }else{
+      // one-time unlock link for Diana only (email + her push). For admin
+      // it also clears the global counter, so one tap fully reopens her.
+      const token=[...crypto.getRandomValues(new Uint8Array(32))].map(x=>x.toString(16).padStart(2,"0")).join("");
+      const unlockKeys=keys.map(x=>x.hash);
+      if(kind==="admin")unlockKeys.push(await globalKeyHash());
+      await env.DB.prepare("INSERT INTO security_unlocks (token_hash,kind,keys,expires_at) VALUES (?,?,?,?)")
+        .bind(await sha256(token),kind,JSON.stringify(unlockKeys),lockS).run();
+      const unlockUrl="https://thebetceo-vcf-file.pages.dev/admin?unlock="+token;
+      const a=await alertOwner(env,kind,"Time (UTC): "+new Date().toISOString()
+        +(kind==="admin"?"\nAdmin wrong trials this hour (all devices/IPs): "+globalFails
+          +(globalLocked?"\nAdmin login is cooling down globally until "+globalUntil+" UTC.":""):""),unlockUrl);
+      await env.DB.prepare("INSERT INTO security_events (kind,detail,phone) VALUES (?,?,?)")
+        .bind(kind,"alert email:"+a.email+" push:"+a.push,phone||null).run();
+    }
+  }
+  return {locked,triesLeft:locked?0:triesLeft,until,globalFails,globalLocked};
 }
 export async function clearFails(env,request,kind,deviceId){
   await ensureSecurity(env.DB);
-  for(const k of await keysFor(request,deviceId))
+  const keys=await keysFor(request,deviceId);
+  // Issue 97: Diana's success clears HER device trials only. Clearing
+  // the shared IP counter (or the global admin counter) would hand a
+  // guesser on the same carrier IP a fresh budget every time she logs
+  // in; those counters decay by their own windows instead. With no
+  // device id the IP row is her only identity, so that one clears.
+  const own=keys.length>1?keys.filter(k=>k.type==="device"):keys;
+  for(const k of own)
     await env.DB.prepare("DELETE FROM security_attempts WHERE kind=? AND key_hash=?").bind(kind,k.hash).run();
 }
-export async function useUnlockToken(env,token){
+export async function useUnlockToken(env,token,expectedKind){
   await ensureSecurity(env.DB);
   // Atomic single-use claim FIRST: one UPDATE flips used 0->1 only while
   // unexpired, so two parallel uses of the same link cannot both lift
   // the ban — exactly one wins the RETURNING row, the rest get ok:false.
-  const row=await env.DB.prepare(
-    "UPDATE security_unlocks SET used=1 WHERE token_hash=? AND used=0 AND expires_at>? RETURNING kind,keys")
-    .bind(await sha256(String(token||"")),fmt(new Date())).first();
+  // Issue 96: when the endpoint expects a kind (admin), a token for a
+  // different ban (activation) is refused WITHOUT being consumed, so
+  // Diana is never told "you can log in now" while admin stays locked.
+  const row=expectedKind
+    ?await env.DB.prepare(
+      "UPDATE security_unlocks SET used=1 WHERE token_hash=? AND kind=? AND used=0 AND expires_at>? RETURNING kind,keys")
+      .bind(await sha256(String(token||"")),expectedKind,fmt(new Date())).first()
+    :await env.DB.prepare(
+      "UPDATE security_unlocks SET used=1 WHERE token_hash=? AND used=0 AND expires_at>? RETURNING kind,keys")
+      .bind(await sha256(String(token||"")),fmt(new Date())).first();
   if(!row)return {ok:false};
   let keys=[];try{keys=JSON.parse(row.keys)||[];}catch(e){}
   for(const k of keys)
@@ -166,14 +296,20 @@ export async function useUnlockToken(env,token){
 }
 export async function securityOverview(db){
   await ensureSecurity(db);
-  const bans=(await db.prepare("SELECT kind,key_hash,locked_until FROM security_attempts WHERE locked_until IS NOT NULL AND locked_until>datetime('now') ORDER BY locked_until DESC").all()).results;
+  const gk=await globalKeyHash();
+  const bans=(await db.prepare("SELECT kind,key_hash,locked_until FROM security_attempts WHERE locked_until IS NOT NULL AND locked_until>datetime('now') ORDER BY locked_until DESC").all()).results
+    .map(b=>({...b,scope:b.kind==="admin"&&b.key_hash===gk?"global":"device/ip"}));
   const events=(await db.prepare("SELECT kind,detail,phone,created_at FROM security_events ORDER BY id DESC LIMIT 30").all()).results;
   return {bans,events};
 }
 export async function liftBan(db,kind,keyHash){
   await ensureSecurity(db);
-  await db.prepare("DELETE FROM security_attempts WHERE kind=? AND key_hash=?").bind(kind,keyHash).run();
-  await db.prepare("INSERT INTO security_events (kind,detail) VALUES (?,?)").bind(kind,"ban lifted by Diana in admin Security").run();
+  const r=await db.prepare("DELETE FROM security_attempts WHERE kind=? AND key_hash=?").bind(kind,keyHash).run();
+  const applied=!!(r.meta&&r.meta.changes>0);
+  // Only log a lift that actually happened (Issue 79).
+  if(applied)
+    await db.prepare("INSERT INTO security_events (kind,detail) VALUES (?,?)").bind(kind,"ban lifted by Diana in admin Security").run();
+  return applied;
 }
 
 // Simple per-IP rate limit for public writes (registration, premium
@@ -183,8 +319,7 @@ export async function liftBan(db,kind,keyHash){
 // atomic upsert, so parallel requests cannot slip past (Issue 85).
 export async function rateLimited(env,request,kind,limit,windowSec){
   await ensureSecurity(env.DB);
-  const ip=request.headers.get("cf-connecting-ip")||request.headers.get("x-forwarded-for")||"unknown";
-  const key=await sha256("ip:"+ip);
+  const key=await sha256("ip:"+clientIp(request));
   const now=new Date(),nowS=fmt(now);
   const windowStartS=fmt(new Date(now.getTime()-windowSec*1000));
   const row=await env.DB.prepare(
@@ -206,23 +341,27 @@ export async function rateLimited(env,request,kind,limit,windowSec){
 // phone, earn-by-task claim token, or profile-photo token. Knowing the
 // number alone is never proof. Revoked codes (deactivate/remove) fail.
 export async function hasPhoneProof(env,phone,body={}){
-  const code=String(body.code||"").trim().toUpperCase();
-  if(code){
-    if(env.PREMIUM_CODE&&code===String(env.PREMIUM_CODE).toUpperCase())return true;
-    try{
-      try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
-      const row=await env.DB.prepare("SELECT used_by,revoked FROM premium_codes WHERE code=?").bind(code).first();
-      if(row&&row.used_by===phone&&!row.revoked)return true;
-    }catch(e){}
-  }
-  if(body.claim){
-    try{const row=await env.DB.prepare("SELECT claim_hash FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first();
-      if(row?.claim_hash&&await sha256(String(body.claim))===row.claim_hash)return true;}catch(e){}
-  }
-  if(body.photoToken){
-    try{const row=await env.DB.prepare("SELECT token_hash FROM profile_photos WHERE phone=?").bind(phone).first();
-      if(row?.token_hash&&await sha256(String(body.photoToken))===row.token_hash)return true;}catch(e){}
-  }
+  // Strict (round2 66/102/103): bound to this phone + live Premium row;
+  // shared env code never proves ownership; task claim approved only for
+  // current episode; revoked codes dead. Mirrors contacts.strictPhoneProof
+  // (kept here to avoid a circular import).
+  if(!phone||!body||typeof body!=="object")return false;
+  const prem=await env.DB.prepare("SELECT activated_at FROM premium WHERE phone=?").bind(phone).first().catch(()=>null);
+  if(!prem)return false;
+  const code=String(body.code||body.proofCode||body.proof||"").trim().toUpperCase();
+  if(code){try{
+    try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+    const row=await env.DB.prepare("SELECT used_by,revoked FROM premium_codes WHERE code=?").bind(code).first();
+    if(row&&row.used_by===phone&&!row.revoked)return true;
+  }catch(e){}}
+  if(typeof body.claim==="string"&&body.claim){try{
+    const row=await env.DB.prepare("SELECT claim_hash FROM task_submissions WHERE phone=? AND status='approved' AND (decided_at IS NULL OR decided_at>=datetime(?,'-1 day')) ORDER BY id DESC LIMIT 1").bind(phone,prem.activated_at).first();
+    if(row?.claim_hash&&await sha256(body.claim)===row.claim_hash)return true;
+  }catch(e){}}
+  if(typeof body.photoToken==="string"&&body.photoToken){try{
+    const row=await env.DB.prepare("SELECT token_hash FROM profile_photos WHERE phone=? AND updated_at>=datetime(?,'-1 day')").bind(phone,prem.activated_at).first();
+    if(row?.token_hash&&await sha256(body.photoToken)===row.token_hash)return true;
+  }catch(e){}}
   return false;
 }
 

@@ -8,8 +8,7 @@ import {notifyBroadcast,notifyPhone,claimEvent,ensureNotifyTables,retryFailedEve
 import {getSettings,dropTimesFrom} from "./settings.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired} from "./sponsored.js";
 import {ensureTables} from "./contacts.js";
-import {rateLimited} from "./security.js";
-import {secretMatches} from "./send-push.js";
+import {secretMatches,secretGuessLimited} from "./send-push.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const sql=d=>d.toISOString().slice(0,19).replace("T"," ");
 const parseSql=s=>new Date(String(s).replace(" ","T")+"Z");
@@ -35,12 +34,23 @@ export async function notifyTick(env,now=new Date()){
   });
   // Issue 114/116: full/nextSlotAt from ALL live ads (no preview mode);
   // opening needs (live-max+1) expiries when live exceeds max.
+  // Round-2 136: null/invalid ends_at never drives the countdown maths
+  // (the sweep above expires such ads; this guards a failed sweep too).
   const full=ads.length>=cfg.maxSlots;
-  const nextSlotAt=full?(ads[ads.length-cfg.maxSlots]?.ends_at||null):null;
+  const validEnds=ads.map(a=>a.ends_at)
+    .filter(v=>v&&Number.isFinite(parseSql(v).getTime())).sort();
+  const nextSlotAt=full?(validEnds[ads.length-cfg.maxSlots]||null):null;
+  // Round-2 120: pause switches for public broadcasts.
+  let siteSettings=null; // unreadable settings = fail closed for broadcasts
+  await section("settings-read",async()=>{siteSettings=await getSettings(env.DB);});
   // 2) Countdown ending: full slots, next opening within 24h / 1h.
   //    Suppressed while Diana has hidden the section (issue 108 spirit).
   await section("slot-countdown",async()=>{
-    if(!full||!nextSlotAt||cfg.sectionVisible===false)return;
+    // Round-2 120: no countdown invitations while hidden, Sponsored is
+    // closed, or the site is in maintenance. (Advertiser expiry
+    // warnings below are private to the ad owner and still go out.)
+    if(!full||!nextSlotAt||cfg.sectionVisible===false||!siteSettings||
+       siteSettings.maintenance||siteSettings.sponsoredOpen===false)return;
     const ms=parseSql(nextSlotAt)-now;
     if(ms>0&&ms<=3600e3)
       fired.push({event:"slot-countdown-1h",...(await notifyBroadcast(env,{
@@ -71,7 +81,17 @@ export async function notifyTick(env,now=new Date()){
   //    key), so a scheduler outage no longer loses the announcement.
   let nextDrop=null;
   await section("drop",async()=>{
-    const settings=await getSettings(env.DB);
+    const settings=siteSettings;
+    if(!settings)return; // settings unreadable: retry next tick (catch-up window)
+    // Round-2 120: maintenance pauses drop reminder/live pushes too —
+    // subscribers must not be told "download now" into a paused site.
+    // The dedupe keys are not claimed, so ending maintenance inside the
+    // catch-up window still announces the drop.
+    if(settings.maintenance){
+      const {next}=dropTimesFrom(settings,now);
+      nextDrop=next?next.toISOString():null;
+      return;
+    }
     const {last,next}=dropTimesFrom(settings,now);
     nextDrop=next?next.toISOString():null;
     if(next&&next-now>0&&next-now<=3600e3)
@@ -89,30 +109,46 @@ export async function notifyTick(env,now=new Date()){
   //    succeed — a DB failure retries next tick instead of losing the hour.
   await section("digest",async()=>{
     const hourStart=new Date(now);hourStart.setUTCMinutes(0,0,0);
-    const wm=await env.DB.prepare(
-      "SELECT event_key FROM notify_events WHERE event_key LIKE 'digest-check:%' ORDER BY event_key DESC LIMIT 1").first();
-    let start;
-    if(wm?.event_key){
-      const parsed=new Date(wm.event_key.slice("digest-check:".length)+":00:00Z");
-      start=isNaN(parsed)?new Date(hourStart-3600e3):parsed;
-    }else start=new Date(hourStart-3600e3); // first run: previous hour only
+    // Round-2 119: validate watermark keys — malformed or future keys are
+    // deleted instead of sorting first and breaking catch-up forever
+    // (a real watermark is only ever claimed for the current hour).
+    const {results:marks}=await env.DB.prepare(
+      "SELECT event_key FROM notify_events WHERE event_key LIKE 'digest-check:%' ORDER BY event_key DESC LIMIT 100").all();
+    let start=null;
+    for(const m of marks||[]){
+      const key=m.event_key;
+      const parsed=/^digest-check:\d{4}-\d{2}-\d{2}T\d{2}$/.test(key)
+        ?new Date(key.slice("digest-check:".length)+":00:00Z"):null;
+      if(!parsed||isNaN(parsed)||parsed>hourStart){
+        await env.DB.prepare("DELETE FROM notify_events WHERE event_key=?")
+          .bind(key).run().catch(()=>{});
+        continue;
+      }
+      if(!start)start=parsed; // latest valid watermark wins
+    }
+    if(!start)start=new Date(hourStart-3600e3); // first run: previous hour only
     start=new Date(Math.max(start.getTime(),hourStart-24*3600e3));
-    if(start>hourStart)start=new Date(hourStart-3600e3); // future watermark: ignore it
     if(start>=hourStart)return;
     const nc=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE created_at>=? AND created_at<?")
       .bind(sql(start),sql(hourStart)).first();
     const np=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium WHERE activated_at>=? AND activated_at<?")
       .bind(sql(start),sql(hourStart)).first();
     const hourKey=hourStart.toISOString().slice(0,13);
-    if(!(await claimEvent(env,`digest-check:${hourKey}`,"all","","/")))return; // raced tick won
     if((nc?.n||0)>0||(np?.n||0)>0){
       const parts=[];
       if(nc.n)parts.push(`${nc.n} new contact${nc.n===1?"":"s"} joined 🔥`);
       if(np.n)parts.push(`${np.n} new Premium ⭐ member${np.n===1?"":"s"}`);
-      fired.push({event:"digest",...(await notifyBroadcast(env,{
+      // Round-2 119: send/claim the digest event FIRST (its digest:hour
+      // key dedupes and notify_events retries failures), THEN advance
+      // the watermark — dying in between re-counts next tick and the
+      // dedupe key stops a double digest, instead of losing it.
+      const r=await notifyBroadcast(env,{
         key:`digest:${hourKey}`,audience:"all",
-        body:parts.join("\n")+"\nOpen the app — download the newest file!",url:"/#download"}))});
+        body:parts.join("\n")+"\nOpen the app — download the newest file!",url:"/#download"});
+      if(r?.error&&!r?.deduped)return; // claim failed: watermark stays, retry next tick
+      fired.push({event:"digest",...r});
     }
+    await claimEvent(env,`digest-check:${hourKey}`,"all","","/");
   });
   return {fired:fired.filter(f=>!f.deduped),errors,checkedAt:now.toISOString(),
     slots:{live:ads.length,maxSlots:cfg.maxSlots,full,nextSlotAt},
@@ -129,27 +165,40 @@ export async function maybeNotifyTick(env,ctx){
 }
 const redact=s=>String(s||"").replace(/\+?\d{10,}/g,"[phone]");
 export async function onRequest({request,env}){
-  if(!env.DB)return json({error:"database not bound yet"},503);
-  if(request.method==="GET"){ // status only, sends nothing
-    await ensureNotifyTables(env.DB);
-    const configured=Boolean(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY&&env.SEND_SECRET);
-    // Issue 126: public status carries NO events/audiences/phones.
-    if(!(await secretMatches(request.headers.get("x-send-secret"),env.SEND_SECRET)))
-      return json({ok:true,configured});
-    const subs=await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first().catch(()=>({n:0}));
-    const events=await env.DB.prepare(
-      "SELECT event_key,audience,sent,status,attempts,created_at FROM notify_events ORDER BY created_at DESC LIMIT 20").all().catch(()=>({results:[]}));
-    return json({ok:true,configured,subscriptions:subs?.n??0,
-      recentEvents:(events.results||[]).map(e=>({...e,
-        event_key:redact(e.event_key),
-        audience:String(e.audience||"").startsWith("phone:")?"phone":e.audience}))});
+  // Round-2 135: every branch answers JSON, even on DB failure.
+  try{
+    if(!env.DB)return json({error:"database not bound yet"},503);
+    if(request.method==="GET"){ // status only, sends nothing
+      await ensureNotifyTables(env.DB);
+      const configured=Boolean(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY&&env.SEND_SECRET);
+      const givenSecret=request.headers.get("x-send-secret");
+      // Issue 126: public status carries NO events/audiences/phones.
+      if(!(await secretMatches(givenSecret,env.SEND_SECRET))){
+        // Round-2 121: a presented-but-wrong secret on GET counts toward
+        // the shared 10/hour/IP budget — no unthrottled guessing oracle.
+        if(givenSecret&&env.SEND_SECRET&&await secretGuessLimited(env,request))
+          return json({error:"too many attempts"},429);
+        return json({ok:true,configured});
+      }
+      const subs=await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first().catch(()=>({n:0}));
+      const events=await env.DB.prepare(
+        "SELECT event_key,audience,sent,status,attempts,created_at FROM notify_events ORDER BY created_at DESC LIMIT 20").all().catch(()=>({results:[]}));
+      return json({ok:true,configured,subscriptions:subs?.n??0,
+        recentEvents:(events.results||[]).map(e=>({...e,
+          event_key:redact(e.event_key),
+          audience:String(e.audience||"").startsWith("phone:")?"phone":e.audience}))});
+    }
+    if(request.method!=="POST")return json({error:"method not allowed"},405);
+    // Issue 137 + round-2 121/132: constant-time compare + the shared
+    // atomic failed-guess throttle.
+    if(!(await secretMatches(request.headers.get("x-send-secret"),env.SEND_SECRET))){
+      if(env.SEND_SECRET&&await secretGuessLimited(env,request))
+        return json({error:"too many attempts"},429);
+      return json({error:"unauthorized"},401);
+    }
+    return json({ok:true,...(await notifyTick(env))});
+  }catch(e){
+    console.error("notify-cron error",String(e).slice(0,200));
+    return json({error:"server error"},500);
   }
-  if(request.method!=="POST")return json({error:"method not allowed"},405);
-  // Issue 137: constant-time compare + failed-guess throttling.
-  if(!(await secretMatches(request.headers.get("x-send-secret"),env.SEND_SECRET))){
-    if(env.SEND_SECRET&&await rateLimited(env,request,"notify-cron-secret",10,3600).catch(()=>false))
-      return json({error:"too many attempts"},429);
-    return json({error:"unauthorized"},401);
-  }
-  return json({ok:true,...(await notifyTick(env))});
 }

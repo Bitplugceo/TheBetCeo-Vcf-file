@@ -2,18 +2,24 @@
 // Premium (verified phone in premium table): anytime, all-states/whole, priority+verified in list.
 const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
 const OWNER="+2347069260719";
-import {rateLimited,hasPhoneProof,writeGuard,sha256} from "./security.js";
+import {rateLimited,writeGuard,sha256,securityStatus,recordFail} from "./security.js";
 import {getSettings,dropTimesFrom} from "./settings.js";
 import {notifyBroadcast} from "./notify.js";
 import {maybeNotifyTick} from "./notify-cron.js";
-const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
-// Every saved/downloaded name: exactly one .TBC suffix, verified badge
-// AFTER the name (Name ✅.TBC). Strips repeated ✅ / .TBC, never doubles.
-export function contactName(name,phone,premium){
-  let base=String(name||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim();
-  // Normalize to a fixed point (Issue 106): strip ✅ badges and .TBC
-  // suffixes in ANY repeated combination ("A ✅.TBC ✅.TBC" -> "A"),
-  // then add back exactly one of each as appropriate.
+const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
+const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
+// Clean a display name (Issue 61): C0/C1 controls, bidi overrides/isolates
+// (U+202A-202E, U+2066-2069, U+200E/200F), other format controls and lone
+// surrogates are stripped, vCard separators ; , \ become spaces (the client
+// also escapes them, but a stored separator must never reach a file), and
+// truncation is by code point so an emoji is never split into U+FFFD.
+export function cleanNameBase(name){
+  let base=String(name??"")
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g," ")
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u2060\ufeff]/g,"")
+    .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g,"")
+    .replace(/[;,\\]/g," ")
+    .replace(/\s+/g," ").trim();
   let prev;
   do{prev=base;
     base=base.replace(/^(?:✅\s*)+/,"")
@@ -21,6 +27,17 @@ export function contactName(name,phone,premium){
              .replace(/(?:\s*\.TBC)+$/i,"")
              .trim();
   }while(base!==prev);
+  base=[...base].slice(0,80).join("").replace(/[\u200d\ufe0f]+$/,"").trim();
+  // Truncation can expose a trailing badge/suffix fragment; normalise again.
+  do{prev=base;
+    base=base.replace(/(?:\s*✅)+$/,"").replace(/(?:\s*\.TBC)+$/i,"").trim();
+  }while(base!==prev);
+  return base;
+}
+// Every saved/downloaded name: exactly one .TBC suffix, verified badge
+// AFTER the name (Name ✅.TBC). Strips repeated ✅ / .TBC, never doubles.
+export function contactName(name,phone,premium){
+  let base=cleanNameBase(name);
   if(phone===OWNER)base="TheBetCeo";
   else base=(base||"Contact")+".TBC";
   if(!premium)return base;
@@ -41,9 +58,108 @@ export async function ensureTables(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL UNIQUE, city TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_contacts_city ON contacts(city)").run();
   try{await db.prepare("ALTER TABLE contacts ADD COLUMN gender TEXT").run();}catch(e){}
+  // Issue 55: a self-registration is unproven until the owner proves the
+  // number (or Diana approves a correction). Existing rows default 0.
+  try{await db.prepare("ALTER TABLE contacts ADD COLUMN proven INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
   await db.prepare("CREATE TABLE IF NOT EXISTS premium (phone TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0, method TEXT, activated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
 }
 export async function isPremium(db,phone){ if(!phone) return false; const r=await db.prepare("SELECT phone FROM premium WHERE phone=?").bind(phone).first(); return !!r; }
+// Strict ownership proof (Issue 66), implemented here because security.js
+// hasPhoneProof still accepts the shared env PREMIUM_CODE for ANY phone and
+// any-status task claims. A proof here must be bound to THIS phone and to a
+// live credential: a non-revoked proof code redeemed by this phone, an
+// APPROVED task claim, or the profile-photo token — each only while the
+// phone is currently Premium, so deactivation/removal kills the proof and
+// a pending/rejected claim never proves anything. The shared env code is
+// activation-only and is deliberately NOT accepted here.
+export function proofPresented(body={}){
+  return [body.code,body.proofCode,body.proof,body.claim,body.photoToken]
+    .some(v=>typeof v==="string"&&v.trim()!=="");
+}
+export async function strictPhoneProof(env,phone,body={}){
+  if(!phone||!isPlainObject(body))return false;
+  const prem=await env.DB.prepare("SELECT activated_at FROM premium WHERE phone=?").bind(phone).first();
+  if(!prem)return false;
+  const code=String(body.code||body.proofCode||body.proof||"").trim().toUpperCase();
+  if(code){
+    try{
+      try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+      const row=await env.DB.prepare("SELECT used_by,revoked FROM premium_codes WHERE code=?").bind(code).first();
+      if(row&&row.used_by===phone&&!row.revoked)return true;
+    }catch(e){}
+  }
+  if(typeof body.claim==="string"&&body.claim){
+    try{
+      // Approved only, and decided for the current Premium episode (a
+      // claim from before a deactivate/re-activate cycle is dead; the
+      // 1-day grace covers approve-then-activate ordering/timestamps).
+      const row=await env.DB.prepare(
+        "SELECT claim_hash FROM task_submissions WHERE phone=? AND status='approved' AND (decided_at IS NULL OR decided_at>=datetime(?,'-1 day')) ORDER BY id DESC LIMIT 1")
+        .bind(phone,prem.activated_at).first();
+      if(row?.claim_hash&&await sha256(body.claim)===row.claim_hash)return true;
+    }catch(e){}
+  }
+  if(typeof body.photoToken==="string"&&body.photoToken){
+    try{
+      const row=await env.DB.prepare(
+        "SELECT token_hash FROM profile_photos WHERE phone=? AND updated_at>=datetime(?,'-1 day')")
+        .bind(phone,prem.activated_at).first();
+      if(row?.token_hash&&await sha256(body.photoToken)===row.token_hash)return true;
+    }catch(e){}
+  }
+  return false;
+}
+// Rows-served download budget (Issue 59): pagination and shared carrier IPs
+// must not die on a per-request cap, but bulk scraping is still bounded.
+// 150,000 contact rows/hour/IP ≈ 3 whole 50k files or ~69 downloads of the
+// current ~2,170-contact file from one shared IP. Reservation is one atomic
+// upsert; a denied reservation does not inflate the counter.
+const LIST_ROW_BUDGET=150000,LIST_WINDOW_SEC=3600;
+async function reserveListRows(env,request,rows){
+  if(rows<=0)return {ok:true,remaining:LIST_ROW_BUDGET,retryAfter:0};
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS download_budget (key_hash TEXT PRIMARY KEY, window_started_at TEXT NOT NULL, rows_served INTEGER NOT NULL DEFAULT 0, last_token TEXT)").run();
+  const ip=request.headers.get("cf-connecting-ip")||"unknown"; // 95: XFF spoofable
+  const key=await sha256("ip:"+ip);
+  const now=new Date(),nowS=sqlTime(now);
+  const windowStartS=sqlTime(new Date(now.getTime()-LIST_WINDOW_SEC*1000));
+  const token=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,"0")).join("");
+  const row=await env.DB.prepare(
+    `INSERT INTO download_budget (key_hash,window_started_at,rows_served,last_token)
+     VALUES (?,?,?,?)
+     ON CONFLICT(key_hash) DO UPDATE SET
+       window_started_at=CASE WHEN window_started_at<=? THEN excluded.window_started_at ELSE window_started_at END,
+       rows_served=CASE WHEN window_started_at<=? THEN excluded.rows_served
+                        WHEN rows_served+excluded.rows_served<=? THEN rows_served+excluded.rows_served
+                        ELSE rows_served END,
+       last_token=CASE WHEN window_started_at<=? OR rows_served+excluded.rows_served<=?
+                       THEN excluded.last_token ELSE last_token END
+     RETURNING rows_served,last_token,window_started_at`)
+    .bind(key,nowS,rows,token,windowStartS,windowStartS,LIST_ROW_BUDGET,windowStartS,LIST_ROW_BUDGET)
+    .first();
+  const ok=row?.last_token===token;
+  const started=row?.window_started_at?new Date(String(row.window_started_at).replace(" ","T")+"Z"):now;
+  const retryAfter=Math.max(1,Math.ceil((started.getTime()+LIST_WINDOW_SEC*1000-now.getTime())/1000));
+  return {ok,remaining:Math.max(0,LIST_ROW_BUDGET-(row?.rows_served||0)),retryAfter};
+}
+// Signed continuation cursor (Issue 59): a page issued by us can continue
+// without counting against the generous per-request cap (the rows budget
+// still applies). Signing secret is generated once in D1 if no env secret.
+async function cursorSecret(env){
+  if(env.SEND_SECRET)return String(env.SEND_SECRET);
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS download_cursor_secret (id INTEGER PRIMARY KEY CHECK(id=1), secret TEXT NOT NULL)").run();
+  const gen=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,"0")).join("");
+  await env.DB.prepare("INSERT OR IGNORE INTO download_cursor_secret (id,secret) VALUES (1,?)").bind(gen).run();
+  const row=await env.DB.prepare("SELECT secret FROM download_cursor_secret WHERE id=1").first();
+  return row?.secret||gen;
+}
+async function makeCursor(env,offset,state,gender,phone,premium){
+  const sig=(await sha256((await cursorSecret(env))+":"+offset+":"+state+":"+gender+":"+phone+":"+(premium?1:0))).slice(0,32);
+  return offset+"."+sig;
+}
+async function validCursor(env,cursor,offset,state,gender,phone,premium){
+  if(typeof cursor!=="string"||!cursor)return false;
+  return cursor===await makeCursor(env,offset,state,gender,phone,premium);
+}
 export async function onRequest(ctx){
   const {request,env}=ctx;
   if(!env.DB) return json({error:"database not bound yet"},503);
@@ -52,6 +168,12 @@ export async function onRequest(ctx){
     await ensureTables(env.DB);
     if(request.method==="GET"){ maybeNotifyTick(env,ctx);
       const action=url.searchParams.get("action")||"count";
+      // Issue 57: count/by-state are rate-limited too (generous 120/hr/IP),
+      // checked before the aggregate/settings queries they used to amplify.
+      if(action==="count"||action==="by-state"){
+        if(await rateLimited(env,request,"contacts-count",120,3600))
+          return json({error:"too many requests from this connection, try again later",retryAfter:3600},429,{"retry-after":"3600"});
+      }
       const state=url.searchParams.get("state")||"all";
       if(state!=="all"&&!STATES.includes(state)) return json({error:"bad state"},400);
       const phone=normalizePhone(url.searchParams.get("phone")||"");
@@ -86,38 +208,67 @@ export async function onRequest(ctx){
         return json({total,states,filters:{state,gender},...meta});
       }
       if(action==="list"){
-        // Scraping / download-spam guard (Issue 93): generous for real
-        // downloads and retries, hard stop for bulk harvesting.
-        if(await rateLimited(env,request,"contacts-list",60,3600))
-          return json({error:"too many downloads from this connection, try again later",...meta},429);
         // Explicit pagination (Issue 100): never silently truncate.
-        // Default page keeps the old whole-file behaviour (50,000);
-        // total/truncated/nextOffset say plainly when more remain.
-        const limit=Math.min(50000,Math.max(1,Math.round(+url.searchParams.get("limit"))||50000));
-        const offset=Math.max(0,Math.round(+url.searchParams.get("offset"))||0);
+        // Issue 58: absent/invalid limit -> 50,000 default; an explicit
+        // numeric limit (including 0 / 0.4) clamps to 1..50,000.
+        const rawLimit=url.searchParams.get("limit");
+        const numLimit=rawLimit===null||rawLimit.trim()===""?NaN:Number(rawLimit);
+        const limit=Number.isFinite(numLimit)
+          ?Math.min(50000,Math.max(1,Math.round(numLimit))):50000;
+        const rawOffset=Number(url.searchParams.get("offset"));
+        const offset=Number.isFinite(rawOffset)?Math.max(0,Math.round(rawOffset)):0;
+        // Generous request cap against request-floods; signed continuation
+        // pages are exempt (Issue 59). The binding limit is rows served.
+        const continuing=offset>0&&await validCursor(env,url.searchParams.get("cursor"),offset,state,gender,phone,premium);
+        if(!continuing&&await rateLimited(env,request,"contacts-list-req",10000,3600))
+          return json({error:"too many downloads from this connection, try again later",retryAfter:3600,...meta},429,{"retry-after":"3600"});
         const where=`${vis}${gfilter}${state==="all"?"":" AND city=?"}`;
         const binds=[...(cutoff?[cutoff]:[]),...(state==="all"?[]:[state])];
         const totalRow=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE "+where).bind(...binds).first();
         const total=totalRow?.n??0;
+        const pageRows=Math.min(limit,Math.max(0,total-offset));
+        const budget=await reserveListRows(env,request,pageRows);
+        if(!budget.ok)
+          return json({error:"too many downloads from this connection, try again later",
+            retryAfter:budget.retryAfter,remainingRows:budget.remaining,...meta},
+            429,{"retry-after":String(budget.retryAfter)});
         const q=`SELECT contacts.id,contacts.name,contacts.phone,contacts.city,contacts.gender,
           EXISTS(SELECT 1 FROM premium p WHERE p.phone=contacts.phone) AS is_premium
           FROM contacts WHERE ${where}
           ORDER BY is_premium DESC, contacts.id ASC LIMIT ? OFFSET ?`;
         const {results}=await env.DB.prepare(q).bind(...binds,limit,offset).all();
         const truncated=offset+results.length<total;
-        // One download event per phone/IP+filter per 10 minutes, so
-        // retries and scrapers cannot inflate analytics (Issue 93).
-        try{await env.DB.prepare("CREATE TABLE IF NOT EXISTS download_events (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, premium INTEGER NOT NULL DEFAULT 0, state TEXT, gender TEXT, n INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-        try{await env.DB.prepare("ALTER TABLE download_events ADD COLUMN ip_hash TEXT").run();}catch(e){}
-        const ipHash=await sha256("ip:"+(request.headers.get("cf-connecting-ip")||request.headers.get("x-forwarded-for")||"unknown"));
-        const recent=await env.DB.prepare(
-          "SELECT id FROM download_events WHERE ip_hash=? AND state=? AND gender=? AND created_at>datetime('now','-10 minutes') LIMIT 1")
-          .bind(ipHash,state,gender).first();
-        if(!recent)
-          await env.DB.prepare("INSERT INTO download_events (phone,premium,state,gender,n,ip_hash) VALUES (?,?,?,?,?,?)").bind(phone||null,premium?1:0,state,gender,results.length,ipHash).run();}catch(e){}
-        const contacts=results.map(c=>({...c,premium:!!c.is_premium,
-          name:contactName(c.name,c.phone,!!c.is_premium)}));
-        return json({contacts,total,truncated,nextOffset:truncated?offset+results.length:null,
+        const nextOffset=truncated?offset+results.length:null;
+        // Download analytics (Issue 60): only a non-empty first page is a
+        // download; dedupe per phone when known, else per IP, so different
+        // people on one carrier IP each count. One atomic INSERT..SELECT
+        // so concurrent retries cannot double-record.
+        if(offset===0&&results.length>0){
+          try{await env.DB.prepare("CREATE TABLE IF NOT EXISTS download_events (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, premium INTEGER NOT NULL DEFAULT 0, state TEXT, gender TEXT, n INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+          try{await env.DB.prepare("ALTER TABLE download_events ADD COLUMN ip_hash TEXT").run();}catch(e){}
+          try{await env.DB.prepare("ALTER TABLE download_events ADD COLUMN truncated INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+          try{await env.DB.prepare("ALTER TABLE download_events ADD COLUMN next_offset INTEGER").run();}catch(e){}
+          const ipHash=await sha256("ip:"+(request.headers.get("cf-connecting-ip")||"unknown"));
+          await env.DB.prepare(
+            `INSERT INTO download_events (phone,premium,state,gender,n,ip_hash,truncated,next_offset)
+             SELECT ?,?,?,?,?,?,?,?
+             WHERE NOT EXISTS (SELECT 1 FROM download_events
+               WHERE state=? AND gender=? AND created_at>datetime('now','-10 minutes')
+                 AND ((? IS NOT NULL AND phone=?) OR (? IS NULL AND phone IS NULL AND ip_hash=?)))`)
+            .bind(phone||null,premium?1:0,state,gender,results.length,ipHash,truncated?1:0,nextOffset,
+                  state,gender,phone||null,phone||null,phone||null,ipHash).run();}catch(e){}
+        }
+        // Issue 56: the free payload must not carry the Premium filter
+        // dimensions (city/gender) or internal id/is_premium — otherwise
+        // anyone filters the free JSON locally and never pays. Premium
+        // keeps the full row. The ✅ badge stays after the name either way.
+        const contacts=results.map(c=>premium
+          ?{id:c.id,name:contactName(c.name,c.phone,!!c.is_premium),phone:c.phone,
+            city:c.city,gender:c.gender,is_premium:c.is_premium,premium:!!c.is_premium}
+          :{name:contactName(c.name,c.phone,!!c.is_premium),phone:c.phone});
+        return json({contacts,total,truncated,nextOffset,
+          nextCursor:truncated?await makeCursor(env,nextOffset,state,gender,phone,premium):null,
+          remainingRows:budget.remaining,
           filters:{state,gender},...meta});
       }
       return json({error:"bad action"},400);
@@ -125,7 +276,10 @@ export async function onRequest(ctx){
     if(request.method==="POST"){
       if(await rateLimited(env,request,"register",15,3600)) return json({error:"too many registrations from this connection, try again later"},429);
       let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
+      // Issue 63: null/array/string/number bodies are 400, never a 500.
+      if(!isPlainObject(body)) return json({error:"bad json"},400);
       const phone=normalizePhone(body.phone);
+      const adminProof=!!(env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET);
       if(body.action==="set-gender"){ // Settings: store gender in D1 for Male/Female filtering
         const gender=String(body.gender||"").toLowerCase();
         if(!phone) return json({error:"bad phone"},400);
@@ -133,39 +287,91 @@ export async function onRequest(ctx){
         // Maintenance pauses this write too (Issues 88/107).
         const paused=await writeGuard(env,"registration");
         if(paused)return json({error:paused},403);
+        // First set (imported contacts with no gender yet) stays open —
+        // that is the profile-page flow. Atomic (Issue 62): exactly one
+        // concurrent first set wins; the loser re-reads below.
+        const first=await env.DB.prepare(
+          "UPDATE contacts SET gender=? WHERE phone=? AND gender IS NULL RETURNING gender")
+          .bind(gender,phone).first();
+        if(first)return json({ok:true,gender});
         const cur=await env.DB.prepare("SELECT gender FROM contacts WHERE phone=?").bind(phone).first();
         if(!cur) return json({error:"number not registered yet — save your contact first"},404);
         if(cur.gender===gender)return json({ok:true,gender}); // idempotent
-        // First set (imported contacts with no gender yet) stays open —
-        // that is the profile-page flow. CHANGING a saved gender needs
-        // owner proof, so nobody can move another person between the
-        // Male/Female Premium filters (Issue 88).
-        if(cur.gender){
-          const adminProof=env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET;
-          if(!adminProof&&!(await hasPhoneProof(env,phone,body)))
-            return json({error:"proof required",message:"Your gender is already saved. Message TheBetCeo on WhatsApp to change it."},403);
+        // CHANGING a saved gender needs owner proof (Issue 88), strictly
+        // bound to this phone (Issue 66), or Diana's secret.
+        if(!adminProof){
+          if(proofPresented(body)){
+            const st=await securityStatus(env,request,"activation",body.deviceId);
+            if(st.locked)return json({error:"Banned for 24 hours after 2 wrong activation keys. Message the owner on WhatsApp.",locked:true,lockedUntil:st.until},429);
+            if(!(await strictPhoneProof(env,phone,body))){
+              const f=await recordFail(env,request,"activation",body.deviceId,phone);
+              return json({error:"proof required",message:"Your gender is already saved. Message TheBetCeo on WhatsApp to change it.",triesLeft:f.triesLeft,locked:f.locked},403);
+            }
+          }else return json({error:"proof required",message:"Your gender is already saved. Message TheBetCeo on WhatsApp to change it."},403);
         }
-        await env.DB.prepare("UPDATE contacts SET gender=? WHERE phone=?").bind(gender,phone).run();
+        // Guard on the value we read: a concurrent change wins, we 409
+        // instead of silently overwriting it (Issue 62).
+        const upd=await env.DB.prepare(
+          "UPDATE contacts SET gender=? WHERE phone=? AND gender=? RETURNING gender")
+          .bind(gender,phone,cur.gender).first();
+        if(!upd)return json({error:"gender was just changed — reload and try again"},409);
         return json({ok:true,gender});
       }
+      // Registration, plus proven correction of a squatted/wrong listing
+      // (Issue 55): action:"correct" (or re-registering the same number)
+      // with strict ownership proof or Diana's secret replaces
+      // name/state/gender and marks the row proven. Without proof a
+      // duplicate still 409s and changes nothing.
+      const correcting=body.action==="correct"||body.action==="update-contact";
+      if(body.action!==undefined&&body.action!==null&&body.action!==""&&!correcting)
+        return json({error:"bad action",actions:["set-gender","correct"]},400);
       const paused=await writeGuard(env,"registration");
       if(paused)return json({error:paused},403);
       const city=String(body.city||"").trim();
-      let name=String(body.name||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,80);
+      const baseName=cleanNameBase(body.name);
       if(!phone) return json({error:"bad phone"},400);
       if(!STATES.includes(city)) return json({error:"bad state"},400);
-      if(!name) return json({error:"bad name"},400);
+      if(!baseName) return json({error:"bad name"},400);
       const gender=String(body.gender||"").toLowerCase();
       if(!["male","female"].includes(gender)) return json({error:"bad gender"},400);
-      name=contactName(name,phone,false);
-      try{ await env.DB.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES (?,?,?,?)").bind(name,phone,city,gender).run(); }
-      catch(e){ if(/UNIQUE|constraint/i.test(String(e?.message||e))) return json({error:"exists"},409); throw e; }
-      // Premium instant notification: new contact just joined
-      // (deduped to one push per 10 minutes so a rush never spams).
-      const p=notifyBroadcast(env,{key:`new-contact-premium:${Math.floor(Date.now()/600e3)}`,
-        audience:"premium",body:"New contact just joined 🔥\nPremium: download anytime, no waiting",url:"/#download"}).catch(()=>{});
-      if(ctx.waitUntil)ctx.waitUntil(p);else await p;
-      return json({ok:true},201);
+      const name=contactName(baseName,phone,false);
+      // Ban check before any proof is evaluated (same rule as hide/show):
+      // a banned guesser cannot use a correct guess to slip past the ban.
+      if(proofPresented(body)&&!adminProof){
+        const st=await securityStatus(env,request,"activation",body.deviceId);
+        if(st.locked)return json({error:"Banned for 24 hours after 2 wrong activation keys. Message the owner on WhatsApp.",locked:true,lockedUntil:st.until},429);
+      }
+      const proven=adminProof||(proofPresented(body)&&await strictPhoneProof(env,phone,body));
+      if(!correcting){
+        // Atomic insert (Issue 62): one concurrent registration wins.
+        const ins=await env.DB.prepare(
+          "INSERT INTO contacts (name,phone,city,gender,proven) VALUES (?,?,?,?,?) ON CONFLICT(phone) DO NOTHING RETURNING id")
+          .bind(name,phone,city,gender,proven?1:0).first();
+        if(ins){
+          // Premium instant notification: new contact just joined
+          // (deduped to one push per 10 minutes so a rush never spams).
+          const p=notifyBroadcast(env,{key:`new-contact-premium:${Math.floor(Date.now()/600e3)}`,
+            audience:"premium",body:"New contact just joined 🔥\nPremium: download anytime, no waiting",url:"/#download"}).catch(()=>{});
+          if(ctx.waitUntil)ctx.waitUntil(p);else await p;
+          return json({ok:true,proven:!!proven},201);
+        }
+        // Duplicate: fall through to proven correction below.
+      }
+      if(!proven){
+        if(proofPresented(body)&&!adminProof){
+          const f=await recordFail(env,request,"activation",body.deviceId,phone);
+          return json({error:"exists",message:"That proof does not match this number. Message TheBetCeo on WhatsApp to correct your listing.",triesLeft:f.triesLeft,locked:f.locked},403);
+        }
+        const exists=await env.DB.prepare("SELECT phone FROM contacts WHERE phone=?").bind(phone).first();
+        if(!exists)return json({error:"number not registered yet — save your contact first"},404);
+        return json({error:"exists",
+          message:"This number is already saved. If the name/state is wrong, prove it is your number (Premium proof code / approved task / profile picture token) or message TheBetCeo on WhatsApp to correct it."},409);
+      }
+      const upd=await env.DB.prepare(
+        "UPDATE contacts SET name=?,city=?,gender=?,proven=1 WHERE phone=? RETURNING phone")
+        .bind(name,city,gender,phone).first();
+      if(!upd)return json({error:"number not registered yet — save your contact first"},404);
+      return json({ok:true,corrected:true,proven:true});
     }
     return json({error:"method not allowed"},405);
   }catch(e){return json({error:"server error"},500);}

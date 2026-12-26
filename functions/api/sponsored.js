@@ -9,10 +9,9 @@
 // Live ads auto-expire; advertiser + slot-free pushes on expiry.
 import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
 import {rateLimited,sha256} from "./security.js";
-import {notifyUserEvent} from "./verified.js";
-import {notifySlotFree,notifyOwner} from "./notify.js";
+import {notifySlotFree,notifyOwner,notifyPhone} from "./notify.js";
 import {getSettings} from "./settings.js";
-import {storedBytes} from "./profile-photo.js";
+import {storedBytes,validateImageBytes} from "./profile-photo.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_AD_IMAGE=600*1024;
 export async function ensureSponsoredTables(db){
@@ -38,6 +37,9 @@ export async function ensureSponsoredTables(db){
   // shows 3 EXAMPLE awareness cards + apply; a real ad replaces them.
   try{await db.prepare("ALTER TABLE sponsored_settings ADD COLUMN section_hidden INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
   try{await db.prepare("ALTER TABLE sponsored_ads ADD COLUMN claimed_at TEXT").run();}catch(e){}
+  // Round-2 107: expired_notified tracks the pending expiry notice. Legacy
+  // rows default to 1 (already dealt with); new expiries set 0 explicitly.
+  try{await db.prepare("ALTER TABLE sponsored_ads ADD COLUMN expired_notified INTEGER NOT NULL DEFAULT 1").run();}catch(e){}
   // Issue 112: one pending/live application per phone, enforced by the DB
   // so concurrent applies cannot both insert. Additive; if legacy
   // duplicates already exist the index simply is not created yet.
@@ -65,15 +67,25 @@ export async function sponsoredSettings(db){
 // Ownership proof for a phone number (issues 110/113). Any one of:
 // premium proof code, earn-by-task claim token, profile-photo token.
 export async function hasOwnershipProof(db,phone,creds={}){
-  const proof=String(creds.proofCode||creds.proof||creds.code||"");
-  const claim=String(creds.claim||creds.taskClaim||"");
-  const photoToken=String(creds.photoToken||"");
+  // Round-2 104: proof codes are issued uppercase — trim+uppercase like
+  // security.hasPhoneProof, so the same code works on every endpoint.
+  const proof=String(creds.proofCode||creds.proof||creds.code||"").trim().toUpperCase();
+  const claim=String(creds.claim||creds.taskClaim||"").trim();
+  const photoToken=String(creds.photoToken||"").trim();
   if(proof){try{
-    if(await db.prepare("SELECT code FROM premium_codes WHERE used_by=? AND code=?").bind(phone,proof).first())return true;
+    // Round-2 103: revoked codes (deactivate/remove) prove nothing.
+    try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+    if(await db.prepare("SELECT code FROM premium_codes WHERE used_by=? AND code=? AND COALESCE(revoked,0)=0").bind(phone,proof).first())return true;
   }catch(e){}}
   if(claim){try{
-    const s=await db.prepare("SELECT claim_hash FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first();
-    if(s?.claim_hash&&await sha256(claim)===s.claim_hash)return true;
+    // Round-2 102: ONLY an approved task submission's claim is proof. A
+    // pending/rejected claim is minted for any typed number before Diana
+    // reviews anything and must not squat a photo, tag a device for
+    // private pushes, or post a verified review as the victim.
+    const s=await db.prepare(
+      "SELECT claim_hash FROM task_submissions WHERE phone=? AND status='approved' AND claim_hash=? LIMIT 1")
+      .bind(phone,await sha256(claim)).first();
+    if(s)return true;
   }catch(e){}}
   if(photoToken){try{
     const p=await db.prepare("SELECT token_hash FROM profile_photos WHERE phone=?").bind(phone).first();
@@ -86,42 +98,79 @@ const credsFrom=(request,src={})=>({
   claim:request.headers.get("x-task-claim")||src.claim||src.taskClaim||"",
   photoToken:request.headers.get("x-photo-token")||src.photoToken||"",
 });
-const sqlNow=()=>new Date().toISOString().slice(0,19).replace("T"," ");
 // Auto-expire: live ads past ends_at leave the top section by themselves,
 // and the advertiser gets one push. Called on every public/admin read.
 // Issue 115: ALL expiries are swept first, then ONE slot-free broadcast
 // with the final slotsLeft — never one push per ad.
 export async function sweepExpired(env){
   await ensureSponsoredTables(env.DB);
-  const now=sqlNow();
-  const {results}=await env.DB.prepare(
-    "SELECT id,phone,business FROM sponsored_ads WHERE status='live' AND ends_at IS NOT NULL AND ends_at<=?").bind(now).all();
-  const expired=[];
-  for(const ad of results){
+  const nowMs=Date.now();
+  const parseEnds=v=>{
+    if(!v)return null;
+    const t=new Date(String(v).includes("T")?String(v):String(v).replace(" ","T")+"Z").getTime();
+    return Number.isFinite(t)?t:null;
+  };
+  // Round-2 136: a live ad with a null/invalid ends_at is expired too —
+  // it must never occupy a locked top-5 slot forever. Round-2 107: expiry
+  // is claimed into expired_notified=0 FIRST; the notice is sent after,
+  // and only then marked notified, so a dead worker is retried by the
+  // next sweep instead of losing the advertiser + slot-free pushes.
+  const {results:live}=await env.DB.prepare(
+    "SELECT id,phone,business,ends_at FROM sponsored_ads WHERE status='live'").all();
+  let newlyExpired=0;
+  for(const ad of live||[]){
+    const endsMs=parseEnds(ad.ends_at);
+    if(endsMs!==null&&endsMs>nowMs)continue;
     const r=await env.DB.prepare(
-      "UPDATE sponsored_ads SET status='expired',expired_notified=1 WHERE id=? AND status='live'").bind(ad.id).run();
-    if(r.meta?.changes)expired.push(ad);
+      "UPDATE sponsored_ads SET status='expired',expired_notified=0 WHERE id=? AND status='live'").bind(ad.id).run();
+    if(r.meta?.changes)newlyExpired++;
   }
-  for(const ad of expired)
-    await notifyUserEvent(env,ad.phone,
-      `Sponsored ⭐ finished\nYour ad “${ad.business}” has ended and left the top of the page. Apply again to come back.`,"/#sponsored");
-  if(expired.length){
-    const cfg=await sponsoredSettings(env.DB);
-    if(cfg.sectionVisible){
-      const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
-      await notifySlotFree(env,{
-        key:`slot-free:expired:${expired.map(a=>a.id).sort((a,b)=>a-b).join("-")}`,
-        slotsLeft:cfg.maxSlots-(left?.n||0),maxSlots:cfg.maxSlots});
-    }
+  const {results:pending}=await env.DB.prepare(
+    "SELECT id,phone,business,ends_at FROM sponsored_ads WHERE status='expired' AND COALESCE(expired_notified,0)=0 ORDER BY id ASC").all();
+  if(!pending?.length)return newlyExpired;
+  const cfg=await sponsoredSettings(env.DB);
+  const ss=await getSettings(env.DB).catch(()=>({maintenance:true,sponsoredOpen:false})); // fail closed
+  // Slot-free is a public invitation to apply: it waits while the section
+  // is hidden, Sponsored is closed, or the site is in maintenance (the
+  // rows stay unnotified, so unhiding/reopening announces the free slot).
+  // The advertiser's own expiry notice always goes out.
+  const canAnnounceSlot=cfg.sectionVisible&&!ss.maintenance&&ss.sponsoredOpen!==false;
+  let slotAnnounced=false,slotError=false;
+  if(canAnnounceSlot){
+    const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
+    const slotsLeft=cfg.maxSlots-(left?.n||0);
+    if(slotsLeft>0){
+      const r=await notifySlotFree(env,{
+        key:`slot-free:expired:${pending.map(a=>a.id).sort((a,b)=>a-b).join("-")}`,
+        slotsLeft,maxSlots:cfg.maxSlots});
+      // A failed broadcast is owned by notify_events retry (its key
+      // dedupes); only a hard claim error keeps the rows pending here.
+      if(r?.error&&!r?.deduped)slotError=true;else slotAnnounced=true;
+    }else slotAnnounced=true; // no slot actually free; a later expiry re-announces
   }
-  return expired.length;
+  for(const ad of pending){
+    // Deduped + retried by notify_events under this key (24/7 machinery),
+    // so re-sweeps after a crash never double-notify the advertiser.
+    const r=await notifyPhone(env,{key:`ad-expired:${ad.id}:${ad.ends_at||"no-end-date"}`,
+      phone:ad.phone,url:"/#sponsored",
+      body:`Sponsored ⭐ finished\nYour ad “${ad.business}” has ended and left the top of the page. Apply again to come back.`});
+    if(r?.error&&!r?.deduped)continue; // claim itself failed: retry next sweep
+    if(!canAnnounceSlot||slotError)continue; // slot-free still owed
+    await env.DB.prepare(
+      "UPDATE sponsored_ads SET expired_notified=1 WHERE id=? AND status='expired'").bind(ad.id).run();
+  }
+  return newlyExpired;
 }
-function magic(bytes){
-  if(bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff)return "image/jpeg";
-  if(bytes[0]===0x89&&bytes[1]===0x50&&bytes[2]===0x4e&&bytes[3]===0x47)return "image/png";
-  if(String.fromCharCode(...bytes.slice(0,4))==="RIFF"&&String.fromCharCode(...bytes.slice(8,12))==="WEBP")return "image/webp";
-  return null;
-}
+// Round-2 109: full structure/dimension/terminator validation, shared
+// with profile photos — header-only/truncated files are rejected.
+const magic=validateImageBytes;
+const etagMatches=(header,etag)=>{
+  if(!header)return false;
+  return header.split(",").some(part=>{
+    const t=part.trim().replace(/^W\//,"");
+    return t==="*"||t===etag;
+  });
+};
 const clean=(s,max)=>String(s||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max);
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:"database not bound yet"},503);
@@ -143,8 +192,16 @@ export async function onRequest({request,env}){
         const bytes=storedBytes(row.image_data);
         const mime=magic(bytes);
         if(!bytes.length||!mime)return json({error:"not found"},404);
-        return new Response(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),
-          {headers:{"content-type":mime,"cache-control":"public, max-age=300","x-content-type-options":"nosniff"}});
+        // Round-2 108: never publicly cacheable — hiding/removing/expiring
+        // must stop the picture at once. Revalidation is cheap via ETag,
+        // and the live+visible check above runs BEFORE any 304.
+        let h=2166136261;for(let i=0;i<bytes.length;i++){h^=bytes[i];h=Math.imul(h,16777619);}
+        const etag='"ad-'+(+imageId||0)+'-'+bytes.length+'-'+(h>>>0).toString(16)+'"';
+        const headers={"content-type":mime,"cache-control":"public, max-age=0, must-revalidate",
+          "x-content-type-options":"nosniff",etag};
+        if(etagMatches(request.headers.get("if-none-match"),etag))
+          return new Response(null,{status:304,headers});
+        return new Response(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),{headers});
       }
       await sweepExpired(env);
       // All live ads (for exact full/nextSlotAt), display capped at maxSlots.
@@ -157,7 +214,8 @@ export async function onRequest({request,env}){
       const liveCount=liveRows.length;
       const full=liveCount>=settings.maxSlots;
       // Issue 114: a slot opens only after (live-max+1) expiries.
-      const endsAsc=liveRows.map(a=>a.ends_at).filter(Boolean).sort();
+      const endsAsc=liveRows.map(a=>a.ends_at)
+        .filter(v=>v&&Number.isFinite(new Date(String(v).replace(" ","T")+"Z").getTime())).sort();
       const nextSlotAt=full?(endsAsc[liveCount-settings.maxSlots]||null):null;
       // Issue 108: hidden section returns NO ads (mine status only).
       const ads=!settings.sectionVisible?[]:liveRows.slice(0,settings.maxSlots).map(a=>({id:a.id,business:a.business,text:a.ad_text,
@@ -167,7 +225,10 @@ export async function onRequest({request,env}){
           "?text="+encodeURIComponent("Hello, I saw your Sponsored ⭐ ad on TheBetCeo 📲 — "+a.business)}));
       let mine=null;
       const phone=normalizePhone(url.searchParams.get("phone")||"");
-      if(phone){
+      // Round-2 105: "mine" (status/paid/price/queue) is private — only
+      // the number's owner, proven by header credential, can read it.
+      // Knowing a number from the contact file returns mine:null.
+      if(phone&&await hasOwnershipProof(env.DB,phone,credsFrom(request))){
         const row=await env.DB.prepare(
           "SELECT id,status,paid,business,price_ngn,days,ends_at,created_at FROM sponsored_ads WHERE phone=? ORDER BY id DESC LIMIT 1")
           .bind(phone).first();
@@ -291,11 +352,25 @@ export async function onRequest({request,env}){
     let ins;
     try{
       // Issue 109: bind a real ArrayBuffer slice so D1 stores BLOB bytes.
+      // Round-2 106: the top-5 queue cap is enforced IN the insert, so two
+      // different phones racing for the last place cannot both land —
+      // 0 changes means the queue filled between the check and here.
       ins=await env.DB.prepare(
-        "INSERT INTO sponsored_ads (phone,business,ad_text,image_mime,image_data,price_ngn,days) VALUES (?,?,?,?,?,?,?)")
+        `INSERT INTO sponsored_ads (phone,business,ad_text,image_mime,image_data,price_ngn,days)
+         SELECT ?,?,?,?,?,?,?
+         WHERE (SELECT COUNT(*) FROM sponsored_ads WHERE status IN ('live','pending')) < ?`)
         .bind(phone,business,adText,mime,
           bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),
-          settings.priceNgn,settings.days).run();
+          settings.priceNgn,settings.days,settings.maxSlots).run();
+      if(!(ins.meta?.changes)){
+        const liveNow=(await env.DB.prepare(
+          "SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first())?.n||0;
+        const fullNow=liveNow>=settings.maxSlots;
+        return json({error:fullNow
+          ?"All Sponsored slots are taken for a week ⛔ The posts leave automatically and payment will be available again when the countdown finishes."
+          :"All Sponsored slots are spoken for right now ⛔ Applications ahead of you are waiting for approval — please check back when a slot opens, do not pay yet.",
+          full:true,queueFull:!fullNow,nextSlotAt:null},409);
+      }
     }catch(e){
       // Issue 112: unique active-phone index caught a concurrent apply.
       if(/unique|constraint/i.test(String(e)))

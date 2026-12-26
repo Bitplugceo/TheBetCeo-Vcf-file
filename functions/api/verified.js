@@ -22,17 +22,46 @@ const EVENT_BODY={
   "manual-proof":"Payment approved ✅\nYou have been verified ✅ Premium ⭐ is now active forever.",
   "paystack":"Payment approved ✅\nYou have been verified ✅ Premium ⭐ is now active forever.",
 };
+// Diana/manual activation methods: when Diana herself (re-)activates a
+// member, a stale Hide must not keep a paying member invisible (Issue 81).
+// Automatic re-activation (Paystack webhook retry, task approval, code)
+// never overrides the member's own Hide/Show choice — it warns instead.
+const MANUAL_UNHIDE_METHODS=new Set(["owner-admin","owner-approved","manual-proof"]);
 export async function activatePremiumAndNotify(env,phone,method){
-  const ins=await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,?) ON CONFLICT(phone) DO NOTHING")
-    .bind(phone,method).run();
-  const newly=!!(ins.meta&&ins.meta.changes>0);
+  let newly=false,hidden=false,wasHidden=false,activatedAt=null;
+  // Loop covers a concurrent deactivate between the insert attempt and
+  // the re-read: the second pass inserts the genuinely new row.
+  for(let attempt=0;attempt<3;attempt++){
+    const ins=await env.DB.prepare(
+      "INSERT INTO premium (phone,method) VALUES (?,?) ON CONFLICT(phone) DO NOTHING RETURNING hidden,activated_at")
+      .bind(phone,method).first();
+    if(ins){newly=true;hidden=!!ins.hidden;activatedAt=ins.activated_at;break;}
+    if(MANUAL_UNHIDE_METHODS.has(method)){
+      const unhid=await env.DB.prepare(
+        "UPDATE premium SET hidden=0 WHERE phone=? AND hidden=1 RETURNING hidden,activated_at")
+        .bind(phone).first();
+      if(unhid){wasHidden=true;hidden=false;activatedAt=unhid.activated_at;break;}
+    }
+    const cur=await env.DB.prepare("SELECT hidden,activated_at FROM premium WHERE phone=?").bind(phone).first();
+    if(cur){hidden=!!cur.hidden;wasHidden=hidden;activatedAt=cur.activated_at;break;}
+    // Row vanished (concurrent deactivate/remove): retry the insert.
+  }
   let pushSent=0;
   if(newly){
     try{pushSent=await sendUserPush(env,phone,{title:VERIFIED_TITLE,body:EVENT_BODY[method]||VERIFIED_BODY,url:"/profile"});}catch(e){}
     // Best-effort only (Issue 86): an owner-notification failure must
     // never turn a completed activation into a 500 / lost claim.
-    try{await notifyOwner(env,{key:`premium-new:${phone}`,
-      body:"New Premium ⭐ member verified ✅\nOpen Admin to see your members and money.",url:"/owner"});}catch(e){}
+    // Issue 98: the key carries this activation episode (activated_at +
+    // a per-activation id), so deactivate-then-reactivate alerts Diana
+    // again, while the atomic insert above means a retry of the SAME
+    // activation is never newly=true twice and cannot double-alert.
+    const episode=[...crypto.getRandomValues(new Uint8Array(6))].map(x=>x.toString(16).padStart(2,"0")).join("");
+    try{await notifyOwner(env,{key:`premium-new:${phone}:${activatedAt||""}:${episode}`,
+      body:"New Premium ⭐ member verified ✅ ("+(method||"premium")+")\nOpen Admin to see your members and money.",url:"/owner"});}catch(e){}
   }
-  return {newlyVerified:newly,pushSent,verified:true,message:VERIFIED_MESSAGE};
+  // Issue 81: never promise the badge shows while the member is hidden.
+  const message=hidden
+    ?"Premium ⭐ is active on this number, but your number is HIDDEN by your Hide setting — your ✅ badge will not show in downloaded files until you tap “Show my number”."
+    :VERIFIED_MESSAGE;
+  return {newlyVerified:newly,pushSent,verified:true,hidden,wasHidden,message};
 }

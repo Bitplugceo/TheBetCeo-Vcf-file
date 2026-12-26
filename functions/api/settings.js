@@ -22,7 +22,13 @@ export async function getSettings(db){
   const out={...SETTING_DEFAULTS};
   for(const r of results){
     if(!(r.key in SETTING_DEFAULTS))continue;
-    try{out[r.key]=JSON.parse(r.value);}catch(e){}
+    let v;try{v=JSON.parse(r.value);}catch(e){continue;}
+    // Round-2 113: stored values are validated/clamped on READ exactly as
+    // on save — a corrupt/legacy row (negative price, "false" string
+    // switch, hour 99, object announcement) falls back per key instead
+    // of silently reconfiguring the live site for every consumer.
+    const clean=validateSetting(r.key,v);
+    if(clean!==undefined)out[r.key]=clean;
   }
   return out;
 }
@@ -44,51 +50,100 @@ function parseBool(v){
   if(v===false||v===0||v==="0"||v==="false")return false;
   return null;
 }
+// Round-2 115: only a real number or a numeric string is a number.
+// [] (+[]===0), true, {} and null must never coerce into midnight/₦1.
+function strictNumber(v){
+  if(typeof v==="number")return Number.isFinite(v)?v:null;
+  if(typeof v==="string"&&/^-?\d+(\.\d+)?$/.test(v.trim()))return +v.trim();
+  return null;
+}
+const cleanAnnouncement=v=>typeof v==="string"
+  ?v.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,200):undefined;
+// Validated value for one key, or undefined when the stored value is
+// corrupt and the default must stand. Used by getSettings (read path).
+function validateSetting(key,v){
+  if(key==="premiumPriceNgn"){
+    const n=strictNumber(v);
+    if(n===null)return undefined;
+    const r=Math.round(n);
+    return r>=100&&r<=1000000?r:undefined;
+  }
+  if(key==="dropHourLagos"){
+    const n=strictNumber(v);
+    if(n===null)return undefined;
+    const r=Math.round(n);
+    return r>=0&&r<=23?r:undefined;
+  }
+  if(key==="dropDays"){
+    const days=parseDropDays(v);
+    return days&&days.length?days.join(","):undefined;
+  }
+  if(BOOLS.includes(key)){
+    const b=parseBool(v);
+    return b===null?undefined:b;
+  }
+  if(key==="announcement")return cleanAnnouncement(v);
+  return undefined;
+}
 export async function saveSettings(db,patch){
+  // Round-2 115: a null/array/non-object patch is a clean validation
+  // error, never a raw TypeError 500.
+  if(!patch||typeof patch!=="object"||Array.isArray(patch))
+    throw new Error("Settings must be an object");
   await ensureSettings(db);
-  const cur=await getSettings(db);const next={...cur};
+  // Round-2 114: validate into ONLY the patched keys and batch-write
+  // just those — concurrent disjoint saves (price in one tab,
+  // announcement in another) can no longer revert each other from a
+  // stale whole-settings snapshot. Same-key races are last-writer-wins.
+  const entries={};
   if(patch.premiumPriceNgn!=null){
-    const v=Math.round(+patch.premiumPriceNgn);
+    const n=strictNumber(patch.premiumPriceNgn);
+    const v=n===null?NaN:Math.round(n);
     if(!(v>=100&&v<=1000000))throw new Error("Premium price must be ₦100 – ₦1,000,000");
-    next.premiumPriceNgn=v;
+    entries.premiumPriceNgn=v;
   }
   if(patch.dropDays!=null){
     const days=parseDropDays(patch.dropDays);
     if(!days||!days.length)throw new Error("Pick at least one drop day (0=Sunday … 6=Saturday)");
-    next.dropDays=days.join(",");
+    entries.dropDays=days.join(",");
   }
   if(patch.dropHourLagos!=null){
     // Issue 121: hour 0 (midnight Lagos) is valid — only missing/invalid
-    // values fall back, never a stored 0.
-    if(patch.dropHourLagos===""||typeof patch.dropHourLagos==="boolean"||
-       !Number.isFinite(+patch.dropHourLagos))
-      throw new Error("Drop hour must be 0–23 (Lagos time)");
-    const v=Math.round(+patch.dropHourLagos);
+    // values fall back, never a stored 0. Round-2 115: []/true/{} reject.
+    const n=strictNumber(patch.dropHourLagos);
+    const v=n===null?NaN:Math.round(n);
     if(!(v>=0&&v<=23))throw new Error("Drop hour must be 0–23 (Lagos time)");
-    next.dropHourLagos=v;
+    entries.dropHourLagos=v;
   }
   for(const k of BOOLS)if(patch[k]!=null){
     const b=parseBool(patch[k]);
     if(b===null)throw new Error(k+" must be true or false");
-    next[k]=b;
+    entries[k]=b;
   }
-  if(patch.announcement!=null)next.announcement=String(patch.announcement).replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,200);
-  // Issue 123: one atomic batch — a failure applies NONE of the keys,
-  // never a half-new/half-old combination.
-  const stmts=Object.entries(next).map(([k,v])=>
+  if(patch.announcement!=null){
+    const a=cleanAnnouncement(patch.announcement);
+    if(a===undefined)throw new Error("Announcement must be text");
+    entries.announcement=a;
+  }
+  // Issue 123: one atomic batch — a failure applies NONE of the patched
+  // keys, never a half-new/half-old combination.
+  const stmts=Object.entries(entries).map(([k,v])=>
     db.prepare("INSERT INTO site_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
       .bind(k,JSON.stringify(v)));
-  if(typeof db.batch==="function")await db.batch(stmts);
-  else for(const st of stmts)await st.run();
-  return next;
+  if(stmts.length){
+    if(typeof db.batch==="function")await db.batch(stmts);
+    else for(const st of stmts)await st.run();
+  }
+  // Return the re-read truth (includes any concurrent disjoint save).
+  return getSettings(db);
 }
 // Drop schedule from settings: days + Lagos hour (UTC = Lagos-1h).
 export function dropTimesFrom(settings,now=new Date()){
   const parsed=parseDropDays(settings?.dropDays??"1,3,5");
   const days=parsed&&parsed.length?parsed:[1,3,5];
-  const rawHour=settings?.dropHourLagos;
-  const hourLagos=(rawHour!=null&&rawHour!==""&&Number.isFinite(+rawHour))
-    ?Math.min(23,Math.max(0,Math.round(+rawHour))):20;
+  const rawHour=strictNumber(settings?.dropHourLagos);
+  const hourLagos=rawHour!==null
+    ?Math.min(23,Math.max(0,Math.round(rawHour))):20;
   const hourUtc=(hourLagos+23)%24; // 0 Lagos -> 23 UTC previous day; 20 -> 19
   const drops=[];
   for(let off=-10;off<=10;off++){

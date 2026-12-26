@@ -4,13 +4,14 @@
 // POST {phone,action:"hide"|"show"} premium-only privacy control
 // POST {phone,admin:true} + header x-send-secret=SEND_SECRET -> owner activates after manual proof
 // POST {action:"make-code"} + admin header -> {code} one-time activation code for Diana to give payer
-import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
-import {securityStatus,recordFail,clearFails,rateLimited,hasPhoneProof,writeGuard} from "./security.js";
+import {normalizePhone,ensureTables,isPremium,strictPhoneProof,proofPresented} from "./contacts.js";
+import {securityStatus,recordFail,clearFails,rateLimited,writeGuard} from "./security.js";
 import {activatePremiumAndNotify,VERIFIED_MESSAGE} from "./verified.js";
 import {getSettings} from "./settings.js";
 import {notifyOwner} from "./notify.js";
 import {recordRevenue,paymentFrom} from "./revenue.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
+const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 export async function onRequest({request,env}){
   if(!env.DB) return json({error:"database not bound yet"},503);
   try{
@@ -19,6 +20,15 @@ export async function onRequest({request,env}){
     try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
     try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN bound_phone TEXT").run();}catch(e){}
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
+    // Issue 62: at most ONE pending request per phone, enforced by a
+    // partial unique index (not check-then-insert). If the live table
+    // already holds duplicates, keep the oldest pending row per phone
+    // and retry — the queue Diana sees must never double-count.
+    try{await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_premium_requests_one_pending ON premium_requests(phone) WHERE status='pending'").run();}
+    catch(e){
+      await env.DB.prepare("DELETE FROM premium_requests WHERE status='pending' AND id NOT IN (SELECT MIN(id) FROM premium_requests WHERE status='pending' GROUP BY phone)").run();
+      await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_premium_requests_one_pending ON premium_requests(phone) WHERE status='pending'").run();
+    }
     if(request.method==="GET"){
       const q=new URL(request.url).searchParams;
       if(q.get("pending")==="1"){ // count only, no numbers — for owner badge
@@ -39,6 +49,17 @@ export async function onRequest({request,env}){
     }
     if(request.method!=="POST") return json({error:"method not allowed"},405);
     let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
+    // Issue 63: null/array/string/number bodies are 400, never a 500.
+    if(!isPlainObject(body)) return json({error:"bad json"},400);
+    // Issue 64: whitelist actions BEFORE anything can consume a code.
+    // Absent/empty action = activation (compatibility); a typo is a 400
+    // with the code untouched, never a silent activation.
+    const ACTIONS=["make-code","request","hide","show"];
+    if(body.action!==undefined&&body.action!==null&&body.action!==""&&!ACTIONS.includes(body.action))
+      return json({error:"bad action",actions:[...ACTIONS,"(no action = activate with code)"]},400);
+    // Issue 64: admin activation only when admin===true — the string
+    // "false" (or any truthy non-boolean) takes the normal code path.
+    const adminActivation=body.admin===true;
     const admin=env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET;
     if(body.action==="make-code"){
       if(!admin) return json({error:"unauthorized"},401);
@@ -57,12 +78,26 @@ export async function onRequest({request,env}){
       const paused=await writeGuard(env,"premium");if(paused)return json({error:paused},403);
       if(await rateLimited(env,request,"premium-request",10,3600)) return json({error:"too many requests, try again later"},429);
       if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
-      const ex=await env.DB.prepare("SELECT id FROM premium_requests WHERE phone=? AND status='pending'").bind(phone).first();
-      if(!ex){await env.DB.prepare("INSERT INTO premium_requests (phone) VALUES (?)").bind(phone).run();
+      // Issue 65 + 62, one atomic statement: queue ONLY a registered
+      // number, only if not already Premium, only one pending row —
+      // concurrent requests cannot duplicate the queue or create a
+      // premium orphan for an unregistered number.
+      const queued=await env.DB.prepare(
+        `INSERT OR IGNORE INTO premium_requests (phone)
+         SELECT ? WHERE EXISTS (SELECT 1 FROM contacts WHERE phone=?)
+           AND NOT EXISTS (SELECT 1 FROM premium WHERE phone=?)
+         RETURNING id`).bind(phone,phone,phone).first();
+      if(queued){
         // Best-effort (Issue 86): queueing must not fail on notify.
         try{await notifyOwner(env,{key:`premium-request:${phone}:${new Date().toISOString().slice(0,10)}`,
-          body:"New Premium ⭐ payment waiting ⏳\nCheck the proof and approve in Admin.",url:"/owner"});}catch(e){}}
-      return json({ok:true,pending:true});
+          body:"New Premium ⭐ payment waiting ⏳\nCheck the proof and approve in Admin.",url:"/owner"});}catch(e){}
+        return json({ok:true,pending:true});
+      }
+      if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
+      const contact=await env.DB.prepare("SELECT phone FROM contacts WHERE phone=?").bind(phone).first();
+      if(!contact) return json({error:"register first",
+        message:"Save your contact first, then send your Premium ⭐ payment proof."},404);
+      return json({ok:true,pending:true}); // already queued (the one pending row)
     }
     if(body.action==="hide"||body.action==="show"){
       if(!(await isPremium(env.DB,phone))) return json({error:"premium only"},403);
@@ -74,22 +109,30 @@ export async function onRequest({request,env}){
         if(st.locked)return json({error:"Banned for 24 hours after 2 wrong activation keys. Message the owner on WhatsApp.",locked:true,lockedUntil:st.until},429);
       }
       // Proof required: knowing a premium number is not enough to hide/show it.
-      // Owner-device proofs: proof code, task claim token, photo token.
-      const code=String(body.code||"").trim().toUpperCase();
-      const proof=admin||await hasPhoneProof(env,phone,body);
+      // Owner-device proofs: proof code, approved task claim, photo token —
+      // strictly bound to this phone and a live Premium row (Issue 66);
+      // the shared env code never proves ownership of a number.
+      const proof=admin||await strictPhoneProof(env,phone,body);
       if(!proof){
-        if(code){const f=await recordFail(env,request,"activation",body.deviceId,phone);
-          return json({error:f.locked?"Wrong activation key. Banned for 24 hours. Owner alerted.":"Wrong activation key. ⚠️ 1 trial left before a 24-hour ban.",triesLeft:f.triesLeft,locked:f.locked},403);}
+        // Issue 67: ANY presented-but-wrong proof (code, claim or
+        // photoToken) records a failure — no unlimited guessing oracle.
+        // No proof presented at all is not a guess and records nothing.
+        if(proofPresented(body)){const f=await recordFail(env,request,"activation",body.deviceId,phone);
+          return json({error:f.locked?"Wrong proof. Banned for 24 hours. Owner alerted.":"Wrong proof. ⚠️ 1 trial left before a 24-hour ban.",triesLeft:f.triesLeft,locked:f.locked},403);}
         return json({error:"proof required",message:"Open your profile page on this phone, or message TheBetCeo on WhatsApp to hide/show."},403);}
-      await env.DB.prepare("UPDATE premium SET hidden=? WHERE phone=?").bind(body.action==="hide"?1:0,phone).run();
-      return json({ok:true,hidden:body.action==="hide"});
+      // Issue 62: confirm the Premium row still exists at write time —
+      // a concurrent deactivate must not get a false {ok,hidden} reply.
+      const upd=await env.DB.prepare("UPDATE premium SET hidden=? WHERE phone=? RETURNING hidden")
+        .bind(body.action==="hide"?1:0,phone).first();
+      if(!upd) return json({error:"premium only"},403);
+      return json({ok:true,hidden:!!upd.hidden});
     }
     // activation
-    if(!body.admin){
+    if(!adminActivation){
       const st=await securityStatus(env,request,"activation",body.deviceId);
       if(st.locked)return json({error:"Banned for 24 hours after 2 wrong activation keys. Message the owner on WhatsApp.",lockedUntil:st.until},429);
     }
-    if(body.admin){
+    if(adminActivation){
       if(!admin) return json({error:"unauthorized"},401);
     }else{
       const code=String(body.code||"").trim().toUpperCase();
@@ -117,12 +160,12 @@ export async function onRequest({request,env}){
           return json({error:"That activation key was already used on another number.",triesLeft:f.triesLeft,locked:f.locked},403);}
       }
     }
-    if(!body.admin)await clearFails(env,request,"activation",body.deviceId);
-    const note=await activatePremiumAndNotify(env,phone,body.admin?"manual-proof":"code");
+    if(!adminActivation)await clearFails(env,request,"activation",body.deviceId);
+    const note=await activatePremiumAndNotify(env,phone,adminActivation?"manual-proof":"code");
     // Revenue only on a genuinely NEW activation (Issue 87): repeat
     // Activate with the collected tick must not duplicate money.
     // Default amount = settings price (default ₦1,000).
-    if(body.admin&&note.newlyVerified){const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
+    if(adminActivation&&note.newlyVerified){const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
       if(pay.collected)await recordRevenue(env.DB,{ref:`premium-manual:${phone}:${Date.now()}`,kind:"premium",method:"manual-proof",phone,amountNgn:pay.amountNgn});}
     await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
     return json({ok:true,premium:true,...note});

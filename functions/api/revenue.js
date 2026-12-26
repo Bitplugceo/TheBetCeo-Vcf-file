@@ -23,10 +23,17 @@ export function paymentFrom(body,defaultAmount){
     return d>0?{collected:true,amountNgn:d}
       :{collected:false,amountNgn:0,error:"no amount and no default price"};
   }
+  if(typeof body.amountNgn!=="number"&&typeof body.amountNgn!=="string")
+    return{collected:false,amountNgn:0,error:"amount is not a number"};
   const cleaned=String(body.amountNgn).replace(/[₦,\s]/g,"");
   if(!/^-?\d+(\.\d+)?$/.test(cleaned))
     return{collected:false,amountNgn:0,error:"amount is not a number"};
-  const amount=Math.round(+cleaned);
+  // Round-2 123: fractional naira are rejected, never rounded into a
+  // phantom collection (₦0.50 must not become ₦1 collected). A trailing
+  // ".00" is a whole amount and stays accepted.
+  if(!Number.isInteger(+cleaned))
+    return{collected:false,amountNgn:0,error:"amount must be whole naira"};
+  const amount=+cleaned;
   if(amount===0)return{collected:false,amountNgn:0,error:"amount is zero — not collected"};
   if(amount<0)return{collected:false,amountNgn:0,error:"amount is negative — use a refund entry"};
   // Issue 130: cap typos (e.g. ₦20,000 for a ₦2,000 ad) instead of
@@ -37,16 +44,35 @@ export function paymentFrom(body,defaultAmount){
 }
 // Issue 130: a ref is REQUIRED (null refs never dedupe in SQLite, so a
 // retry would double-count). Refunds are negative entries with their own
-// ref and kind containing "refund".
+// ref and an exact refund kind.
+// Round-2 123: negative entries only for an exact refund kind —
+// "nonrefundable" (or any kind merely containing "refund") is refused.
+const REFUND_KINDS=new Set(["refund","refunded","premium-refund","sponsored-refund",
+  "premium_refund","sponsored_refund"]);
 export async function recordRevenue(db,{ref,kind,method,phone=null,adId=null,amountNgn}){
-  const amount=Math.round(+amountNgn||0);
-  const cleanRef=String(ref||"").trim().slice(0,200);
-  if(!cleanRef||!amount)return false;
+  // Whole naira only, as a real number or numeric string (no []/true/0.5).
+  const amount=(typeof amountNgn==="number"||
+    (typeof amountNgn==="string"&&/^-?\d+$/.test(amountNgn.trim())))
+    ?+amountNgn:NaN;
+  if(!Number.isInteger(amount)||!amount)return false;
+  const rawRef=String(ref||"").trim();
+  if(!rawRef)return false;
+  // Round-2 122: over-long refs are hashed, never truncated — two refs
+  // sharing a 200-char prefix are two payments, not one deduped row.
+  let cleanRef=rawRef;
+  if(rawRef.length>200){
+    const hash=[...new Uint8Array(await crypto.subtle.digest(
+      "SHA-256",new TextEncoder().encode(rawRef)))]
+      .map(x=>x.toString(16).padStart(2,"0")).join("");
+    cleanRef=rawRef.slice(0,120)+":"+hash;
+  }
   if(Math.abs(amount)>MAX_AMOUNT_NGN)return false;
-  if(amount<0&&!/refund/i.test(String(kind||"")))return false;
+  const cleanKind=String(kind||"").trim().toLowerCase();
+  if(!cleanKind)return false;
+  if(amount<0&&!REFUND_KINDS.has(cleanKind))return false;
   await ensureRevenueTables(db);
   const r=await db.prepare(
     "INSERT OR IGNORE INTO revenue_events (ref,kind,method,phone,ad_id,amount_ngn) VALUES (?,?,?,?,?,?)")
-    .bind(cleanRef,kind,method||null,phone,adId,amount).run();
+    .bind(cleanRef,cleanKind,method||null,phone,adId,amount).run();
   return !!(r.meta&&r.meta.changes>0);
 }

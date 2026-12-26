@@ -13,6 +13,12 @@
 // manifest+title), only GET/HEAD are served, and the
 // x-owner-rewrite header reports ok/partial so a deployment check can
 // catch a rewrite that stopped matching.
+// Round-2 Issue 99: ok means ALL FOUR rewrites landed (a missing og:url
+// used to pass at 3/4); og:url is derived from the request origin so
+// preview deployments share their own /owner, not production's.
+// /owner?install=1 intentionally passes through to owner.html, the
+// install-instructions page (it tells Diana to install FROM /owner,
+// never from the instructions page) — that bypass is by design.
 export async function onRequest(ctx){
   const url=new URL(ctx.request.url);
   const ownerPath=url.pathname==="/owner"||url.pathname==="/owner/"||
@@ -33,13 +39,13 @@ export async function onRequest(ctx){
       '<meta name="apple-mobile-web-app-title" content="TheBetCeo ⭐ Admin">');
   sub(/<title\b[^>]*>[^<]*<\/title>/i,"<title>TheBetCeo ⭐ Admin</title>");
   sub(/(<meta\b[^>]*\bproperty\s*=\s*(["'])og:url\2[^>]*\bcontent\s*=\s*(["']))[^"']*(\3)/i,
-      "$1https://thebetceo-vcf-file.pages.dev/owner$4");
+      "$1"+url.origin+"/owner$4");
   const headers={
     "content-type":"text/html; charset=utf-8",
     "cache-control":"no-store",
     "x-robots-tag":"noindex, nofollow",
     "x-content-type-options":"nosniff",
-    "x-owner-rewrite":rewrites>=3?"ok":"partial:"+rewrites,
+    "x-owner-rewrite":rewrites===4?"ok":"partial:"+rewrites,
   };
   return new Response(ctx.request.method==="HEAD"?null:html,{headers});
 }
