@@ -89,6 +89,7 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
 <button type="button" data-go="approvals">⏳ Approvals<span class="bdg" id="tab-pending-badge" hidden>0</span></button>
 <button type="button" data-go="sponsored">⭐ Sponsored</button>
 <button type="button" data-go="members">👥 Members</button>
+<button type="button" data-go="reviews">💬 Reviews<span class="bdg" id="tab-reviews-badge" hidden>0</span></button>
 <button type="button" data-go="settings">⚙️ Settings</button>
 <button type="button" data-go="security">🛡️ Security</button>
 </nav>
@@ -192,6 +193,11 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
     <button id="remove-list-btn">Remove these contacts 🗑️</button>
     <p class="sub" id="remove-status"></p>
   </div>
+</section>
+<section data-tab="reviews">
+  <div class="card"><h2>💬 Reviews / feedback <span id="reviews-count" style="background:#e02424;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px" hidden>0</span></h2>
+    <p class="sub">Rating, issue / idea / opinion from the end of the main page. Reply on WhatsApp, mark status, delete spam.</p>
+    <div id="reviews-list"><p class="sub">Loading…</p></div></div>
 </section>
 <section data-tab="settings">
   <div class="card"><h2>⚙️ Site settings</h2>
@@ -345,6 +351,26 @@ async function loadList(){
   document.querySelectorAll("[data-sponsored-reject]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-reject",+b.dataset.sponsoredReject,"Reject this Sponsored application?"));
   document.querySelectorAll("[data-sponsored-extend]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-extend",+b.dataset.sponsoredExtend,"Extend this ad at the top?"));
   document.querySelectorAll("[data-sponsored-remove]").forEach(b=>b.onclick=()=>sponsoredAct("sponsored-remove",+b.dataset.sponsoredRemove,"Remove this ad from the top now?"));
+  const revs=j.reviews||[],newRevs=j.newReviews||0;
+  $("tab-reviews-badge").hidden=!newRevs;$("tab-reviews-badge").textContent=newRevs;
+  $("reviews-count").hidden=!newRevs;$("reviews-count").textContent=newRevs;
+  const catIcon={issue:"⚠️ Issue",idea:"💡 Idea",opinion:"💬 Opinion"};
+  $("reviews-list").innerHTML=revs.length?revs.map(r=>`<div class="row" style="align-items:flex-start"><div>
+    <b>${r.rating?"⭐".repeat(r.rating):"☆"} ${catIcon[r.category]||esc(r.category)}</b>
+    <small>${esc(r.message)}</small>
+    <small>${esc(r.name||"Anonymous")}${r.is_premium?" ⭐ Premium":""} · ${esc(r.phone||"no number")} · ${esc(r.city||"")} · ${String(r.created_at||"").slice(0,16)} · status: <b>${esc(r.status)}</b></small></div>
+    <span style="display:flex;flex-direction:column;gap:6px">
+    ${r.phone?`<a class="small" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${String(r.phone).replace("+","")}?text=${encodeURIComponent("Hello, TheBetCeo 📲 here — thank you for your review 💬")}">Reply WhatsApp 💬</a>`:""}
+    <select data-review-status="${r.id}" aria-label="Review status">
+      ${["new","read","replied","done"].map(x=>`<option value="${x}"${r.status===x?" selected":""}>${x}</option>`).join("")}
+    </select>
+    <button class="small ghost" data-review-delete="${r.id}">Delete 🗑️</button></span></div>`).join("")
+    :'<p class="sub">No reviews yet 💬</p>';
+  document.querySelectorAll("[data-review-status]").forEach(sel=>sel.onchange=async()=>{
+    await api({action:"review-status",id:+sel.dataset.reviewStatus,status:sel.value});loadList();});
+  document.querySelectorAll("[data-review-delete]").forEach(b=>b.onclick=async()=>{
+    if(!confirm("Delete this review?"))return;
+    await api({action:"review-delete",id:+b.dataset.reviewDelete});loadList();});
   const sec=j.security||{bans:[],events:[]};
   $("security-list").innerHTML=sec.bans.length?sec.bans.map(b=>
     `<div class="row"><div><b>🚫 ${b.kind==="admin"?"Admin PIN":"Activation key"} ban</b><small>Locked until ${String(b.locked_until).slice(0,16)} UTC</small></div>
@@ -366,7 +392,7 @@ async function loadList(){
     await api({action:"deactivate",phone:b.dataset.remove});loadList();
   });
 }
-function showPanel(){$("login-card").hidden=true;$("panel").hidden=false;document.body.classList.add("unlocked");const h=(location.hash||"").slice(1);if(["overview","approvals","sponsored","members","settings","security"].includes(h))goTab(h);loadList().catch(e=>{msg(e.message);});loadAnalytics().catch(e=>{$("rev-note").textContent="Analytics failed: "+e.message;});}
+function showPanel(){$("login-card").hidden=true;$("panel").hidden=false;document.body.classList.add("unlocked");const h=(location.hash||"").slice(1);if(["overview","approvals","sponsored","members","reviews","settings","security"].includes(h))goTab(h);loadList().catch(e=>{msg(e.message);});loadAnalytics().catch(e=>{$("rev-note").textContent="Analytics failed: "+e.message;});}
 // Owner phone must itself be subscribed (and tagged owner) or broadcasts
 // and security alerts never reach Diana. Auto-subscribe when permission is
 // already granted; otherwise show the button to tap (permission needs a tap).

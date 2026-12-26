@@ -11,6 +11,7 @@ import {ensureSponsoredTables,sponsoredSettings,sweepExpired} from "./sponsored.
 import {getSettings,saveSettings} from "./settings.js";
 import {notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
 import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
+import {ensureReviewTables} from "./reviews.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -139,7 +140,7 @@ export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
   let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
   try{
-    await ensureTables(env.DB);await ensureAdmin(env.DB);await ensureTaskTables(env.DB);await ensureSponsoredTables(env.DB);
+    await ensureTables(env.DB);await ensureAdmin(env.DB);await ensureTaskTables(env.DB);await ensureSponsoredTables(env.DB);await ensureReviewTables(env.DB);
     if(body.action==="setup"){
       if(!env.SEND_SECRET||request.headers.get("x-send-secret")!==env.SEND_SECRET)return json({error:"unauthorized"},401);
       const code=String(body.newCode||"");
@@ -250,9 +251,15 @@ export async function onRequest({request,env}){
          FROM sponsored_ads a LEFT JOIN contacts c ON c.phone=a.phone
          WHERE a.status='live' ORDER BY a.ends_at ASC`).all()).results;
       const sponsoredCfg=await sponsoredSettings(env.DB);
+      const reviews=(await env.DB.prepare(
+        `SELECT r.id,r.rating,r.category,r.message,r.name,r.phone,r.status,r.created_at,c.city,
+           EXISTS(SELECT 1 FROM premium p WHERE p.phone=r.phone) AS is_premium
+         FROM reviews r LEFT JOIN contacts c ON c.phone=r.phone
+         ORDER BY (r.status='new') DESC, r.id DESC LIMIT 200`).all()).results;
+      const newReviews=reviews.filter(r=>r.status==="new").length;
       const security=await securityOverview(env.DB);
-      return json({premium:results,pending,taskQueue,sponsoredQueue,sponsoredLive,sponsoredCfg,
-        pendingCount:pending.length+taskQueue.length+sponsoredQueue.length,unusedCodes:codes?.n??0,totalContacts:contacts?.n??0,security});
+      return json({premium:results,pending,taskQueue,sponsoredQueue,sponsoredLive,sponsoredCfg,reviews,newReviews,
+        pendingCount:pending.length+taskQueue.length+sponsoredQueue.length+newReviews,unusedCodes:codes?.n??0,totalContacts:contacts?.n??0,security});
     }
     if(body.action==="activate"||body.action==="deactivate"){
       const phone=normalizePhone(body.phone);
@@ -436,6 +443,16 @@ export async function onRequest({request,env}){
       const pushSent=await notifyUserEvent(env,ad.phone,
         `Sponsored ⭐ removed\nYour ad \u201c${ad.business}\u201d has left the top of the page. Message TheBetCeo on WhatsApp if this is a mistake.`,"/#sponsored");
       return json({ok:true,id:ad.id,status:"removed",pushSent});
+    }
+    if(body.action==="review-status"){
+      const status=["new","read","replied","done"].includes(body.status)?body.status:null;
+      if(!status)return json({error:"bad status"},400);
+      await env.DB.prepare("UPDATE reviews SET status=? WHERE id=?").bind(status,+body.id||0).run();
+      return json({ok:true,id:+body.id,status});
+    }
+    if(body.action==="review-delete"){
+      await env.DB.prepare("DELETE FROM reviews WHERE id=?").bind(+body.id||0).run();
+      return json({ok:true,id:+body.id});
     }
     if(body.action==="lift-ban"){
       await liftBan(env.DB,String(body.kind||""),String(body.keyHash||""));

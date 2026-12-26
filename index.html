@@ -696,6 +696,70 @@ footer{padding:26px 5vw 38px}
     </div>
   </section>
 
+  <section id="review">
+    <div class="stack"><div class="card">
+      <div class="kicker">REVIEW / FEEDBACK 💬</div>
+      <h2>Tell TheBetCeo</h2>
+      <p class="copy">Issue, idea or your opinion — TheBetCeo reads every one and replies on WhatsApp.</p>
+      <label>Your rating</label>
+      <div id="review-stars" role="radiogroup" aria-label="Rating" style="display:flex;gap:6px;font-size:30px">
+        <button type="button" data-star="1" aria-label="1 star" style="background:none;border:0;cursor:pointer;padding:2px">☆</button>
+        <button type="button" data-star="2" aria-label="2 stars" style="background:none;border:0;cursor:pointer;padding:2px">☆</button>
+        <button type="button" data-star="3" aria-label="3 stars" style="background:none;border:0;cursor:pointer;padding:2px">☆</button>
+        <button type="button" data-star="4" aria-label="4 stars" style="background:none;border:0;cursor:pointer;padding:2px">☆</button>
+        <button type="button" data-star="5" aria-label="5 stars" style="background:none;border:0;cursor:pointer;padding:2px">☆</button>
+      </div>
+      <label for="review-category">Category</label>
+      <select id="review-category">
+        <option value="opinion">💬 Opinion / review</option>
+        <option value="issue">⚠️ Issue / problem</option>
+        <option value="idea">💡 Idea</option>
+      </select>
+      <label for="review-message">Message</label>
+      <textarea id="review-message" rows="4" maxlength="1000" placeholder="Write it here…"></textarea>
+      <label for="review-name">Your name</label>
+      <input id="review-name" type="text" autocomplete="name" placeholder="TheBetCeo">
+      <label for="review-phone">WhatsApp number</label>
+      <input id="review-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07069260719">
+      <button type="button" class="btn" id="review-send" style="margin-top:12px">Send review 💬</button>
+      <p class="helper" id="review-status"></p>
+    </div></div>
+  </section>
+<script>
+(function(){
+  var rating=0;
+  var stars=[].slice.call(document.querySelectorAll("#review-stars [data-star]"));
+  function paint(){stars.forEach(function(b){var on=+b.dataset.star<=rating;
+    b.textContent=on?"⭐":"☆";b.style.opacity=on?"1":".55";});}
+  stars.forEach(function(b){b.addEventListener("click",function(){rating=+b.dataset.star;paint();});});
+  paint();
+  // Name/phone auto from this device
+  try{
+    var ph=localStorage.getItem("bitplug-my-phone")||"";
+    if(ph&&!document.getElementById("review-phone").value)document.getElementById("review-phone").value=ph;
+    var nm=localStorage.getItem("bitplug-my-name")||"";
+    if(nm&&!document.getElementById("review-name").value)document.getElementById("review-name").value=nm;
+  }catch(e){}
+  document.getElementById("review-send").addEventListener("click",async function(){
+    var st=document.getElementById("review-status");
+    var msg=document.getElementById("review-message").value.trim();
+    if(msg.length<3){st.textContent="Write a short message first.";return;}
+    this.disabled=true;st.textContent="Sending… ⏳";
+    try{
+      var r=await fetch("/api/reviews",{method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({rating:rating,category:document.getElementById("review-category").value,
+          message:msg,name:document.getElementById("review-name").value.trim(),
+          phone:document.getElementById("review-phone").value.trim()})});
+      var j=await r.json().catch(function(){return{};});
+      if(r.ok){st.textContent="Thank you 🙏 TheBetCeo has received it ✅";
+        document.getElementById("review-message").value="";rating=0;paint();}
+      else st.textContent=j.error||"Failed, try again.";
+    }catch(e){st.textContent="Failed — check connection and try again.";}
+    this.disabled=false;
+  });
+})();
+</script>
+
   <footer>
     <div class="logo" style="color:var(--deep)">TheBetCeo 📲</div>
     <p class="privacy">The more people save, the more status views everybody gets 🔥 SHARE THE LINK!</p>
