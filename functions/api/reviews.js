@@ -10,7 +10,13 @@ import {rateLimited} from "./security.js";
 import {notifyOwner} from "./notify.js";
 import {hasOwnershipProof} from "./sponsored.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
-export async function ensureReviewTables(db){
+const ensureReviewTablesCache=new WeakMap();
+export function ensureReviewTables(db){
+  if(!ensureReviewTablesCache.has(db))
+    ensureReviewTablesCache.set(db,ensureReviewTablesOnce(db).catch(e=>{ensureReviewTablesCache.delete(db);throw e;}));
+  return ensureReviewTablesCache.get(db);
+}
+async function ensureReviewTablesOnce(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS reviews (
     id INTEGER PRIMARY KEY AUTOINCREMENT, rating INTEGER, category TEXT NOT NULL DEFAULT 'opinion',
     message TEXT NOT NULL, name TEXT, phone TEXT,

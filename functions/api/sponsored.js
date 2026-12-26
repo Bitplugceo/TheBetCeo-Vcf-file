@@ -14,7 +14,13 @@ import {getSettings} from "./settings.js";
 import {storedBytes,validateImageBytes} from "./profile-photo.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_AD_IMAGE=600*1024;
-export async function ensureSponsoredTables(db){
+const ensureSponsoredTablesCache=new WeakMap();
+export function ensureSponsoredTables(db){
+  if(!ensureSponsoredTablesCache.has(db))
+    ensureSponsoredTablesCache.set(db,ensureSponsoredTablesOnce(db).catch(e=>{ensureSponsoredTablesCache.delete(db);throw e;}));
+  return ensureSponsoredTablesCache.get(db);
+}
+async function ensureSponsoredTablesOnce(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS sponsored_ads (
     id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL,
     business TEXT NOT NULL, ad_text TEXT NOT NULL,

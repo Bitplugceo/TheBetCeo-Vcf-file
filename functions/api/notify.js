@@ -11,7 +11,13 @@ export const NOTIFY_TITLE="TheBetCeo 📲";
 const sqlTime=d=>d.toISOString().slice(0,19).replace("T"," ");
 const MAX_ATTEMPTS=6;
 const backoffMs=attempts=>Math.min(2*3600e3,60e3*Math.pow(4,Math.max(0,attempts-1))); // 1m,4m,16m,64m,2h
-export async function ensureNotifyTables(db){
+const ensureNotifyTablesCache=new WeakMap();
+export function ensureNotifyTables(db){
+  if(!ensureNotifyTablesCache.has(db))
+    ensureNotifyTablesCache.set(db,ensureNotifyTablesOnce(db).catch(e=>{ensureNotifyTablesCache.delete(db);throw e;}));
+  return ensureNotifyTablesCache.get(db);
+}
+async function ensureNotifyTablesOnce(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS notify_events (
     event_key TEXT PRIMARY KEY, audience TEXT NOT NULL, title TEXT, body TEXT,
     url TEXT, sent INTEGER NOT NULL DEFAULT 0,

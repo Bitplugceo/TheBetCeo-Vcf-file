@@ -24,7 +24,13 @@ const EXT_MIME={mp4:"video/mp4",mov:"video/quicktime",webm:"video/webm",m4v:"vid
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function sha(s){return hex(await crypto.subtle.digest("SHA-256",enc.encode(s)));}
-export async function ensureTaskTables(db){
+const ensureTaskTablesCache=new WeakMap();
+export function ensureTaskTables(db){
+  if(!ensureTaskTablesCache.has(db))
+    ensureTaskTablesCache.set(db,ensureTaskTablesOnce(db).catch(e=>{ensureTaskTablesCache.delete(db);throw e;}));
+  return ensureTaskTablesCache.get(db);
+}
+async function ensureTaskTablesOnce(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS task_submissions (
     id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, kind TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending', mime TEXT, size INTEGER,

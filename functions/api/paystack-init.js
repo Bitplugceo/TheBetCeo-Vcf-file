@@ -21,7 +21,13 @@ export const PAYSTACK_FETCH_TIMEOUT_MS=10000;
 const MAX_JSON_BYTES=8192;
 
 // ---- Shared Paystack ledger schema (additive only, safe on live D1) ----
-export async function ensurePaystackTables(db){
+const ensurePaystackTablesCache=new WeakMap();
+export function ensurePaystackTables(db){
+  if(!ensurePaystackTablesCache.has(db))
+    ensurePaystackTablesCache.set(db,ensurePaystackTablesOnce(db).catch(e=>{ensurePaystackTablesCache.delete(db);throw e;}));
+  return ensurePaystackTablesCache.get(db);
+}
+async function ensurePaystackTablesOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS paystack_inits (reference TEXT PRIMARY KEY, phone TEXT NOT NULL, purpose TEXT NOT NULL, ad_id INTEGER, amount_kobo INTEGER NOT NULL, claim_hash TEXT, claimed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   // status: active | superseded (82) | fulfilled (85) | refunded (85)
   try{await db.prepare("ALTER TABLE paystack_inits ADD COLUMN status TEXT NOT NULL DEFAULT 'active'").run();}catch(e){}
