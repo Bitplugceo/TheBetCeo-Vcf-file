@@ -25,6 +25,8 @@ async function apply(phone,business="Ada Fashion",text="Quality clothes, DM to o
 // defaults ₦2000 / 7 days / 5 slots, empty top
 let r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 let j=await r.json();assert.deepEqual(j.settings,{priceNgn:2000,days:7,maxSlots:5,showExample:true});assert.equal(j.example.example,true);
+assert.equal(j.examples.length,5);assert.ok(j.examples.every(a=>a.example===true));
+assert.equal(new Set(j.examples.map(a=>a.business)).size,5); // 5 varied businesses
 assert.equal(j.ads.length,0);assert.equal(j.slotsLeft,5);
 // unregistered number cannot apply
 r=await apply("08031234567");assert.equal(r.status,403);
@@ -65,7 +67,8 @@ j=await r.json();assert.equal(j.status,"live");assert.ok(j.endsAt);
 r=await sponsored({request:new Request("https://x/api/sponsored?phone=08031234567"),env});
 j=await r.json();assert.equal(j.ads.length,1);assert.equal(j.ads[0].business,"Ada Fashion");
 assert.match(j.ads[0].whatsapp,/^https:\/\/wa\.me\/2348031234567\?text=/);
-assert.equal(j.ads[0].hasImage,true);assert.equal(j.example,null); // EXAMPLE disappears when a real ad is liveassert.equal(j.mine.status,"live");assert.equal(j.slotsLeft,0);
+assert.equal(j.ads[0].hasImage,true);assert.equal(j.example,null);assert.deepEqual(j.examples,[]); // EXAMPLES replaced when a real ad is live
+assert.equal(j.mine.status,"live");assert.equal(j.slotsLeft,0);
 r=await sponsored({request:new Request("https://x/api/sponsored?image="+adId),env});
 assert.equal(r.status,200);assert.equal(r.headers.get("content-type"),"image/jpeg");
 // second advertiser: slots full (max 1) -> approve blocked, reject works
@@ -94,18 +97,23 @@ assert.equal((await r.json()).status,"removed");
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 assert.equal((await r.json()).ads.length,0);
 // page: sponsored section is before hero (very top), label + WhatsApp + apply form
-// EXAMPLE ad: shows with no real ad live, admin can remove/restore it
+// 5 EXAMPLE ads: show with no real ad live, admin can remove/restore them
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
-j=await r.json();assert.equal(j.ads.length,0);assert.equal(j.example.example,true);
-assert.match(j.example.business,/TheBetCeo/);assert.match(j.example.whatsapp,/wa\.me/);
+j=await r.json();assert.equal(j.ads.length,0);assert.equal(j.examples.length,5);
+assert.match(j.examples[0].business,/TheBetCeo/);assert.ok(j.examples.every(a=>/wa\.me/.test(a.whatsapp)));
 r=await admin({request:req({action:"sponsored-example",show:false},{"x-admin-token":token}),env});
 assert.equal((await r.json()).showExample,false);
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
-assert.equal((await r.json()).example,null);
+j=await r.json();assert.equal(j.example,null);assert.deepEqual(j.examples,[]);
 r=await admin({request:req({action:"sponsored-example",show:true},{"x-admin-token":token}),env});
 assert.equal((await r.json()).showExample,true);
+r=await sponsored({request:new Request("https://x/api/sponsored"),env});
+assert.equal((await r.json()).examples.length,5);
 const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 assert.match(html,/SPONSORED · EXAMPLE/);
+assert.match(html,/overflow-x:auto;scroll-snap-type:x mandatory/); // compact swipe strip, no tall stack
+assert.match(html,/flex:0 0 min\(72vw,262px\)/);
+assert.match(html,/Swipe sideways to see all 5/);
 assert.ok(html.indexOf('id="sponsored"')<html.indexOf('class="hero"'),"sponsored must be above hero");
 assert.match(html,/SPONSORED/);assert.match(html,/Chat on WhatsApp/);
 assert.match(html,/sponsored-apply/);assert.match(html,/6112434689/);

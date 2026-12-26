@@ -91,13 +91,29 @@ export async function onRequest({request,env}){
         if(row)mine={id:row.id,status:row.status,paid:!!row.paid,business:row.business,
           priceNgn:row.price_ngn,days:row.days,endsAt:row.ends_at,appliedAt:row.created_at};
       }
-      // EXAMPLE ad: shows only while no real ad is live; admin can remove it.
-      const example=settings.showExample&&ads.length===0?{example:true,business:"TheBetCeo 📲",
-        text:"This is how your business will look at the very top ⭐ Everybody who opens this page sees you first — tap Chat on WhatsApp and they add you and buy.",
-        name:"TheBetCeo ✅",city:"Nigeria",
-        image:"https://thebetceo-basketball.pages.dev/apple-touch-icon.png",
-        whatsapp:"https://wa.me/2347069260719?text="+encodeURIComponent("Hello TheBetCeo, I want my business at the top like the EXAMPLE Sponsored ad ⭐")}:null;
-      return json({ads,example,settings,slotsLeft:Math.max(0,settings.maxSlots-ads.length),mine});
+      // EXAMPLE ads: 5 varied examples show only while no real ad is live;
+      // the first real ad replaces all of them. Admin can remove them.
+      const exampleWa=biz=>"https://wa.me/2347069260719?text="+
+        encodeURIComponent("Hello TheBetCeo, I want my business at the top like the EXAMPLE Sponsored ad ⭐ ("+biz+")");
+      const examples=settings.showExample&&ads.length===0?[
+        {example:true,business:"TheBetCeo 📲",emoji:"📲",color:"linear-gradient(135deg,#06231f,#0a7a5c)",
+         text:"This is how your business will look at the very top ⭐ Everybody who opens this page sees you first.",
+         name:"TheBetCeo ✅",city:"Nigeria",
+         image:"https://thebetceo-basketball.pages.dev/apple-touch-icon.png",whatsapp:exampleWa("TheBetCeo")},
+        {example:true,business:"Ada Fashion Store",emoji:"👗",color:"linear-gradient(135deg,#7c2d12,#db2777)",
+         text:"Quality clothes & shoes 👠 New arrivals every week — Lagos delivery, pay on delivery.",
+         name:"Ada ✅",city:"Lagos",whatsapp:exampleWa("Ada Fashion Store")},
+        {example:true,business:"Tunde Phones",emoji:"📱",color:"linear-gradient(135deg,#1e3a8a,#0891b2)",
+         text:"UK-used iPhones & Samsung 📱 Tested, warranty included. Swap deals available.",
+         name:"Tunde",city:"Abuja",whatsapp:exampleWa("Tunde Phones")},
+        {example:true,business:"Glow by Bisi",emoji:"💄",color:"linear-gradient(135deg,#581c87,#c026d3)",
+         text:"Hair, wigs & makeup 💄 Home service available. Book your slot today ✨",
+         name:"Bisi ✅",city:"Ibadan",whatsapp:exampleWa("Glow by Bisi")},
+        {example:true,business:"Mama Nkechi Kitchen",emoji:"🍲",color:"linear-gradient(135deg,#7f1d1d,#ea580c)",
+         text:"Hot party jollof & small chops 🍲 Events and daily orders — taste the difference!",
+         name:"Nkechi",city:"Port Harcourt",whatsapp:exampleWa("Mama Nkechi Kitchen")},
+      ]:[];
+      return json({ads,example:examples[0]||null,examples,settings,slotsLeft:Math.max(0,settings.maxSlots-ads.length),mine});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     const ct=request.headers.get("content-type")||"";

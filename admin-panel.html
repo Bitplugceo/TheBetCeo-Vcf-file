@@ -63,8 +63,8 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
       <div><label for="sponsored-slots">Max slots</label><input id="sponsored-slots" type="number" min="1" max="50"></div>
     </div>
     <button id="sponsored-settings-save" class="gold">Save Sponsored price / days / slots</button>
-    <div class="row" style="margin-top:12px"><div><b>⭐ EXAMPLE ad (TheBetCeo)</b><small id="sponsored-example-state">Shows at the top until a real ad goes live.</small></div>
-    <button class="small ghost" id="sponsored-example-toggle">Remove EXAMPLE</button></div>
+    <div class="row" style="margin-top:12px"><div><b>⭐ 5 EXAMPLE ads</b><small id="sponsored-example-state">Show at the top until a real ad goes live.</small></div>
+    <button class="small ghost" id="sponsored-example-toggle">Remove EXAMPLES</button></div>
     <h2 style="margin-top:18px">⏳ Waiting for approval</h2>
     <div id="sponsored-queue"><p class="sub">Loading…</p></div>
     <h2 style="margin-top:18px">⭐ Live at the top</h2>
@@ -188,7 +188,7 @@ async function loadList(){
   $("sponsored-count").hidden=!sq.length;$("sponsored-count").textContent=sq.length;
   const exOn=cfg.showExample!==false;
   $("sponsored-example-state").textContent=exOn?(sl.length?"Hidden now — a real ad is live. It returns if the top empties.":"Showing at the top until a real ad goes live."):"Removed — not showing.";
-  $("sponsored-example-toggle").textContent=exOn?"Remove EXAMPLE":"Show EXAMPLE again";
+  $("sponsored-example-toggle").textContent=exOn?"Remove EXAMPLES":"Show EXAMPLES again";
   $("sponsored-example-toggle").onclick=async()=>{try{await api({action:"sponsored-example",show:!exOn});loadList();}catch(e){alert(e.message);}};
   const adRow=(a,buttons)=>`<div class="row" style="align-items:flex-start"><div>
     ${a.has_image?`<img alt="" style="width:100%;max-width:320px;border-radius:12px;margin-bottom:8px" data-sponsored-img="${a.id}">`:""}
