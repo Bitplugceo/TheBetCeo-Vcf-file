@@ -23,7 +23,8 @@ async function setCode(db,code){code=String(code).trim().toUpperCase();
   await db.prepare("INSERT INTO admin_auth (id,salt,hash) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET salt=excluded.salt,hash=excluded.hash").bind(salt,hash).run();
 }
 async function checkCode(env,code){code=String(code).trim().toUpperCase();
-  if(env.ADMIN_CODE)return timingSafe(code,String(env.ADMIN_CODE).trim().toUpperCase());
+  const secret=env.ADMIN_KEY||env.ADMIN_CODE; // Cloudflare Pages secret, server-only, like engine PIN
+  if(secret)return timingSafe(code,String(secret).trim().toUpperCase());
   const row=await env.DB.prepare("SELECT salt,hash FROM admin_auth WHERE id=1").first();
   if(!row)return false;
   return timingSafe(await sha(row.salt+":"+code),row.hash);
@@ -118,7 +119,7 @@ export async function onRequest({request,env}){
       return json({code},201);
     }
     if(body.action==="change-code"){
-      if(env.ADMIN_CODE)return json({error:"Admin PIN is set in Cloudflare secret ADMIN_CODE. Change it there (Pages > Settings > Variables and secrets), then redeploy."},400);
+      if(env.ADMIN_KEY||env.ADMIN_CODE)return json({error:"Admin PIN is set in Cloudflare secret ADMIN_KEY. Change it there (Pages > Settings > Variables and secrets), then redeploy."},400);
       const code=String(body.newCode||"");
       if(code.length<6)return json({error:"code must be at least 6 characters"},400);
       await setCode(env.DB,code);
