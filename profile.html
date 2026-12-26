@@ -120,16 +120,10 @@ img,video{max-width:100%}
       <input id="profile-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07069260719">
       <button type="button" class="btn" id="profile-check">Show my profile 👤</button>
     </div>
-    <button type="button" class="btn ghost" id="profile-hide" hidden>Hide my number</button>
-    <p class="note" id="hide-status" hidden></p>
     <button type="button" class="photo-btn" id="change-account" hidden>Change account</button>
     <a class="btn ghost" id="task-link" href="/#premium" hidden>Premium ⭐ / Earn free by task 🎁</a>
     <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
     <div class="settings" id="settings">
-      <h2>🔔 Notifications</h2>
-      <p class="note" id="notify-drop-note">New contacts Mon, Wed &amp; Fri 8pm, new Sponsored businesses and free ad slots — even when the app is closed. The installed app asks once on first open; after your Allow tap they stay on by themselves.</p>
-      <button type="button" class="btn ghost" id="notify-toggle" aria-pressed="false">🔔 Turn notifications ON</button>
-      <p class="note" id="notify-status"></p>
       <div id="gender-settings" hidden>
       <div id="gender-prompt" class="gender-prompt">⚠️ Please add your gender below — so Male / Female downloads work perfectly.</div>
       <label for="settings-gender">Your gender</label>
@@ -245,9 +239,8 @@ img,video{max-width:100%}
     }catch(e){}
     var gwrap=$("gender-settings");if(gwrap)gwrap.hidden=!(signedIn&&!genderSaved&&!viewOnly);
     var st=$("profile-status");
-    var hb=$("profile-hide");if(hb){hb.hidden=!j.premium||viewOnly;hb.textContent=(j.profile&&j.profile.hidden)?"Show my number again":"Hide my number";hb.dataset.hidden=(j.profile&&j.profile.hidden)?"1":"0";}
     $("share-box").hidden=!j.premium||viewOnly;document.body.classList.toggle("share-fixed",!!j.premium&&!viewOnly);
-    // Earn/Premium entry follows the SERVER result only (hide/show, never
+    // Earn/Premium entry follows the SERVER result only (show/hide, never
     // remove): a stale local flag must not hide it from a free/revoked user.
     var tl=$("task-link");if(tl)tl.hidden=!!j.premium||viewOnly;document.documentElement.classList.toggle("verified-member",!!j.premium&&!viewOnly);
     if(j.premium){
@@ -266,30 +259,11 @@ img,video{max-width:100%}
     else{$("proof-code").hidden=true;$("proof-code-value").textContent="";}
   }
 
-  // Notifications are ON-only (Diana): no off option anywhere. The button
-  // turns them ON, shows the ON status, and re-subscribes/refreshes on tap.
-  // Any old off flag from before this rule is cleared so auto-on resumes.
+  // LOCKED (Diana): NO notification toggle/button anywhere on profile or
+  // main, and NO hide-number option anywhere. Silent subscribe/refresh
+  // only when permission already granted (auto prompt lives on main).
   var NOTIFY_PROMPTED_KEY="tbc-notify-prompted-once";
   try{localStorage.removeItem("tbc-notifications-off");}catch(e){}
-  function updateNotifyToggle(on){
-    var btn=$("notify-toggle");if(!btn)return;
-    var perm=("Notification" in window)?Notification.permission:"unsupported";
-    var isOn=!!on&&perm==="granted";
-    btn.setAttribute("aria-pressed",isOn?"true":"false");
-    btn.textContent=isOn?"🔔 Notifications: ON ✅"
-      :perm==="denied"?"🔔 Notifications blocked — tap for help"
-      :"🔔 Turn notifications ON";
-    return isOn;
-  }
-  async function refreshNotifyStatus(){
-    try{
-      if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)
-         ||Notification.permission!=="granted"){updateNotifyToggle(false);return;}
-      var reg=await navigator.serviceWorker.getRegistration();
-      var sub=reg?await reg.pushManager.getSubscription():null;
-      updateNotifyToggle(!!sub);
-    }catch(e){updateNotifyToggle(false);}
-  }
   async function subscribePushProfile(ph){
     var reg=await navigator.serviceWorker.register("sw.js");
     await navigator.serviceWorker.ready;
@@ -307,51 +281,18 @@ img,video{max-width:100%}
     var r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
     if(!r.ok)throw new Error("server "+r.status);
     try{localStorage.setItem(NOTIFY_PROMPTED_KEY,"1");}catch(e){}
-    updateNotifyToggle(true);
     return reg;
   }
   async function tagPush(ph){
     if(ph&&ph!==ownPhone())return; // never tag a viewed/shared number
     try{
       if(!("serviceWorker" in navigator)||!("PushManager" in window))return;
-      if(!("Notification" in window)||Notification.permission!=="granted"){updateNotifyToggle(false);return;}
+      if(!("Notification" in window)||Notification.permission!=="granted"){return;}
       await subscribePushProfile(ph); // auto subscribe/refresh, no prompt
-    }catch(e){updateNotifyToggle(false);}
+    }catch(e){}
   }
-  var notifyBusy=false;
-  $("notify-toggle").addEventListener("click",async function(){
-    if(notifyBusy)return; // one tap = one subscribe (round2-40)
-    notifyBusy=true;
-    var btn=$("notify-toggle"),st=$("notify-status");
-    btn.disabled=true;
-    try{
-      if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
-        st.textContent="This browser cannot show notifications. Open the installed TheBetCeo 📲 app and turn them on there.";
-        return;
-      }
-      var perm=Notification.permission;
-      if(perm!=="granted")perm=await Notification.requestPermission();
-      try{localStorage.setItem(NOTIFY_PROMPTED_KEY,"1");}catch(e){}
-      if(perm!=="granted"){
-        updateNotifyToggle(false);
-        st.textContent=perm==="denied"
-          ?"Notifications are blocked for this app. iPhone: Settings → Notifications → TheBetCeo 📲 → Allow. Android: Settings → Apps → TheBetCeo 📲 → Notifications → Allow. Then tap above."
-          :"Notifications not allowed yet. Tap above and choose Allow — that one tap is required by your phone.";
-        return;
-      }
-      // Already ON taps land here too: re-subscribe/refresh, stay ON.
-      var reg=await subscribePushProfile(ownPhone()||"");
-      st.textContent="Notifications ON ✅ New contacts, Sponsored ads and free slots will reach you.";
-      try{await reg.showNotification("TheBetCeo 📲",{body:"Notifications are ON ✅",icon:"/api/icon?size=192",tag:"notify-on-"+Date.now()});}catch(e){}
-    }catch(e){
-      st.textContent="Push setup failed ("+String(e&&e.message||e)+"). Close and reopen the app — it will subscribe by itself.";
-    }finally{
-      notifyBusy=false;btn.disabled=false;
-      refreshNotifyStatus(); // label always matches the real subscription
-    }
-  });
-  updateNotifyToggle(false);
-  tagPush(ownPhone()||"");
+  
+  tagPush(ownPhone()||""); // silent subscribe if already granted
   function clearAccountDom(){
     // Switching accounts clears EVERY trace of the previous account.
     $("avatar").textContent="👤";
@@ -364,7 +305,6 @@ img,video{max-width:100%}
     st.textContent="Use the same WhatsApp number you registered / paid / uploaded proof with.";
     $("proof-code").hidden=true;$("proof-code-value").textContent="";
     $("share-box").hidden=true;document.body.classList.remove("share-fixed");
-    var hb0=$("profile-hide");if(hb0)hb0.hidden=true;
     $("task-link").hidden=true;document.documentElement.classList.remove("verified-member");
     var gw=$("gender-settings");if(gw)gw.hidden=true;
     $("settings-gender").value="";$("gender-status").textContent="";
@@ -452,27 +392,6 @@ img,video{max-width:100%}
     load(ph,true);
   });
 
-  // Hide/Show lives on Profile only (Diana removed it from main page).
-  $("profile-hide").addEventListener("click",async function(){
-    var btn=$("profile-hide"),ph=currentPhone;if(!ph||viewOnly||btn.disabled)return;
-    var hide=btn.dataset.hidden!=="1",ag=accountGen;
-    btn.disabled=true;var hs=$("hide-status");hs.hidden=false;hs.textContent=hide?"Hiding…":"Showing…";
-    try{
-      var body={phone:ph,action:hide?"hide":"show"};
-      try{var pc=localStorage.getItem("tbc-proof-code-"+ph);if(pc)body.proofCode=pc;
-        var cl=localStorage.getItem("tbc-task-claim-"+ph);if(cl)body.claim=cl;
-        var pt=localStorage.getItem("tbc-photo-token-"+ph);if(pt)body.photoToken=pt;
-        var dv=localStorage.getItem("tbc-device-id");if(dv)body.deviceId=dv;}catch(e){}
-      var r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
-      var j=await r.json().catch(function(){return{};});
-      if(ag!==accountGen||ph!==currentPhone)return;
-      if(!r.ok)throw new Error(j.message||j.error||"Could not change it. Try again.");
-      btn.dataset.hidden=j.hidden?"1":"0";
-      btn.textContent=j.hidden?"Show my number again":"Hide my number";
-      hs.textContent=j.hidden?"Your number is hidden from downloads.":"Your number shows in downloads again.";
-    }catch(e){if(ag===accountGen)hs.textContent=e.message||"Connection problem — try again.";}
-    finally{if(ag===accountGen)btn.disabled=false;}
-  });
   $("change-account").addEventListener("click",function(){
     loadGen++;queuedLoad=null;accountGen++;
     viewOnly=false;currentPhone="";changeMode=true;phoneDirty=false;

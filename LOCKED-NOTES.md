@@ -1,11 +1,14 @@
-# LOCKED DESIGN CHOICE — Hide my number + notifications ON-only (Diana, 2026-12-26)
-Hide my number section is REMOVED from the main page. Hide/Show lives on
-the Profile page only (Premium members, ownership proof required).
-Notifications have NO off option anywhere in the UI: no turn-OFF button,
-no unsubscribe toggle. The button turns them ON, shows ON status, and
-re-subscribes on tap; old off flags are cleared/ignored and granted
-users auto re-subscribe. Ask-once prompt preserved. Do not re-add an
-OFF option or a main-page Hide section without Diana's order.
+# LOCKED DESIGN CHOICE — NO hide-number, NO notification toggles (Diana, 2026-12-26)
+Hide my number / Show my number options are REMOVED EVERYWHERE — main
+page AND profile. No hide-number button, section, handler or wording
+may return on either page. Notification toggle/buttons are REMOVED
+EVERYWHERE — main page AND profile: no Turn ON button, no ON-status
+button, no OFF option, no unsubscribe toggle. Notifications work only
+by (1) the one-time auto prompt on first open of the installed app
+(Allow / Maybe later, never again), and (2) silent subscribe/refresh
+when permission is already granted. Do not re-add any of these
+controls without Diana's explicit order. This supersedes the earlier
+"profile keeps Hide/Show + ON-only button" rule.
 
 # LOCKED NOTES — VCF audit round 2 fixes (2026-12-26)
 All 154 round-2 issues fixed (issue 30: cropped Android guide removed to

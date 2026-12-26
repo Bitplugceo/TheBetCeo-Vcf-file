@@ -675,7 +675,6 @@ footer{padding:26px 5vw 38px}
       <div class="kicker">REMINDERS</div>
       <h2>Never miss new contacts</h2>
         <div class="warnbox" id="new-banner" role="status"></div>
-        <div class="actions"><button type="button" class="btn ghost" id="notify-btn" aria-pressed="false">🔔 Turn ON notifications</button></div>
         <p class="privacy" id="notify-note">Installed app asks once on first open. Tap Allow on your phone and notifications turn on by themselves — new contacts Mon, Wed &amp; Fri 8pm, new Sponsored ads and free slots. Notifications stay on so you never miss a drop.</p>
     </div></div>
   </section>
@@ -845,8 +844,8 @@ footer{padding:26px 5vw 38px}
     <div class="setup-sheet">
       <div class="setup-top"><div class="kicker">THEBETCEO 📲 SETUP</div><button type="button" class="setup-x" id="setup-close" aria-label="Close setup">×</button></div>
       <div class="setup-progress" aria-hidden="true"><span id="setup-bar"></span></div>
-      <p class="helper" id="setup-count">Step 1 of 5</p>
-      <div class="setup-dots" id="setup-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="helper" id="setup-count">Step 1 of 4</p>
+      <div class="setup-dots" id="setup-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="setup-icon" id="setup-icon">👤</div>
       <h3 id="setup-title">Save your contact</h3>
       <p class="setup-copy" id="setup-copy"></p>
@@ -1595,24 +1594,12 @@ footer{padding:26px 5vw 38px}
       }catch(e){}
     };
     // ---------- notifications: auto-on for the installed app ----------
-    // Diana rule: installed app asks ONCE on first open, never again once
+    // LOCKED (Diana): NO notification toggle/button anywhere on main or
+    // profile. Installed app asks ONCE on first open, never again once
     // on/subscribed (or after Maybe later). Browsers require the user's own
-    // Allow tap — that cannot be bypassed. If permission is already granted,
-    // subscribe/refresh silently on every open. Diana: there is NO
-    // notification OFF option on the main page — the button only turns
-    // notifications ON, or shows ON status and re-subscribes when tapped.
-    // Any old off key was cleared above and is ignored.
+    // Allow tap on that one prompt — that cannot be bypassed. If permission
+    // is already granted, subscribe/refresh silently on every open.
     const NOTIFY_PROMPTED_KEY="tbc-notify-prompted-once";
-    function updateNotifyToggle(on){
-      const btn=$("notify-btn"); if(!btn)return;
-      const perm=("Notification" in window)?Notification.permission:"unsupported";
-      const isOn=!!on&&perm==="granted";
-      btn.setAttribute("aria-pressed",isOn?"true":"false");
-      btn.textContent=isOn?"🔔 Notifications: ON ✅"
-        :perm==="denied"?"🔔 Notifications blocked — tap for help"
-        :"🔔 Turn ON notifications";
-      return isOn;
-    }
     async function subscribePush(showConfirm){
       if(!("PushManager" in window)) throw new Error("push not supported in this browser");
       const reg=await swReady(8000);
@@ -1624,23 +1611,20 @@ footer{padding:26px 5vw 38px}
       const r=await (globalThis.__tbcFetch||fetch)("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...sub.toJSON(),phone:myPhone()||undefined,refresh:true,...proofFields(myPhone())})});
       if(!r.ok) throw new Error("server "+r.status);
       store.set(NOTIFY_PROMPTED_KEY,"1"); // on/subscribed: never prompt again
-      updateNotifyToggle(true);
       if(showConfirm){ try{ await reg.showNotification("TheBetCeo 📲",{body:"Notifications are ON ✅ New contacts, new Sponsored ads and free slots will reach you 🔥",icon:"/api/icon?size=192",tag:"notify-on-"+Date.now()}); }catch(e){} }
       return true;
     }
     async function enableNotify(){
       const note=$("notify-note");
       if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
-        note.textContent="This browser cannot show notifications. Add TheBetCeo 📲 to your Home Screen, open the app, and notifications will ask once there.";
-        updateNotifyToggle(false); return false;
+        note.textContent="This browser cannot show notifications. Add TheBetCeo 📲 to your Home Screen, open the app, and notifications will ask once there."; return false;
       }
       try{localStorage.removeItem("tbc-notifications-off");}catch(e){}
       try{
         const reg=await navigator.serviceWorker.register("sw.js");
         if(reg.periodicSync){ try{ await reg.periodicSync.register("new-contacts",{minInterval:12*60*60*1000}); }catch(e){} }
       }catch(e){
-        updateNotifyToggle(false);
-        note.textContent="Notifications could not start on this browser ("+String(e&&e.message||e)+"). Add TheBetCeo 📲 to your Home Screen, open the app, and tap the button above there.";
+        note.textContent="Notifications could not start on this browser ("+String(e&&e.message||e)+"). Add TheBetCeo 📲 to your Home Screen, open the app — it will ask once there.";
         return false;
       }
       let perm=Notification.permission;
@@ -1648,10 +1632,9 @@ footer{padding:26px 5vw 38px}
       store.set("bitplug-notify",perm);
       if(perm!=="granted"){
         store.set(NOTIFY_PROMPTED_KEY,"1"); // asked once — never auto-ask again
-        updateNotifyToggle(false);
         note.textContent=perm==="denied"
-          ?"Notifications are blocked for this app. iPhone: Settings → Notifications → TheBetCeo 📲 → Allow. Android: Settings → Apps → TheBetCeo 📲 → Notifications → Allow. Then tap the button above."
-          :"Notifications not allowed yet. Tap the button above and choose Allow — that one tap is required by your phone.";
+          ?"Notifications are blocked for this app. iPhone: Settings → Notifications → TheBetCeo 📲 → Allow. Android: Settings → Apps → TheBetCeo 📲 → Notifications → Allow. Then close and reopen the app."
+          :"Notifications not allowed yet. Choose Allow on the one-time prompt — that one tap is required by your phone.";
         return false;
       }
       try{
@@ -1660,29 +1643,14 @@ footer{padding:26px 5vw 38px}
         checkNewContacts(true);
         return true;
       }catch(e){
-        updateNotifyToggle(false);
         note.textContent="Permission allowed, but push setup failed ("+String(e&&e.message||e)+"). Close and reopen the app — it will subscribe by itself.";
         return false;
       }
     }
-    // Diana: no OFF option. Already ON -> tap only re-subscribes/refreshes
-    // silently and keeps showing ON status. Otherwise tap turns ON.
-    $("notify-btn").addEventListener("click",async()=>{
-      const btn=$("notify-btn"); if(btn.disabled) return; btn.disabled=true;
-      try{
-        if("Notification" in window&&Notification.permission==="granted"&&"serviceWorker" in navigator&&"PushManager" in window){
-          try{ await subscribePush(false);
-            $("notify-note").textContent="Notifications ON ✅ New contacts "+window.__tbcDropShort()+", new Sponsored businesses and free slots — even when the app is closed.";
-            return; }catch(e){ /* fall through to full enable */ }
-        }
-        await enableNotify();
-      }finally{ btn.disabled=false; }
-    });
     function hideNotifyPrompt(){ const s=$("notify-prompt"); if(s)s.classList.remove("show"); }
     $("notify-prompt-later").addEventListener("click",()=>{
       store.set(NOTIFY_PROMPTED_KEY,"1"); // once only — never auto-ask again
       hideNotifyPrompt();
-      updateNotifyToggle(false);
     });
     let notifyPromptFailed=false;
     $("notify-prompt-allow").addEventListener("click",async()=>{
@@ -1697,7 +1665,7 @@ footer{padding:26px 5vw 38px}
           notifyPromptFailed=true;
           store.set(NOTIFY_PROMPTED_KEY,"1");
           const n=$("notify-prompt-note");
-          if(n)n.innerHTML="Notifications were not allowed. You can turn them on anytime in <b>Reminders</b> below — we will not ask again.";
+          if(n)n.innerHTML="Notifications were not allowed. We will not ask again.";
           btn.textContent="Close";
         }
       }finally{ btn.disabled=false; }
@@ -1710,7 +1678,7 @@ footer{padding:26px 5vw 38px}
       try{
         if(!installStandalone())return; // website: install sheet first, no notify prompt
         if(store.get(NOTIFY_PROMPTED_KEY)==="1")return; // once only
-        if(store.get("bitplug-notify")){ store.set(NOTIFY_PROMPTED_KEY,"1"); return; } // already asked before (setup/old button)
+        if(store.get("bitplug-notify")){ store.set(NOTIFY_PROMPTED_KEY,"1"); return; } // already asked before
         if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
         if(Notification.permission==="granted"){ store.set(NOTIFY_PROMPTED_KEY,"1"); return; } // on: never prompt
         const busy=["setup-wizard","overlay","filebox","viewer","install-sheet","iphone-install"]
@@ -1737,14 +1705,13 @@ footer{padding:26px 5vw 38px}
       // Home Screen app creates a new subscription; stale ones swallow pushes.
       try{
         try{localStorage.removeItem("tbc-notifications-off");}catch(e){}
-        if(!("PushManager" in window)||!("Notification" in window)){ updateNotifyToggle(false); return; }
-        if(Notification.permission!=="granted"){ updateNotifyToggle(false); return; }
+        if(!("PushManager" in window)||!("Notification" in window)){ return; }
+        if(Notification.permission!=="granted"){ return; }
         await subscribePush(false);
         const note=$("notify-note");
         if(note)note.textContent="Notifications ON ✅ New contacts "+window.__tbcDropShort()+", new Sponsored businesses and free slots — even when the app is closed.";
-      }catch(e){ updateNotifyToggle(false); }
+      }catch(e){ }
     }).catch(()=>{}); }
-    updateNotifyToggle(false);
     { const t=setTimeout(()=>maybeAutoNotifyPrompt(0),1200); if(t&&t.unref)t.unref(); }
     let reminderChecked=false;
     function maybeReminderCheck(){ if(reminderChecked||!isReminderTime())return; reminderChecked=true;
@@ -1759,33 +1726,32 @@ footer{padding:26px 5vw 38px}
       { icon:"👤", title:"Save your contact", copy:"First, save your name, WhatsApp number and state. If you don't save yours, nobody can save you back.", action:"Go to Your contact", go:"add" },
       { icon:"⬇️", title:"Download contacts", copy:"Download New contacts — everything you missed since your last download, not just today.", action:"Go to Download", go:"download" },
       { icon:"📱", title:"Save them to your phone", copy:"Downloading alone does nothing. Follow the real picture guide for your phone and save everybody to Contacts.", action:"Open picture guide", go:"save-guide", guide:true },
-      { icon:"🔔", title:"Turn on reminders", copy:"Get reminded Monday, Wednesday and Friday at 8pm Nigeria time when new contacts are waiting.", action:"Notify me Mon, Wed & Fri 8pm", notify:true },
       { icon:"📣", title:"Follow the WhatsApp Channel", copy:"The channel announces new drops and shows what to do. Contacts stay here on the site.", action:"Follow WhatsApp Channel", channel:true }
     ];
-    let setupStep = Math.min(4, Math.max(0, Number(store.get("bitplug-setup-step") || 0) || 0));
+    let setupStep = Math.min(SETUP_STEPS.length-1, Math.max(0, Number(store.get("bitplug-setup-step") || 0) || 0));
     function setupDone(){ return store.get("bitplug-setup-done") === "1"; }
     function setupSuppressed(){ return !!window.__tbcOwner || setupDone() || store.get("bitplug-registered") === "1"; } // typed number alone never suppresses (Issue 17)
     window.__markSetupDone = markSetupDone; function markSetupDone(){ store.set("bitplug-setup-done","1"); try{localStorage.removeItem("bitplug-setup-step");localStorage.removeItem("bitplug-setup-pending");}catch(e){} hideSetupUI(); }
     function hideSetupUI(){ $("setup-wizard").classList.remove("show"); $("setup-resume").classList.remove("show"); const b=$("setup-start-btn"); if(b&&setupSuppressed())b.hidden=true; }
     function renderSetup(){
       const st = SETUP_STEPS[setupStep];
-      $("setup-count").textContent = "Step " + (setupStep + 1) + " of 5";
-      $("setup-bar").style.width = ((setupStep + 1) * 20) + "%";
+      $("setup-count").textContent = "Step " + (setupStep + 1) + " of " + SETUP_STEPS.length;
+      $("setup-bar").style.width = ((setupStep + 1) * 100 / SETUP_STEPS.length) + "%";
       $("setup-icon").textContent = st.icon;
       $("setup-title").textContent = st.title;
       $("setup-copy").textContent = st.copy.replace("Monday, Wednesday and Friday at 8pm", window.__tbcDropLong());
       $("setup-action").textContent = st.action.replace("Mon, Wed & Fri 8pm", window.__tbcDropShort());
       $("setup-action").hidden = !!st.channel;
       $("setup-channel").hidden = !st.channel;
-      $("setup-next").textContent = setupStep === 4 ? "Finish setup ✅" : "Next";
-      $("setup-skip").textContent = setupStep === 4 ? "Skip & finish" : "Skip";
+      $("setup-next").textContent = setupStep === SETUP_STEPS.length-1 ? "Finish setup ✅" : "Next";
+      $("setup-skip").textContent = setupStep === SETUP_STEPS.length-1 ? "Skip & finish" : "Skip";
       document.querySelectorAll("#setup-dots i").forEach((d,i)=>d.classList.toggle("on", i <= setupStep));
       store.set("bitplug-setup-step", String(setupStep));
-      $("setup-resume").textContent = "Continue setup · " + (setupStep + 1) + "/5";
+      $("setup-resume").textContent = "Continue setup · " + (setupStep + 1) + "/" + SETUP_STEPS.length;
     }
     function openSetup(step){
       if (setupSuppressed()) { hideSetupUI(); return; }
-      if (typeof step === "number") setupStep = Math.min(4, Math.max(0, step));
+      if (typeof step === "number") setupStep = Math.min(SETUP_STEPS.length-1, Math.max(0, step));
       renderSetup();
       $("setup-resume").classList.remove("show");
       $("setup-wizard").classList.add("show");
@@ -1799,7 +1765,7 @@ footer{padding:26px 5vw 38px}
       notice("Setup complete ✅", "You are ready. Come back "+window.__tbcDropShort()+" for NEW contacts 😎", "New people join every day 🤝");
     }
     function advanceSetup(){
-      if (setupStep >= 4) { finishSetup(); return; }
+      if (setupStep >= SETUP_STEPS.length-1) { finishSetup(); return; }
       setupStep++; renderSetup();
     }
     $("setup-next").addEventListener("click", advanceSetup);
@@ -1810,8 +1776,7 @@ footer{padding:26px 5vw 38px}
     if (setupStartBtn) { if (setupSuppressed()) setupStartBtn.hidden = true; setupStartBtn.addEventListener("click", () => openSetup(0)); }
     $("setup-action").addEventListener("click", async () => {
       const st = SETUP_STEPS[setupStep];
-      if (st.notify) { await enableNotify(); advanceSetup(); return; }
-      if (st.guide) { setOS(/Android/i.test(navigator.userAgent) ? "android" : "iphone"); const d=$("save-details"); if(d) d.open=true; }
+        if (st.guide) { setOS(/Android/i.test(navigator.userAgent) ? "android" : "iphone"); const d=$("save-details"); if(d) d.open=true; }
       closeSetup(true);
       const t = $(st.go); if (t) t.scrollIntoView({ behavior:"smooth" });
     });
@@ -1967,8 +1932,8 @@ footer{padding:26px 5vw 38px}
       if(myPhone()) phoneEl.value=myPhone();
       const setStatus=(t)=>{status.textContent=t;};
       // Verified members: hide ALL selling sections (activate/code/Paystack/
-      // OPay/task). Show only Premium active + profile + share. (Hide/show
-      // my number lives on the profile page only — Diana removed it here.)
+      // OPay/task). Show only Premium active + profile + share.
+      // LOCKED: no hide-number option anywhere (main or profile).
       let removedNodes=null, keepOrigins=null, navOrigin=null;
       function applyPremiumView(verified){
         verified=!!verified||!!window.__tbcOwner; // LOCKED design: owner app is verified, selling sections gone forever

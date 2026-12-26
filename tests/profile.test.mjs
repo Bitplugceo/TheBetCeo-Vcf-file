@@ -237,8 +237,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ✅");
   card.appendChild(keep);card.appendChild(selling);
   const nav=doc.getElementById("nav-premium");
   doc.body.appendChild(nav);
-  // Diana order: Hide my number is removed from MAIN (profile keeps
-  // it) — no hide control may exist on index at all.
+  // Diana LOCKED: Hide my number removed EVERYWHERE (main + profile).
   assert.strictEqual(doc.getElementById("premium-hide"),null,
     "no premium-hide element on main");
   assert.doesNotMatch(html,/Hide my number|Show my number again/,

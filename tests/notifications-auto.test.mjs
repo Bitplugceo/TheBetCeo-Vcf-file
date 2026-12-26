@@ -1,10 +1,10 @@
 // Round-2 issue 137: the real notification prompt/toggle code is
 // EXECUTED in the strict fake DOM for standalone/browser,
-// prompted/unprompted, granted/denied/default, Allow/Later and both
-// ON buttons — sheet visibility, storage writes and subscribe calls
-// asserted exactly. Diana orders: NO notification OFF option anywhere
-// in the UI (buttons only turn ON / show ON / re-subscribe), and
-// Hide my number removed from MAIN while profile keeps it.
+// prompted/unprompted, granted/denied/default, Allow/Later — sheet
+// visibility, storage writes and subscribe calls asserted exactly.
+// Diana LOCKED order: NO notification toggle/button anywhere (main or
+// profile), NO hide-number option anywhere; only the once-only auto
+// prompt + silent subscribe when already granted.
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import {readPage,makeDocument,makeStorage,flush} from "./helpers.test.mjs";
@@ -26,13 +26,15 @@ for(const [name,html] of [["index",index],["profile",profile],
 for(const [name,html] of [["index",index],["profile",profile]])
   assert.doesNotMatch(html,/\/api\/subscribe"[^}]*method:"DELETE"/,
     name+": no subscription DELETE (OFF) call");
-// ---- Diana order: Hide my number off MAIN, kept on profile ----
-assert.doesNotMatch(index,/premium-hide|Hide my number|Show my number again/,
-  "main page has no hide-number control or wording");
-assert.match(profile,/Hide my number/,
-  "profile keeps the Hide my number control");
-assert.match(profile,/<button[^>]*id="[^"]*hide[^"]*"[^>]*>[^<]*Hide my number/,
-  "profile hide control is a real button");
+// ---- Diana LOCKED: no hide-number, no notify toggle ANYWHERE ----
+for(const [name,html] of [["index",index],["profile",profile]]){
+  assert.doesNotMatch(html,/premium-hide|profile-hide|Hide my number|Show my number again/,
+    name+": no hide-number control or wording anywhere");
+  assert.doesNotMatch(html,/id="notify-btn"|id="notify-toggle"|updateNotifyToggle/,
+    name+": no notification toggle/button anywhere");
+  assert.doesNotMatch(html,/Turn ON notifications|Turn notifications ON|Notifications: ON/,
+    name+": no notification toggle wording");
+}
 
 // ---- Extract the real main-page notification code ----
 function indexNotifySlice(html){
@@ -98,7 +100,7 @@ function runIndexNotify({standalone=true,permission="default",
     "navigator","Notification","localStorage","swReady","myPhone",
     "proofFields","checkNewContacts","fetch","setTimeout","clearTimeout",
     "document",
-    code+"\nreturn {maybeAutoNotifyPrompt,enableNotify,updateNotifyToggle};")(
+    code+"\nreturn {maybeAutoNotifyPrompt,enableNotify};")(
     id=>doc.getElementById(id),store,()=>standalone,window,navigator,
     Notification,storage,async()=>reg,()=>"+2348031234567",
     ()=>({proofCode:"TBC-PROOF"}),()=>{},
@@ -111,8 +113,7 @@ function runIndexNotify({standalone=true,permission="default",
       calls.timers.push({fn,ms});return t;},
     clearTimeout,doc);
   return {doc,storage,storeData,calls,api,Notification,
-    sheet:()=>doc.getElementById("notify-prompt"),
-    btn:()=>doc.getElementById("notify-btn")};
+    sheet:()=>doc.getElementById("notify-prompt")};
 }
 
 // Prompt sheet + buttons exist with exact labels.
@@ -121,8 +122,8 @@ function runIndexNotify({standalone=true,permission="default",
   assert.ok(doc.getElementById("notify-prompt"),"prompt sheet exists");
   assert.match(index,/id="notify-prompt-allow"[^>]*>/);
   assert.ok(doc.getElementById("notify-prompt-later"),"Later button exists");
-  assert.strictEqual(doc.getElementById("notify-btn").textContent.trim(),
-    "🔔 Turn ON notifications","main button starts as turn-ON only");
+  assert.strictEqual(doc.getElementById("notify-btn"),null,
+    "no notification toggle button on main");
 }
 // 1. Standalone, unprompted, default permission: prompt shows once.
 {
@@ -171,8 +172,6 @@ function runIndexNotify({standalone=true,permission="default",
   const body=JSON.parse(r.calls.fetch[0].body);
   assert.strictEqual(body.endpoint,"https://push.example/new");
   assert.strictEqual(body.phone,"+2348031234567");
-  assert.strictEqual(r.btn().textContent,"🔔 Notifications: ON ✅");
-  assert.strictEqual(r.btn().getAttribute("aria-pressed"),"true");
   assert.strictEqual(r.calls.requestPermission,0,
     "auto-subscribe never re-asks permission");
 }
@@ -185,7 +184,7 @@ function runIndexNotify({standalone=true,permission="default",
   assert.ok(r.calls.timers.some(t=>t.ms===3000),
     "busy prompt schedules a 3s retry");
 }
-// 7. Later: hides, marks prompted, button stays turn-ON.
+// 7. Later: hides, marks prompted, never returns.
 {
   const r=runIndexNotify({});
   r.api.maybeAutoNotifyPrompt(0);
@@ -195,12 +194,10 @@ function runIndexNotify({standalone=true,permission="default",
   assert.strictEqual(r.storeData["tbc-notify-prompted-once"],"1",
     "Later marks prompted once-only");
   assert.strictEqual(r.calls.fetch.length,0,"Later subscribes nothing");
-  assert.strictEqual(r.btn().textContent,"🔔 Turn ON notifications");
-  r.api.maybeAutoNotifyPrompt(0);
   assert.strictEqual(r.sheet().classList.contains("show"),false,
     "prompt never returns after Later");
 }
-// 8. Allow -> granted: subscribes, hides, ON status, confirmation.
+// 8. Allow -> granted: subscribes, hides, confirmation.
 {
   const r=runIndexNotify({requestResult:"granted"});
   r.api.maybeAutoNotifyPrompt(0);
@@ -214,7 +211,6 @@ function runIndexNotify({standalone=true,permission="default",
     "prompt hides after Allow succeeds");
   assert.strictEqual(r.storeData["tbc-notify-prompted-once"],"1");
   assert.strictEqual(r.storeData["bitplug-notify"],"granted");
-  assert.strictEqual(r.btn().textContent,"🔔 Notifications: ON ✅");
   assert.strictEqual(r.calls.showNotification.length,1,
     "confirmation notification shown");
 }
@@ -236,34 +232,8 @@ function runIndexNotify({standalone=true,permission="default",
     "Close hides the prompt");
   assert.strictEqual(r.calls.requestPermission,1,
     "Close does not re-ask permission");
-  assert.strictEqual(r.btn().textContent,
-    "🔔 Notifications blocked — tap for help");
 }
-// 10. Main button tap while ON: re-subscribes, stays ON, never OFF.
-{
-  const r=runIndexNotify({permission:"granted",subscribed:true});
-  await flush();
-  const fetchesBefore=r.calls.fetch.length;
-  await r.btn().click();await flush();
-  assert.strictEqual(r.btn().textContent,"🔔 Notifications: ON ✅",
-    "tapping while ON keeps ON status (no OFF option)");
-  assert.strictEqual(r.calls.unsubscribe,0,
-    "tapping while ON never unsubscribes");
-  assert.ok(r.calls.fetch.slice(fetchesBefore)
-    .every(c=>c.method==="POST"&&c.url==="/api/subscribe"),
-    "tapping while ON only refreshes the subscription");
-  assert.strictEqual(r.btn().disabled,false,"button re-enabled");
-}
-// 11. Main button tap from default: turns ON.
-{
-  const r=runIndexNotify({requestResult:"granted"});
-  await flush();
-  await r.btn().click();await flush();
-  assert.strictEqual(r.calls.requestPermission,1);
-  assert.strictEqual(r.calls.subscribe,1);
-  assert.strictEqual(r.btn().textContent,"🔔 Notifications: ON ✅");
-}
-// 12. Old OFF key from before Diana's rule is cleared and ignored:
+// 10. Old OFF key from before Diana's rule is cleared and ignored:
 // granted users auto-subscribe again.
 {
   const r=runIndexNotify({permission:"granted",
@@ -273,9 +243,8 @@ function runIndexNotify({standalone=true,permission="default",
     "old off key cleared on open");
   assert.strictEqual(r.calls.subscribe,1,
     "old OFF no longer blocks auto-subscribe");
-  assert.strictEqual(r.btn().textContent,"🔔 Notifications: ON ✅");
 }
-// 13. Mutation self-checks (the audit's proofs): show->remove must
+// 11. Mutation self-checks (the audit's proofs): show->remove must
 // be caught by scenario 1, and a syntax error must not parse.
 {
   const mutated=indexNotifySlice(index)
@@ -293,15 +262,14 @@ function runIndexNotify({standalone=true,permission="default",
   new vm.Script(indexNotifySlice(index)); // real slice parses
 }
 
-// ---- Profile ON button executed (no OFF there either) ----
+// ---- Profile: NO toggle button; silent subscribe only ----
 function profileNotifySlice(html){
   const start=html.indexOf('var NOTIFY_PROMPTED_KEY=');
   const end=html.indexOf("function clearAccountDom",start);
   assert.ok(start>0&&end>start,"profile notify slice found");
   return html.slice(start,end);
 }
-function runProfileNotify({permission="default",requestResult=null,
-    subscribed=false,seed={}}={}){
+function runProfileNotify({permission="default",subscribed=false,seed={}}={}){
   const doc=makeDocument(profile);
   const storage=makeStorage(seed);
   const calls={fetch:[],subscribe:0,unsubscribe:0,requestPermission:0};
@@ -323,10 +291,7 @@ function runProfileNotify({permission="default",requestResult=null,
       }},
     showNotification:async()=>{}};
   const Notification={permission,
-    requestPermission:async()=>{
-      calls.requestPermission++;
-      Notification.permission=requestResult??permission;
-      return Notification.permission;}};
+    requestPermission:async()=>{calls.requestPermission++;return permission;}};
   const window={PushManager:function(){},Notification};
   const navigator={serviceWorker:{
     register:async()=>reg,getRegistration:async()=>reg,
@@ -341,47 +306,31 @@ function runProfileNotify({permission="default",requestResult=null,
         {status:200,headers:{"content-type":"application/json"}});
     },
     ()=>"+2348031234567",p=>p,doc);
-  return {doc,storage,calls,
-    btn:()=>doc.getElementById("notify-toggle")};
+  return {doc,storage,calls};
 }
 {
   const doc=makeDocument(profile);
-  assert.strictEqual(doc.getElementById("notify-toggle").textContent.trim(),
-    "🔔 Turn notifications ON","profile button starts as turn-ON only");
+  assert.strictEqual(doc.getElementById("notify-toggle"),null,
+    "no notification toggle button on profile");
+  assert.strictEqual(doc.getElementById("profile-hide"),null,
+    "no hide-number button on profile");
 }
 {
-  // Granted + subscribed: ON status on load; tap re-subscribes, no OFF.
-  const r=runProfileNotify({permission:"granted",subscribed:true});
+  // Granted: silent subscribe/refresh on profile open, no prompt/button.
+  const r=runProfileNotify({permission:"granted"});
   await flush();
-  assert.strictEqual(r.btn().textContent,"🔔 Notifications: ON ✅",
-    "profile shows ON when subscribed");
-  const before=r.calls.fetch.length;
-  await r.btn().click();await flush();
-  assert.strictEqual(r.btn().textContent,"🔔 Notifications: ON ✅",
-    "profile tap while ON stays ON");
-  assert.strictEqual(r.calls.unsubscribe,0,
-    "profile tap while ON never unsubscribes");
-  assert.ok(r.calls.fetch.slice(before)
-    .every(c=>c.method==="POST"&&c.url==="/api/subscribe"),
-    "profile tap while ON only refreshes");
-}
-{
-  // Default: tap turns ON.
-  const r=runProfileNotify({requestResult:"granted"});
-  await flush();
-  await r.btn().click();await flush();
-  assert.strictEqual(r.calls.requestPermission,1);
-  assert.strictEqual(r.calls.subscribe,1);
-  assert.strictEqual(r.btn().textContent,"🔔 Notifications: ON ✅");
+  assert.strictEqual(r.calls.subscribe,1,"profile silently subscribes when granted");
+  assert.strictEqual(r.calls.requestPermission,0,"profile never asks permission");
+  assert.deepStrictEqual(r.calls.fetch.map(c=>[c.method,c.url]),
+    [["POST","/api/subscribe"]]);
   assert.strictEqual(r.storage.data["tbc-notify-prompted-once"],"1");
 }
 {
-  // Denied: blocked help, nothing subscribed, no OFF state.
-  const r=runProfileNotify({requestResult:"denied"});
+  // Not granted: profile does nothing (auto prompt lives on main, once).
+  const r=runProfileNotify({permission:"default"});
   await flush();
-  await r.btn().click();await flush();
   assert.strictEqual(r.calls.subscribe,0);
-  assert.strictEqual(r.btn().textContent,
-    "🔔 Notifications blocked — tap for help");
+  assert.strictEqual(r.calls.fetch.length,0);
+  assert.strictEqual(r.calls.requestPermission,0);
 }
 console.log("notifications-auto.test.mjs OK");
