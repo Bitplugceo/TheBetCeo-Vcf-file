@@ -311,10 +311,10 @@ export async function onRequest({request,env}){
     // owner notification fails.
     try{await notifyOwner(env,{key:`task-new:${id}`,
       body:"New earn-by-task proof 🎬\nWatch it in Admin and approve or reject.",url:"/owner"});}catch(e){}
-    const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
-    const resp=json({ok:true,status:"pending",claim,deviceToken,
+    // No device token here: a pending claim for a typed number must
+    // never mint a credential that can read that number's private
+    // picture. Approval exchange (GET, approved claim) issues it.
+    return json({ok:true,status:"pending",claim,deviceToken:null,
       message:"Proof received ⏳ TheBetCeo will review it. If approved, Premium ⭐ + verified ✅ badge start automatically — come back here and tap Check my task."},201);
-    if(deviceToken)resp.headers.set("set-cookie",deviceCookie(deviceToken));
-    return resp;
   }catch(e){return json({error:"server error"},500);}
 }

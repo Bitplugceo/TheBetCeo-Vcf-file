@@ -7,12 +7,17 @@
 // silently (localStorage + cookie); only its SHA-256 hash is kept in D1.
 // Knowing a number alone never mints a token for an existing account.
 import {sha256} from "./security.js";
-export async function ensureDeviceTokens(db){
-  await db.prepare(`CREATE TABLE IF NOT EXISTS device_tokens (
-    token_hash TEXT PRIMARY KEY, phone TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    last_seen_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
-  await db.prepare("CREATE INDEX IF NOT EXISTS idx_device_tokens_phone ON device_tokens(phone)").run();
+const deviceEnsured=new WeakMap();
+export function ensureDeviceTokens(db){
+  if(!deviceEnsured.has(db))
+    deviceEnsured.set(db,(async()=>{
+      await db.prepare(`CREATE TABLE IF NOT EXISTS device_tokens (
+        token_hash TEXT PRIMARY KEY, phone TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        last_seen_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
+      await db.prepare("CREATE INDEX IF NOT EXISTS idx_device_tokens_phone ON device_tokens(phone)").run();
+    })().catch(e=>{deviceEnsured.delete(db);throw e;}));
+  return deviceEnsured.get(db);
 }
 export async function issueDeviceToken(db,phone){
   if(!phone)return null;

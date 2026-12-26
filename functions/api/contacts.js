@@ -55,7 +55,14 @@ export function dropTimes(now=new Date()){
   return {last,next};
 }
 const sqlTime=d=>d.toISOString().slice(0,19).replace("T"," ");
-export async function ensureTables(db){
+const tablesEnsured=new WeakMap();
+export function ensureTables(db){
+  if(!tablesEnsured.has(db))
+    tablesEnsured.set(db,ensureTablesOnce(db).catch(e=>{
+      tablesEnsured.delete(db);throw e;}));
+  return tablesEnsured.get(db);
+}
+async function ensureTablesOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL UNIQUE, city TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_contacts_city ON contacts(city)").run();
   try{await db.prepare("ALTER TABLE contacts ADD COLUMN gender TEXT").run();}catch(e){}
@@ -171,15 +178,20 @@ export async function onRequest(ctx){
       const action=url.searchParams.get("action")||"count";
       // Issue 57: count/by-state are rate-limited too (generous 120/hr/IP),
       // checked before the aggregate/settings queries they used to amplify.
-      if(action==="count"||action==="by-state"){
-        if(await rateLimited(env,request,"contacts-count",120,3600))
-          return json({error:"too many requests from this connection, try again later",retryAfter:3600},429,{"retry-after":"3600"});
-      }
       const state=url.searchParams.get("state")||"all";
       if(state!=="all"&&!STATES.includes(state)) return json({error:"bad state"},400);
       const phone=normalizePhone(url.searchParams.get("phone")||"");
-      const premium=await isPremium(env.DB,phone);
-      const siteSettings=await getSettings(env.DB);const {last,next}=dropTimesFrom(siteSettings);
+      // Parallel: rate limit, premium flag and settings are independent
+      // D1 reads — sequential awaits made contacts take seconds to load.
+      const [limited,premium,siteSettings]=await Promise.all([
+        (action==="count"||action==="by-state")
+          ?rateLimited(env,request,"contacts-count",120,3600)
+          :Promise.resolve(false),
+        isPremium(env.DB,phone),
+        getSettings(env.DB)]);
+      if(limited)
+        return json({error:"too many requests from this connection, try again later",retryAfter:3600},429,{"retry-after":"3600"});
+      const {last,next}=dropTimesFrom(siteSettings);
       const LAUNCH=new Date("2026-12-26T08:15:00Z"); const cutoff=premium?null:sqlTime(last>LAUNCH?last:LAUNCH);
       const meta={premium,nextDrop:next.toISOString(),lastDrop:last.toISOString(),waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance}};
       const gender=(url.searchParams.get("gender")||"all").toLowerCase();

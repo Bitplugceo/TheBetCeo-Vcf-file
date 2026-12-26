@@ -92,19 +92,15 @@ export async function onRequest({request,env}){
         // Best-effort (Issue 86): queueing must not fail on notify.
         try{await notifyOwner(env,{key:`premium-request:${phone}:${new Date().toISOString().slice(0,10)}`,
           body:"New Premium ⭐ payment waiting ⏳\nCheck the proof and approve in Admin.",url:"/owner"});}catch(e){}
-        const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
-        const r=json({ok:true,pending:true,deviceToken});
-        if(deviceToken)r.headers.set("set-cookie",deviceCookie(deviceToken));
-        return r;
+        // No device token here: typing a number must never mint a
+        // credential that can read that number's private picture.
+        return json({ok:true,pending:true,deviceToken:null});
       }
       if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
       const contact=await env.DB.prepare("SELECT phone FROM contacts WHERE phone=?").bind(phone).first();
       if(!contact) return json({error:"register first",
         message:"Save your contact first, then send your Premium ⭐ payment proof."},404);
-      const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
-      const r=json({ok:true,pending:true,deviceToken}); // already queued (one pending row)
-      if(deviceToken)r.headers.set("set-cookie",deviceCookie(deviceToken));
-      return r;
+      return json({ok:true,pending:true,deviceToken:null}); // already queued
     }
     if(body.action==="hide"||body.action==="show"){
       if(!(await isPremium(env.DB,phone))) return json({error:"premium only"},403);

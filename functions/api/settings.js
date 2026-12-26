@@ -13,8 +13,12 @@ export const SETTING_DEFAULTS={
   maintenance:false,             // maintenance banner + blocks registration/premium/task/sponsored
 };
 const BOOLS=["registrationOpen","premiumSalesOpen","taskOpen","sponsoredOpen","maintenance"];
-export async function ensureSettings(db){
-  await db.prepare("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)").run();
+const settingsEnsured=new WeakMap();
+export function ensureSettings(db){
+  if(!settingsEnsured.has(db))
+    settingsEnsured.set(db,db.prepare("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)").run()
+      .catch(e=>{settingsEnsured.delete(db);throw e;}));
+  return settingsEnsured.get(db);
 }
 export async function getSettings(db){
   await ensureSettings(db);

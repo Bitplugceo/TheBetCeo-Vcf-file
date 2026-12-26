@@ -36,16 +36,31 @@ await env.DB.prepare("INSERT INTO premium_codes (code,used_by) VALUES (?,?)")
 r=await up("08031234567",new TextEncoder().encode("not a photo"),"image/jpeg",
   {"x-proof-code":PROOF});
 assert.strictEqual(r.status,415);
+// AUTOMATIC (Diana LOCKED): registered number uploads with NO proof,
+// NO Admin unlock — but unproven gets device token ONLY, never the
+// photo ownership token.
 r=await up("08031234567",jpegA);
-assert.strictEqual(r.status,403,"first upload without ownership proof refused");
-// AUTOMATIC (Diana): registration device token alone uploads — no proof prompt
+assert.strictEqual(r.status,201,"automatic first upload, no proof prompt");
+const unprovenJ=await r.json();
+assert.strictEqual(unprovenJ.token,null,"unproven upload never receives photo token");
+assert.match(unprovenJ.deviceToken,/^[0-9a-f]{64}$/,"device token returned silently");
+// Unregistered number still registers first.
+r=await up("08039999999",jpegA);
+assert.strictEqual(r.status,403,"unregistered number cannot upload");
+// Registration device token uploads proven — fresh photo token too.
 r=await up("08031234567",jpegA,"image/jpeg",{"x-device-token":regDevice});
-assert.strictEqual(r.status,201,"device token first upload automatic");
+assert.strictEqual(r.status,200,"device token change automatic");
 const autoJ=await r.json();
 assert.match(autoJ.deviceToken,/^[0-9a-f]{64}$/,"fresh device token returned silently");
-assert.match(autoJ.token,/^[0-9a-f]{48}$/,"fresh photo token returned silently");
-r=await up("08031234567",jpegA,"image/jpeg",{"x-device-token":"f".repeat(64)});
-assert.strictEqual(r.status,403,"wrong device token refused, no squatting");
+assert.match(autoJ.token,/^[0-9a-f]{48}$/,"proven upload returns photo token");
+// Wrong device token = unproven automatic change: previous picture
+// backed up, still no photo token handed out.
+r=await up("08031234567",jpegB,"image/jpeg",{"x-device-token":"f".repeat(64)});
+assert.strictEqual(r.status,200,"automatic change even without credential");
+assert.strictEqual((await r.json()).token,null,"wrong-token change gets no photo token");
+assert.ok(env.DB._db.prepare(
+  "SELECT phone FROM profile_photos_backup WHERE phone='+2348031234567'").get(),
+  "previous picture backed up before unproven change");
 // first upload with proof issues a strong private token (150)
 r=await up("08031234567",jpegA,"image/jpeg",{"x-proof-code":PROOF});
 assert.strictEqual(r.status,200);
@@ -61,7 +76,6 @@ assert.strictEqual(stored.token_hash,digest,"stored hash is sha256(token)");
 // private: no token / wrong token cannot read or change; bytes unchanged
 r=await readPhoto("08031234567");assert.strictEqual(r.status,401);
 r=await readPhoto("08031234567",{"x-photo-token":"wrong"});assert.strictEqual(r.status,401);
-r=await up("08031234567",jpegB);assert.strictEqual(r.status,403);
 // owner token reads EXACT bytes A
 r=await readPhoto("08031234567",{"x-photo-token":token});
 assert.strictEqual(r.status,200);assert.strictEqual(r.headers.get("content-type"),"image/jpeg");

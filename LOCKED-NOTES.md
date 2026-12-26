@@ -1,14 +1,19 @@
 # LOCKED DESIGN CHOICE — picture upload AUTOMATIC, no proof prompt (Diana, 2026-12-26)
-Profile picture add/change works automatically for owner and users.
-NEVER show a proof-code prompt (or display a proof code) for picture
-upload. Security is a server-issued 32-byte device token (SHA-256 hash
-only in D1 `device_tokens`), issued automatically at registration, task
-upload, code/Paystack activation, manual premium request, admin login
-(owner), or by exchanging an existing proof/claim/photo token on the
-profile/task check; stored silently in localStorage
-(`tbc-device-token-<phone>`) + HttpOnly cookie. Every proven picture
-upload returns fresh photo + device tokens stored silently. Knowing a
-number alone never mints a token for an existing account (no squatting).
+Profile picture add/change works automatically for owner and users —
+NO proof prompt, NO Admin unlock first, ever (Diana restated angrily
+2026-12-26 after owner upload failed 403: existing picture + no token
+in the owner-app partition). A REGISTERED number may always set its
+picture from its profile (number = identity, same model as Premium
+downloads). Safeguards that must stay: read is credential-only; an
+unproven change backs up the previous picture
+(`profile_photos_backup`), is rate-limited, push-alerts the number
+(+ Diana for owner number), and returns ONLY a device token — never
+the photo token (ownership proof for Sponsored/reviews/push-tagging).
+Device tokens (SHA-256 hash only in D1) issue at registration,
+code/Paystack activation, admin login, proven upload, or exchanging
+an existing proof/approved-claim/photo/device token. Typing a number
+into task upload or manual premium request must NEVER mint a device
+token (it could read that number's private picture).
 
 # LOCKED DESIGN CHOICE — NO hide-number, NO notification toggles (Diana, 2026-12-26)
 Hide my number / Show my number options are REMOVED EVERYWHERE — main
