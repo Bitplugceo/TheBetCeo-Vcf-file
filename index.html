@@ -408,6 +408,7 @@ html { scroll-behavior:smooth; }
       <label for="premium-phone">Your WhatsApp number</label>
       <input id="premium-phone" type="tel" inputmode="tel" placeholder="07069260719" autocomplete="tel">
       <label for="premium-code">Activation code (after payment)</label>
+      <p class="helper" style="color:#c0392b;font-weight:800">⚠️ Enter your correct code only. 2 wrong activation keys = banned for 24 hours. Do not guess keys.</p>
       <input id="premium-code" type="text" placeholder="TBC-XXXXXX" autocomplete="off">
       <div class="actions" style="display:grid;gap:10px">
         <button type="button" class="btn big" id="premium-activate">Activate Premium ⭐</button>
@@ -1350,10 +1351,10 @@ html { scroll-behavior:smooth; }
         if(!code){setStatus("Enter your activation code, or tap Pay / send proof on WhatsApp below.");return;}
         store.set("bitplug-my-phone",phone);
         try{
-          const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,code})});
+          const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,code,deviceId:(function(){try{let d=localStorage.getItem("tbc-device-id");if(!d){d=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("tbc-device-id",d);}return d;}catch(e){return "";}})()})});
           const j=await r.json().catch(()=>({}));
           if(r.ok&&j.premium){store.set("bitplug-premium","1");setStatus("Premium ⭐ activated! Download anytime, anyday — no waiting.");hideBtn.hidden=false;showCount();}
-          else setStatus(j.error==="code already used"?"That code was already used on another number. Message the owner on WhatsApp.":"Code not correct. Check it, or send proof of payment on WhatsApp.");
+          else setStatus(j.error||"Code not correct. Check it, or send proof of payment on WhatsApp.");
         }catch(e){setStatus("Could not activate. Check your connection and try again.");}
       });
       hideBtn.addEventListener("click",async()=>{
@@ -1567,7 +1568,7 @@ html { scroll-behavior:smooth; }
   var a=document.getElementById("header-owner"); if(!a) return;
   a.href="#admin"; a.textContent="⭐ Admin";
   var ov=document.getElementById("admin-overlay"),fr=document.getElementById("admin-frame");
-  a.addEventListener("click",function(e){e.preventDefault();fr.src="/admin-panel.html";ov.hidden=false;ov.style.display="flex";document.body.style.overflow="hidden";});
+  a.addEventListener("click",function(e){e.preventDefault();fr.src="/admin-panel.html"+(new URLSearchParams(location.search).get("unlock")?"?unlock="+encodeURIComponent(new URLSearchParams(location.search).get("unlock")):"");ov.hidden=false;ov.style.display="flex";document.body.style.overflow="hidden";});
   document.getElementById("admin-close").addEventListener("click",function(){ov.hidden=true;ov.style.display="none";fr.src="about:blank";document.body.style.overflow="";refresh();});
   var badge=document.createElement("span"); badge.className="admin-badge"; badge.hidden=true; a.appendChild(badge);
   function refresh(){fetch("/api/premium?pending=1").then(function(r){return r.json();}).then(function(j){

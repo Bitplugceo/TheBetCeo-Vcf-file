@@ -5,6 +5,7 @@
 // POST {phone,admin:true} + header x-send-secret=SEND_SECRET -> owner activates after manual proof
 // POST {action:"make-code"} + admin header -> {code} one-time activation code for Diana to give payer
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
+import {securityStatus,recordFail,clearFails} from "./security.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(!env.DB) return json({error:"database not bound yet"},503);
@@ -46,11 +47,18 @@ export async function onRequest({request,env}){
       const code=String(body.code||"").trim().toUpperCase();
       let proof=admin||(env.PREMIUM_CODE&&code===String(env.PREMIUM_CODE).toUpperCase());
       if(!proof&&code){const row=await env.DB.prepare("SELECT used_by FROM premium_codes WHERE code=?").bind(code).first(); proof=!!row&&row.used_by===phone;}
-      if(!proof) return json({error:"proof required",message:"Enter your activation code to hide/show, or message the owner on WhatsApp."},403);
+      if(!proof){
+        if(code){const f=await recordFail(env,request,"activation",body.deviceId,phone);
+          return json({error:f.locked?"Wrong activation key. Banned for 24 hours. Owner alerted.":"Wrong activation key. ⚠️ 1 trial left before a 24-hour ban.",triesLeft:f.triesLeft,locked:f.locked},403);}
+        return json({error:"proof required",message:"Enter your activation code to hide/show, or message the owner on WhatsApp."},403);}
       await env.DB.prepare("UPDATE premium SET hidden=? WHERE phone=?").bind(body.action==="hide"?1:0,phone).run();
       return json({ok:true,hidden:body.action==="hide"});
     }
     // activation
+    if(!body.admin){
+      const st=await securityStatus(env,request,"activation",body.deviceId);
+      if(st.locked)return json({error:"Banned for 24 hours after 2 wrong activation keys. Message the owner on WhatsApp.",lockedUntil:st.until},429);
+    }
     if(body.admin){
       if(!admin) return json({error:"unauthorized"},401);
     }else{
@@ -58,11 +66,15 @@ export async function onRequest({request,env}){
       if(!code) return json({error:"code required"},400);
       if(!(env.PREMIUM_CODE&&code===String(env.PREMIUM_CODE).toUpperCase())){
         const row=await env.DB.prepare("SELECT code,used_by FROM premium_codes WHERE code=?").bind(code).first();
-        if(!row) return json({error:"bad code"},403);
-        if(row.used_by&&row.used_by!==phone) return json({error:"code already used"},403);
+        if(!row||(row.used_by&&row.used_by!==phone)){
+          const f=await recordFail(env,request,"activation",body.deviceId,phone);
+          return json({error:f.locked?"Wrong activation key. You are banned for 24 hours. The owner has been alerted."
+            :"Wrong activation key. ⚠️ 1 trial left — one more wrong key and you will be banned for 24 hours.",triesLeft:f.triesLeft,locked:f.locked},403);
+        }
         await env.DB.prepare("UPDATE premium_codes SET used_by=? WHERE code=?").bind(phone,code).run();
       }
     }
+    if(!body.admin)await clearFails(env,request,"activation",body.deviceId);
     await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,?) ON CONFLICT(phone) DO NOTHING")
       .bind(phone,body.admin?"manual-proof":"code").run();
     await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();

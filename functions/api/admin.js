@@ -4,6 +4,7 @@
 // Bootstrap/reset: POST {action:"setup",newCode} + header x-send-secret=SEND_SECRET.
 // After login returns a 12h session token; send it as header x-admin-token.
 import {normalizePhone,ensureTables} from "./contacts.js";
+import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan} from "./security.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -22,7 +23,7 @@ async function setCode(db,code){code=String(code).trim().toUpperCase();
   await db.prepare("INSERT INTO admin_auth (id,salt,hash) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET salt=excluded.salt,hash=excluded.hash").bind(salt,hash).run();
 }
 async function checkCode(env,code){code=String(code).trim().toUpperCase();
-  if(env.ADMIN_CODE&&timingSafe(code,String(env.ADMIN_CODE).trim().toUpperCase()))return true;
+  if(env.ADMIN_CODE)return timingSafe(code,String(env.ADMIN_CODE).trim().toUpperCase());
   const row=await env.DB.prepare("SELECT salt,hash FROM admin_auth WHERE id=1").first();
   if(!row)return false;
   return timingSafe(await sha(row.salt+":"+code),row.hash);
@@ -47,20 +48,20 @@ export async function onRequest({request,env}){
       await env.DB.prepare("DELETE FROM admin_sessions").run();
       return json({ok:true});
     }
+    if(body.action==="unlock-link"){ // Diana only: secure link from email/push alert
+      const r=await useUnlockToken(env,body.token);
+      return r.ok?json({ok:true,message:"Ban lifted ✅ You can log in now."}):json({error:"link expired or already used"},403);
+    }
     if(body.action==="login"){
-      const ipHash=await sha(request.headers.get("cf-connecting-ip")||"unknown");
-      const att=await env.DB.prepare("SELECT fails,locked_until FROM admin_attempts WHERE ip_hash=?").bind(ipHash).first();
-      if(att?.locked_until&&new Date(att.locked_until.replace(" ","T")+"Z")>new Date())
-        return json({error:"too many tries, wait 15 minutes"},429);
+      const st=await securityStatus(env,request,"admin",body.deviceId);
+      if(st.locked)return json({error:"Admin locked for 24 hours after 2 wrong trials. Diana: use the secure link sent to your email/push, or lift it in admin Security from another device.",lockedUntil:st.until},429);
       const code=String(body.code||"");
       if(!code||!(await checkCode(env,code))){
-        const fails=(att?.fails||0)+1;
-        const locked=fails>=5?new Date(Date.now()+15*60000).toISOString().slice(0,19).replace("T"," "):null;
-        await env.DB.prepare("INSERT INTO admin_attempts (ip_hash,fails,locked_until) VALUES (?,?,?) ON CONFLICT(ip_hash) DO UPDATE SET fails=excluded.fails,locked_until=excluded.locked_until")
-          .bind(ipHash,locked?0:fails,locked).run();
-        return json({error:"wrong owner code"},401);
+        const f=await recordFail(env,request,"admin",body.deviceId);
+        return json({error:f.locked?"Wrong PIN. Admin is now locked for 24 hours. Diana has been alerted by email/push with a secure lift link."
+          :"Wrong PIN. 1 trial left — one more wrong trial locks admin for 24 hours.",triesLeft:f.triesLeft,locked:f.locked},401);
       }
-      await env.DB.prepare("DELETE FROM admin_attempts WHERE ip_hash=?").bind(ipHash).run();
+      await clearFails(env,request,"admin",body.deviceId);
       const token=hex(crypto.getRandomValues(new Uint8Array(32)));
       const exp=new Date(Date.now()+12*3600000).toISOString().slice(0,19).replace("T"," ");
       await env.DB.prepare("INSERT INTO admin_sessions (token_hash,expires_at) VALUES (?,?)").bind(await sha(token),exp).run();
@@ -76,7 +77,8 @@ export async function onRequest({request,env}){
       const pending=(await env.DB.prepare(
         `SELECT r.id,r.phone,r.created_at,c.name,c.city,c.gender FROM premium_requests r
          LEFT JOIN contacts c ON c.phone=r.phone WHERE r.status='pending' ORDER BY r.created_at ASC`).all()).results;
-      return json({premium:results,pending,pendingCount:pending.length,unusedCodes:codes?.n??0,totalContacts:contacts?.n??0});
+      const security=await securityOverview(env.DB);
+      return json({premium:results,pending,pendingCount:pending.length,unusedCodes:codes?.n??0,totalContacts:contacts?.n??0,security});
     }
     if(body.action==="activate"||body.action==="deactivate"){
       const phone=normalizePhone(body.phone);
@@ -97,12 +99,26 @@ export async function onRequest({request,env}){
       const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
       return json({ok:true,phone,premium:body.action==="approve",pendingCount:left?.n??0});
     }
+    if(body.action==="lift-ban"){
+      await liftBan(env.DB,String(body.kind||""),String(body.keyHash||""));
+      return json({ok:true});
+    }
+    if(body.action==="tag-owner-push"){ // tag Diana's push sub so security alerts reach only her
+      const endpoint=String(body.endpoint||"");
+      if(/^https:\/\//.test(endpoint)){
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+        try{await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
+        await env.DB.prepare("UPDATE push_subscriptions SET phone='+2347069260719' WHERE endpoint=?").bind(endpoint).run();
+      }
+      return json({ok:true});
+    }
     if(body.action==="make-code"){
       const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(6))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
       await env.DB.prepare("INSERT INTO premium_codes (code) VALUES (?)").bind(code).run();
       return json({code},201);
     }
     if(body.action==="change-code"){
+      if(env.ADMIN_CODE)return json({error:"Admin PIN is set in Cloudflare secret ADMIN_CODE. Change it there (Pages > Settings > Variables and secrets), then redeploy."},400);
       const code=String(body.newCode||"");
       if(code.length<6)return json({error:"code must be at least 6 characters"},400);
       await setCode(env.DB,code);

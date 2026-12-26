@@ -7,5 +7,5 @@
 <link rel="apple-touch-icon" sizes="180x180" href="https://thebetceo-basketball.pages.dev/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://thebetceo-basketball.pages.dev/icons/app-192.png">
 <link rel="manifest" href="manifest-admin.json">
-<script>try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}location.replace("/?owner=1");</script>
+<script>try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}location.replace("/?owner=1"+(new URLSearchParams(location.search).get("unlock")?"&unlock="+encodeURIComponent(new URLSearchParams(location.search).get("unlock")):""));</script>
 </head><body>Opening your owner app… <a href="/?owner=1">Tap here</a></body></html>
