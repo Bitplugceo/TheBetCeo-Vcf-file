@@ -1,3 +1,15 @@
+# LOCKED DESIGN CHOICE — picture upload AUTOMATIC, no proof prompt (Diana, 2026-12-26)
+Profile picture add/change works automatically for owner and users.
+NEVER show a proof-code prompt (or display a proof code) for picture
+upload. Security is a server-issued 32-byte device token (SHA-256 hash
+only in D1 `device_tokens`), issued automatically at registration, task
+upload, code/Paystack activation, manual premium request, admin login
+(owner), or by exchanging an existing proof/claim/photo token on the
+profile/task check; stored silently in localStorage
+(`tbc-device-token-<phone>`) + HttpOnly cookie. Every proven picture
+upload returns fresh photo + device tokens stored silently. Knowing a
+number alone never mints a token for an existing account (no squatting).
+
 # LOCKED DESIGN CHOICE — NO hide-number, NO notification toggles (Diana, 2026-12-26)
 Hide my number / Show my number options are REMOVED EVERYWHERE — main
 page AND profile. No hide-number button, section, handler or wording

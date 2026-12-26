@@ -764,6 +764,11 @@ async function doLogin(auto){
     const j=await api({action:"login",code,deviceId});
     token=j.token; try{localStorage.setItem("tbc-admin-device","1");localStorage.setItem("tbc-admin-code-len",String(code.length));}catch(e){}
     try{localStorage.setItem("tbc-admin-code-len",String(code.length));}catch(e){}
+    // Diana's device token + proof stored silently: her profile picture
+    // upload is automatic, never a proof prompt (2026-12-26).
+    try{if(j.ownerPhone&&j.deviceToken)localStorage.setItem("tbc-device-token-"+j.ownerPhone,j.deviceToken);
+      if(j.ownerPhone&&j.ownerProof)localStorage.setItem("tbc-proof-code-"+j.ownerPhone,String(j.ownerProof).trim().toUpperCase());
+      if(j.ownerPhone){localStorage.setItem("bitplug-my-phone",j.ownerPhone);localStorage.setItem("bitplug-premium","1");}}catch(e){}
     $("owner-code").value="";showPanel();
   }catch(e){
     let text=e.message||String(e);

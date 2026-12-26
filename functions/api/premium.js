@@ -10,6 +10,7 @@ import {activatePremiumAndNotify,VERIFIED_MESSAGE} from "./verified.js";
 import {getSettings} from "./settings.js";
 import {notifyOwner} from "./notify.js";
 import {recordRevenue,paymentFrom} from "./revenue.js";
+import {issueDeviceToken,deviceCookie} from "./device-token.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 export async function onRequest({request,env}){
@@ -91,13 +92,19 @@ export async function onRequest({request,env}){
         // Best-effort (Issue 86): queueing must not fail on notify.
         try{await notifyOwner(env,{key:`premium-request:${phone}:${new Date().toISOString().slice(0,10)}`,
           body:"New Premium ⭐ payment waiting ⏳\nCheck the proof and approve in Admin.",url:"/owner"});}catch(e){}
-        return json({ok:true,pending:true});
+        const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
+        const r=json({ok:true,pending:true,deviceToken});
+        if(deviceToken)r.headers.set("set-cookie",deviceCookie(deviceToken));
+        return r;
       }
       if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
       const contact=await env.DB.prepare("SELECT phone FROM contacts WHERE phone=?").bind(phone).first();
       if(!contact) return json({error:"register first",
         message:"Save your contact first, then send your Premium ⭐ payment proof."},404);
-      return json({ok:true,pending:true}); // already queued (the one pending row)
+      const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
+      const r=json({ok:true,pending:true,deviceToken}); // already queued (one pending row)
+      if(deviceToken)r.headers.set("set-cookie",deviceCookie(deviceToken));
+      return r;
     }
     if(body.action==="hide"||body.action==="show"){
       if(!(await isPremium(env.DB,phone))) return json({error:"premium only"},403);
@@ -168,6 +175,9 @@ export async function onRequest({request,env}){
     if(adminActivation&&note.newlyVerified){const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
       if(pay.collected)await recordRevenue(env.DB,{ref:`premium-manual:${phone}:${Date.now()}`,kind:"premium",method:"manual-proof",phone,amountNgn:pay.amountNgn});}
     await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
-    return json({ok:true,premium:true,...note});
+    const deviceToken=adminActivation?null:await issueDeviceToken(env.DB,phone).catch(()=>null);
+    const r=json({ok:true,premium:true,deviceToken,...note});
+    if(deviceToken)r.headers.set("set-cookie",deviceCookie(deviceToken));
+    return r;
   }catch(e){return json({error:"server error"},500);}
 }

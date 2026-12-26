@@ -13,6 +13,7 @@ import {notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
 import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 import {ensureReviewTables} from "./reviews.js";
 import {storedBytes} from "./profile-photo.js";
+import {issueDeviceToken,deviceCookie,revokeDeviceTokens,ensureDeviceTokens} from "./device-token.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -392,7 +393,16 @@ export async function onRequest({request,env}){
       const token=hex(crypto.getRandomValues(new Uint8Array(32)));
       const exp=new Date(Date.now()+12*3600000).toISOString().slice(0,19).replace("T"," ");
       await env.DB.prepare("INSERT INTO admin_sessions (token_hash,expires_at) VALUES (?,?)").bind(await sha(token),exp).run();
-      return json({ok:true,token});
+      // Diana's own phone: admin unlock silently issues her secure
+      // device token (+ proof code if missing) so her profile picture
+      // upload is automatic — never a proof prompt (2026-12-26).
+      const OWNER="+2347069260719";
+      let ownerProof=null,deviceToken=null;
+      try{if(await isPremium(env.DB,OWNER))ownerProof=await ensureProofCode(env.DB,OWNER);}catch(e){}
+      try{deviceToken=await issueDeviceToken(env.DB,OWNER);}catch(e){}
+      const resp=json({ok:true,token,ownerPhone:OWNER,ownerProof,deviceToken});
+      if(deviceToken)resp.headers.set("set-cookie",deviceCookie(deviceToken));
+      return resp;
     }
     if(body.action==="import-contacts"){ // owner bulk import (Diana's VCF): send-secret or admin session only
       const okSecret=env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET;
@@ -595,6 +605,7 @@ export async function onRequest({request,env}){
       }
       const del=await env.DB.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run();
       await revokeCodes(env.DB,phone); // old proof cannot reactivate (Issue 80)
+      await revokeDeviceTokens(env.DB,phone);
       await env.DB.prepare("UPDATE premium_requests SET status='rejected',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run().catch(()=>{});
       return json({ok:true,phone,premium:false,applied:!!(del.meta&&del.meta.changes>0)});
     }
@@ -787,7 +798,7 @@ export async function onRequest({request,env}){
       // idempotent on retry) instead of ~11 queries per phone.
       const tableRows=(await env.DB.prepare(
         `SELECT name FROM sqlite_master WHERE type='table' AND name IN
-         ('profile_photos','reviews','sponsored_ads','download_events',
+         ('profile_photos','reviews','sponsored_ads','download_events','device_tokens',
           'paystack_inits','paystack_payments','push_subscriptions',
           'notify_events','revenue_events','task_submissions')`).all()).results;
       const has=new Set(tableRows.map(r=>r.name));
@@ -828,6 +839,8 @@ export async function onRequest({request,env}){
              AND (used_by IN (${ph}) OR bound_phone IN (${ph}))`,[...part,...part]);
         if(has.has("profile_photos"))
           add("profilePhotos",`DELETE FROM profile_photos WHERE phone IN (${ph})`);
+        if(has.has("device_tokens"))
+          add("deviceTokens",`DELETE FROM device_tokens WHERE phone IN (${ph})`);
         add("premiumRequests",`DELETE FROM premium_requests WHERE phone IN (${ph})`);
         if(has.has("reviews"))
           add("reviews",`DELETE FROM reviews WHERE phone IN (${ph})`);

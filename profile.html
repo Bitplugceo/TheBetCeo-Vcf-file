@@ -113,7 +113,7 @@ img,video{max-width:100%}
     <div class="pills" id="profile-pills"></div>
     <div class="info" id="profile-info"></div>
     <div class="status" id="profile-status">⏳ Loading…</div>
-    <div class="code" id="proof-code" hidden>Your proof code — keep it safe:<br><b id="proof-code-value"></b></div>
+    <div class="code" id="proof-code" hidden><b id="proof-code-value"></b></div>
 
     <div id="signin-form">
       <label for="profile-phone">Your WhatsApp number</label>
@@ -255,8 +255,9 @@ img,video{max-width:100%}
       st.className="status wait";
       st.textContent=freeStatusText();
     }
-    if(j.proofCode&&!viewOnly){$("proof-code").hidden=false;$("proof-code-value").textContent=j.proofCode;}
-    else{$("proof-code").hidden=true;$("proof-code-value").textContent="";}
+    // LOCKED (Diana): no proof code shown, no proof prompt ever — the
+    // secure device token is issued/stored automatically and silently.
+    $("proof-code").hidden=true;$("proof-code-value").textContent="";
   }
 
   // LOCKED (Diana): NO notification toggle/button anywhere on profile or
@@ -277,7 +278,8 @@ img,video{max-width:100%}
       var np=normalizePhone(ph);
       try{var pc=localStorage.getItem("tbc-proof-code-"+np);if(pc)body.proofCode=pc;
         var tc=localStorage.getItem("tbc-task-claim-"+np);if(tc)body.claim=tc;
-        var pt=localStorage.getItem("tbc-photo-token-"+np);if(pt)body.photoToken=pt;}catch(e){}}
+        var pt=localStorage.getItem("tbc-photo-token-"+np);if(pt)body.photoToken=pt;
+        var dt=localStorage.getItem("tbc-device-token-"+np);if(dt)body.deviceToken=dt;}catch(e){}}
     var r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
     if(!r.ok)throw new Error("server "+r.status);
     try{localStorage.setItem(NOTIFY_PROMPTED_KEY,"1");}catch(e){}
@@ -342,8 +344,13 @@ img,video{max-width:100%}
     polling=true;
     var isOwn=!viewOnly||explicit;
     try{
-      var claim="",proofHdr="";try{claim=isOwn?(localStorage.getItem("tbc-task-claim-"+ph)||""):"";proofHdr=isOwn?(localStorage.getItem("tbc-proof-code-"+ph)||""):"";}catch(e){}
+      var claim="",proofHdr="",photoHdr="",deviceHdr="";
+      try{claim=isOwn?(localStorage.getItem("tbc-task-claim-"+ph)||""):"";
+        proofHdr=isOwn?(localStorage.getItem("tbc-proof-code-"+ph)||""):"";
+        photoHdr=isOwn?(localStorage.getItem("tbc-photo-token-"+ph)||""):"";
+        deviceHdr=isOwn?(localStorage.getItem("tbc-device-token-"+ph)||""):"";}catch(e){}
       var loadHdrs={};if(claim)loadHdrs["x-task-claim"]=claim;if(proofHdr)loadHdrs["x-proof-code"]=proofHdr;
+      if(photoHdr)loadHdrs["x-photo-token"]=photoHdr;if(deviceHdr)loadHdrs["x-device-token"]=deviceHdr;
       var r=await fetch("/api/task?phone="+encodeURIComponent(ph),{headers:loadHdrs});
       var j=await r.json().catch(function(){return{};});
       if(gen!==loadGen)return; // a newer request superseded this one
@@ -364,6 +371,7 @@ img,video{max-width:100%}
         try{localStorage.setItem("bitplug-premium",j.premium?"1":"0");}catch(e){}
         if(window.__tbcSetCookie){window.__tbcSetCookie("tbc-premium",j.premium?"1":"0");window.__tbcSetCookie("tbc-my-phone",ph);}
         if(j.proofCode){try{localStorage.setItem("tbc-proof-code-"+ph,j.proofCode);}catch(e){}}
+        if(j.deviceToken){try{localStorage.setItem("tbc-device-token-"+ph,j.deviceToken);}catch(e){}}
         // Verified banner: persisted last-known per own number, so a manual
         // check after approval still celebrates exactly once, and a cached
         // free profile cannot fake a live transition.
@@ -412,9 +420,18 @@ img,video{max-width:100%}
   // ONE credential builder for view AND upload: token, proof code and task
   // claim travel together both ways (claim users could view, not change).
   function photoHeaders(ph){
-    var proof="",claim="";
-    try{proof=localStorage.getItem("tbc-proof-code-"+ph)||"";claim=localStorage.getItem("tbc-task-claim-"+ph)||"";}catch(e){}
-    return {"x-photo-token":photoToken(ph),"x-proof-code":proof,"x-task-claim":claim};
+    var proof="",claim="",device="";
+    try{proof=localStorage.getItem("tbc-proof-code-"+ph)||"";
+      claim=localStorage.getItem("tbc-task-claim-"+ph)||"";
+      device=localStorage.getItem("tbc-device-token-"+ph)||"";}catch(e){}
+    return {"x-photo-token":photoToken(ph),"x-proof-code":proof,
+      "x-task-claim":claim,"x-device-token":device};
+  }
+  function storePhotoCreds(ph,j){
+    try{
+      if(j&&j.token)localStorage.setItem("tbc-photo-token-"+ph,j.token);
+      if(j&&j.deviceToken)localStorage.setItem("tbc-device-token-"+ph,j.deviceToken);
+    }catch(e){}
   }
   function showPhoto(src,ph){
     if(viewOnly||ph!==currentPhone)return;
@@ -432,7 +449,7 @@ img,video{max-width:100%}
     var ag=accountGen;
     try{var local=localStorage.getItem("tbc-photo-data-"+ph);if(local)showPhoto(local,ph);}catch(e){}
     var headers=photoHeaders(ph);
-    if(!headers["x-photo-token"]&&!headers["x-proof-code"]&&!headers["x-task-claim"])return;
+    if(!headers["x-photo-token"]&&!headers["x-proof-code"]&&!headers["x-task-claim"]&&!headers["x-device-token"])return;
     try{
       var r=await fetch("/api/profile-photo?phone="+encodeURIComponent(ph),{headers:headers});
       if(!r.ok||ag!==accountGen||ph!==currentPhone)return;
@@ -491,22 +508,15 @@ img,video{max-width:100%}
       if(hdrs["x-task-claim"])fd.append("claim",hdrs["x-task-claim"]);
       if(hdrs["x-proof-code"])fd.append("proofCode",hdrs["x-proof-code"]);
       if(hdrs["x-photo-token"])fd.append("photoToken",hdrs["x-photo-token"]);
+      if(hdrs["x-device-token"])fd.append("deviceToken",hdrs["x-device-token"]);
       var r=await fetch("/api/profile-photo",{method:"POST",headers:photoHeaders(ph),body:fd});
       var j=await r.json().catch(function(){return{};});
-      if(!r.ok&&(j.error==="proof required"||/already has a picture/.test(j.error||""))){
-        // Manual/code members may not have the proof on this device yet:
-        // ask once, store it, retry the same upload.
-        var entered=window.prompt("Enter your proof code (TheBetCeo sent it / Admin → Members shows it). It is saved on this phone so you never type it again:","");
-        entered=String(entered||"").trim().toUpperCase();
-        if(entered){
-          try{localStorage.setItem("tbc-proof-code-"+ph,entered);}catch(e){}
-          fd.set("proofCode",entered);
-          r=await fetch("/api/profile-photo",{method:"POST",headers:photoHeaders(ph),body:fd});
-          j=await r.json().catch(function(){return{};});
-        }
-      }
+      // LOCKED (Diana): AUTOMATIC — no proof-code prompt ever. The secure
+      // device token (auto-issued at registration/task/code/Paystack/
+      // admin login, stored silently + HttpOnly cookie) proves this
+      // phone; a proven upload returns fresh tokens stored below.
       if(!r.ok)throw new Error(j.message||j.error||"upload");
-      if(j.token){try{localStorage.setItem("tbc-photo-token-"+ph,j.token);}catch(e){}}
+      storePhotoCreds(ph,j);
       if(ag!==accountGen||ph!==currentPhone)return;
       var rd=new FileReader();rd.onload=function(){if(ag===accountGen&&ph===currentPhone)showPhoto(String(rd.result),ph);};rd.readAsDataURL(blob);
       $("photo-btn").textContent="📷 Change picture";

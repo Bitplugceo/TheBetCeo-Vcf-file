@@ -14,6 +14,7 @@ import {VERIFIED_MESSAGE} from "./verified.js";
 import {ensurePaystackTables,parseJsonCapped,PAYSTACK_FETCH_TIMEOUT_MS} from "./paystack-init.js";
 import {fulfilPaystackPayment} from "./paystack-webhook.js";
 import {rateLimited,sha256} from "./security.js";
+import {issueDeviceToken,deviceCookie} from "./device-token.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
@@ -78,9 +79,12 @@ export async function onRequest({request,env}){
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
     try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
     const code=await ensureProofCode(env.DB,phone);
-    return json({ok:true,premium:true,phone,code,duplicate:!!result.duplicate,
+    const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
+    const resp=json({ok:true,premium:true,phone,code,deviceToken,duplicate:!!result.duplicate,
       excessNgn:result.excessNgn||0,refundOwed:!!result.refundOwed,
       pendingCount:result.pendingCount??null,...(result.note||{})});
+    if(deviceToken)resp.headers.set("set-cookie",deviceCookie(deviceToken));
+    return resp;
   }
   return json({ok:true,premium:true,verified:true,duplicate:!!result.duplicate,
     excessNgn:result.excessNgn||0,message:VERIFIED_MESSAGE});

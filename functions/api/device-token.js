@@ -1,0 +1,59 @@
+// Secure device token (Diana, 2026-12-26): picture upload is AUTOMATIC —
+// no proof-code prompt ever, for owner or users. The server issues a
+// 32-byte random device token automatically at every moment ownership is
+// already proven on that device (registration, task upload, code/Paystack
+// activation, manual premium request, admin login for the owner, or
+// presenting an existing proof/claim/photo token). The phone stores it
+// silently (localStorage + cookie); only its SHA-256 hash is kept in D1.
+// Knowing a number alone never mints a token for an existing account.
+import {sha256} from "./security.js";
+export async function ensureDeviceTokens(db){
+  await db.prepare(`CREATE TABLE IF NOT EXISTS device_tokens (
+    token_hash TEXT PRIMARY KEY, phone TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_seen_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_device_tokens_phone ON device_tokens(phone)").run();
+}
+export async function issueDeviceToken(db,phone){
+  if(!phone)return null;
+  await ensureDeviceTokens(db);
+  const token=[...crypto.getRandomValues(new Uint8Array(32))]
+    .map(x=>x.toString(16).padStart(2,"0")).join("");
+  await db.prepare("INSERT INTO device_tokens (token_hash,phone) VALUES (?,?)")
+    .bind(await sha256(token),phone).run();
+  // Bound growth: keep the newest 10 devices per number.
+  await db.prepare(`DELETE FROM device_tokens WHERE phone=? AND token_hash NOT IN
+    (SELECT token_hash FROM device_tokens WHERE phone=?
+     ORDER BY last_seen_at DESC,created_at DESC LIMIT 10)`)
+    .bind(phone,phone).run().catch(()=>{});
+  return token;
+}
+export async function hasDeviceToken(db,phone,token){
+  const t=String(token||"").trim();
+  if(!phone||!/^[0-9a-f]{64}$/.test(t))return false;
+  try{
+    await ensureDeviceTokens(db);
+    const row=await db.prepare(
+      "SELECT token_hash FROM device_tokens WHERE phone=? AND token_hash=?")
+      .bind(phone,await sha256(t)).first();
+    if(!row)return false;
+    await db.prepare("UPDATE device_tokens SET last_seen_at=datetime('now') WHERE token_hash=?")
+      .bind(row.token_hash).run().catch(()=>{});
+    return true;
+  }catch(e){return false;}
+}
+export async function revokeDeviceTokens(db,phone){
+  try{await ensureDeviceTokens(db);
+    await db.prepare("DELETE FROM device_tokens WHERE phone=?").bind(phone).run();
+  }catch(e){}
+}
+// Cookie mirror so the token survives a localStorage partition wipe on
+// the same origin/app. HttpOnly: page JS never needs to read it back —
+// the server reads it directly; localStorage holds the header copy.
+export const deviceCookie=token=>
+  `tbc-device-token=${token}; Max-Age=31536000; Path=/; SameSite=Lax; Secure; HttpOnly`;
+export function deviceTokenFromCookie(request){
+  const m=String(request.headers.get("cookie")||"")
+    .match(/(?:^|;\s*)tbc-device-token=([0-9a-f]{64})(?:;|$)/);
+  return m?m[1]:"";
+}

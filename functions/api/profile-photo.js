@@ -1,7 +1,8 @@
 // /api/profile-photo — private profile picture. Phone resizes to 512px JPEG
 // before upload; server re-checks type/size/magic. Stored in D1, served ONLY
 // with the owner's credential. Issue 118: the FIRST upload also needs an
-// ownership proof (premium proof code / task claim) so a stranger cannot
+// ownership proof (secure device token auto-issued/stored on the phone,
+// premium proof code / task claim) so a stranger cannot
 // squat a victim's number and lock the real owner out forever; Diana can
 // reset with the send-secret header (new token issued). Credentials are
 // accepted identically on read and upload (headers x-photo-token,
@@ -10,6 +11,7 @@
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {rateLimited,sha256} from "./security.js";
 import {secretMatches} from "./send-push.js";
+import {hasDeviceToken,issueDeviceToken,deviceCookie,deviceTokenFromCookie} from "./device-token.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_PHOTO_BYTES=400*1024;
 // Round-2 issue 109: magic bytes alone accepted a 3-byte "photo". Validate
@@ -132,6 +134,7 @@ async function ensure(db){
 }
 // One credential check for read + first upload + change.
 async function isOwner(env,phone,creds,existing){
+  if(await hasDeviceToken(env.DB,phone,creds.deviceToken))return true;
   const photoToken=String(creds.photoToken||"").trim();
   if(photoToken&&existing&&await sha256(photoToken)===existing.token_hash)return true;
   // Round-2 103/104: revoked codes fail; codes are issued uppercase, so
@@ -158,6 +161,7 @@ const credsFrom=(request,form)=>({
   photoToken:request.headers.get("x-photo-token")||form?.get("photoToken")||"",
   proofCode:request.headers.get("x-proof-code")||form?.get("proofCode")||form?.get("proof")||"",
   claim:request.headers.get("x-task-claim")||form?.get("claim")||"",
+  deviceToken:request.headers.get("x-device-token")||form?.get("deviceToken")||deviceTokenFromCookie(request),
 });
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:"database not bound yet"},503);
@@ -192,26 +196,35 @@ export async function onRequest({request,env}){
     // Ownership is decided before image validation: a stranger gets 403
     // whatever they upload; a proven owner with a truncated file gets 415.
     if(existing&&!adminReset&&!(await isOwner(env,phone,creds,existing)))
-      return json({error:"This number already has a picture. Change it from the phone that added it, or message TheBetCeo on WhatsApp to reset it."},403);
+      return json({error:"This phone is not recognised for this number yet. Open your profile on the phone you registered with, or message TheBetCeo on WhatsApp."},403);
     if(!existing&&!adminReset&&!(await isOwner(env,phone,creds,null)))
-      return json({error:"proof required",
-        message:"Get verified first (Premium ⭐ or earn it free by task), open your profile page on this phone, then add your picture."},403);
+      return json({error:"device not recognised",
+        message:"Save your contact on this phone first, then add your picture — it works automatically, no code needed."},403);
     const mime=magic(bytes);
     if(!mime)return json({error:"Only a real photo (JPG, PNG or WebP)."},415);
     const data=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
     // Round-2 111: every UPDATE checks meta.changes — success is only
     // reported when a row was really written; an admin reset ALWAYS
     // rotates the token (including the first-upload race path below).
+    // Automatic forever: every proven upload returns a fresh photo token
+    // AND a device token for this phone (stored silently by the page +
+    // HttpOnly cookie), so the next change never asks for anything.
+    const success=async(status=200)=>{
+      const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
+      const r=json({ok:true,token:success.photoToken||null,deviceToken,
+        message:"Picture saved ✅"},status);
+      if(deviceToken)r.headers.set("set-cookie",deviceCookie(deviceToken));
+      return r;
+    };
     const writeExisting=async()=>{
-      if(adminReset){ // Diana reset: replace picture AND rotate the token
-        const newToken=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,"0")).join("");
-        const upd=await env.DB.prepare("UPDATE profile_photos SET mime=?,data=?,token_hash=?,updated_at=datetime('now') WHERE phone=?")
-          .bind(mime,data,await sha256(newToken),phone).run();
-        return upd.meta?.changes?json({ok:true,token:newToken,message:"Picture saved ✅"}):null;
-      }
-      const upd=await env.DB.prepare("UPDATE profile_photos SET mime=?,data=?,updated_at=datetime('now') WHERE phone=?")
-        .bind(mime,data,phone).run();
-      return upd.meta?.changes?json({ok:true,token:null,message:"Picture saved ✅"}):null;
+      // Rotate the photo token on every change (admin reset included):
+      // the uploading phone stores the new one automatically.
+      const newToken=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,"0")).join("");
+      const upd=await env.DB.prepare("UPDATE profile_photos SET mime=?,data=?,token_hash=?,updated_at=datetime('now') WHERE phone=?")
+        .bind(mime,data,await sha256(newToken),phone).run();
+      if(!upd.meta?.changes)return null;
+      success.photoToken=newToken;
+      return success();
     };
     if(existing){
       const done=await writeExisting();
@@ -219,7 +232,7 @@ export async function onRequest({request,env}){
       // Row vanished between check and update (e.g. remove-contacts):
       // fall through to the first-upload insert instead of fake success.
       if(!adminReset&&!(await isOwner(env,phone,creds,null)))
-        return json({error:"This number already has a picture. Change it from the phone that added it, or message TheBetCeo on WhatsApp to reset it."},409);
+        return json({error:"This phone is not recognised for this number yet. Open your profile on the phone you registered with, or message TheBetCeo on WhatsApp."},409);
     }
     // Issue 118: first upload ownership was proven above (or Diana reset).
     const newToken=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -228,13 +241,13 @@ export async function onRequest({request,env}){
     const ins=await env.DB.prepare(
       "INSERT INTO profile_photos (phone,mime,data,token_hash) VALUES (?,?,?,?) ON CONFLICT(phone) DO NOTHING")
       .bind(phone,mime,data,await sha256(newToken)).run();
-    if(ins.meta?.changes)return json({ok:true,token:newToken,message:"Picture saved ✅"},201);
+    if(ins.meta?.changes){success.photoToken=newToken;return success(201);}
     const raced=await env.DB.prepare("SELECT token_hash FROM profile_photos WHERE phone=?").bind(phone).first();
     if(adminReset||await isOwner(env,phone,creds,raced)){
       const done=await writeExisting(); // admin reset rotates token here too
       if(done)return done;
       return json({error:"Picture changed just now — try again."},409);
     }
-    return json({error:"This number already has a picture. Change it from the phone that added it, or message TheBetCeo on WhatsApp to reset it."},409);
+    return json({error:"This phone is not recognised for this number yet. Open your profile on the phone you registered with, or message TheBetCeo on WhatsApp."},409);
   }catch(e){return json({error:"server error"},500);}
 }

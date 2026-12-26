@@ -15,6 +15,7 @@ import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited,writeGuard} from "./security.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
 import {notifyOwner} from "./notify.js";
+import {issueDeviceToken,deviceCookie,hasDeviceToken,deviceTokenFromCookie} from "./device-token.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_BYTES=15*1024*1024; // 15MB short screen record
 const MIN_BYTES=128; // a real screen record is never a header stub
@@ -201,10 +202,26 @@ export async function onRequest({request,env}){
       // Being Premium no longer leaks it — a stranger who knows the
       // number learns premium:true and status:"none", nothing about
       // a pending/rejected earn-by-task attempt.
-      return json({premium,status:mine?sub.status:"none",
+      // Automatic device token exchange: a device already holding the
+      // task claim / proof code / photo token / device token gets a
+      // fresh secure device token stored silently — picture upload
+      // then works with no prompt ever (Diana 2026-12-26).
+      let deviceToken=null;
+      const presentedPhoto=String(request.headers.get("x-photo-token")||"");
+      const presentedDevice=String(request.headers.get("x-device-token")||"")||deviceTokenFromCookie(request);
+      let photoOk=false;
+      if(presentedPhoto){try{
+        const prow=await env.DB.prepare("SELECT token_hash FROM profile_photos WHERE phone=?").bind(phone).first();
+        photoOk=!!(prow&&await sha(presentedPhoto)===prow.token_hash);
+      }catch(e){}}
+      if(mine||proofOk||photoOk||await hasDeviceToken(env.DB,phone,presentedDevice))
+        deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
+      const resp=json({premium,deviceToken,status:mine?sub.status:"none",
         kind:mine?sub.kind:null,submittedAt:mine?sub.created_at:null,profile,
         verified:premium,message:premium?VERIFIED_MESSAGE:null,
         badge:premium?"✅ Verified — ✅ shows after your name in every downloaded file":null,proofCode});
+      if(deviceToken)resp.headers.set("set-cookie",deviceCookie(deviceToken));
+      return resp;
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     const paused=await writeGuard(env,"task");if(paused)return json({error:paused},403);
@@ -294,7 +311,10 @@ export async function onRequest({request,env}){
     // owner notification fails.
     try{await notifyOwner(env,{key:`task-new:${id}`,
       body:"New earn-by-task proof 🎬\nWatch it in Admin and approve or reject.",url:"/owner"});}catch(e){}
-    return json({ok:true,status:"pending",claim,
+    const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
+    const resp=json({ok:true,status:"pending",claim,deviceToken,
       message:"Proof received ⏳ TheBetCeo will review it. If approved, Premium ⭐ + verified ✅ badge start automatically — come back here and tap Check my task."},201);
+    if(deviceToken)resp.headers.set("set-cookie",deviceCookie(deviceToken));
+    return resp;
   }catch(e){return json({error:"server error"},500);}
 }

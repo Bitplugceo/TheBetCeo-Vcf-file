@@ -6,6 +6,7 @@ import {rateLimited,writeGuard,sha256,securityStatus,recordFail} from "./securit
 import {getSettings,dropTimesFrom} from "./settings.js";
 import {notifyBroadcast} from "./notify.js";
 import {maybeNotifyTick} from "./notify-cron.js";
+import {issueDeviceToken,deviceCookie} from "./device-token.js";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // Clean a display name (Issue 61): C0/C1 controls, bidi overrides/isolates
@@ -353,7 +354,11 @@ export async function onRequest(ctx){
           const p=notifyBroadcast(env,{key:`new-contact-premium:${Math.floor(Date.now()/600e3)}`,
             audience:"premium",body:"New contact just joined 🔥\nPremium: download anytime, no waiting",url:"/#download"}).catch(()=>{});
           if(ctx.waitUntil)ctx.waitUntil(p);else await p;
-          return json({ok:true,proven:!!proven},201);
+          // Automatic picture/profile on this phone forever: secure
+          // device token issued now, stored silently (Diana 2026-12-26).
+          const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
+          return json({ok:true,proven:!!proven,deviceToken},201,
+            deviceToken?{"set-cookie":deviceCookie(deviceToken)}:{});
         }
         // Duplicate: fall through to proven correction below.
       }
@@ -371,7 +376,9 @@ export async function onRequest(ctx){
         "UPDATE contacts SET name=?,city=?,gender=?,proven=1 WHERE phone=? RETURNING phone")
         .bind(name,city,gender,phone).first();
       if(!upd)return json({error:"number not registered yet — save your contact first"},404);
-      return json({ok:true,corrected:true,proven:true});
+      const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
+      return json({ok:true,corrected:true,proven:true,deviceToken},200,
+        deviceToken?{"set-cookie":deviceCookie(deviceToken)}:{});
     }
     return json({error:"method not allowed"},405);
   }catch(e){return json({error:"server error"},500);}

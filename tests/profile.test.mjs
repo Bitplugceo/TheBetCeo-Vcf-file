@@ -23,6 +23,10 @@ const req=(body,ip="4.4.4.4")=>new Request("https://x/api",{method:"POST",
  headers:{"content-type":"application/json","cf-connecting-ip":ip},body:JSON.stringify(body)});
 let r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
 assert.strictEqual(r.status,201);
+const regDevice=(await r.clone().json()).deviceToken;
+assert.match(regDevice,/^[0-9a-f]{64}$/,"registration auto-issues secure device token");
+assert.match(r.headers.get("set-cookie")||"",/tbc-device-token=[0-9a-f]{64}.*HttpOnly/,
+  "device token cookie mirror is HttpOnly");
 await env.DB.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031234567','paystack')").run();
 await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT)").run();
 await env.DB.prepare("INSERT INTO premium_codes (code,used_by) VALUES (?,?)")
@@ -34,9 +38,17 @@ r=await up("08031234567",new TextEncoder().encode("not a photo"),"image/jpeg",
 assert.strictEqual(r.status,415);
 r=await up("08031234567",jpegA);
 assert.strictEqual(r.status,403,"first upload without ownership proof refused");
+// AUTOMATIC (Diana): registration device token alone uploads — no proof prompt
+r=await up("08031234567",jpegA,"image/jpeg",{"x-device-token":regDevice});
+assert.strictEqual(r.status,201,"device token first upload automatic");
+const autoJ=await r.json();
+assert.match(autoJ.deviceToken,/^[0-9a-f]{64}$/,"fresh device token returned silently");
+assert.match(autoJ.token,/^[0-9a-f]{48}$/,"fresh photo token returned silently");
+r=await up("08031234567",jpegA,"image/jpeg",{"x-device-token":"f".repeat(64)});
+assert.strictEqual(r.status,403,"wrong device token refused, no squatting");
 // first upload with proof issues a strong private token (150)
 r=await up("08031234567",jpegA,"image/jpeg",{"x-proof-code":PROOF});
-assert.strictEqual(r.status,201);
+assert.strictEqual(r.status,200);
 const {token}=await r.json();
 assert.match(token,/^[0-9a-f]{48}$/,"token is 24 random bytes hex, not guessable");
 const stored=env.DB._db.prepare(
@@ -58,23 +70,27 @@ assert.deepStrictEqual(await bytesOf(r),[...jpegA],"photo bytes roundtrip exact"
 // replacement with distinct bytes B: read back B, not A
 r=await up("08031234567",jpegB,"image/jpeg",{"x-photo-token":token});
 assert.strictEqual(r.status,200);
-r=await readPhoto("08031234567",{"x-photo-token":token});
+const tokenB=(await r.clone().json()).token;
+assert.match(tokenB,/^[0-9a-f]{48}$/);assert.notStrictEqual(tokenB,token,"photo token rotates");
+r=await readPhoto("08031234567",{"x-photo-token":tokenB});
 assert.deepStrictEqual(await bytesOf(r),[...jpegB],"replaced photo bytes exact");
 // oversize rejected and previous photo retained
 const big=new Uint8Array(MAX_PHOTO_BYTES+1);big.set([0xff,0xd8,0xff,0xe0]);
-r=await up("08031234567",big,"image/jpeg",{"x-photo-token":token});
+r=await up("08031234567",big,"image/jpeg",{"x-photo-token":tokenB});
 assert.strictEqual(r.status,413,"oversize photo rejected");
-r=await readPhoto("08031234567",{"x-photo-token":token});
+r=await readPhoto("08031234567",{"x-photo-token":tokenB});
 assert.deepStrictEqual(await bytesOf(r),[...jpegB],"oversize attempt kept old photo");
 // PNG and WebP accepted with correct type + exact bytes
-r=await up("08031234567",png,"image/png",{"x-photo-token":token});
+r=await up("08031234567",png,"image/png",{"x-photo-token":tokenB});
 assert.strictEqual(r.status,200);
-r=await readPhoto("08031234567",{"x-photo-token":token});
+const tokenP=(await r.clone().json()).token;
+r=await readPhoto("08031234567",{"x-photo-token":tokenP});
 assert.strictEqual(r.headers.get("content-type"),"image/png");
 assert.deepStrictEqual(await bytesOf(r),[...png]);
-r=await up("08031234567",webp,"image/webp",{"x-photo-token":token});
+r=await up("08031234567",webp,"image/webp",{"x-photo-token":tokenP});
 assert.strictEqual(r.status,200);
-r=await readPhoto("08031234567",{"x-photo-token":token});
+const tokenW=(await r.clone().json()).token;
+r=await readPhoto("08031234567",{"x-photo-token":tokenW});
 assert.strictEqual(r.headers.get("content-type"),"image/webp");
 assert.deepStrictEqual(await bytesOf(r),[...webp]);
 // another user's token cannot read Ada's photo
@@ -82,7 +98,7 @@ await env.DB.prepare("INSERT INTO premium_codes (code,used_by) VALUES ('TBC-BOBP
 r=await up("08039876543",jpegA,"image/jpeg",{"x-proof-code":"TBC-BOBPROOF99"});
 assert.strictEqual(r.status,201);
 const bobToken=(await r.json()).token;
-assert.notStrictEqual(bobToken,token,"tokens differ per user");
+assert.notStrictEqual(bobToken,tokenW,"tokens differ per user");
 r=await readPhoto("08031234567",{"x-photo-token":bobToken});
 assert.strictEqual(r.status,401,"another user's token cannot read the photo");
 
@@ -206,8 +222,9 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ✅");
   assert.strictEqual(doc.getElementById("share-box").hidden,false,"share shown for verified");
   assert.strictEqual(doc.getElementById("task-link").hidden,true,"earn link hidden for verified");
   assert.strictEqual(doc.getElementById("profile-status").hidden,true);
-  assert.strictEqual(doc.getElementById("proof-code").hidden,false);
-  assert.strictEqual(doc.getElementById("proof-code-value").textContent,PROOF);
+  assert.strictEqual(doc.getElementById("proof-code").hidden,true,
+    "proof code never displayed (automatic device token)");
+  assert.strictEqual(doc.getElementById("proof-code-value").textContent,"");
   assert.strictEqual(storage.data["bitplug-premium"],"1");
   // Share handler really shares
   await doc.getElementById("share-btn").click();await flush();
@@ -221,6 +238,10 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ✅");
   assert.match(profile,/\[hidden\]\{display:none!important\}/);
   assert.match(profile,/tbc-photo-data-/);
   assert.match(profile,/x-proof-code/);
+  assert.doesNotMatch(profile,/Enter your proof code/,
+    "LOCKED: no proof-code prompt ever for picture upload");
+  assert.match(profile,/tbc-device-token-/,"device token stored silently");
+  assert.match(profile,/x-device-token/,"device token sent automatically");
 }
 
 // ---- 152: execute index applyPremiumView free/verified/revoked ----
