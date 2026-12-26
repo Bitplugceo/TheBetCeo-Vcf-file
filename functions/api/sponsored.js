@@ -44,7 +44,10 @@ export async function sponsoredSettings(db){
     previewFull=false;previewEndsAt=null;
     await db.prepare("UPDATE sponsored_settings SET preview_full=0,preview_ends_at=NULL WHERE id=1").run();
   }
-  return {priceNgn:r?.price_ngn??2000,days,maxSlots:r?.max_slots??5,showExample:r?.show_example!==0,
+  const showExample=r?.show_example!==0;
+  // Preview only with EXAMPLES visible (also normalizes old DB state).
+  if(!showExample){previewFull=false;previewEndsAt=null;}
+  return {priceNgn:r?.price_ngn??2000,days,maxSlots:r?.max_slots??5,showExample,
     previewFull,previewEndsAt};
 }
 const sqlNow=()=>new Date().toISOString().slice(0,19).replace("T"," ");
