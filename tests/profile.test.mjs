@@ -62,7 +62,7 @@ assert.match(profile,/\[hidden\]\{display:none!important\}/); // .btn display ca
 assert.match(profile,/main\{width:100%;max-width:none/); // full screen width, not slim card
 assert.match(profile,/id="gender-settings" hidden/); // gender settings hidden by default
 assert.match(profile,/tbc-gender-saved-/); // once saved, hidden forever
-assert.match(profile,/st\.hidden=seen/); // duplicate banner removed, share section kept
+assert.match(profile,/st\.hidden=true;st\.textContent=""/); // no verified section
 assert.doesNotMatch(profile,/Premium ⭐ active forever · Verified account\. Share/);
 const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 assert.match(html,/Share the page to your loved ones/);
@@ -73,8 +73,13 @@ assert.match(profile,/id="signin-form"/);
 assert.match(profile,/\$\("signin-form"\)\.hidden=signedIn/); // form only if not signed in
 assert.match(profile,/id="change-account" hidden>Change account/);
 assert.match(html,/applyPremiumView/);
-for(const id of ["premium-title","premium-compare","premium-code","premium-activate","paystack-block","premium-bank","premium-request-block"])
-  assert.ok(html.includes('"'+id+'"'),id+" hidden for verified");
+assert.match(html,/html\.verified-member #premium \.card>\*:not\(#verified-keep\)/); // immediate, before paint
+assert.match(html,/\["profile-card","share-loved","premium-hide","open-profile"\]/); // keep only profile+share+hide
+assert.match(html,/\[\.\.\.card\.children\]\.forEach\(el=>\{if\(el!==keep\)el\.remove\(\);\}\)/); // removed permanently
+assert.doesNotMatch(html,/You are verified/);
+assert.doesNotMatch(html,/in front of/);assert.doesNotMatch(profile,/in front of/);
+assert.match(profile,/\.blue-badge\{width:\.65em;height:\.65em/); // X-style small seal after name
+assert.match(html,/class="blue-badge"[^>]*width:\.65em;height:\.65em;vertical-align:baseline;margin-left:\.18em/);
 assert.match(html,/window\.__applyPremiumView=applyPremiumView/);
 // .TBC exactly once, badge after name only
 assert.equal(contactName("Ada","+2348031234567",false),"Ada.TBC");
@@ -99,4 +104,4 @@ console.log("profile.test.mjs all pass");
 // Picture persistence: local backup + proof-code restore + header space
 assert.match(profile,/tbc-photo-data-/);
 assert.match(profile,/x-proof-code/);
-assert.match(profile,/padding:calc\(30px \+ env\(safe-area-inset-top\)\)/);
+assert.match(profile,/padding:calc\(52px \+ env\(safe-area-inset-top\)\)/);

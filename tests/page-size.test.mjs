@@ -54,9 +54,9 @@ for (const [name, html] of [["index", index], ["profile", profile]]) {
 assert.ok(index.indexOf("tbc-page-size") < index.indexOf("<style>"), "index size before first paint");
 assert.ok(profile.indexOf("tbc-page-size") < profile.indexOf("<style>"), "profile size before first paint");
 assert.match(index, /body \{[^}]*zoom:var\(--tbc-page-size,\.75\)/);
-assert.match(profile, /body\{zoom:1;margin:0;/); // profile fixed 100%, zoom is main-page only
+assert.match(profile, /body\{zoom:\.75;margin:0;/); // profile fixed 75%
 assert.equal((index.match(/font-size:calc\(17px \/ var\(--tbc-page-size,\.75\)\) !important/g) || []).length, 2);
-assert.match(profile, /input,select\{[^}]*font-size:17px/); assert.match(profile,/Main page zoom/);
+assert.match(profile, /input,select\{[^}]*font-size:calc\(17px \/ \.75\)/); assert.match(profile,/<label>Page zoom<\/label>/); assert.doesNotMatch(profile,/⚙️ Settings/);
 assert.match(index, /initial-scale=1, maximum-scale=1, user-scalable=no/);
 
 // Safari A- / % / A+ controls on profile Settings and index footer.

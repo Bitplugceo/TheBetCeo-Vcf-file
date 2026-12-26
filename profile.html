@@ -11,12 +11,13 @@
 <link rel="apple-touch-icon" sizes="180x180" href="https://thebetceo-basketball.pages.dev/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://thebetceo-basketball.pages.dev/icons/app-192.png">
 <link rel="manifest" href="manifest.json">
-<script>(function(){var DEFAULT=0.75;var STEPS=[0.5,0.75,0.85,1,1.15,1.25,1.5];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.5||v>1.5)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-page-size",String(v));document.documentElement.dataset.pageSize=String(v);window.__tbcPageSize=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-page-size"));}catch(e){}apply(chosen===null?DEFAULT:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-page-size",String(v));}catch(e){}apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=STEPS.indexOf(DEFAULT);i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
+<script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax";}catch(e){}};try{var z=localStorage.getItem("tbc-page-size");if(z===null&&cookie("tbc-page-size"))localStorage.setItem("tbc-page-size",cookie("tbc-page-size"));var pr=localStorage.getItem("bitplug-premium");if(pr===null&&cookie("tbc-premium"))localStorage.setItem("bitplug-premium",cookie("tbc-premium"));}catch(e){}})();</script>
+<script>(function(){var DEFAULT=0.75;var STEPS=[0.5,0.75,0.85,1,1.15,1.25,1.5];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.5||v>1.5)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-page-size",String(v));document.documentElement.dataset.pageSize=String(v);window.__tbcPageSize=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-page-size"));}catch(e){}apply(chosen===null?DEFAULT:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-page-size",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-page-size",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=STEPS.indexOf(DEFAULT);i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{zoom:1;margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#e7f8ee,#fff 460px);color:#10201c;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
-header{position:sticky;top:0;z-index:3;background:linear-gradient(100deg,#043f38,#075e54 55%,#0a7a63);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:calc(30px + env(safe-area-inset-top)) 6vw 18px;box-shadow:0 10px 30px rgba(4,63,56,.25)}
+body{zoom:.75;margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#e7f8ee,#fff 460px);color:#10201c;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;z-index:60;background:linear-gradient(100deg,#043f38,#075e54 55%,#0a7a63);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:calc(52px + env(safe-area-inset-top)) 6vw 24px;box-shadow:0 10px 30px rgba(4,63,56,.25)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:19px}
 .brand img{width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.35)}
 .brand small{display:block;font-size:10px;letter-spacing:.18em;color:#bff0d4}
@@ -26,9 +27,9 @@ main{width:100%;max-width:none;margin:0;padding:0}
 h1{text-align:center;margin:6px 0 18px;font-size:30px}
 .card{background:#fff;border-radius:0;box-shadow:none;border:0;padding:26px 6vw 44px;text-align:center;width:100%;min-height:calc(100vh - 70px)}
 .avatar{width:92px;height:92px;margin:0 auto;border-radius:50%;background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#f5c542;display:grid;place-items:center;font-size:42px;font-weight:900;border:4px solid #d4af37;overflow:hidden}.avatar img{width:100%;height:100%;object-fit:cover;display:block}.photo-btn{margin-top:12px;background:#fff;color:#063f3a;border:2px solid #cdeeda;border-radius:999px;padding:9px 16px;font-weight:900;cursor:pointer}.share-box{margin-top:18px;background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:2px dashed #0a7a5c;border-radius:18px;padding:18px}.share-box h3{margin:0 0 8px}
-.name-row{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;flex-wrap:wrap}
+.name-row{display:flex;align-items:center;justify-content:center;gap:.18em;margin-top:16px;flex-wrap:wrap;font-size:27px}
 .name{font-size:27px;font-weight:900;line-height:1.15;word-break:break-word}
-.blue-badge{width:30px;height:30px;flex:none;filter:drop-shadow(0 3px 8px rgba(29,155,240,.45))}
+.blue-badge{width:.65em;height:.65em;flex:none;vertical-align:baseline;filter:drop-shadow(0 2px 5px rgba(29,155,240,.4))}
 .sub{color:#5a6b66;margin-top:6px;font-size:16px}
 .pills{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
 .pill{border-radius:999px;padding:8px 14px;font-weight:900;font-size:15px}
@@ -43,7 +44,7 @@ h1{text-align:center;margin:6px 0 18px;font-size:30px}
 .code{margin-top:14px;background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:13px}
 .code b{font-size:22px;letter-spacing:.04em}
 label{display:block;text-align:left;font-weight:800;margin:18px 0 7px}
-input,select{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-radius:13px}
+input,select{width:100%;padding:15px;font-size:calc(17px / .75);border:2px solid #d7e3de;border-radius:13px}
 .btn{display:block;width:100%;margin-top:13px;padding:16px;border:0;border-radius:14px;background:linear-gradient(135deg,#1fbf5f,#128c7e);color:#fff;font-size:17px;font-weight:900;text-decoration:none;text-align:center;cursor:pointer}
 .btn.ghost{background:#fff;color:#063f3a;border:2px solid #cdeeda}
 .note{color:#5a6b66;font-size:14px;line-height:1.55;margin-top:14px}
@@ -104,10 +105,9 @@ input,select{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;bor
     </div>
     <button type="button" class="photo-btn" id="change-account" hidden>Change account</button>
     <a class="btn ghost" id="task-link" href="/#premium" hidden>Premium ⭐ / Earn free by task 🎁</a><script>try{if(localStorage.getItem("bitplug-premium")==="1")document.getElementById("task-link").remove();}catch(e){}</script>
-    <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">You are verified — no task again. Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
+    <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
     <div class="settings" id="settings">
-      <h2>⚙️ Settings</h2>
-      <label>Main page zoom</label><p class="note" style="margin:4px 0 0">This changes the main page only — your profile page always stays normal size.</p>
+      <label>Page zoom</label><p class="note" style="margin:4px 0 0">Saved on this device and remembered every time you open it. Your profile page stays at 75%.</p>
       <div class="zoom-row" role="group" aria-label="Page zoom">
         <button type="button" id="zoom-down" aria-label="Zoom out">A−</button>
         <span id="zoom-value" aria-live="polite">75%</span>
@@ -202,10 +202,7 @@ input,select{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;bor
     var localVerified=false;try{localVerified=localStorage.getItem("bitplug-premium")==="1";}catch(e){}
     var tl=$("task-link");if(tl){if(j.premium||localVerified)tl.remove();else tl.hidden=false;}
     if(j.premium){
-      st.className="status";
-      var seen=false;try{seen=!!localStorage.getItem("tbc-verified-seen-"+ph);}catch(e){}
-      st.hidden=seen; // no duplicate banner — share section below covers it
-      st.textContent=seen?"":(j.message||"🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female.");
+      st.hidden=true;st.textContent=""; // no verified section for verified members
     }else if(j.status==="pending"){st.hidden=false;
       st.className="status wait";
       st.textContent="⏳ Proof received — TheBetCeo is reviewing it. Keep this page open: the moment you are verified, the message will show here.";
@@ -252,7 +249,7 @@ input,select{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;bor
       var wasPremium=lastPremium;
       lastStatus=j.status;lastPremium=!!j.premium;
       render(j,ph);loadPhoto(ph);tagPush(ph);
-      try{localStorage.setItem("bitplug-premium",j.premium?"1":"0");}catch(e){}
+      try{localStorage.setItem("bitplug-premium",j.premium?"1":"0");}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-premium",j.premium?"1":"0");
       if(j.premium){
         var since=(j.profile&&j.profile.since)||"verified";
         if(wasPremium===false)showVerified(ph,since); // live moment only, never first load

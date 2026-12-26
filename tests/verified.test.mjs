@@ -118,7 +118,8 @@ assert.match(html,/tbc-verified-seen-/);
 assert.match(html,/setInterval\(function\(\)\{if\(lastPremium!==true\|\|lastStatus==="pending"\)pollVerified\(\);\},5000\)/);
 assert.match(html,/pollVerified\(\);\s*\n\s*setInterval/); // next-open check
 assert.match(html,/tagPushPhone\(ph\)/);
-assert.match(html,/j\.message\|\|"🎉 You have been verified ✅/); // activation redeem message
+assert.doesNotMatch(html,/You are verified/); // verified sections removed, popup once only
+assert.match(html,/verified-member/);
 const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 assert.match(panel,/push message sent to their phone/);
 console.log("verified.test.mjs all pass");

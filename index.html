@@ -16,13 +16,14 @@
   <link rel="icon" type="image/png" sizes="192x192" href="https://thebetceo-basketball.pages.dev/icons/app-192.png">
   <link rel="manifest" href="manifest.json" id="app-manifest">
   <script>(function(){try{var q=new URLSearchParams(location.search);var owner=q.get("owner")==="1";window.__tbcOwner=owner;if(owner){localStorage.setItem("tbc-owner-mode","1");document.getElementById("app-manifest").href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";}}catch(e){}})();</script>
-  <script>(function(){var DEFAULT=0.75;var STEPS=[0.5,0.75,0.85,1,1.15,1.25,1.5];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.5||v>1.5)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-page-size",String(v));document.documentElement.dataset.pageSize=String(v);window.__tbcPageSize=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-page-size"));}catch(e){}apply(chosen===null?DEFAULT:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-page-size",String(v));}catch(e){}apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=STEPS.indexOf(DEFAULT);i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
+  <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax";}catch(e){}};try{var p=localStorage.getItem("bitplug-premium");if(p===null&&cookie("tbc-premium")){p=cookie("tbc-premium");localStorage.setItem("bitplug-premium",p);}if(p!==null)window.__tbcSetCookie("tbc-premium",p);if(p==="1")document.documentElement.classList.add("verified-member");var z=localStorage.getItem("tbc-page-size");if(z===null&&cookie("tbc-page-size"))localStorage.setItem("tbc-page-size",cookie("tbc-page-size"));}catch(e){}})();</script>
+  <script>(function(){var DEFAULT=0.75;var STEPS=[0.5,0.75,0.85,1,1.15,1.25,1.5];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.5||v>1.5)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-page-size",String(v));document.documentElement.dataset.pageSize=String(v);window.__tbcPageSize=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-page-size"));}catch(e){}apply(chosen===null?DEFAULT:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-page-size",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-page-size",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=STEPS.indexOf(DEFAULT);i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
   <!-- Pinned version so a future breaking release can't kill the page -->
   <style>
     :root { --green:#25d366; --deep:#075e54; --ink:#111b21; --muted:#667781; --line:#e6eeea; --chip:#f4f7f6; }
     * { box-sizing:border-box; margin:0; padding:0; }
     body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:#fff; color:var(--ink); touch-action:manipulation; zoom:var(--tbc-page-size,.75); }
-    header { position:sticky; top:0; z-index:2; background:var(--deep); color:#fff; display:flex; justify-content:space-between; align-items:center; padding:14px 6vw; gap:12px; }
+    header { position:sticky; top:0; z-index:60; background:var(--deep); color:#fff; display:flex; justify-content:space-between; align-items:center; padding:14px 6vw; gap:12px; }
     .logo { font-weight:800; font-size:18px; letter-spacing:.04em; }
     a { color:inherit; text-decoration:none; }
     .btn { border:0; background:var(--green); color:#fff; border-radius:999px; padding:12px 18px; font:inherit; font-weight:700; display:inline-block; width:auto; cursor:pointer; }
@@ -194,18 +195,18 @@ html { scroll-behavior:smooth; }
 
     /* ===== PREMIUM IDENTITY LAYER — unique TheBetCeo, guides/design kept ===== */
     :root{--deep:#064e45;--deep2:#075e54;--green:#1fbf5f;--mint:#e9f9ef;--gold:#d4af37;--muted:#43565f;--line:#dce9e2;--shadow:0 18px 45px rgba(6,78,69,.12);--radius:26px}
-    html{scroll-padding-top:118px}
+    html{scroll-padding-top:calc(var(--header-h,96px) + 72px)}
     body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#f4fbf7,#fff 420px);line-height:1.5;-webkit-font-smoothing:antialiased;padding-bottom:env(safe-area-inset-bottom)}
     :focus-visible{outline:3px solid #128c7e;outline-offset:3px;border-radius:8px}
     .skip{position:absolute;left:-999px;top:8px;background:#fff;color:var(--deep);padding:10px 14px;border-radius:99px;font-weight:800;z-index:50}
     .skip:focus{left:8px}
-    header{background:linear-gradient(100deg,#043f38,#075e54 55%,#0a7a63);box-shadow:0 10px 30px rgba(4,63,56,.25);padding-top:calc(12px + env(safe-area-inset-top))}
+    header{position:sticky;top:0;z-index:60;background:linear-gradient(100deg,#043f38,#075e54 55%,#0a7a63);box-shadow:0 10px 30px rgba(4,63,56,.25);padding-top:calc(34px + env(safe-area-inset-top));padding-bottom:24px}
     .brand{display:flex;align-items:center;gap:10px;min-width:0}
     .brand img{width:42px;height:42px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.35)}
-    .brand small{display:block;font-size:10px;letter-spacing:.18em;color:#bff0d4;font-weight:800}
-    .header-actions{display:flex;gap:8px;align-items:center}
+    .brand small{display:block;font-size:10px;letter-spacing:.14em;color:#bff0d4;font-weight:800;white-space:nowrap}
+    .header-actions{display:flex;gap:8px;align-items:center;flex:none}header .btn{white-space:nowrap}
     .theme-btn{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.14);color:#fff;border-radius:999px;min-width:44px;min-height:44px;font-size:18px;cursor:pointer}
-    .section-nav{position:sticky;top:66px;z-index:3;display:flex;gap:8px;overflow-x:auto;padding:10px 6vw;background:rgba(244,251,247,.92);backdrop-filter:blur(14px);scrollbar-width:none}
+    .section-nav{position:sticky;top:var(--header-h,96px);z-index:40;display:flex;gap:8px;overflow-x:auto;padding:10px 6vw;background:rgba(244,251,247,.92);backdrop-filter:blur(14px);scrollbar-width:none}
     .section-nav::-webkit-scrollbar{display:none}
     .section-nav a{flex:none;background:#fff;border:1px solid var(--line);color:var(--deep);font-weight:800;font-size:13px;padding:9px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(6,78,69,.06)}
     .section-nav a:active{background:var(--deep);color:#fff}
@@ -261,7 +262,7 @@ html { scroll-behavior:smooth; }
     body.dark .viral{background:#2a1518;border-color:#5a2a30;color:#ff8a8a}
     body.dark .sheet,body.dark .install-sheet{background:#12241f;color:#eef7f2}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}.reveal{opacity:1;transform:none}}
-    @media (max-width:520px){.proof-strip{grid-template-columns:1fr 1fr 1fr;gap:7px}.proof{font-size:11px;padding:11px 6px}.proof b{font-size:13px}.qr-card{grid-template-columns:1fr;text-align:center;justify-items:center}.countdown b.big{font-size:25px}.section-nav{top:64px}}
+    @media (max-width:520px){.proof-strip{grid-template-columns:1fr 1fr 1fr;gap:7px}.proof{font-size:11px;padding:11px 6px}.proof b{font-size:13px}.qr-card{grid-template-columns:1fr;text-align:center;justify-items:center}.countdown b.big{font-size:25px}.section-nav{top:var(--header-h,96px)}}
 
     /* ===== first-launch setup wizard ===== */
     .setup-backdrop{position:fixed;inset:0;z-index:30;background:rgba(4,40,35,.62);backdrop-filter:blur(10px);display:none;align-items:flex-end;justify-content:center;padding:14px}
@@ -292,6 +293,11 @@ html { scroll-behavior:smooth; }
     input,select,textarea{font-size:calc(17px / var(--tbc-page-size,.75)) !important}
   .admin-badge{position:absolute;top:-7px;right:-7px;background:#e02424;color:#fff;font-size:12px;font-weight:900;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:999px;padding:0 5px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 #verified-banner{display:flex}#verified-banner[hidden]{display:none!important}
+    html.verified-member #premium .card>*:not(#verified-keep){display:none!important}
+    html.verified-member .section-nav a[href="#premium"]{display:none!important}
+    #verified-keep{display:grid;gap:12px}
+    #verified-keep .btn{width:100%}
+    [hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -350,7 +356,7 @@ html { scroll-behavior:smooth; }
   </section>
 
   <nav class="section-nav" aria-label="Page sections">
-    <a href="#sponsored">⭐ Sponsored</a><a href="#add">1 · Save</a><a href="#download">2 · Download</a><a href="#save-guide">3 · Save to phone</a><a href="#app-guide">App</a><a href="#notify">Reminders</a><a href="#premium">Premium ⭐</a><a href="#batches-section">Batches</a><a href="#channel">Channel</a><a href="#faq">FAQ</a>
+    <a href="#sponsored">⭐ Sponsored</a><a href="#add">1 · Save</a><a href="#download">2 · Download</a><a href="#save-guide">3 · Save to phone</a><a href="#app-guide">App</a><a href="#notify">Reminders</a><a href="#premium" id="nav-premium">Premium ⭐</a><a href="#batches-section">Batches</a><a href="#channel">Channel</a><a href="#faq">FAQ</a>
   </nav>
 
   <section class="hero">
@@ -448,8 +454,9 @@ html { scroll-behavior:smooth; }
   </section>
 
   <section id="premium">
-    <div class="stack"><div class="card" style="border:2px solid #d4af37">
-      <div class="kicker">PREMIUM ⭐</div>
+    <div class="stack"><div class="card" id="premium-card" style="border:2px solid #d4af37">
+      <div id="verified-keep" hidden></div>
+      <div class="kicker" id="premium-kicker">PREMIUM ⭐</div>
       <h2 id="premium-title">Premium — ₦1,000 one-time</h2>
       <p class="copy" id="premium-intro">Pay once, keep it forever. No monthly payment.</p>
       <div id="premium-compare" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
@@ -499,10 +506,10 @@ html { scroll-behavior:smooth; }
         <div class="actions" style="display:grid;gap:10px">
           <button type="button" class="btn big" id="earn-upload">Upload proof — earn Premium 🎁</button>
           <button type="button" class="btn ghost" id="earn-check">Check my task / profile 👤</button>
-          <a class="btn ghost" href="/profile" style="text-decoration:none;text-align:center">Open my profile page 👤</a>
+          <a class="btn ghost" id="open-profile" href="/profile" style="text-decoration:none;text-align:center">Open my profile page 👤</a>
         </div>
         <p class="helper" id="earn-status" aria-live="polite"></p>
-        <div id="share-loved" hidden style="background:#fff;border-radius:16px;padding:16px;margin-top:12px;text-align:center"><h3 style="margin:0 0 8px">Share the page to your loved ones ❤️</h3><p class="helper">You are verified — no task again. Help your loved ones get more status views too.</p><button type="button" class="btn big" id="share-loved-btn" style="width:100%">Share TheBetCeo 📲</button></div>
+        <div id="share-loved" hidden style="background:#fff;border-radius:16px;padding:16px;margin-top:12px;text-align:center"><h3 style="margin:0 0 8px">Share the page to your loved ones ❤️</h3><p class="helper">Help your loved ones get more status views too.</p><button type="button" class="btn big" id="share-loved-btn" style="width:100%">Share TheBetCeo 📲</button></div>
         <div id="profile-card" hidden style="background:#fff;border-radius:16px;padding:16px;margin-top:12px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.08)"></div>
       </div>
     </div></div>
@@ -782,8 +789,14 @@ html { scroll-behavior:smooth; }
     // Safe storage (Safari private mode throws on localStorage)
     const store = {
       get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
-      set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }
+      set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {}
+        if (k === "bitplug-premium" && window.__tbcSetCookie) window.__tbcSetCookie("tbc-premium", v); }
     };
+    // Header height -> section nav sticks BELOW header, never over/inside it.
+    (function measureHeader(){var h=document.querySelector("header");if(!h)return;
+      function set(){document.documentElement.style.setProperty("--header-h",h.offsetHeight+"px");}
+      set();window.addEventListener("resize",set);window.addEventListener("orientationchange",set);
+      if(window.ResizeObserver)new ResizeObserver(set).observe(h);})();
 
     // ---------- backend: Cloudflare D1 via /api/contacts ----------
     async function api(path, opts) {
@@ -1428,16 +1441,19 @@ html { scroll-behavior:smooth; }
       // Verified members: hide ALL selling sections (activate/code/Paystack/
       // OPay/task). Show only Premium active + share + hide/show.
       function applyPremiumView(verified){
-        ["premium-title","premium-intro","premium-compare","premium-phone-label","premium-phone",
-         "premium-code","premium-activate","premium-check","paystack-block","premium-bank",
-         "premium-pay-note","premium-request-block"].forEach(id=>{const el=$(id);if(el)el.hidden=!!verified;});
-        document.querySelectorAll(".code-only").forEach(el=>{el.hidden=!!verified;});
-        if(verified){hideBtn.hidden=false;
-          if(!/verified|Premium ⭐ active|hidden|showing/i.test(status.textContent))
-            setStatus("");
-          const sl=$("share-loved");if(sl)sl.hidden=false;
-          const ep=$("earn-premium");if(ep){const h=ep.querySelector("h3");if(h)h.textContent="✅ You are verified";}
+        if(!verified)return; // selling sections stay for free members
+        // Verified: REMOVE every premium/task/pay/activate/check section
+        // immediately and permanently. Keep ONLY profile + share + hide/show.
+        document.documentElement.classList.add("verified-member");
+        const keep=$("verified-keep"), card=$("premium-card");
+        if(keep&&card){
+          ["profile-card","share-loved","premium-hide","open-profile"].forEach(id=>{
+            const el=$(id);if(el){el.hidden=false;keep.appendChild(el);}});
+          keep.hidden=false;
+          [...card.children].forEach(el=>{if(el!==keep)el.remove();});
         }
+        const nav=$("nav-premium");if(nav)nav.remove();
+        hideBtn.hidden=false;
       }
       window.__applyPremiumView=applyPremiumView;
       if(store.get("bitplug-premium")==="1")applyPremiumView(true);
@@ -1451,15 +1467,14 @@ html { scroll-behavior:smooth; }
           hideBtn.hidden=!j.premium;
           hideBtn.textContent=j.hidden?"Show my number again":"Hide my number";
           applyPremiumView(!!j.premium);
-          if(j.premium){let seen=false;try{seen=localStorage.getItem("tbc-verified-seen-"+phone)===String(j.since||"verified");}catch(e){}
-            setStatus(seen?"":(j.message||"🎉 You have been verified ✅ Premium ⭐ active forever."));}
+          if(j.premium){setStatus("");}
           else setStatus("Not Premium yet. Pay ₦1,000 once, send proof on WhatsApp, enter your code.");if(j.premium&&window.__verifiedPollNow)window.__verifiedPollNow();
           showCount();
           return j;
         }catch(e){setStatus("Could not check. Check your connection and try again.");return null;}
       }
-      $("premium-check").addEventListener("click",check);
-      $("premium-activate").addEventListener("click",async()=>{
+      const checkBtn=$("premium-check");if(checkBtn)checkBtn.addEventListener("click",check);
+      const activateBtn=$("premium-activate");if(activateBtn)activateBtn.addEventListener("click",async()=>{
         const phone=normalizePhone(phoneEl.value), code=codeEl.value.trim();
         if(!phone){setStatus("Enter your correct WhatsApp number first.");return;}
         if(!code){setStatus("Enter your activation code, or tap Pay / send proof on WhatsApp below.");return;}
@@ -1467,7 +1482,7 @@ html { scroll-behavior:smooth; }
         try{
           const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,code,deviceId:(function(){try{let d=localStorage.getItem("tbc-device-id");if(!d){d=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("tbc-device-id",d);}return d;}catch(e){return "";}})()})});
           const j=await r.json().catch(()=>({}));
-          if(r.ok&&j.premium){store.set("bitplug-premium","1");try{localStorage.setItem("tbc-proof-code-"+phone,code);}catch(e){}setStatus(j.message||"🎉 You have been verified ✅ Premium ⭐ is now active forever.");hideBtn.hidden=false;applyPremiumView(true);showCount();if(window.__showVerified)window.__showVerified(phone,"code-"+Date.now(),true);}
+          if(r.ok&&j.premium){store.set("bitplug-premium","1");try{localStorage.setItem("tbc-proof-code-"+phone,code);}catch(e){}setStatus("");hideBtn.hidden=false;applyPremiumView(true);showCount();if(window.__showVerified)window.__showVerified(phone,"code-"+Date.now(),true);}
           else setStatus(j.error||"Code not correct. Check it, or send proof of payment on WhatsApp.");
         }catch(e){setStatus("Could not activate. Check your connection and try again.");}
       });
@@ -1480,8 +1495,8 @@ html { scroll-behavior:smooth; }
             claim:(function(){try{return localStorage.getItem("tbc-task-claim-"+phone)||"";}catch(e){return "";}})(),
             photoToken:(function(){try{return localStorage.getItem("tbc-photo-token-"+phone)||"";}catch(e){return "";}})()})});
           const j=await r.json().catch(()=>({}));
-          if(r.ok){hideBtn.textContent=hide?"Show my number again":"Hide my number";setStatus(hide?"Your number is hidden from downloads.":"Your number is showing again.");}
-          else setStatus(j.message||j.error||"Open your profile page on this phone, or message TheBetCeo on WhatsApp.");
+          if(r.ok){hideBtn.textContent=hide?"Show my number again":"Hide my number";}
+          else hideBtn.textContent="Open your profile page 👤";
         }catch(e){setStatus("Could not update. Try again.");}
       });
       phoneEl.addEventListener("change",()=>{const ph=normalizePhone(phoneEl.value);if(ph)store.set("bitplug-my-phone",ph);});
@@ -1500,7 +1515,7 @@ html { scroll-behavior:smooth; }
         if(ref){ const r=await fetch("/api/paystack-verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({reference:ref})});
           const j=await r.json().catch(()=>({}));
           if(r.ok&&j.premium){ store.set("bitplug-premium","1"); if(j.phone)store.set("bitplug-my-phone",j.phone);
-            if(st)st.textContent=(j.message||"🎉 You have been verified ✅ Premium ⭐ active forever.")+(j.code?" Your proof code for hide/show: "+j.code+" — keep it safe.":"");if(window.__showVerified)window.__showVerified(j.phone||myPhone(),"paystack-"+Date.now(),true);
+            if(st)st.textContent="";if(window.__showVerified)window.__showVerified(j.phone||myPhone(),"paystack-"+Date.now(),true);
             const ce=$("premium-code"); if(ce&&j.code){ce.value=j.code;try{localStorage.setItem("tbc-proof-code-"+(j.phone||myPhone()),j.code);}catch(e){}} if(window.__applyPremiumView)window.__applyPremiumView(true); showCount(); return; } }
         if(st)st.textContent="Payment received — Premium ⭐ is activating. Tap Check my Premium in a few seconds.";
       } }catch(e){} })();
@@ -1750,8 +1765,7 @@ html { scroll-behavior:smooth; }
     verifiedShown[ph]=true;
     var b=$("verified-banner");if(!b)return false;
     b.hidden=false;b.style.display="flex";
-    var st=$("premium-status");if(st)st.textContent="🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female.";
-    var es=$("earn-status");if(es)es.textContent="🎉 You have been verified ✅ Premium ⭐ + Verified ✅ badge are active forever.";
+    if(window.__applyPremiumView)window.__applyPremiumView(true);
     try{localStorage.setItem("bitplug-premium","1");}catch(e){}
     return true;
   }
@@ -1786,13 +1800,13 @@ html { scroll-behavior:smooth; }
       if(j.premium){
         var wasPremium=lastPremium;
         lastPremium=true;
-        try{localStorage.setItem("bitplug-premium","1");localStorage.setItem("bitplug-my-phone",ph);}catch(e){}
+        try{localStorage.setItem("bitplug-premium","1");localStorage.setItem("bitplug-my-phone",ph);}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-premium","1");
         showProfile(j);
         var since=(j.profile&&j.profile.since)||j.status||"verified";
         if(wasPremium===false)showVerified(ph,since,false); // live moment only
       }else{
         lastPremium=false;
-        try{localStorage.setItem("bitplug-premium","0");}catch(e){}
+        try{localStorage.setItem("bitplug-premium","0");}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-premium","0");
         if(j.status==="pending"||j.status==="rejected")showProfile(j);
       }
     }catch(e){}
@@ -1800,30 +1814,23 @@ html { scroll-behavior:smooth; }
   }
   window.__verifiedPollNow=pollVerified;
   function showProfile(j){
-    var card=$("profile-card"),pr=j.profile||{};card.hidden=false;
+    var card=$("profile-card"),pr=j.profile||{};if(!card)return;card.hidden=false;
     var verified=!!j.premium;
-    ["earn-copy","earn-kind","earn-file","earn-upload"].forEach(function(id){var el=$(id);if(el)el.hidden=verified;});
-    document.querySelectorAll("#earn-premium ol,#earn-premium label,#earn-premium .helper").forEach(function(el){el.hidden=verified;});
+    if(verified&&window.__applyPremiumView)window.__applyPremiumView(true);
     var sl=$("share-loved");if(sl)sl.hidden=!verified;
-    if(window.__applyPremiumView)window.__applyPremiumView(verified);
     if(verified&&j.proofCode&&pr.phone){try{localStorage.setItem("tbc-proof-code-"+pr.phone,j.proofCode);}catch(e){}}
-    var h=document.querySelector("#earn-premium h3");if(h)h.textContent=verified?"✅ You are verified":"🎁 No money? Earn Premium FREE by task";
-    var task=j.status==="pending"?"⏳ Task proof waiting — TheBetCeo is reviewing it":
-      j.status==="approved"?"✅ Task approved":"";
+    var task=j.status==="pending"?"⏳ Task proof waiting — TheBetCeo is reviewing it":"";
     if(j.status==="rejected")task="❌ Task not approved — post again and upload a clearer screen record";
-    var blueBadge='<svg width="26" height="26" viewBox="0 0 24 24" role="img" aria-label="Verified account" style="vertical-align:-4px;margin-left:4px"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1 3 3 1.2-1.2 3 1.2 3-3 1.2-1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1-3-3-1.2 1.2-3L1.3 7.6l3-1.2 1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg> ';
-    card.innerHTML='<div style="font-size:44px;line-height:1">'+(pr.verified?"✅":"👤")+'</div>'+
+    var blueBadge='<svg class="blue-badge" viewBox="0 0 24 24" role="img" aria-label="Verified account" style="width:.65em;height:.65em;vertical-align:baseline;margin-left:.18em"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1 3 3 1.2-1.2 3 1.2 3-3 1.2-1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1-3-3-1.2 1.2-3L1.3 7.6l3-1.2 1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg> ';
+    card.innerHTML=
       '<div style="font-size:20px;font-weight:900;margin-top:6px">'+String(pr.name||"Your account").replace(/[<>&"]/g,"")+(pr.verified?blueBadge:"")+'</div>'+
       '<div style="color:#5a6b66">'+String(pr.phone||"")+(pr.city?" · "+String(pr.city).replace(/[<>&"]/g,""):"")+'</div>'+
       '<div style="margin-top:10px;font-weight:900;font-size:18px">'+(pr.premium?"Premium ⭐ active forever":"Free account")+'</div>'+
-      (pr.verified?'<div style="color:#0a7a5c;font-weight:800">Verified ✅ badge is ON — it shows after your name in every downloaded file</div>':
-        '<div style="color:#5a6b66">No verified badge yet — pay ₦1,000 or earn it free by task above</div>')+
-      (task?'<div style="margin-top:8px;font-weight:700">'+task+'</div>':"")+
-      (j.proofCode?'<div style="margin-top:10px;background:#fff8e1;border:2px dashed #d4af37;border-radius:12px;padding:10px">Your proof code (keep it safe):<br><b style="font-size:20px">'+j.proofCode+'</b></div>':"");
+      (task?'<div style="margin-top:8px;font-weight:700">'+task+'</div>':"");
   }
   async function check(){
     var ph=phone(),st=$("earn-status");
-    if(!ph){st.textContent="Enter your WhatsApp number above first.";$("premium-phone").focus();return;}
+    if(!ph){if(st)st.textContent="Enter your WhatsApp number above first.";var pp2=$("premium-phone");if(pp2)pp2.focus();return;}
     var claim="";try{claim=localStorage.getItem(claimKey(ph))||"";}catch(e){}
     var r=await fetch("/api/task?phone="+encodeURIComponent(ph)+(claim?"&claim="+encodeURIComponent(claim):""));
     var j=await r.json().catch(function(){return{};});
@@ -1831,7 +1838,7 @@ html { scroll-behavior:smooth; }
     showProfile(j);tagPushPhone(ph);
     if(j.premium){lastPremium=true;}
     var seenOnce=false;try{seenOnce=!!localStorage.getItem(seenKey(ph));}catch(e){}
-    st.textContent=j.premium?(seenOnce?"":(j.message||"🎉 You have been verified ✅ Premium ⭐ active forever.")):
+    if(st)st.textContent=j.premium?"":
       j.status==="pending"?"⏳ Proof received — TheBetCeo is reviewing it.":
       j.status==="rejected"?"❌ Not approved yet — post again, record clearly, upload again.":
       "No task proof yet — do the easy task above 🎁";
