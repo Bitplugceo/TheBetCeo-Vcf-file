@@ -34,14 +34,14 @@ export async function onRequest(ctx){
       const phone=normalizePhone(url.searchParams.get("phone")||"");
       const premium=await isPremium(env.DB,phone);
       const {last,next}=dropTimes();
-      const cutoff=premium?null:sqlTime(last);
+      const LAUNCH=new Date("2026-12-26T08:15:00Z"); const cutoff=premium?null:sqlTime(last>LAUNCH?last:LAUNCH);
       const meta={premium,nextDrop:next.toISOString(),lastDrop:last.toISOString(),waiting:!premium};
       const gender=(url.searchParams.get("gender")||"all").toLowerCase();
       if(!["all","male","female"].includes(gender)) return json({error:"bad gender"},400);
-      // Free batch: Lagos only OR females only. Premium: any state + any gender, anytime.
-      const freeBatch=(state==="Lagos"&&gender==="all")||(state==="all"&&gender==="female");
-      if(!premium&&action==="list"&&!freeBatch)
-        return json({error:"premium batch",message:"Free batch is Lagos only or Females only, at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: any state, male/female, anytime.",...meta},403);
+      // Free: everyone (all states, all gender) but only contacts released at Mon/Wed/Fri 8pm drop.
+      // Premium: anytime + specific state + gender filter.
+      if(!premium&&action==="list"&&(state!=="all"||gender!=="all"))
+        return json({error:"premium batch",message:"Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: specific state, Male/Female filter, anytime.",...meta},403);
       // visible = not hidden by premium owner; free also only released (created_at<=cutoff)
       const gfilter=gender==="all"?"":" AND contacts.gender='"+gender+"'";
       const vis="NOT EXISTS (SELECT 1 FROM premium p WHERE p.phone=contacts.phone AND p.hidden=1)"+(cutoff?" AND contacts.created_at<=?":"");

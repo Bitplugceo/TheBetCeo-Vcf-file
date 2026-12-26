@@ -378,9 +378,9 @@ html { scroll-behavior:smooth; }
         </div>
         <label for="pick">State</label>
         <select id="pick"></select>
-        <p class="helper">Free batch: <b>Lagos only</b> OR <b>Females only</b>, at Mon/Wed/Fri 8pm drop. Premium ⭐: any state, Male/Female/All, anytime.</p>
+        <p class="helper">Free: <b>everybody together</b> at Mon/Wed/Fri 8pm drop. Premium ⭐: specific state, Male/Female filter, anytime.</p>
         <label for="pick-gender">Gender</label>
-        <select id="pick-gender"><option value="all">All</option><option value="female" selected>Females only</option><option value="male">Males only</option></select>
+        <select id="pick-gender"><option value="all">All</option><option value="female">Females only ⭐</option><option value="male">Males only ⭐</option></select>
         <p class="count" id="count">Checking contacts…</p>
         <button type="button" class="btn ghost retry" id="retry-btn">Try again</button>
         <div class="warnbox" id="whole-warn">⚠️ Whole file includes people you may already have saved. Saving it twice creates duplicates on your phone. Only use it if you lost your contacts.</div>
@@ -396,7 +396,7 @@ html { scroll-behavior:smooth; }
       <h2>Premium — ₦1,000 one-time</h2>
       <p class="copy">Pay once, keep it forever. No monthly payment.</p>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
-        <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li>Download at the drop: <b>Mon, Wed &amp; Fri 8pm</b></li><li>One free batch: <b>Lagos only</b> OR <b>Females only</b></li><li>Drop reminder</li></ul></div>
+        <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li>Download at the drop: <b>Mon, Wed &amp; Fri 8pm</b></li><li>Everybody together in one file</li><li>Drop reminder</li></ul></div>
         <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>Instant notification</b> when a new contact joins</li><li>Any specific state + Male/Female/All filter + Whole file anytime</li><li><b>Priority listing</b> — your name first in the file</li><li><b>Verified ✅</b> beside your name</li><li>Hide / show your number anytime</li><li>No install prompt</li></ul></div>
       </div>
       <p class="copy" id="premium-status">Already paid? Enter your WhatsApp number to check / activate.</p>
@@ -893,7 +893,7 @@ html { scroll-behavior:smooth; }
         $("filebox").classList.add("show");
         window.scrollTo(0, 0);
       } catch (e) {
-        if(e.status===403) notice("Premium batch ⭐","Free batch is Lagos only or Females only, at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: any state, Male/Female, anytime."); else notice("Couldn't load contacts", "Check your connection and try again.");
+        if(e.status===403) notice("Premium batch ⭐","Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: specific state, Male/Female filter, anytime."); else notice("Couldn't load contacts", "Check your connection and try again.");
       } finally {
         btn.disabled = false;
         btn.textContent = "Download this .vcf";
@@ -1050,7 +1050,7 @@ html { scroll-behavior:smooth; }
       }catch(e){ return 0; }
     }
     async function loadBatchAll(){
-      const keep=pick.value; pick.value=isPremiumLocal()?"all":"Lagos";
+      const keep=pick.value; pick.value="all";
       try{ return await loadBatch(); } finally { pick.value=keep; }
     }
     async function checkNewContacts(fromButton){
