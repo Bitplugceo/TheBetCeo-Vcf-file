@@ -1,3 +1,14 @@
+# LOCKED — existing number already added (Diana, 2026-12-26)
+Pressing Save with a number already in the file — including the
+2,000+ imported contacts (unknown state/gender too) — IMMEDIATELY
+shows "✅ Already added / This number has already been added. You
+don't need to add it again — no duplicate was created." Check runs
+on normalized phone (0706... = +234706...) BEFORE name/state/gender
+validation; duplicate registration 409s, creates no second row and
+never overwrites the existing listing. Form is kept so a DIFFERENT
+number can be changed in and saved instead. Typing an existing
+number never claims it as this phone's identity.
+
 # LOCKED — typed amount + duplicate battle (Diana, 2026-12-26)
 Premium types the EXACT amount (empty = all, 1..50,000; no fixed
 100/500/1,000 picker). Duplicates battled server-side: download_seen

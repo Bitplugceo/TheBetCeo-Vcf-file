@@ -502,6 +502,19 @@ export async function onRequest(ctx){
         for(const k of [...newCountMemo.keys()])if(k.startsWith(phone+"|"))newCountMemo.delete(k);
         return json({ok:true,marked:phones.length});
       }
+      // Diana 2026-12-26: pressing Save with a number already in the
+      // file (including the 2,000+ imported contacts) must say so
+      // IMMEDIATELY — before name/state/gender are even checked — and
+      // never create a duplicate. A different number can still be
+      // saved normally. Normalized phone, so 0706... = +234706....
+      if(body.action==="check-number"){
+        if(!phone) return json({error:"bad phone"},400);
+        if(await rateLimited(env,request,"check-number",60,3600))
+          return json({error:"too many requests, try again later"},429);
+        const exists=await env.DB.prepare("SELECT phone FROM contacts WHERE phone=?").bind(phone).first();
+        return json({ok:true,exists:!!exists,alreadyAdded:!!exists,phone,
+          message:exists?"✅ This number has already been added. You don't need to add it again — no duplicate was created.":null});
+      }
       if(await rateLimited(env,request,"register",15,3600)) return json({error:"too many registrations from this connection, try again later"},429);
       const adminProof=!!(env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET);
       if(body.action==="set-gender"){ // Settings: store gender in D1 for Male/Female filtering
@@ -548,7 +561,7 @@ export async function onRequest(ctx){
       // duplicate still 409s and changes nothing.
       const correcting=body.action==="correct"||body.action==="update-contact";
       if(body.action!==undefined&&body.action!==null&&body.action!==""&&!correcting)
-        return json({error:"bad action",actions:["set-gender","correct","mark-seen","reset-seen"]},400);
+        return json({error:"bad action",actions:["check-number","set-gender","correct","mark-seen","reset-seen"]},400);
       const paused=await writeGuard(env,"registration");
       if(paused)return json({error:paused},403);
       const city=String(body.city||"").trim();
@@ -589,8 +602,8 @@ export async function onRequest(ctx){
         }
         const exists=await env.DB.prepare("SELECT phone FROM contacts WHERE phone=?").bind(phone).first();
         if(!exists)return json({error:"number not registered yet — save your contact first"},404);
-        return json({error:"exists",
-          message:"This number is already saved. If the name/state is wrong, prove it is your number (Premium proof code / approved task / profile picture token) or message TheBetCeo on WhatsApp to correct it."},409);
+        return json({error:"exists",exists:true,alreadyAdded:true,phone,
+          message:"✅ This number has already been added. You don't need to add it again — no duplicate was created. If you want to add a different number, change the number and save that one. If the name/state on this number is wrong, message TheBetCeo on WhatsApp to correct it."},409);
       }
       const upd=await env.DB.prepare(
         "UPDATE contacts SET name=?,city=?,gender=?,proven=1 WHERE phone=? RETURNING phone")

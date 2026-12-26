@@ -326,4 +326,40 @@ assert.strictEqual(premiumRow("+2348036660001"),undefined,"old key granted no pr
     assert.ok(h.includes('setTimeout(onReady,4000)'),f+" failsafe");
   }
 }
+
+// ---- existing/imported number already-added (fresh DB) ----
+const env2={DB:mockDB(),ADMIN_CODE:"OwnerPin9",SEND_SECRET:"s3cret"};
+// Diana 2026-12-26: existing/imported number told IMMEDIATELY on Save
+// (check-number before name/state/gender), clear already-added, no
+// duplicate; a different number still registers.
+await contacts({request:req({action:"check-number",phone:"08091112222"}),env:env2}); // ensure tables
+env2.DB._db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES (?,?,?,NULL)")
+  .run("Imported.TBC","+2348091112222","Unknown");
+let cj;
+for(const variant of ["08091112222","+2348091112222","23408091112222"]){
+  r=await contacts({request:req({action:"check-number",phone:variant}),env:env2});
+  assert.strictEqual(r.status,200);
+  cj=await r.json();
+  assert.strictEqual(cj.alreadyAdded,true,"imported number already added: "+variant);
+  assert.match(cj.message,/already been added/);
+  assert.match(cj.message,/no duplicate/);
+}
+r=await contacts({request:req({action:"check-number",phone:"08095556666"}),env:env2});
+cj=await r.json(); assert.strictEqual(cj.alreadyAdded,false,"new number not flagged");
+r=await contacts({request:req({name:"Copy",phone:"08091112222",city:"Lagos",gender:"male"}),env:env2});
+assert.strictEqual(r.status,409);
+cj=await r.json(); assert.strictEqual(cj.alreadyAdded,true);
+assert.match(cj.message,/different number/);
+assert.strictEqual(env2.DB._db.prepare(
+  "SELECT COUNT(*) AS n FROM contacts WHERE phone='+2348091112222'").get().n,1,
+  "duplicate registration created no second row");
+assert.strictEqual(env2.DB._db.prepare(
+  "SELECT name FROM contacts WHERE phone='+2348091112222'").get().name,"Imported.TBC",
+  "duplicate registration did not overwrite the existing listing");
+r=await contacts({request:req({name:"Different",phone:"08095556666",city:"Lagos",gender:"male"}),env:env2});
+assert.strictEqual(r.status,201,"different number can still be added");
+{const html=readPage("index.html");
+ assert.match(html,/check-number/,"Save checks existing number first");
+ assert.match(html,/✅ Already added/,"clear already-added notice on page");
+ assert.match(html,/Want to add a different number/,"different-number path on page");}
 console.log("audit tests pass");

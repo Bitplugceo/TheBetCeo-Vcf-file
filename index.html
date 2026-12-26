@@ -528,6 +528,7 @@ footer{padding:26px 5vw 38px}
         <select id="gender"><option value="">Select gender</option><option value="female">Female</option><option value="male">Male</option></select>
         <p class="helper">So people can download Females or Males batch.</p>
         <div class="actions"><button class="btn big" id="save-btn" type="submit">Save my contact</button></div>
+        <p class="helper" id="save-status" role="status" aria-live="polite" hidden></p>
         <p class="privacy">By saving, your name, number, state and gender go into the contact file that other people download and save (Premium can download by state and Male/Female batch) — that is how the views grow. Only save a number you are happy to share. To remove your number later, message the owner.</p>
       </form>
     </div>
@@ -1527,48 +1528,69 @@ footer{padding:26px 5vw 38px}
     const form = $("form");
     const nameEl = $("name"), phoneEl = $("phone");
     [nameEl, phoneEl].forEach((el) => el.addEventListener("input", () => el.setCustomValidity("")));
+    phoneEl.addEventListener("input", () => { const st = $("save-status"); if (st) { st.hidden = true; st.textContent = ""; } });
+    // Diana 2026-12-26: a number already in the file (imported 2,000+
+    // included) is told IMMEDIATELY on Save — clear already-added
+    // message, no duplicate, form kept so a DIFFERENT number can be
+    // saved instead. Typing an existing number never claims it as
+    // this phone's identity.
+    function alreadyAdded() {
+      const msg = "✅ This number has already been added. You don't need to add it again — no duplicate was created.";
+      const st = $("save-status");
+      if (st) { st.textContent = msg + " Want to add a different number? Change the number above and tap Save my contact."; st.hidden = false; }
+      if (window.__markSetupDone) window.__markSetupDone();
+      notice("✅ Already added", msg, "Next: download your contacts below 👍 Want to add a different number instead? Close this, change the number above and save that one.");
+    }
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (window.__tbcMaintenance || window.__tbcSiteSettings.registrationOpen === false) { notice("Registration paused ⏸️", "Registration is paused for a short time. Downloads still work — try again soon."); return; }
       const phone = normalizePhone(phoneEl.value);
       if (!phone) {
         phoneEl.setCustomValidity("Enter a valid Nigerian number, e.g. 08031234567");
         phoneEl.reportValidity();
         return;
       }
-      if (!city.value) {
-        city.setCustomValidity("Select your state");
-        city.reportValidity();
-        return;
-      }
-      city.setCustomValidity("");
-      if (!$("gender").value) { $("gender").setCustomValidity("Select gender"); $("gender").reportValidity(); return; }
-      $("gender").setCustomValidity("");
-      const base = cleanName(nameEl.value).replace(/\.TBC$/i, "").trim();
-      if (!base) {
-        nameEl.setCustomValidity("Enter your name");
-        nameEl.reportValidity();
-        return;
-      }
-      const row = { name: phone === OWNER ? "TheBetCeo" : base + ".TBC", phone, city: city.value, gender: $("gender").value };
       const btn = $("save-btn");
       btn.disabled = true;
-      btn.textContent = "Saving…";
+      btn.textContent = "Checking…";
       try {
+        // Existing number first, before name/state/gender checks, so
+        // imported contacts hear "already added" straight away.
+        try {
+          const chk = await api("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "check-number", phone }) });
+          if (chk && chk.alreadyAdded) { alreadyAdded(); return; }
+        } catch (e) { /* check unavailable: registration below still refuses duplicates */ }
+        if (window.__tbcMaintenance || window.__tbcSiteSettings.registrationOpen === false) { notice("Registration paused ⏸️", "Registration is paused for a short time. Downloads still work — try again soon."); return; }
+        if (!city.value) {
+          city.setCustomValidity("Select your state");
+          city.reportValidity();
+          return;
+        }
+        city.setCustomValidity("");
+        if (!$("gender").value) { $("gender").setCustomValidity("Select gender"); $("gender").reportValidity(); return; }
+        $("gender").setCustomValidity("");
+        const base = cleanName(nameEl.value).replace(/\.TBC$/i, "").trim();
+        if (!base) {
+          nameEl.setCustomValidity("Enter your name");
+          nameEl.reportValidity();
+          return;
+        }
+        const row = { name: phone === OWNER ? "TheBetCeo" : base + ".TBC", phone, city: city.value, gender: $("gender").value };
+        btn.textContent = "Saving…";
         try {
           const reg = await api("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(row) });
           // Secure device token auto-issued: picture/profile automatic
           // on this phone forever, no proof prompt (Diana 2026-12-26).
           if (reg && reg.deviceToken) store.set("tbc-device-token-" + phone, reg.deviceToken);
         } catch (e) {
-          if (e.status === 409) { store.set("bitplug-my-phone", phone); store.set("bitplug-my-name", base); if(window.__tagPushPhone)window.__tagPushPhone(phone); store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone(); notice("Contact already saved", "This number is already in the file."); return; }
+          if (e.status === 409) { alreadyAdded(); return; }
           throw e;
         }
         store.set("bitplug-my-phone", phone); store.set("bitplug-my-name", base); store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone(); if(window.__tagPushPhone)window.__tagPushPhone(phone);
         const keep = city.value;
         form.reset();
         city.value = keep;
+        const st = $("save-status"); if (st) { st.hidden = true; st.textContent = ""; }
         notice("Saved successfully", "The number is in that state’s batch.", "Next: download your contacts below 👍"); pendingScroll="download";
         window.__tbcInvalidateCounts();
         showCount();
