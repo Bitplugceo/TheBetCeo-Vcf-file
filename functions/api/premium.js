@@ -5,7 +5,7 @@
 // POST {phone,admin:true} + header x-send-secret=SEND_SECRET -> owner activates after manual proof
 // POST {action:"make-code"} + admin header -> {code} one-time activation code for Diana to give payer
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
-import {securityStatus,recordFail,clearFails,rateLimited} from "./security.js";
+import {securityStatus,recordFail,clearFails,rateLimited,sha256} from "./security.js";
 import {activatePremiumAndNotify,VERIFIED_MESSAGE} from "./verified.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
@@ -51,10 +51,16 @@ export async function onRequest({request,env}){
       const code=String(body.code||"").trim().toUpperCase();
       let proof=admin||(env.PREMIUM_CODE&&code===String(env.PREMIUM_CODE).toUpperCase());
       if(!proof&&code){const row=await env.DB.prepare("SELECT used_by FROM premium_codes WHERE code=?").bind(code).first(); proof=!!row&&row.used_by===phone;}
+      // Owner-device proofs (no code box needed for verified members):
+      // task claim token, or profile-picture token, both only on their phone.
+      if(!proof&&body.claim){try{const row=await env.DB.prepare("SELECT claim_hash FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first();
+        proof=!!row?.claim_hash&&await sha256(String(body.claim))===row.claim_hash;}catch(e){}}
+      if(!proof&&body.photoToken){try{const row=await env.DB.prepare("SELECT token_hash FROM profile_photos WHERE phone=?").bind(phone).first();
+        proof=!!row?.token_hash&&await sha256(String(body.photoToken))===row.token_hash;}catch(e){}}
       if(!proof){
         if(code){const f=await recordFail(env,request,"activation",body.deviceId,phone);
           return json({error:f.locked?"Wrong activation key. Banned for 24 hours. Owner alerted.":"Wrong activation key. ⚠️ 1 trial left before a 24-hour ban.",triesLeft:f.triesLeft,locked:f.locked},403);}
-        return json({error:"proof required",message:"Enter your activation code to hide/show, or message the owner on WhatsApp."},403);}
+        return json({error:"proof required",message:"Open your profile page on this phone, or message TheBetCeo on WhatsApp to hide/show."},403);}
       await env.DB.prepare("UPDATE premium SET hidden=? WHERE phone=?").bind(body.action==="hide"?1:0,phone).run();
       return json({ok:true,hidden:body.action==="hide"});
     }

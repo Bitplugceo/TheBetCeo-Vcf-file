@@ -409,24 +409,24 @@ html { scroll-behavior:smooth; }
   <section id="premium">
     <div class="stack"><div class="card" style="border:2px solid #d4af37">
       <div class="kicker">PREMIUM ⭐</div>
-      <h2>Premium — ₦1,000 one-time</h2>
-      <p class="copy">Pay once, keep it forever. No monthly payment.</p>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
+      <h2 id="premium-title">Premium — ₦1,000 one-time</h2>
+      <p class="copy" id="premium-intro">Pay once, keep it forever. No monthly payment.</p>
+      <div id="premium-compare" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
         <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li>Download at the drop: <b>Mon, Wed &amp; Fri 8pm</b></li><li>Everybody together in one file</li><li>Drop reminder</li></ul></div>
-        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>Instant notification</b> when a new contact joins</li><li>Any specific state + Male/Female/All filter + Whole file anytime</li><li><b>Priority listing</b> — your name first in the file</li><li><b>Verified ✅</b> beside your name</li><li>Hide / show your number anytime</li><li>No install prompt</li></ul></div>
+        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>Instant notification</b> when a new contact joins</li><li>Any specific state + Male/Female/All filter + Whole file anytime</li><li><b>Priority listing</b> — your name first in the file</li><li><b>Verified ✅</b> in front of your name</li><li>Hide / show your number anytime</li><li>No install prompt</li></ul></div>
       </div>
       <p class="copy" id="premium-status">Already paid? Enter your WhatsApp number to check / activate.</p>
-      <label for="premium-phone">Your WhatsApp number</label>
+      <label for="premium-phone" id="premium-phone-label">Your WhatsApp number</label>
       <input id="premium-phone" type="tel" inputmode="tel" placeholder="07069260719" autocomplete="tel">
-      <label for="premium-code">Activation code (after payment)</label>
-      <p class="helper" style="color:#c0392b;font-weight:800">⚠️ Enter your correct code only. 2 wrong activation keys = banned for 24 hours. Do not guess keys.</p>
+      <label for="premium-code" class="code-only">Activation code (after payment)</label>
+      <p class="helper code-only" style="color:#c0392b;font-weight:800">⚠️ Enter your correct code only. 2 wrong activation keys = banned for 24 hours. Do not guess keys.</p>
       <input id="premium-code" type="text" placeholder="TBC-XXXXXX" autocomplete="off">
       <div class="actions" style="display:grid;gap:10px">
         <button type="button" class="btn big" id="premium-activate">Activate Premium ⭐</button>
         <button type="button" class="btn ghost" id="premium-check">Check my Premium</button>
         <button type="button" class="btn ghost" id="premium-hide" hidden>Hide my number</button>
       </div>
-      <div class="actions" style="display:grid;gap:10px;margin-top:14px">
+      <div class="actions" id="paystack-block" style="display:grid;gap:10px;margin-top:14px">
         <button type="button" class="btn big" id="paystack-pay" style="background:linear-gradient(160deg,#d4af37,#b8860b);color:#fff">Pay ₦1,000 with Paystack — automatic ⭐</button>
         <p class="helper" id="paystack-status" aria-live="polite">Card or transfer. Premium activates by itself after payment — no code needed.</p>
       </div>
@@ -438,7 +438,7 @@ html { scroll-behavior:smooth; }
         <p id="copy-opay-status" style="margin:10px 0 0;font-size:14px" aria-live="polite"></p>
       </div>
       <p class="helper" id="premium-pay-note">After transfer, tap “I have paid — request approval”, then send proof on WhatsApp. TheBetCeo approves and Premium ⭐ starts — no code needed.</p>
-      <div class="actions" style="display:grid;gap:10px"><button type="button" class="btn big" id="premium-request">I have paid — request approval ⭐</button><a class="btn ghost" id="premium-whatsapp" target="_blank" rel="noopener" href="https://wa.me/2347069260719?text=Hello%20TheBetCeo%2C%20I%20paid%20%E2%82%A61%2C000%20for%20Premium%20to%20OPay%206112434689.%20Here%20is%20my%20proof.%20My%20number%20is%3A%20">Send proof on WhatsApp</a></div>
+      <div class="actions" id="premium-request-block" style="display:grid;gap:10px"><button type="button" class="btn big" id="premium-request">I have paid — request approval ⭐</button><a class="btn ghost" id="premium-whatsapp" target="_blank" rel="noopener" href="https://wa.me/2347069260719?text=Hello%20TheBetCeo%2C%20I%20paid%20%E2%82%A61%2C000%20for%20Premium%20to%20OPay%206112434689.%20Here%20is%20my%20proof.%20My%20number%20is%3A%20">Send proof on WhatsApp</a></div>
 
       <div id="earn-premium" style="background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:2px dashed #0a7a5c;border-radius:18px;padding:18px;margin-top:16px">
         <h3 style="margin:0 0 8px">🎁 No money? Earn Premium FREE by task</h3>
@@ -1372,6 +1372,22 @@ html { scroll-behavior:smooth; }
       if(!phoneEl) return;
       if(myPhone()) phoneEl.value=myPhone();
       const setStatus=(t)=>{status.textContent=t;};
+      // Verified members: hide ALL selling sections (activate/code/Paystack/
+      // OPay/task). Show only Premium active + share + hide/show.
+      function applyPremiumView(verified){
+        ["premium-title","premium-intro","premium-compare","premium-phone-label","premium-phone",
+         "premium-code","premium-activate","premium-check","paystack-block","premium-bank",
+         "premium-pay-note","premium-request-block"].forEach(id=>{const el=$(id);if(el)el.hidden=!!verified;});
+        document.querySelectorAll(".code-only").forEach(el=>{el.hidden=!!verified;});
+        if(verified){hideBtn.hidden=false;
+          if(!/verified|Premium ⭐ active|hidden|showing/i.test(status.textContent))
+            setStatus("Premium ⭐ active forever · Verified account.");
+          const sl=$("share-loved");if(sl)sl.hidden=false;
+          const ep=$("earn-premium");if(ep){const h=ep.querySelector("h3");if(h)h.textContent="✅ You are verified";}
+        }
+      }
+      window.__applyPremiumView=applyPremiumView;
+      if(store.get("bitplug-premium")==="1")applyPremiumView(true);
       async function check(){
         const phone=normalizePhone(phoneEl.value);
         if(!phone){setStatus("Enter your correct WhatsApp number first.");return null;}
@@ -1381,7 +1397,10 @@ html { scroll-behavior:smooth; }
           store.set("bitplug-premium",j.premium?"1":"0");
           hideBtn.hidden=!j.premium;
           hideBtn.textContent=j.hidden?"Show my number again":"Hide my number";
-          setStatus(j.premium?(j.message||"🎉 You have been verified ✅ Premium ⭐ active forever."):"Not Premium yet. Pay ₦1,000 once, send proof on WhatsApp, enter your code.");if(j.premium&&window.__verifiedPollNow)window.__verifiedPollNow();
+          applyPremiumView(!!j.premium);
+          if(j.premium){let seen=false;try{seen=localStorage.getItem("tbc-verified-seen-"+phone)===String(j.since||"verified");}catch(e){}
+            setStatus(seen?"Premium ⭐ active forever · Verified account.":(j.message||"🎉 You have been verified ✅ Premium ⭐ active forever."));}
+          else setStatus("Not Premium yet. Pay ₦1,000 once, send proof on WhatsApp, enter your code.");if(j.premium&&window.__verifiedPollNow)window.__verifiedPollNow();
           showCount();
           return j;
         }catch(e){setStatus("Could not check. Check your connection and try again.");return null;}
@@ -1395,7 +1414,7 @@ html { scroll-behavior:smooth; }
         try{
           const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,code,deviceId:(function(){try{let d=localStorage.getItem("tbc-device-id");if(!d){d=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("tbc-device-id",d);}return d;}catch(e){return "";}})()})});
           const j=await r.json().catch(()=>({}));
-          if(r.ok&&j.premium){store.set("bitplug-premium","1");setStatus(j.message||"🎉 You have been verified ✅ Premium ⭐ is now active forever.");hideBtn.hidden=false;showCount();if(window.__showVerified)window.__showVerified(phone,"code-"+Date.now(),true);}
+          if(r.ok&&j.premium){store.set("bitplug-premium","1");try{localStorage.setItem("tbc-proof-code-"+phone,code);}catch(e){}setStatus(j.message||"🎉 You have been verified ✅ Premium ⭐ is now active forever.");hideBtn.hidden=false;applyPremiumView(true);showCount();if(window.__showVerified)window.__showVerified(phone,"code-"+Date.now(),true);}
           else setStatus(j.error||"Code not correct. Check it, or send proof of payment on WhatsApp.");
         }catch(e){setStatus("Could not activate. Check your connection and try again.");}
       });
@@ -1403,10 +1422,13 @@ html { scroll-behavior:smooth; }
         const phone=normalizePhone(phoneEl.value); if(!phone) return;
         const hide=hideBtn.textContent.startsWith("Hide");
         try{
-          const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,action:hide?"hide":"show",code:codeEl.value.trim()})});
+          const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,action:hide?"hide":"show",
+            code:codeEl.value.trim()||(function(){try{return localStorage.getItem("tbc-proof-code-"+phone)||"";}catch(e){return "";}})(),
+            claim:(function(){try{return localStorage.getItem("tbc-task-claim-"+phone)||"";}catch(e){return "";}})(),
+            photoToken:(function(){try{return localStorage.getItem("tbc-photo-token-"+phone)||"";}catch(e){return "";}})()})});
           const j=await r.json().catch(()=>({}));
           if(r.ok){hideBtn.textContent=hide?"Show my number again":"Hide my number";setStatus(hide?"Your number is hidden from downloads.":"Your number is showing again.");}
-          else setStatus(j.message||j.error||"Enter your activation code above to hide/show, or message the owner on WhatsApp.");
+          else setStatus(j.message||j.error||"Open your profile page on this phone, or message TheBetCeo on WhatsApp.");
         }catch(e){setStatus("Could not update. Try again.");}
       });
       phoneEl.addEventListener("change",()=>{const ph=normalizePhone(phoneEl.value);if(ph)store.set("bitplug-my-phone",ph);});
@@ -1426,7 +1448,7 @@ html { scroll-behavior:smooth; }
           const j=await r.json().catch(()=>({}));
           if(r.ok&&j.premium){ store.set("bitplug-premium","1"); if(j.phone)store.set("bitplug-my-phone",j.phone);
             if(st)st.textContent=(j.message||"🎉 You have been verified ✅ Premium ⭐ active forever.")+(j.code?" Your proof code for hide/show: "+j.code+" — keep it safe.":"");if(window.__showVerified)window.__showVerified(j.phone||myPhone(),"paystack-"+Date.now(),true);
-            const ce=$("premium-code"); if(ce&&j.code)ce.value=j.code; showCount(); return; } }
+            const ce=$("premium-code"); if(ce&&j.code){ce.value=j.code;try{localStorage.setItem("tbc-proof-code-"+(j.phone||myPhone()),j.code);}catch(e){}} if(window.__applyPremiumView)window.__applyPremiumView(true); showCount(); return; } }
         if(st)st.textContent="Payment received — Premium ⭐ is activating. Tap Check my Premium in a few seconds.";
       } }catch(e){} })();
     window.__tbcForegroundData = () => { showCount(); renderBatches(); updateStats(); };
@@ -1728,6 +1750,8 @@ html { scroll-behavior:smooth; }
     ["earn-copy","earn-kind","earn-file","earn-upload"].forEach(function(id){var el=$(id);if(el)el.hidden=verified;});
     document.querySelectorAll("#earn-premium ol,#earn-premium label,#earn-premium .helper").forEach(function(el){el.hidden=verified;});
     var sl=$("share-loved");if(sl)sl.hidden=!verified;
+    if(window.__applyPremiumView)window.__applyPremiumView(verified);
+    if(verified&&j.proofCode&&pr.phone){try{localStorage.setItem("tbc-proof-code-"+pr.phone,j.proofCode);}catch(e){}}
     var h=document.querySelector("#earn-premium h3");if(h)h.textContent=verified?"✅ You are verified":"🎁 No money? Earn Premium FREE by task";
     var task=j.status==="pending"?"⏳ Task proof waiting — TheBetCeo is reviewing it":
       j.status==="approved"?"✅ Task approved":"";

@@ -65,4 +65,8 @@ assert.match(html,/seenOnce\?"Premium ⭐ active forever/);
 assert.match(profile,/id="signin-form"/);
 assert.match(profile,/\$\("signin-form"\)\.hidden=signedIn/); // form only if not signed in
 assert.match(profile,/id="change-account" hidden>Change account/);
+assert.match(html,/applyPremiumView/);
+for(const id of ["premium-title","premium-compare","premium-code","premium-activate","paystack-block","premium-bank","premium-request-block"])
+  assert.ok(html.includes('"'+id+'"'),id+" hidden for verified");
+assert.match(html,/window\.__applyPremiumView=applyPremiumView/);
 console.log("profile.test.mjs all pass");
