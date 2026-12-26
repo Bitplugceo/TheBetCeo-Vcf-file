@@ -1,9 +1,9 @@
 // /api/task — earn Premium ⭐ free by task: post TheBetCeo on WhatsApp status
-// or in a group chat, upload a short screen-record proof. Diana reviews each
+// or in a group chat, upload a short screen-record proof. TheBetCeo reviews each
 // one in admin; approve = Premium forever + verified ✅ badge (automatic in
 // the vCard) + a proof code shown only to the uploader (claim token).
 // Proof video is private: R2 bucket binding PROOFS if bound, else chunked
-// D1 blobs. Never public. Deleted after Diana decides.
+// D1 blobs. Never public. Deleted after TheBetCeo decides.
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
@@ -53,7 +53,7 @@ export async function onRequest({request,env}){
       }
       return json({premium,status:sub.status,kind:sub.kind,submittedAt:sub.created_at,profile,
         verified:premium,message:premium?VERIFIED_MESSAGE:null,
-        badge:premium?"✅ Verified — your name carries ✅ in every downloaded file":null,proofCode});
+        badge:premium?"✅ Verified — ✅ shows in front of your name in every downloaded file":null,proofCode});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     if(await rateLimited(env,request,"task-upload",5,3600))
@@ -65,7 +65,7 @@ export async function onRequest({request,env}){
     if(!["status","group"].includes(kind))return json({error:"Choose: posted on my status, or posted in a group chat."},400);
     if(await isPremium(env.DB,phone))return json({ok:true,premium:true,message:"Premium ⭐ already active on your number — verified ✅ badge is on."});
     const pending=await env.DB.prepare("SELECT id FROM task_submissions WHERE phone=? AND status='pending'").bind(phone).first();
-    if(pending)return json({error:"Your proof is already waiting for review ⏳ Diana will check it — no need to upload again."},409);
+    if(pending)return json({error:"Your proof is already waiting for review ⏳ TheBetCeo will check it — no need to upload again."},409);
     const file=form.get("proof");
     if(!file||typeof file==="string"||!file.size)return json({error:"Choose your screen-record proof video."},400);
     if(file.size>MAX_BYTES)return json({error:"Video too big (max 15MB). Record a shorter one — 10 to 20 seconds is enough."},413);
@@ -97,6 +97,6 @@ export async function onRequest({request,env}){
       return json({error:"Upload failed, try again."},500);
     }
     return json({ok:true,status:"pending",claim,
-      message:"Proof received ⏳ Diana will review it herself. If approved, Premium ⭐ + verified ✅ badge start automatically — come back here and tap Check my task."},201);
+      message:"Proof received ⏳ TheBetCeo will review it. If approved, Premium ⭐ + verified ✅ badge start automatically — come back here and tap Check my task."},201);
   }catch(e){return json({error:"server error"},500);}
 }

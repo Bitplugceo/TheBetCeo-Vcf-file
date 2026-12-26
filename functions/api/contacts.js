@@ -68,7 +68,7 @@ export async function onRequest(ctx){
         const binds=[...(cutoff?[cutoff]:[]),...(state==="all"?[]:[state])];
         const {results}=await env.DB.prepare(q).bind(...binds).all();
         const contacts=results.map(c=>({...c,premium:!!c.is_premium,
-          name:c.is_premium&&c.phone!==OWNER?c.name.replace(/\.TBC$/i,"")+" ✅.TBC":c.name}));
+          name:c.is_premium&&c.phone!==OWNER?"✅ "+c.name:c.name}));
         return json({contacts,...meta});
       }
       return json({error:"bad action"},400);

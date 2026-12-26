@@ -6,7 +6,7 @@ import {sendUserPush} from "./send-push.js";
 
 export const VERIFIED_TITLE="TheBetCeo 📲";
 export const VERIFIED_BODY="You have been verified ✅\nPremium ⭐ is now active forever. Download anytime, any state, Male/Female.";
-export const VERIFIED_MESSAGE="🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female. Your ✅ badge now shows beside your name in every downloaded file.";
+export const VERIFIED_MESSAGE="🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female. Your ✅ badge now shows in front of your name in every downloaded file.";
 
 // Insert Premium; only on a genuinely new activation send the push, so
 // re-approving / re-redeeming never spams the user. Push failure must never

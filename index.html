@@ -303,7 +303,7 @@ html { scroll-behavior:smooth; }
     <div style="background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#fff;border:3px solid #d4af37;border-radius:26px;padding:30px 24px;max-width:420px;width:100%;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.45)">
       <div style="font-size:72px;line-height:1">✅</div>
       <h2 style="margin:12px 0 8px;font-size:30px">You have been verified!</h2>
-      <p style="font-size:18px;line-height:1.55;margin:0">Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>Your ✅ badge now shows beside your name in every downloaded file.</p>
+      <p style="font-size:18px;line-height:1.55;margin:0">Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>Your ✅ badge now shows in front of your name in every downloaded file.</p>
       <button type="button" id="verified-download" style="width:100%;margin-top:20px;padding:16px;border:0;border-radius:14px;background:#f5c542;color:#063f3a;font-size:18px;font-weight:900">Download contacts now 📲</button>
       <button type="button" id="verified-close" style="width:100%;margin-top:10px;padding:13px;border:2px solid rgba(255,255,255,.65);border-radius:14px;background:transparent;color:#fff;font-size:16px;font-weight:800">Close</button>
     </div>
@@ -437,7 +437,7 @@ html { scroll-behavior:smooth; }
         <button type="button" class="btn big" id="copy-opay" style="background:#fff;color:#065f46;margin-top:14px;width:100%">Copy account number</button>
         <p id="copy-opay-status" style="margin:10px 0 0;font-size:14px" aria-live="polite"></p>
       </div>
-      <p class="helper" id="premium-pay-note">After transfer, tap “I have paid — request approval”, then send proof on WhatsApp. Owner approves and Premium ⭐ starts — no code needed.</p>
+      <p class="helper" id="premium-pay-note">After transfer, tap “I have paid — request approval”, then send proof on WhatsApp. TheBetCeo approves and Premium ⭐ starts — no code needed.</p>
       <div class="actions" style="display:grid;gap:10px"><button type="button" class="btn big" id="premium-request">I have paid — request approval ⭐</button><a class="btn ghost" id="premium-whatsapp" target="_blank" rel="noopener" href="https://wa.me/2347069260719?text=Hello%20TheBetCeo%2C%20I%20paid%20%E2%82%A61%2C000%20for%20Premium%20to%20OPay%206112434689.%20Here%20is%20my%20proof.%20My%20number%20is%3A%20">Send proof on WhatsApp</a></div>
 
       <div id="earn-premium" style="background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:2px dashed #0a7a5c;border-radius:18px;padding:18px;margin-top:16px">
@@ -447,20 +447,21 @@ html { scroll-behavior:smooth; }
             <span id="earn-caption" style="display:block;background:#fff;border-radius:12px;padding:10px;margin:6px 0">Get more WhatsApp status views 🔥 Save contacts free here 👉 https://thebetceo-vcf-file.pages.dev — download, save everybody, watch your views grow 📈</span>
             <button type="button" class="btn ghost" id="earn-copy" style="width:100%">Copy the post text</button></li>
           <li>Make a <b>short screen recording</b> (10–20 seconds) showing your post on your status / in the group.</li>
-          <li>Upload the video below with your WhatsApp number. <b>Diana reviews every proof herself.</b></li>
-          <li>Approved = <b>Premium ⭐ forever + Verified ✅ badge</b>. Your badge appears by itself beside your name in every downloaded file — nothing else to do. Come back and tap <b>Check my task / profile</b> to see it big.</li>
+          <li>Upload the video below with your WhatsApp number. <b>TheBetCeo reviews every proof.</b></li>
+          <li>Approved = <b>Premium ⭐ forever + Verified ✅ badge</b>. Your badge appears by itself in front of your name in every downloaded file — nothing else to do. Come back and tap <b>Check my task / profile</b> to see it big.</li>
         </ol>
         <label for="earn-kind">Where did you post it?</label>
         <select id="earn-kind"><option value="status">My WhatsApp status</option><option value="group">A group chat</option></select>
         <label for="earn-file">Screen-record proof (video, max 15MB)</label>
         <input id="earn-file" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v">
-        <p class="helper">Your video is private — only Diana sees it, and it is deleted after she decides.</p>
+        <p class="helper">Your video is private — only TheBetCeo sees it, and it is deleted after review.</p>
         <div class="actions" style="display:grid;gap:10px">
           <button type="button" class="btn big" id="earn-upload">Upload proof — earn Premium 🎁</button>
           <button type="button" class="btn ghost" id="earn-check">Check my task / profile 👤</button>
           <a class="btn ghost" href="/profile" style="text-decoration:none;text-align:center">Open my profile page 👤</a>
         </div>
         <p class="helper" id="earn-status" aria-live="polite"></p>
+        <div id="share-loved" hidden style="background:#fff;border-radius:16px;padding:16px;margin-top:12px;text-align:center"><h3 style="margin:0 0 8px">Share the page to your loved ones ❤️</h3><p class="helper">You are verified — no task again. Help your loved ones get more status views too.</p><button type="button" class="btn big" id="share-loved-btn" style="width:100%">Share TheBetCeo 📲</button></div>
         <div id="profile-card" hidden style="background:#fff;border-radius:16px;padding:16px;margin-top:12px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.08)"></div>
       </div>
     </div></div>
@@ -1723,7 +1724,12 @@ html { scroll-behavior:smooth; }
   window.__verifiedPollNow=pollVerified;
   function showProfile(j){
     var card=$("profile-card"),pr=j.profile||{};card.hidden=false;
-    var task=j.status==="pending"?"⏳ Task proof waiting — Diana is reviewing it":
+    var verified=!!j.premium;
+    ["earn-copy","earn-kind","earn-file","earn-upload"].forEach(function(id){var el=$(id);if(el)el.hidden=verified;});
+    document.querySelectorAll("#earn-premium ol,#earn-premium label,#earn-premium .helper").forEach(function(el){el.hidden=verified;});
+    var sl=$("share-loved");if(sl)sl.hidden=!verified;
+    var h=document.querySelector("#earn-premium h3");if(h)h.textContent=verified?"✅ You are verified":"🎁 No money? Earn Premium FREE by task";
+    var task=j.status==="pending"?"⏳ Task proof waiting — TheBetCeo is reviewing it":
       j.status==="approved"?"✅ Task approved":"";
     if(j.status==="rejected")task="❌ Task not approved — post again and upload a clearer screen record";
     var blueBadge='<svg width="26" height="26" viewBox="0 0 24 24" role="img" aria-label="Verified account" style="vertical-align:-4px"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1 3 3 1.2-1.2 3 1.2 3-3 1.2-1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1-3-3-1.2 1.2-3L1.3 7.6l3-1.2 1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg> ';
@@ -1731,7 +1737,7 @@ html { scroll-behavior:smooth; }
       '<div style="font-size:20px;font-weight:900;margin-top:6px">'+(pr.verified?blueBadge:"")+String(pr.name||"Your account").replace(/[<>&"]/g,"")+'</div>'+
       '<div style="color:#5a6b66">'+String(pr.phone||"")+(pr.city?" · "+String(pr.city).replace(/[<>&"]/g,""):"")+'</div>'+
       '<div style="margin-top:10px;font-weight:900;font-size:18px">'+(pr.premium?"Premium ⭐ active forever":"Free account")+'</div>'+
-      (pr.verified?'<div style="color:#0a7a5c;font-weight:800">Verified ✅ badge is ON — it shows beside your name in every downloaded file</div>':
+      (pr.verified?'<div style="color:#0a7a5c;font-weight:800">Verified ✅ badge is ON — it shows in front of your name in every downloaded file</div>':
         '<div style="color:#5a6b66">No verified badge yet — pay ₦1,000 or earn it free by task above</div>')+
       (task?'<div style="margin-top:8px;font-weight:700">'+task+'</div>':"")+
       (j.proofCode?'<div style="margin-top:10px;background:#fff8e1;border:2px dashed #d4af37;border-radius:12px;padding:10px">Your proof code (keep it safe):<br><b style="font-size:20px">'+j.proofCode+'</b></div>':"");
@@ -1745,8 +1751,9 @@ html { scroll-behavior:smooth; }
     if(!r.ok){st.textContent=j.error||"Could not check. Try again.";return;}
     showProfile(j);tagPushPhone(ph);
     if(j.premium){lastPremium=true;showVerified(ph,(j.profile&&j.profile.since)||"verified",false);}
-    st.textContent=j.premium?(j.message||"🎉 You have been verified ✅ Premium ⭐ active forever."):
-      j.status==="pending"?"⏳ Proof received — Diana is reviewing it herself.":
+    var seenOnce=false;try{seenOnce=localStorage.getItem(seenKey(ph))===String((j.profile&&j.profile.since)||"verified");}catch(e){}
+    st.textContent=j.premium?(seenOnce?"Premium ⭐ active forever · Verified account. Share the page to your loved ones ❤️":(j.message||"🎉 You have been verified ✅ Premium ⭐ active forever.")):
+      j.status==="pending"?"⏳ Proof received — TheBetCeo is reviewing it.":
       j.status==="rejected"?"❌ Not approved yet — post again, record clearly, upload again.":
       "No task proof yet — do the easy task above 🎁";
   }
@@ -1765,10 +1772,15 @@ html { scroll-behavior:smooth; }
       var r=await fetch("/api/task",{method:"POST",body:fd});
       var j=await r.json().catch(function(){return{};});
       if(r.ok&&j.claim){try{localStorage.setItem(claimKey(ph),j.claim);}catch(e){}}
-      st.textContent=r.ok?"Proof received ⏳ Keep this page open or turn on notifications — the moment Diana verifies you, you will get the message here: You have been verified ✅":(j.error||"Upload failed, try again.");
+      st.textContent=r.ok?"Proof received ⏳ Keep this page open or turn on notifications — the moment TheBetCeo verifies you, you will get the message here: You have been verified ✅":(j.error||"Upload failed, try again.");
       if(r.ok){lastPremium=false;tagPushPhone(ph);check();}
     }catch(e){st.textContent="Upload failed — check connection and try again.";}
     $("earn-upload").disabled=false;
+  });
+  if($("share-loved-btn"))$("share-loved-btn").addEventListener("click",async function(){
+    var data={title:"TheBetCeo 📲",text:"Get more WhatsApp status views 🔥 Save contacts free here 👉",url:"https://thebetceo-vcf-file.pages.dev"};
+    try{if(navigator.share)await navigator.share(data);
+      else{await navigator.clipboard.writeText(data.text+" "+data.url);$("share-loved-btn").textContent="Link copied ✅ Share it";}}catch(e){}
   });
   pollVerified();
   setInterval(function(){if(lastPremium!==true||lastStatus==="pending")pollVerified();},5000);

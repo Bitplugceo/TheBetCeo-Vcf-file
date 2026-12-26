@@ -1,0 +1,65 @@
+import assert from "node:assert";
+import {readFileSync} from "node:fs";
+import {DatabaseSync} from "node:sqlite";
+import {onRequest as photo} from "../functions/api/profile-photo.js";
+import {onRequest as contacts} from "../functions/api/contacts.js";
+
+function mockDB(){const db=new DatabaseSync(":memory:");
+ const prep=sql=>{let args=[];const st={bind(...a){args=a;return st;},
+  async run(){const r=db.prepare(sql).run(...args);return{meta:{changes:Number(r.changes),last_row_id:Number(r.lastInsertRowid)}};},
+  async first(){return db.prepare(sql).get(...args)||null;},
+  async all(){return{results:db.prepare(sql).all(...args)};}};return st;};
+ return {prepare:prep,async batch(s){const o=[];for(const x of s)o.push(await x.run());return o;}};}
+const env={DB:mockDB()};
+const jpeg=new Uint8Array([0xff,0xd8,0xff,0xe0,1,2,3,4,5]);
+const up=(phone,bytes,type="image/jpeg",token="")=>{const fd=new FormData();
+ fd.append("phone",phone);fd.append("photo",new File([bytes],"p.jpg",{type}));
+ return photo({request:new Request("https://x/api/profile-photo",{method:"POST",
+  headers:{"cf-connecting-ip":"3.3.3.3",...(token?{"x-photo-token":token}:{})},body:fd}),env});};
+
+// fake image rejected
+let r=await up("08031234567",new TextEncoder().encode("not a photo"));
+assert.equal(r.status,415);
+// first upload issues private token
+r=await up("08031234567",jpeg);assert.equal(r.status,201);
+const {token}=await r.json();assert.ok(token);
+// private: no token / wrong token cannot read or change
+r=await photo({request:new Request("https://x/api/profile-photo?phone=08031234567"),env});
+assert.equal(r.status,401);
+r=await photo({request:new Request("https://x/api/profile-photo?phone=08031234567",{headers:{"x-photo-token":"wrong"}}),env});
+assert.equal(r.status,401);
+r=await up("08031234567",jpeg);assert.equal(r.status,403);
+// owner token reads + changes
+r=await photo({request:new Request("https://x/api/profile-photo?phone=08031234567",{headers:{"x-photo-token":token}}),env});
+assert.equal(r.status,200);assert.equal(r.headers.get("content-type"),"image/jpeg");
+assert.match(r.headers.get("cache-control"),/private/);
+r=await up("08031234567",jpeg,"image/jpeg",token);assert.equal(r.status,200);
+
+// Verified badge in FRONT of name in downloaded list
+const req=(body)=>new Request("https://x/api",{method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"4.4.4.4"},body:JSON.stringify(body)});
+r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
+assert.equal(r.status,201);
+await env.DB.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031234567','paystack')").run();
+r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=08031234567"),env});
+const list=(await r.json()).contacts;
+assert.equal(list[0].name,"✅ Ada.TBC"); // badge front, not back
+
+// Pages: picture upload resized, Activated by TheBetCeo, badge front,
+// verified message once, verified = share instead of task
+const profile=readFileSync(new URL("../profile.html",import.meta.url),"utf8");
+assert.match(profile,/Add \/ change picture/);
+assert.match(profile,/c\.width=c\.height=512/); // resized on phone
+assert.match(profile,/\/api\/profile-photo/);
+assert.match(profile,/Activated by TheBetCeo/);
+assert.doesNotMatch(profile,/Activated by Diana|Approved by Diana|Diana verifies|Diana is reviewing/);
+assert.match(profile,/\(pr\.verified\?BLUE_BADGE:""\)\+'<span class="name">'/); // badge front
+assert.match(profile,/Share the page to your loved ones/);
+assert.match(profile,/id="share-btn"/);
+assert.match(profile,/\$\("task-link"\)\.hidden=!!j\.premium/); // no task again
+assert.match(profile,/seen\?"Premium ⭐ active forever/); // message only once
+const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
+assert.match(html,/Share the page to your loved ones/);
+assert.match(html,/id="share-loved-btn"/);
+assert.doesNotMatch(html,/Diana reviews|Diana is reviewing|Diana verifies|only Diana sees/);
+assert.match(html,/seenOnce\?"Premium ⭐ active forever/);
+console.log("profile.test.mjs all pass");
