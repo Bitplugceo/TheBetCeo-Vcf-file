@@ -1,6 +1,6 @@
 name: Sync ADMIN_KEY to Cloudflare Pages
 
-# Manual only: run this from the Actions tab after rotating ADMIN_KEY.
+# Manual only: run this from the Actions tab after rotating ADMIN_KEY in GitHub.
 # Required repository secrets (Settings > Secrets and variables > Actions):
 #   - ADMIN_KEY
 #   - CLOUDFLARE_API_TOKEN (API token with Account > Cloudflare Pages > Edit)
@@ -9,8 +9,7 @@ name: Sync ADMIN_KEY to Cloudflare Pages
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: sync-admin-key
@@ -23,42 +22,44 @@ jobs:
     timeout-minutes: 10
     env:
       CLOUDFLARE_PAGES_PROJECT: thebetceo-vcf-file
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.ACCOUNT_ID }}
     steps:
       - name: Check required secrets are set
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.ACCOUNT_ID }}
         run: |
+          set -euo pipefail
           missing=0
-          for name in ADMIN_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
-            if [ -z "${!name:-}" ]; then
-              echo "::error::Missing required repository secret: $name (CLOUDFLARE_ACCOUNT_ID may instead be named ACCOUNT_ID)."
-              missing=1
-            fi
-          done
-          exit "$missing"
+          if [ -z "${ADMIN_KEY}" ]; then echo "::error::ADMIN_KEY secret is not set."; missing=1; fi
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then echo "::error::CLOUDFLARE_API_TOKEN secret is not set."; missing=1; fi
+          if [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then echo "::error::CLOUDFLARE_ACCOUNT_ID (or ACCOUNT_ID) secret is not set."; missing=1; fi
+          exit "${missing}"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "22"
 
-      - name: Sync ADMIN_KEY to Cloudflare Pages production
+      - name: Sync ADMIN_KEY to Cloudflare Pages (production)
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.ACCOUNT_ID }}
         run: |
-          printf '%s' "$ADMIN_KEY" | npx --yes wrangler@4 pages secret put ADMIN_KEY \
-            --project-name "$CLOUDFLARE_PAGES_PROJECT" \
-            --env production
+          set -euo pipefail
+          printf '%s' "${ADMIN_KEY}" | npx --yes wrangler@4 pages secret put ADMIN_KEY --project-name "${CLOUDFLARE_PAGES_PROJECT}"
 
-      - name: Verify ADMIN_KEY exists in Cloudflare Pages production
+      - name: Verify ADMIN_KEY is listed (name only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.ACCOUNT_ID }}
         run: |
-          secrets_list="$(npx --yes wrangler@4 pages secret list \
-            --project-name "$CLOUDFLARE_PAGES_PROJECT" \
-            --env production)"
-          if ! printf '%s\n' "$secrets_list" | grep -qw 'ADMIN_KEY'; then
-            echo "::error::ADMIN_KEY was not found in the Cloudflare Pages production secrets list."
+          set -euo pipefail
+          output="$(npx --yes wrangler@4 pages secret list --project-name "${CLOUDFLARE_PAGES_PROJECT}")"
+          if printf '%s' "${output}" | grep -q 'ADMIN_KEY'; then
+            echo "ADMIN_KEY is present on the Cloudflare Pages project."
+          else
+            echo "::error::ADMIN_KEY was not found after sync."
             exit 1
           fi
-          echo "Verified: ADMIN_KEY is present in Cloudflare Pages production (value not shown)."
