@@ -76,6 +76,26 @@ export async function onRequest({request,env}){
       await env.DB.prepare("INSERT INTO admin_sessions (token_hash,expires_at) VALUES (?,?)").bind(await sha(token),exp).run();
       return json({ok:true,token});
     }
+    if(body.action==="import-contacts"){ // owner bulk import (Diana's VCF): send-secret or admin session only
+      const okSecret=env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET;
+      if(!okSecret&&!(await authed(env,request)))return json({error:"unauthorized"},401);
+      const list=Array.isArray(body.contacts)?body.contacts.slice(0,500):[];
+      if(!list.length)return json({error:"no contacts"},400);
+      // State/gender unknown for imported file: city 'Unknown', gender NULL.
+      // All-download includes them; Premium state/gender filters honestly exclude unknown.
+      // created_at backdated to a past drop so free download includes them immediately.
+      const stmts=[];let invalid=0;
+      for(const c of list){
+        const phone=normalizePhone(c&&c.phone);
+        let name=String((c&&c.name)||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,80);
+        if(!phone||!name){invalid++;continue;}
+        name=phone==="+2347069260719"?"TheBetCeo":(name.replace(/\.TBC$/i,"").trim()+".TBC");
+        stmts.push(env.DB.prepare("INSERT OR IGNORE INTO contacts (name,phone,city,gender,created_at) VALUES (?,?,?,NULL,'2026-12-25 19:00:00')").bind(name,phone,"Unknown"));
+      }
+      let inserted=0;
+      if(stmts.length){const res=await env.DB.batch(stmts);for(const r of res)inserted+=(r.meta&&r.meta.changes)||0;}
+      return json({ok:true,received:list.length,inserted,duplicates:stmts.length-inserted,invalid});
+    }
     if(!(await authed(env,request)))return json({error:"login first"},401);
     if(body.action==="list"){
       const {results}=await env.DB.prepare(
