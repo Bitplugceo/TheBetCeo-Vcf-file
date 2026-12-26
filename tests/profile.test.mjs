@@ -2,7 +2,8 @@ import assert from "node:assert";
 import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import {onRequest as photo} from "../functions/api/profile-photo.js";
-import {onRequest as contacts} from "../functions/api/contacts.js";
+import {onRequest as contacts,contactName} from "../functions/api/contacts.js";
+import {onRequest as admin} from "../functions/api/admin.js";
 
 function mockDB(){const db=new DatabaseSync(":memory:");
  const prep=sql=>{let args=[];const st={bind(...a){args=a;return st;},
@@ -69,4 +70,22 @@ assert.match(html,/applyPremiumView/);
 for(const id of ["premium-title","premium-compare","premium-code","premium-activate","paystack-block","premium-bank","premium-request-block"])
   assert.ok(html.includes('"'+id+'"'),id+" hidden for verified");
 assert.match(html,/window\.__applyPremiumView=applyPremiumView/);
+// .TBC exactly once, badge front only
+assert.equal(contactName("Ada","+2348031234567",false),"Ada.TBC");
+assert.equal(contactName("Ada.TBC.TBC","+2348031234567",false),"Ada.TBC");
+assert.equal(contactName("✅ ✅ Ada ✅.TBC","+2348031234567",true),"✅ Ada.TBC");
+assert.equal(contactName("Whatever","+2347069260719",true),"✅ TheBetCeo");
+// Admin remove contacts (search + list), owner kept, auth required
+const aenv={DB:env.DB,ADMIN_CODE:"OwnerPin9"};
+let ar=await admin({request:req({action:"remove-contacts",phones:["08031234567"]}),env:aenv});
+assert.equal(ar.status,401);
+ar=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"d"}),env:aenv});
+const atok=(await ar.json()).token;
+const areq=(body)=>new Request("https://x/api",{method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"5.5.5.5","x-admin-token":atok},body:JSON.stringify(body)});
+ar=await admin({request:areq({action:"search-contacts",query:"Ada"}),env:aenv});
+assert.equal((await ar.json()).contacts.length,1);
+ar=await admin({request:areq({action:"remove-contacts",text:"08031234567\n07069260719\n08030000000"}),env:aenv});
+const aj=await ar.json();assert.equal(aj.removed,1);assert.equal(aj.notFound.length,2);
+const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
+assert.match(panel,/Remove contacts/);assert.match(panel,/remove-list/);
 console.log("profile.test.mjs all pass");

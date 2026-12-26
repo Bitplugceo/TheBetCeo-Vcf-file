@@ -3,7 +3,7 @@
 // or a salted SHA-256 hash stored in D1 (set via bootstrap below, changeable in admin page).
 // Bootstrap/reset: POST {action:"setup",newCode} + header x-send-secret=SEND_SECRET.
 // After login returns a 12h session token; send it as header x-admin-token.
-import {normalizePhone,ensureTables} from "./contacts.js";
+import {normalizePhone,ensureTables,contactName} from "./contacts.js";
 import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan} from "./security.js";
 import {ensureTaskTables,deleteProof} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
@@ -91,7 +91,7 @@ export async function onRequest({request,env}){
         const phone=normalizePhone(c&&c.phone);
         let name=String((c&&c.name)||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,80);
         if(!phone||!name){invalid++;continue;}
-        name=phone==="+2347069260719"?"TheBetCeo":(name.replace(/\.TBC$/i,"").trim()+".TBC");
+        name=contactName(name,phone,false);
         stmts.push(env.DB.prepare("INSERT OR IGNORE INTO contacts (name,phone,city,gender,created_at) VALUES (?,?,?,NULL,'2026-12-25 19:00:00')").bind(name,phone,"Unknown"));
       }
       let inserted=0;
@@ -167,6 +167,32 @@ export async function onRequest({request,env}){
         "Task not approved yet ❌\nPost again, record clearly (10–20 seconds), and upload again.","/#premium");
       const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
       return json({ok:true,phone:sub.phone,premium:approve,pendingCount:left?.n??0,...(note||{})});
+    }
+    if(body.action==="search-contacts"){
+      const q="%"+String(body.query||"").trim().slice(0,60)+"%";
+      const {results}=await env.DB.prepare(
+        "SELECT name,phone,city,gender,created_at FROM contacts WHERE name LIKE ? OR phone LIKE ? ORDER BY id DESC LIMIT 50")
+        .bind(q,q).all();
+      return json({contacts:results});
+    }
+    if(body.action==="remove-contacts"){
+      // Diana's removal list: phones array or pasted text, one per line.
+      const raw=Array.isArray(body.phones)?body.phones:String(body.text||"").split(/[\s,;]+/);
+      const phones=[...new Set(raw.map(x=>normalizePhone(x)).filter(Boolean))].slice(0,500);
+      if(!phones.length)return json({error:"no valid numbers"},400);
+      let removed=0;const notFound=[];
+      for(const phone of phones){
+        if(phone==="+2347069260719"){notFound.push(phone+" (owner, kept)");continue;}
+        const r=await env.DB.prepare("DELETE FROM contacts WHERE phone=?").bind(phone).run();
+        if(r.meta&&r.meta.changes>0){
+          removed++;
+          await env.DB.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run().catch(()=>{});
+          await env.DB.prepare("DELETE FROM profile_photos WHERE phone=?").bind(phone).run().catch(()=>{});
+          await env.DB.prepare("DELETE FROM premium_requests WHERE phone=?").bind(phone).run().catch(()=>{});
+        }else notFound.push(phone);
+      }
+      const total=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts").first();
+      return json({ok:true,removed,notFound,totalContacts:total?.n??0});
     }
     if(body.action==="lift-ban"){
       await liftBan(env.DB,String(body.kind||""),String(body.keyHash||""));

@@ -79,6 +79,18 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
   </div>
 
   <div class="card">
+    <h2>🗑️ Remove contacts</h2>
+    <p class="sub">Search a name/number and remove it, or paste your list of numbers (one per line) and remove them all. Removed contacts disappear from every download.</p>
+    <label for="contact-search">Search name or number</label>
+    <input id="contact-search" type="search" placeholder="e.g. Test or 0803…">
+    <button id="contact-search-btn" class="ghost">Search contacts</button>
+    <div id="contact-results"></div>
+    <label for="remove-list">Or paste numbers to remove (one per line)</label>
+    <textarea id="remove-list" rows="5" placeholder="0803 123 4567&#10;0905 123 4567"></textarea>
+    <button id="remove-list-btn">Remove these contacts 🗑️</button>
+    <p class="sub" id="remove-status"></p>
+  </div>
+  <div class="card">
     <h2>🛡️ Security</h2>
     <p class="sub">2 wrong admin PIN or activation-key trials = 24-hour ban. Alerts go to your email/push with a secure lift link. Lift any ban here immediately:</p>
     <div id="security-list"><p class="sub">Loading…</p></div>
@@ -220,6 +232,32 @@ $("make-code").onclick=async()=>{
   }catch(e){alert(e.message);}
 };
 $("refresh").onclick=()=>loadList().catch(e=>alert(e.message));
+$("contact-search-btn").onclick=async()=>{
+  try{
+    const j=await api({action:"search-contacts",query:$("contact-search").value});
+    $("contact-results").innerHTML=j.contacts.length?j.contacts.map(c=>
+      `<div class="row"><div><b>${esc(c.name)}</b><small>${esc(c.phone)} · ${esc(c.city||"")} ${esc(c.gender||"")}</small></div>
+       <button class="small ghost" data-del-contact="${esc(c.phone)}">Remove 🗑️</button></div>`).join("")
+      :'<p class="sub">No contact found.</p>';
+    document.querySelectorAll("[data-del-contact]").forEach(b=>b.onclick=async()=>{
+      if(!confirm("Remove this contact permanently? "+b.dataset.delContact))return;
+      const r=await api({action:"remove-contacts",phones:[b.dataset.delContact]});
+      $("remove-status").textContent="Removed "+r.removed+" · "+r.totalContacts+" contacts left.";
+      $("contact-search-btn").click();loadList();
+    });
+  }catch(e){alert(e.message);}
+};
+$("remove-list-btn").onclick=async()=>{
+  const text=$("remove-list").value.trim();
+  if(!text){alert("Paste the numbers first.");return;}
+  if(!confirm("Remove every number in this list permanently?"))return;
+  try{
+    const r=await api({action:"remove-contacts",text});
+    $("remove-status").textContent="Removed "+r.removed+" contact(s) ✅ "+r.totalContacts+" left."+
+      (r.notFound&&r.notFound.length?" Not found: "+r.notFound.join(", "):"");
+    $("remove-list").value="";loadList();
+  }catch(e){alert(e.message);}
+};
 $("change-code").onclick=async()=>{
   try{await api({action:"change-code",newCode:$("new-owner-code").value.trim()});
     $("new-owner-code").value="";alert("Owner code changed ✅ Use the new code next time you log in.");
