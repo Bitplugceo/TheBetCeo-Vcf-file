@@ -1,6 +1,7 @@
-// Fluid responsive typography (Oluwayemi-style): viewport width=device-width,
-// initial-scale=1, NO CSS zoom. Root type = clamp() by screen width; full-width
-// padding clamp(16px,5vw,28px). A-/A+ is font scale only (85-125%), default 100%.
+// Fluid responsive typography, compact (previous 75% feel fluidly): viewport
+// width=device-width, initial-scale=1, NO CSS zoom. Root clamp 13.5-15px,
+// --tbc-fluid ~.85, headings smaller, header compact/no overlap, buttons and
+// padding smaller. A-/A+ is font scale only (85-125%), default 100%.
 // Old tbc-page-size zoom values are ignored (new tbc-font-scale key).
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
@@ -34,9 +35,10 @@ for(const [name,html] of [["index",index],["profile",profile]]){
   assert.equal(r.data["tbc-font-scale"],"1.25","choice persisted");
   // No CSS zoom property anywhere; fluid clamp type + full-width padding.
   assert.doesNotMatch(html,/(?<![-\w])zoom\s*:/,`${name}: no CSS zoom`);
-  assert.match(html,/html\{(?:background:#fff;)?font-size:calc\(clamp\(15px,4\.1vw,17\.5px\)\*var\(--tbc-font-scale,1\)\)/);
-  assert.match(html,/h1\{font-size:calc\(clamp\(2\.1rem,9\.5vw,3rem\)/);
-  assert.match(html,/section\{padding-left:clamp\(16px,5vw,28px\);padding-right:clamp\(16px,5vw,28px\)\}/);
+  assert.match(html,/html\{(?:background:#fff;)?font-size:calc\(clamp\(13\.5px,3\.7vw,15px\)\*var\(--tbc-font-scale,1\)\)/);
+  assert.match(html,/:root\{--tbc-font-scale:1;--tbc-fluid:\.85\}/);
+  assert.match(html,/h1\{font-size:clamp\(1\.55rem,6\.4vw,2rem\)/);
+  assert.match(html,/h2\{font-size:clamp\(1\.15rem,4\.8vw,1\.45rem\)/);
   assert.match(html,/width=device-width, ?initial-scale=1/);
   assert.ok(html.indexOf("tbc-font-scale")<html.indexOf("<style>"),"font scale before first paint");
 }
@@ -45,6 +47,16 @@ assert.match(profile,/input,select\{[^}]*font-size:17px;/);
 assert.doesNotMatch(profile,/Text size|size-down|size-up/,"profile: no text-size control");
 for(const id of ["size-down","size-value","size-up"]) assert.match(index,new RegExp(`id="${id}"`));
 assert.match(index,/Text size:/); assert.match(index,/id="size-value">100%</);
+// Compact header: brand shrinks, actions cannot overlap; smaller buttons.
+assert.match(index,/header\{padding:calc\(22px \+ env\(safe-area-inset-top\)\) 4vw 12px;gap:8px\}/);
+assert.match(index,/\.brand\{flex:1 1 auto;gap:7px;overflow:hidden\}/);
+assert.match(index,/\.brand img\{width:32px;height:32px/);
+assert.match(index,/header \.btn\{padding:7px 9px/);
+assert.match(index,/@media \(max-width:430px\)\{\.brand small\{display:none\}/);
+assert.match(index,/\.btn\.big\{padding:12px 14px;min-height:44px/);
+assert.match(index,/section\{padding:24px clamp\(14px,4\.5vw,24px\)\}/);
+assert.match(profile,/header\{padding:calc\(32px \+ env\(safe-area-inset-top\)\) 5vw 14px;gap:8px\}/);
+assert.match(profile,/\.avatar\{width:76px;height:76px\}/);
 assert.match(profile,/main\{width:100%;max-width:none;margin:0;padding:0\}/);
 assert.match(profile,/body\{margin:0;[^}]*background:#fff;/,"profile body white, no green strip");
 assert.match(profile,/\.share-box\{[^}]*background:#fff;/,"share box white only");

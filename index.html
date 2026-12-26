@@ -298,18 +298,50 @@ html { scroll-behavior:smooth; }
     #verified-keep{display:grid;gap:12px}
     #verified-keep .btn{width:100%}
     [hidden]{display:none!important}
-/* Fluid responsive type (Oluwayemi-style): viewport width=device-width, initial-scale=1,
-   no CSS zoom. Root type scales with screen via clamp(); A-/A+ only scales fonts. */
-:root{--tbc-font-scale:1;--tbc-fluid:1}
-@media (max-width:370px){:root{--tbc-fluid:.94}}
-@media (min-width:411px){:root{--tbc-fluid:1.06}}
-html{font-size:calc(clamp(15px,4.1vw,17.5px)*var(--tbc-font-scale,1));-webkit-text-size-adjust:100%}
-body{font-size:1rem;line-height:1.55;width:100%}
-h1{font-size:calc(clamp(2.1rem,9.5vw,3rem)*var(--tbc-font-scale,1));line-height:1.08}
-h2{font-size:calc(clamp(1.55rem,6.8vw,2rem)*var(--tbc-font-scale,1));line-height:1.15}
-h3{font-size:calc(clamp(1.15rem,5vw,1.4rem)*var(--tbc-font-scale,1))}
-section{padding-left:clamp(16px,5vw,28px);padding-right:clamp(16px,5vw,28px)}
+/* Fluid responsive type, compact (previous 75% feel, fluidly): viewport
+   width=device-width, initial-scale=1, no CSS zoom. Root clamp 13.5-15px;
+   --tbc-fluid ~.85 shrinks every calc() size; A-/A+ only scales fonts. */
+:root{--tbc-font-scale:1;--tbc-fluid:.85}
+@media (max-width:370px){:root{--tbc-fluid:.8}}
+@media (min-width:411px){:root{--tbc-fluid:.88}}
+html{font-size:calc(clamp(13.5px,3.7vw,15px)*var(--tbc-font-scale,1));-webkit-text-size-adjust:100%}
+body{font-size:1rem;line-height:1.5;width:100%}
+h1{font-size:clamp(1.55rem,6.4vw,2rem);line-height:1.08}
+h2{font-size:clamp(1.15rem,4.8vw,1.45rem);line-height:1.15}
+h3{font-size:clamp(1rem,4.2vw,1.2rem)}
+section{padding:24px clamp(14px,4.5vw,24px)}
 img,video{max-width:100%}
+/* Compact header: brand shrinks, actions never overlap it */
+header{padding:calc(22px + env(safe-area-inset-top)) 4vw 12px;gap:8px}
+.brand{flex:1 1 auto;gap:7px;overflow:hidden}
+.brand img{width:32px;height:32px;border-radius:9px;flex:none}
+.brand .logo,.brand small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.header-actions{gap:5px}
+header .btn{padding:7px 9px;font-size:calc(13px*var(--tbc-font-scale,1));min-height:36px;display:inline-flex;align-items:center}
+.theme-btn{min-width:36px;min-height:36px;font-size:15px;padding:0}
+@media (max-width:430px){.brand small{display:none}.brand .logo{font-size:calc(15px*var(--tbc-font-scale,1))}}
+@media (max-width:350px){header{padding-left:3vw;padding-right:3vw}.brand img{width:28px;height:28px}.brand .logo{font-size:calc(13.5px*var(--tbc-font-scale,1))}header .btn{padding:6px 7px;font-size:calc(11.5px*var(--tbc-font-scale,1));min-height:34px}.theme-btn{min-width:32px;min-height:34px;font-size:13px}}
+/* Smaller buttons / padding everywhere */
+.btn{padding:9px 14px}
+.btn.big{padding:12px 14px;min-height:44px;font-size:calc(15px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))}
+.hero{padding-top:22px}
+.hero-icon{width:60px;height:60px;border-radius:17px;margin-bottom:12px}
+.hero-badge{padding:6px 11px;margin-bottom:14px}
+.hero-ctas{gap:9px;margin-top:18px}
+.hero-ctas .btn{min-height:46px}
+.card{padding:14px}
+.stat{padding:12px 8px}
+.proof{padding:10px 6px}
+.countdown{padding:16px}
+.pill{padding:6px 10px}
+.tab{padding:8px 4px;min-height:52px}
+input,select{min-height:46px}
+input,select,textarea{padding:11px 12px}
+.section-nav{padding:7px 4vw;gap:6px}
+.section-nav a{padding:7px 11px}
+.final-cta{padding:24px 16px}
+footer{padding:26px 5vw 38px}
+@media (max-width:800px){section{padding:22px clamp(14px,4.5vw,24px)}}
 </style>
 <link rel="prefetch" href="/profile">
 </head>

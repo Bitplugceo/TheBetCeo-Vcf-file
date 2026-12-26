@@ -58,17 +58,29 @@ input,select{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;bor
 .settings{text-align:left;margin-top:22px;border-top:2px solid #e2efe7;padding-top:6px}
 .settings h2{font-size:calc(20px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));margin:14px 0 4px}
 .gender-prompt{background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:12px;font-weight:800;color:#6b5200;margin-top:12px}
-/* Fluid responsive type (Oluwayemi-style): viewport width=device-width, initial-scale=1,
-   no CSS zoom. Root type scales with screen via clamp(); A-/A+ only scales fonts. */
-:root{--tbc-font-scale:1;--tbc-fluid:1}
-@media (max-width:370px){:root{--tbc-fluid:.94}}
-@media (min-width:411px){:root{--tbc-fluid:1.06}}
-html{background:#fff;font-size:calc(clamp(15px,4.1vw,17.5px)*var(--tbc-font-scale,1));-webkit-text-size-adjust:100%}
-body{font-size:1rem;line-height:1.55;width:100%}
-h1{font-size:calc(clamp(2.1rem,9.5vw,3rem)*var(--tbc-font-scale,1));line-height:1.08}
-h2{font-size:calc(clamp(1.55rem,6.8vw,2rem)*var(--tbc-font-scale,1));line-height:1.15}
-h3{font-size:calc(clamp(1.15rem,5vw,1.4rem)*var(--tbc-font-scale,1))}
-section{padding-left:clamp(16px,5vw,28px);padding-right:clamp(16px,5vw,28px)}
+/* Fluid responsive type, compact (previous 75% feel, fluidly): viewport
+   width=device-width, initial-scale=1, no CSS zoom. Root clamp 13.5-15px;
+   --tbc-fluid ~.85 shrinks every calc() size; A-/A+ only scales fonts. */
+:root{--tbc-font-scale:1;--tbc-fluid:.85}
+@media (max-width:370px){:root{--tbc-fluid:.8}}
+@media (min-width:411px){:root{--tbc-fluid:.88}}
+html{background:#fff;font-size:calc(clamp(13.5px,3.7vw,15px)*var(--tbc-font-scale,1));-webkit-text-size-adjust:100%}
+body{font-size:1rem;line-height:1.5;width:100%}
+h1{font-size:clamp(1.55rem,6.4vw,2rem);line-height:1.08}
+h2{font-size:clamp(1.15rem,4.8vw,1.45rem);line-height:1.15}
+h3{font-size:clamp(1rem,4.2vw,1.2rem)}
+section{padding-left:clamp(14px,4.5vw,24px);padding-right:clamp(14px,4.5vw,24px)}
+/* Compact header + profile */
+header{padding:calc(32px + env(safe-area-inset-top)) 5vw 14px;gap:8px}
+.home{padding:7px 11px;font-size:calc(13px*var(--tbc-font-scale,1));white-space:nowrap}
+.card{padding:20px 5vw 36px}
+.avatar{width:76px;height:76px}
+.photo-btn{padding:7px 13px;margin-top:10px}
+.pill{padding:6px 11px}
+.row{padding:10px 2px}
+.btn{padding:12px;margin-top:11px}
+.share-box{padding:12px 14px}
+body.share-fixed .card{padding-bottom:calc(225px + env(safe-area-inset-bottom))}
 img,video{max-width:100%}
 </style>
 </head>
