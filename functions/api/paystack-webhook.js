@@ -6,6 +6,7 @@
 // charge.success >= ₦1,000 activates Premium for metadata.phone. Idempotent by reference.
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {ensureProofCode} from "./admin.js";
+import {activatePremiumAndNotify} from "./verified.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
@@ -34,10 +35,10 @@ export async function onRequest({request,env}){
   if(seen)return json({ok:true,duplicate:true});
   try{await env.DB.prepare("INSERT INTO paystack_payments (reference,phone,amount) VALUES (?,?,?)").bind(ref,phone,d.amount).run();}
   catch(e){return json({ok:true,duplicate:true});} // concurrent retry won the race
-  await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'paystack') ON CONFLICT(phone) DO NOTHING").bind(phone).run();
+  const note=await activatePremiumAndNotify(env,phone,"paystack");
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   await ensureProofCode(env.DB,phone);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
   await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
-  return json({ok:true,premium:true});
+  return json({ok:true,premium:true,...note});
 }

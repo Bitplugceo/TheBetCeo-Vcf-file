@@ -120,7 +120,8 @@ async function loadList(){
      <button class="small ghost" data-reject="${r.phone}">Reject</button></span></div>`).join("")
     :'<p class="sub">Nothing waiting ✅</p>';
   document.querySelectorAll("[data-approve]").forEach(b=>b.onclick=async()=>{
-    await api({action:"approve",phone:b.dataset.approve});loadList();});
+    const j=await api({action:"approve",phone:b.dataset.approve});
+    alert("Verified ✅ "+j.phone+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));loadList();});
   document.querySelectorAll("[data-reject]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Reject "+b.dataset.reject+"?"))return;
     await api({action:"reject",phone:b.dataset.reject});loadList();});
@@ -146,7 +147,8 @@ async function loadList(){
     b.disabled=false;});
   document.querySelectorAll("[data-task-verify]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Verify this account? Premium ⭐ + Verified ✅ badge start immediately, forever."))return;
-    await api({action:"task-approve",id:+b.dataset.taskVerify});loadList();});
+    const j=await api({action:"task-approve",id:+b.dataset.taskVerify});
+    alert("Verified ✅ "+j.phone+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));loadList();});
   document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Reject this proof? They can post again and re-upload."))return;
     await api({action:"task-reject",id:+b.dataset.taskReject});loadList();});
@@ -208,7 +210,7 @@ $("owner-code").addEventListener("keydown",e=>{if(e.key==="Enter")$("login").cli
 $("activate").onclick=async()=>{
   try{
     const j=await api({action:"activate",phone:$("buyer-phone").value});
-    alert("Premium ⭐ active on "+j.phone);$("buyer-phone").value="";loadList();
+    alert("Verified ✅ Premium ⭐ active on "+j.phone+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));$("buyer-phone").value="";loadList();
   }catch(e){alert(e.message);}
 };
 $("make-code").onclick=async()=>{

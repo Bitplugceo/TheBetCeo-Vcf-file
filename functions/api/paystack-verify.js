@@ -2,6 +2,7 @@
 // Verifies with Paystack directly, activates Premium, returns proof code for hide/show.
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {ensureProofCode} from "./admin.js";
+import {activatePremiumAndNotify} from "./verified.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
@@ -20,8 +21,8 @@ export async function onRequest({request,env}){
   await ensureTables(env.DB);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS paystack_payments (reference TEXT PRIMARY KEY, phone TEXT NOT NULL, amount INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   try{await env.DB.prepare("INSERT INTO paystack_payments (reference,phone,amount) VALUES (?,?,?)").bind(ref,phone,d.amount).run();}catch(e){}
-  await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'paystack') ON CONFLICT(phone) DO NOTHING").bind(phone).run();
+  const note=await activatePremiumAndNotify(env,phone,"paystack");
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   const code=await ensureProofCode(env.DB,phone);
-  return json({ok:true,premium:true,phone,code});
+  return json({ok:true,premium:true,phone,code,...note});
 }

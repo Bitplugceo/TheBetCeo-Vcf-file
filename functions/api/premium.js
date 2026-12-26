@@ -6,6 +6,7 @@
 // POST {action:"make-code"} + admin header -> {code} one-time activation code for Diana to give payer
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {securityStatus,recordFail,clearFails,rateLimited} from "./security.js";
+import {activatePremiumAndNotify,VERIFIED_MESSAGE} from "./verified.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(!env.DB) return json({error:"database not bound yet"},503);
@@ -22,8 +23,9 @@ export async function onRequest({request,env}){
       }
       const phone=normalizePhone(q.get("phone")||"");
       if(!phone) return json({error:"bad phone"},400);
-      const r=await env.DB.prepare("SELECT hidden FROM premium WHERE phone=?").bind(phone).first();
-      return json({premium:!!r,hidden:!!r?.hidden});
+      const r=await env.DB.prepare("SELECT hidden,method,activated_at FROM premium WHERE phone=?").bind(phone).first();
+      return json({premium:!!r,verified:!!r,hidden:!!r?.hidden,method:r?.method||null,since:r?.activated_at||null,
+        message:r?VERIFIED_MESSAGE:null});
     }
     if(request.method!=="POST") return json({error:"method not allowed"},405);
     let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
@@ -79,9 +81,8 @@ export async function onRequest({request,env}){
       }
     }
     if(!body.admin)await clearFails(env,request,"activation",body.deviceId);
-    await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,?) ON CONFLICT(phone) DO NOTHING")
-      .bind(phone,body.admin?"manual-proof":"code").run();
+    const note=await activatePremiumAndNotify(env,phone,body.admin?"manual-proof":"code");
     await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
-    return json({ok:true,premium:true});
+    return json({ok:true,premium:true,...note});
   }catch(e){return json({error:"server error"},500);}
 }

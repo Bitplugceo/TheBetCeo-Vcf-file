@@ -6,6 +6,7 @@
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan} from "./security.js";
 import {ensureTaskTables,deleteProof} from "./task.js";
+import {activatePremiumAndNotify} from "./verified.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -117,22 +118,25 @@ export async function onRequest({request,env}){
       const phone=normalizePhone(body.phone);
       if(!phone)return json({error:"bad phone"},400);
       if(body.action==="activate"){
-        await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'owner-admin') ON CONFLICT(phone) DO NOTHING").bind(phone).run();
+        const note=await activatePremiumAndNotify(env,phone,"owner-admin");
         await ensureProofCode(env.DB,phone);
         await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
-      }else await env.DB.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run();
-      return json({ok:true,phone,premium:body.action==="activate"});
+        return json({ok:true,phone,premium:true,...note});
+      }
+      await env.DB.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run();
+      return json({ok:true,phone,premium:false});
     }
     if(body.action==="approve"||body.action==="reject"){
       const phone=normalizePhone(body.phone);
       if(!phone)return json({error:"bad phone"},400);
+      let note=null;
       if(body.action==="approve"){
-        await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'owner-approved') ON CONFLICT(phone) DO NOTHING").bind(phone).run();
+        note=await activatePremiumAndNotify(env,phone,"owner-approved");
         await ensureProofCode(env.DB,phone);}
       await env.DB.prepare("UPDATE premium_requests SET status=?,decided_at=datetime('now') WHERE phone=? AND status='pending'")
         .bind(body.action==="approve"?"approved":"rejected",phone).run();
       const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
-      return json({ok:true,phone,premium:body.action==="approve",pendingCount:left?.n??0});
+      return json({ok:true,phone,premium:body.action==="approve",pendingCount:left?.n??0,...(note||{})});
     }
     if(body.action==="task-proof"){ // Diana watches the private screen record
       const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE id=?").bind(+body.id||0).first();
@@ -149,15 +153,16 @@ export async function onRequest({request,env}){
       const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE id=? AND status='pending'").bind(+body.id||0).first();
       if(!sub)return json({error:"not waiting"},404);
       const approve=body.action==="task-approve";
+      let note=null;
       if(approve){
-        await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'task-earned') ON CONFLICT(phone) DO NOTHING").bind(sub.phone).run();
+        note=await activatePremiumAndNotify(env,sub.phone,"task-earned");
         await ensureProofCode(env.DB,sub.phone);
       }
       await env.DB.prepare("UPDATE task_submissions SET status=?,decided_at=datetime('now') WHERE id=?")
         .bind(approve?"approved":"rejected",sub.id).run();
       await deleteProof(env,sub); // private video deleted once Diana has decided
       const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
-      return json({ok:true,phone:sub.phone,premium:approve,pendingCount:left?.n??0});
+      return json({ok:true,phone:sub.phone,premium:approve,pendingCount:left?.n??0,...(note||{})});
     }
     if(body.action==="lift-ban"){
       await liftBan(env.DB,String(body.kind||""),String(body.keyHash||""));

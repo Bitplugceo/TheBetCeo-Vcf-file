@@ -36,14 +36,15 @@ export async function encryptPayload(sub,payload){
   header.set(salt,0); new DataView(header.buffer).setUint32(16,4096); header[20]=65; header.set(senderPub,21);
   return new Uint8Array([...header,...cipher]);
 }
-// Security alerts go ONLY to Diana's own subscription (tagged with her number
-// when she logs into admin), never to normal users.
-export async function sendOwnerPush(env,{title,body,url}){
-  if(!env.DB||!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY)return 0;
+// Push to ONE user's own subscribed phone(s), tagged with their WhatsApp
+// number when they turned notifications on. Used for the immediate
+// "You have been verified ✅" message the moment Diana approves them.
+export async function sendUserPush(env,phone,{title,body,url}){
+  if(!env.DB||!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY||!phone)return 0;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   try{await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
-  const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE phone='+2347069260719'").all();
-  const payload=JSON.stringify({title,body,url:url||"/admin"});
+  const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE phone=?").bind(phone).all();
+  const payload=JSON.stringify({title,body,url:url||"/#premium"});
   let sent=0;
   for(const sub of results){
     try{
@@ -51,10 +52,16 @@ export async function sendOwnerPush(env,{title,body,url}){
       const r=await fetch(sub.endpoint,{method:"POST",headers:{
         "content-type":"application/octet-stream","content-encoding":"aes128gcm",ttl:"86400",urgency:"high",
         authorization:"vapid t="+jwt+", k="+env.VAPID_PUBLIC_KEY},body:await encryptPayload(sub,payload)});
-      if(r.ok||r.status===201)sent++;
+      if(r.status===404||r.status===410)await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(sub.endpoint).run();
+      else if(r.ok||r.status===201)sent++;
     }catch(e){}
   }
   return sent;
+}
+// Security alerts go ONLY to Diana's own subscription (tagged with her number
+// when she logs into admin), never to normal users.
+export async function sendOwnerPush(env,{title,body,url}){
+  return sendUserPush(env,"+2347069260719",{title,body,url:url||"/admin"});
 }
 export async function onRequest({request,env}){
   if(request.method!=="POST") return json({error:"method not allowed"},405);

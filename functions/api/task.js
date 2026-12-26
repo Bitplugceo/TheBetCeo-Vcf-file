@@ -6,6 +6,7 @@
 // D1 blobs. Never public. Deleted after Diana decides.
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited} from "./security.js";
+import {VERIFIED_MESSAGE} from "./verified.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_BYTES=15*1024*1024; // 15MB short screen record
 const TYPES={"video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","video/x-m4v":"m4v"};
@@ -42,7 +43,7 @@ export async function onRequest({request,env}){
       const profile={name:prof?.name||null,phone,city:prof?.city||null,gender:prof?.gender||null,
         premium,verified:premium,method:prof?.method||null,since:prof?.activated_at||null,registered:!!prof};
       const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first();
-      if(!sub)return json({premium,status:premium?"approved":"none",profile});
+      if(!sub)return json({premium,verified:premium,status:premium?"approved":"none",profile,message:premium?VERIFIED_MESSAGE:null});
       const claim=q.get("claim")||"";
       const mine=claim&&sub.claim_hash&&await sha(claim)===sub.claim_hash;
       let proofCode=null;
@@ -51,7 +52,8 @@ export async function onRequest({request,env}){
         proofCode=row?.code||null;
       }
       return json({premium,status:sub.status,kind:sub.kind,submittedAt:sub.created_at,profile,
-        verified:premium,badge:premium?"✅ Verified — your name carries ✅ in every downloaded file":null,proofCode});
+        verified:premium,message:premium?VERIFIED_MESSAGE:null,
+        badge:premium?"✅ Verified — your name carries ✅ in every downloaded file":null,proofCode});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     if(await rateLimited(env,request,"task-upload",5,3600))

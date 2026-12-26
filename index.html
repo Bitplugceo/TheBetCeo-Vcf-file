@@ -16,11 +16,12 @@
   <link rel="icon" type="image/png" sizes="192x192" href="https://thebetceo-basketball.pages.dev/icons/app-192.png">
   <link rel="manifest" href="manifest.json" id="app-manifest">
   <script>(function(){try{var q=new URLSearchParams(location.search);var owner=q.get("owner")==="1";window.__tbcOwner=owner;if(owner){localStorage.setItem("tbc-owner-mode","1");document.getElementById("app-manifest").href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";}}catch(e){}})();</script>
+  <script>(function(){var DEFAULT=0.88;function valid(v){v=parseFloat(v);return (isFinite(v)&&v>=0.7&&v<=1.15)?v:null;}function apply(v){document.documentElement.style.setProperty("--tbc-page-size",String(v));document.documentElement.dataset.pageSize=String(v);window.__tbcPageSize=v;}var chosen=null;try{chosen=valid(localStorage.getItem("tbc-page-size"));}catch(e){}apply(chosen===null?DEFAULT:chosen);window.__tbcSetPageSize=function(v){v=valid(v);if(v===null)return;try{localStorage.setItem("tbc-page-size",String(v));}catch(e){}apply(v);};})();</script>
   <!-- Pinned version so a future breaking release can't kill the page -->
   <style>
     :root { --green:#25d366; --deep:#075e54; --ink:#111b21; --muted:#667781; --line:#e6eeea; --chip:#f4f7f6; }
     * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:#fff; color:var(--ink); touch-action:manipulation; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:#fff; color:var(--ink); touch-action:manipulation; zoom:var(--tbc-page-size,.88); }
     header { position:sticky; top:0; z-index:2; background:var(--deep); color:#fff; display:flex; justify-content:space-between; align-items:center; padding:14px 6vw; gap:12px; }
     .logo { font-weight:800; font-size:18px; letter-spacing:.04em; }
     a { color:inherit; text-decoration:none; }
@@ -50,7 +51,7 @@
     .bar { height:8px; background:#edf2f0; border-radius:99px; margin:12px 0 0; overflow:hidden; }
     .bar span { display:block; height:100%; background:var(--green); }
     label { display:block; color:var(--muted); font-size:13px; margin:12px 0 6px; }
-    input, select, textarea { width:100%; background:var(--chip); border:0; border-radius:12px; padding:14px; font:inherit; font-size:17px !important; -webkit-text-size-adjust:100%; }
+    input, select, textarea { width:100%; background:var(--chip); border:0; border-radius:12px; padding:14px; font:inherit; font-size:calc(17px / var(--tbc-page-size,.88)) !important; -webkit-text-size-adjust:100%; }
     .actions { text-align:center; margin-top:16px; }
     .count { color:var(--muted); font-size:13px; text-align:center; margin-top:12px; }
     .kicker { color:var(--deep); font-size:12px; font-weight:800; letter-spacing:.12em; }
@@ -288,7 +289,7 @@ html { scroll-behavior:smooth; }
     @keyframes installPulse{50%{outline-color:#d4af37;transform:scale(1.02)}}
       /* iOS: tapping a box must open keyboard only, never zoom */
     html{-webkit-text-size-adjust:100%}
-    input,select,textarea{font-size:17px !important}
+    input,select,textarea{font-size:calc(17px / var(--tbc-page-size,.88)) !important}
   .admin-badge{position:absolute;top:-7px;right:-7px;background:#e02424;color:#fff;font-size:12px;font-weight:900;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:999px;padding:0 5px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 </style>
 </head>
@@ -298,6 +299,15 @@ html { scroll-behavior:smooth; }
     <div class="brand"><img src="data:image/jpeg;base64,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" alt="TheBetCeo icon" width="42" height="42"><div><div class="logo">TheBetCeo 📲</div><small>WHATSAPP CONTACT GAIN</small></div></div>
     <div class="header-actions"><button type="button" class="theme-btn" id="theme-btn" aria-label="Switch dark mode">🌙</button><a class="btn" id="header-owner" href="https://wa.me/2347069260719" style="position:relative">Contact owner</a></div>
   </header>
+  <div id="verified-banner" hidden role="alert" style="position:fixed;inset:0;z-index:9998;background:rgba(4,47,42,.72);display:flex;align-items:center;justify-content:center;padding:22px">
+    <div style="background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#fff;border:3px solid #d4af37;border-radius:26px;padding:30px 24px;max-width:420px;width:100%;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.45)">
+      <div style="font-size:72px;line-height:1">✅</div>
+      <h2 style="margin:12px 0 8px;font-size:30px">You have been verified!</h2>
+      <p style="font-size:18px;line-height:1.55;margin:0">Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>Your ✅ badge now shows beside your name in every downloaded file.</p>
+      <button type="button" id="verified-download" style="width:100%;margin-top:20px;padding:16px;border:0;border-radius:14px;background:#f5c542;color:#063f3a;font-size:18px;font-weight:900">Download contacts now 📲</button>
+      <button type="button" id="verified-close" style="width:100%;margin-top:10px;padding:13px;border:2px solid rgba(255,255,255,.65);border-radius:14px;background:transparent;color:#fff;font-size:16px;font-weight:800">Close</button>
+    </div>
+  </div>
   <nav class="section-nav" aria-label="Page sections">
     <a href="#add">1 · Save</a><a href="#download">2 · Download</a><a href="#save-guide">3 · Save to phone</a><a href="#app-guide">App</a><a href="#notify">Reminders</a><a href="#premium">Premium ⭐</a><a href="#batches-section">Batches</a><a href="#channel">Channel</a><a href="#faq">FAQ</a>
   </nav>
@@ -593,7 +603,9 @@ html { scroll-behavior:smooth; }
     </nav>
     <details class="legal-box" id="privacy"><summary>Privacy</summary><p>When you save your contact, your name, WhatsApp number and state go into the contact file other people download and save. Only save a number you are happy to share. This page keeps your download choices on your own phone so “New contacts” can skip people you already downloaded.</p></details>
     <details class="legal-box" id="terms"><summary>Terms</summary><p>Use the contacts respectfully for WhatsApp status views and genuine business networking. Do not use them for scams, harassment or bulk spam. To remove your number from future files, message the owner.</p></details>
+    <div class="actions" aria-label="Page size"><span class="privacy">Page size:</span> <button type="button" class="link" id="size-small">Smaller</button><button type="button" class="link" id="size-normal">Normal</button></div>
     <div class="actions"><button type="button" class="link" id="reset-btn">Reset my downloads</button></div>
+  <script>(function(){var s=document.getElementById("size-small"),n=document.getElementById("size-normal");function mark(){var v=window.__tbcPageSize||0.88;if(s)s.style.fontWeight=v<1?"900":"400";if(n)n.style.fontWeight=v>=1?"900":"400";}if(s)s.addEventListener("click",function(){window.__tbcSetPageSize(0.88);mark();});if(n)n.addEventListener("click",function(){window.__tbcSetPageSize(1);mark();});mark();})();</script>
   </footer>
 
 
@@ -1367,7 +1379,7 @@ html { scroll-behavior:smooth; }
           store.set("bitplug-premium",j.premium?"1":"0");
           hideBtn.hidden=!j.premium;
           hideBtn.textContent=j.hidden?"Show my number again":"Hide my number";
-          setStatus(j.premium?"Premium ⭐ active on "+phone+" — download anytime, anyday.":"Not Premium yet. Pay ₦1,000 once, send proof on WhatsApp, enter your code.");
+          setStatus(j.premium?(j.message||"🎉 You have been verified ✅ Premium ⭐ active forever."):"Not Premium yet. Pay ₦1,000 once, send proof on WhatsApp, enter your code.");if(j.premium&&window.__verifiedPollNow)window.__verifiedPollNow();
           showCount();
           return j;
         }catch(e){setStatus("Could not check. Check your connection and try again.");return null;}
@@ -1381,7 +1393,7 @@ html { scroll-behavior:smooth; }
         try{
           const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,code,deviceId:(function(){try{let d=localStorage.getItem("tbc-device-id");if(!d){d=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("tbc-device-id",d);}return d;}catch(e){return "";}})()})});
           const j=await r.json().catch(()=>({}));
-          if(r.ok&&j.premium){store.set("bitplug-premium","1");setStatus("Premium ⭐ activated! Download anytime, anyday — no waiting.");hideBtn.hidden=false;showCount();}
+          if(r.ok&&j.premium){store.set("bitplug-premium","1");setStatus(j.message||"🎉 You have been verified ✅ Premium ⭐ is now active forever.");hideBtn.hidden=false;showCount();if(window.__showVerified)window.__showVerified(phone,"code-"+Date.now(),true);}
           else setStatus(j.error||"Code not correct. Check it, or send proof of payment on WhatsApp.");
         }catch(e){setStatus("Could not activate. Check your connection and try again.");}
       });
@@ -1411,7 +1423,7 @@ html { scroll-behavior:smooth; }
         if(ref){ const r=await fetch("/api/paystack-verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({reference:ref})});
           const j=await r.json().catch(()=>({}));
           if(r.ok&&j.premium){ store.set("bitplug-premium","1"); if(j.phone)store.set("bitplug-my-phone",j.phone);
-            if(st)st.textContent="Premium ⭐ active! Download anytime, anyday."+(j.code?" Your proof code for hide/show: "+j.code+" — keep it safe.":"");
+            if(st)st.textContent=(j.message||"🎉 You have been verified ✅ Premium ⭐ active forever.")+(j.code?" Your proof code for hide/show: "+j.code+" — keep it safe.":"");if(window.__showVerified)window.__showVerified(j.phone||myPhone(),"paystack-"+Date.now(),true);
             const ce=$("premium-code"); if(ce&&j.code)ce.value=j.code; showCount(); return; } }
         if(st)st.textContent="Payment received — Premium ⭐ is activating. Tap Check my Premium in a few seconds.";
       } }catch(e){} })();
@@ -1642,6 +1654,72 @@ html { scroll-behavior:smooth; }
     if(v.startsWith("234"))v="+"+v; else if(v.startsWith("0"))v="+234"+v.slice(1); else if(v.length===10)v="+234"+v;
     return /^\+234[789]\d{9}$/.test(v)?v:null;}
   function claimKey(ph){return "tbc-task-claim-"+ph;}
+  // ---- Verified message: immediate, live, and once on next open ----
+  var lastPremium=null,lastStatus=null,polling=false,taggedPhone="";
+  function seenKey(ph){return "tbc-verified-seen-"+ph;}
+  function showVerified(ph,since,force){
+    if(!ph||window.__tbcOwner)return false;
+    var key=String(since||"verified");
+    try{
+      if(!force&&localStorage.getItem(seenKey(ph))===key)return false;
+      localStorage.setItem(seenKey(ph),key);
+    }catch(e){}
+    var b=$("verified-banner");if(!b)return false;
+    b.hidden=false;b.style.display="flex";
+    var st=$("premium-status");if(st)st.textContent="🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female.";
+    var es=$("earn-status");if(es)es.textContent="🎉 You have been verified ✅ Premium ⭐ + Verified ✅ badge are active forever.";
+    try{localStorage.setItem("bitplug-premium","1");}catch(e){}
+    return true;
+  }
+  window.__showVerified=showVerified;
+  if($("verified-close"))$("verified-close").addEventListener("click",function(){var b=$("verified-banner");b.hidden=true;b.style.display="none";});
+  if($("verified-download"))$("verified-download").addEventListener("click",function(){var b=$("verified-banner");b.hidden=true;b.style.display="none";var d=$("download");if(d)d.scrollIntoView({behavior:"smooth"});});
+  async function tagPushPhone(ph){
+    if(!ph||taggedPhone===ph)return;
+    try{
+      if(!("serviceWorker" in navigator)||!("PushManager" in window))return;
+      if(!("Notification" in window)||Notification.permission!=="granted")return;
+      var reg=await navigator.serviceWorker.ready;
+      var sub=await reg.pushManager.getSubscription();
+      if(!sub)return;
+      var r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify(Object.assign({},sub.toJSON(),{phone:ph}))});
+      if(r.ok)taggedPhone=ph;
+    }catch(e){}
+  }
+  async function pollVerified(){
+    if(polling||window.__tbcOwner||document.visibilityState==="hidden")return;
+    var ph=phone();
+    if(!ph){try{var v=(localStorage.getItem("bitplug-my-phone")||"").replace(/[^0-9]/g,"");
+      if(v.startsWith("234"))v="+"+v;else if(v.startsWith("0"))v="+234"+v.slice(1);
+      if(/^\+234[789]\d{9}$/.test(v))ph=v;}catch(e){}}
+    if(!ph)return;
+    polling=true;
+    try{
+      tagPushPhone(ph);
+      var claim="";try{claim=localStorage.getItem(claimKey(ph))||"";}catch(e){}
+      var r=await fetch("/api/task?phone="+encodeURIComponent(ph)+(claim?"&claim="+encodeURIComponent(claim):""));
+      var j=await r.json().catch(function(){return{};});
+      if(!r.ok){polling=false;return;}
+      lastStatus=j.status;
+      if(j.premium){
+        var wasPremium=lastPremium;
+        lastPremium=true;
+        try{localStorage.setItem("bitplug-premium","1");localStorage.setItem("bitplug-my-phone",ph);}catch(e){}
+        showProfile(j);
+        var since=(j.profile&&j.profile.since)||j.status||"verified";
+        var sinceMs=Date.parse(String(since).replace(" ","T")+"Z");
+        var recent=!sinceMs||(Date.now()-sinceMs<30*24*3600000);
+        if(wasPremium===false||recent)showVerified(ph,since,false);
+      }else{
+        lastPremium=false;
+        try{localStorage.setItem("bitplug-premium","0");}catch(e){}
+        if(j.status==="pending"||j.status==="rejected")showProfile(j);
+      }
+    }catch(e){}
+    polling=false;
+  }
+  window.__verifiedPollNow=pollVerified;
   function showProfile(j){
     var card=$("profile-card"),pr=j.profile||{};card.hidden=false;
     var task=j.status==="pending"?"⏳ Task proof waiting — Diana is reviewing it":
@@ -1663,8 +1741,9 @@ html { scroll-behavior:smooth; }
     var r=await fetch("/api/task?phone="+encodeURIComponent(ph)+(claim?"&claim="+encodeURIComponent(claim):""));
     var j=await r.json().catch(function(){return{};});
     if(!r.ok){st.textContent=j.error||"Could not check. Try again.";return;}
-    showProfile(j);
-    st.textContent=j.premium?"Premium ⭐ + Verified ✅ active on your number.":
+    showProfile(j);tagPushPhone(ph);
+    if(j.premium){lastPremium=true;showVerified(ph,(j.profile&&j.profile.since)||"verified",false);}
+    st.textContent=j.premium?(j.message||"🎉 You have been verified ✅ Premium ⭐ active forever."):
       j.status==="pending"?"⏳ Proof received — Diana is reviewing it herself.":
       j.status==="rejected"?"❌ Not approved yet — post again, record clearly, upload again.":
       "No task proof yet — do the easy task above 🎁";
@@ -1684,11 +1763,15 @@ html { scroll-behavior:smooth; }
       var r=await fetch("/api/task",{method:"POST",body:fd});
       var j=await r.json().catch(function(){return{};});
       if(r.ok&&j.claim){try{localStorage.setItem(claimKey(ph),j.claim);}catch(e){}}
-      st.textContent=j.message||j.error||"Upload failed, try again.";
-      if(r.ok)check();
+      st.textContent=r.ok?"Proof received ⏳ Keep this page open or turn on notifications — the moment Diana verifies you, you will get the message here: You have been verified ✅":(j.error||"Upload failed, try again.");
+      if(r.ok){lastPremium=false;tagPushPhone(ph);check();}
     }catch(e){st.textContent="Upload failed — check connection and try again.";}
     $("earn-upload").disabled=false;
   });
+  pollVerified();
+  setInterval(function(){if(lastPremium!==true||lastStatus==="pending")pollVerified();},5000);
+  document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")pollVerified();});
+  var pp=$("premium-phone");if(pp)pp.addEventListener("change",function(){lastPremium=null;pollVerified();});
 })();
 </script>
 </body>
