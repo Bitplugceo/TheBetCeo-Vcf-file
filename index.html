@@ -666,6 +666,12 @@ html { scroll-behavior:smooth; }
     const configured = !/YOUR/.test(NC.url + NC.key);
     const db = configured && window.supabase ? window.supabase.createClient(NC.url, NC.key) : null;
     const offline = configured && !db; // keys set, but the library failed to load
+    // Cloudflare D1 API first; Supabase kept only as fallback until D1 is bound + imported
+    async function api(path, opts) {
+      const r = await fetch("/api/contacts" + path, opts);
+      if (!r.ok) { const e = new Error("api " + r.status); e.status = r.status; throw e; }
+      return r.json();
+    }
     const localKey = "bitplug-contacts";
     const localLoad = () => { try { return JSON.parse(store.get(localKey) || "[]"); } catch (e) { return []; } };
     const localSave = (list) => store.set(localKey, JSON.stringify(list));
@@ -718,6 +724,7 @@ html { scroll-behavior:smooth; }
     }
 
     async function countFor(val) {
+      try { const j = await api("?action=count&state=" + encodeURIComponent(val)); return j.count; } catch (e) {}
       if (!db) {
         if (offline) return null;
         const l = localLoad();
@@ -730,6 +737,7 @@ html { scroll-behavior:smooth; }
     }
 
     async function loadBatch() {
+      try { const j = await api("?action=list&state=" + encodeURIComponent(pick.value)); if (j.contacts && j.contacts.length) return j.contacts; throw new Error("empty"); } catch (e) {}
       if (!db) {
         if (offline) throw new Error("offline");
         return localLoad().filter((c) => pick.value === "all" || c.city === pick.value);
@@ -948,7 +956,18 @@ html { scroll-behavior:smooth; }
       btn.disabled = true;
       btn.textContent = "Saving…";
       try {
-        if (db) {
+        let apiDone = false;
+        try {
+          await api("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(row) });
+          apiDone = true;
+        } catch (e) {
+          if (e.status === 409) { notice("Contact already saved", "This number is already in the file."); return; }
+          if (e.status === 400) throw e;
+          // 503/network: fall through to Supabase fallback
+        }
+        if (apiDone) {
+          // saved in D1
+        } else if (db) {
           const { data: existing, error: e1 } = await db.from("contacts").select("id").in("phone", variants).limit(1);
           if (e1) throw e1;
           if (existing && existing.length) { notice("Contact already saved", "This number is already in the file."); return; }
