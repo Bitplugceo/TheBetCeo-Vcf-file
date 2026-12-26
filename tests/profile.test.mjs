@@ -62,4 +62,7 @@ assert.match(html,/Share the page to your loved ones/);
 assert.match(html,/id="share-loved-btn"/);
 assert.doesNotMatch(html,/Diana reviews|Diana is reviewing|Diana verifies|only Diana sees/);
 assert.match(html,/seenOnce\?"Premium ⭐ active forever/);
+assert.match(profile,/id="signin-form"/);
+assert.match(profile,/\$\("signin-form"\)\.hidden=signedIn/); // form only if not signed in
+assert.match(profile,/id="change-account" hidden>Change account/);
 console.log("profile.test.mjs all pass");

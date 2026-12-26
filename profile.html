@@ -88,9 +88,12 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
     <div class="status" id="profile-status">⏳ Loading…</div>
     <div class="code" id="proof-code" hidden>Your proof code — keep it safe:<br><b id="proof-code-value"></b></div>
 
-    <label for="profile-phone">Your WhatsApp number</label>
-    <input id="profile-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07069260719">
-    <button type="button" class="btn" id="profile-check">Show my profile 👤</button>
+    <div id="signin-form">
+      <label for="profile-phone">Your WhatsApp number</label>
+      <input id="profile-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07069260719">
+      <button type="button" class="btn" id="profile-check">Show my profile 👤</button>
+    </div>
+    <button type="button" class="photo-btn" id="change-account" hidden>Change account</button>
     <a class="btn ghost" href="/#download">Download contacts 📲</a>
     <a class="btn ghost" id="task-link" href="/#premium">Premium ⭐ / Earn free by task 🎁</a>
     <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">You are verified — no task again. Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
@@ -129,6 +132,9 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
 
   function render(j,ph){
     var pr=j.profile||{};
+    var signedIn=!!pr.registered;
+    $("signin-form").hidden=signedIn;
+    $("change-account").hidden=!signedIn;
     var name=pr.name||"Your account";
     if(!$("avatar").querySelector("img"))$("avatar").textContent=(name.replace(/\.TBC$/i,"").trim()[0]||"👤").toUpperCase();
     // Blue verified badge IN FRONT of the name, like Twitter.
@@ -175,6 +181,7 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
     if(polling||document.visibilityState==="hidden")return;
     var ph=normalizePhone($("profile-phone").value)||storedPhone();
     if(!ph){
+      $("signin-form").hidden=false;$("change-account").hidden=true;
       $("profile-name").textContent="Enter your WhatsApp number";
       $("profile-sub").textContent="Then tap Show my profile";
       $("profile-status").className="status wait";
@@ -206,6 +213,10 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
     polling=false;
   }
   $("profile-check").addEventListener("click",function(){lastPremium=null;load();});
+  $("change-account").addEventListener("click",function(){
+    $("signin-form").hidden=false;$("change-account").hidden=true;
+    $("profile-phone").value="";$("profile-phone").focus();
+  });
   $("profile-phone").addEventListener("change",function(){lastPremium=null;load();});
 
   // ---- Profile picture: resized on phone (512px square JPEG), private ----
@@ -253,7 +264,7 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
     try{if(navigator.share)await navigator.share(data);
       else{await navigator.clipboard.writeText(data.text+" "+data.url);$("share-btn").textContent="Link copied ✅ Share it";}}catch(e){}
   });
-  var initial=storedPhone();if(initial)$("profile-phone").value=initial;
+  var initial=storedPhone();if(initial){$("profile-phone").value=initial;$("signin-form").hidden=true;$("change-account").hidden=false;}
   load();
   setInterval(function(){if(lastPremium!==true||lastStatus==="pending")load();},5000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")load();});
