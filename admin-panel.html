@@ -156,11 +156,22 @@ async function doLogin(){
 }
 $("login").onclick=doLogin;
 $("lock-close").onclick=()=>{try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/owner";}};
-// Instant unlock like the engines: fires itself the moment the PIN is complete
+// Instant unlock like the engines: known PIN length fires on the last digit;
+// unknown length fires itself after a 300ms typing pause (any PIN of 4+ digits),
+// so the Unlock button never has to be pressed.
+// PIN-AUTO-BEGIN
+let pinAutoTimer=null;
+function schedulePinAutoSubmit(){
+  if(pinAutoTimer)clearTimeout(pinAutoTimer);
+  const value=$("owner-code").value.trim();
+  let len=0;try{len=+localStorage.getItem("tbc-admin-code-len")||0;}catch(e){}
+  if(len&&value.length>=len){pinAutoTimer=null;doLogin();return;}
+  if(value.length>=4){pinAutoTimer=setTimeout(()=>{pinAutoTimer=null;if($("owner-code").value.trim().length>=4)doLogin();},300);}
+}
+// PIN-AUTO-END
 $("owner-code").addEventListener("input",()=>{
   $("owner-code").value=$("owner-code").value.replace(/\D/g,"").slice(0,8);
-  let len=0;try{len=+localStorage.getItem("tbc-admin-code-len")||0;}catch(e){}
-  if(len&&$("owner-code").value.trim().length>=len)doLogin();
+  schedulePinAutoSubmit();
 });
 $("owner-code").addEventListener("keydown",e=>{if(e.key==="Enter")$("login").click();});
 $("activate").onclick=async()=>{
