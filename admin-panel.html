@@ -131,7 +131,7 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
       <div><label for="sponsored-slots">Max slots</label><input id="sponsored-slots" type="number" min="1" max="50"></div>
     </div>
     <button id="sponsored-settings-save" class="gold">Save Sponsored price / days / slots</button>
-    <div class="row" style="margin-top:12px"><div><b>⭐ Sponsored section</b><small id="sponsored-example-state">Shown. Empty top shows 1 EXAMPLE card so people know, apply open; a real ad replaces it.</small></div>
+    <div class="row" style="margin-top:12px"><div><b>⭐ Sponsored section</b><small id="sponsored-example-state">Shown. Empty top shows 3 EXAMPLE cards so people know, apply open; a real ad replaces it.</small></div>
     <button class="small ghost" id="sponsored-example-toggle">Hide Sponsored section</button></div>
     <h2 style="margin-top:18px">⏳ Waiting for approval</h2>
     <div id="sponsored-queue"><p class="sub">Loading…</p></div>
@@ -320,7 +320,7 @@ async function loadList(){
     $("sponsored-price").value=cfg.priceNgn||2000;$("sponsored-days").value=cfg.days||7;$("sponsored-slots").value=cfg.maxSlots||5;}
   $("sponsored-count").hidden=!sq.length;$("sponsored-count").textContent=sq.length;
   const secOn=cfg.sectionVisible!==false;
-  $("sponsored-example-state").textContent=secOn?(sl.length?"Shown — real ad(s) live at the top.":"Shown — empty top shows 1 EXAMPLE awareness card + apply open. A real ad replaces the EXAMPLE."):"Hidden — whole Sponsored section, nav and apply are hidden.";
+  $("sponsored-example-state").textContent=secOn?(sl.length?"Shown — real ad(s) live at the top.":"Shown — empty top shows 3 EXAMPLE awareness cards + apply open. A real ad replaces the EXAMPLES."):"Hidden — whole Sponsored section, nav and apply are hidden.";
   $("sponsored-example-toggle").textContent=secOn?"Hide Sponsored section":"Show Sponsored section";
   $("sponsored-example-toggle").onclick=async()=>{try{await api({action:"sponsored-section",show:!secOn});loadList();}catch(e){alert(e.message);}};
   const adRow=(a,buttons)=>`<div class="row" style="align-items:flex-start"><div>

@@ -380,7 +380,7 @@ export async function onRequest({request,env}){
     if(body.action==="sponsored-example"||body.action==="sponsored-section"){
       const show=body.show?1:0;
       // Hide Sponsored section = whole section/nav/apply hidden. Shown =
-      // real ads, or 1 EXAMPLE awareness card + apply when top is empty.
+      // real ads, or 3 EXAMPLE awareness cards + apply when top is empty.
       await ensureSponsoredTables(env.DB);
       await env.DB.prepare("UPDATE sponsored_settings SET section_hidden=?,show_example=1,preview_full=0,preview_ends_at=NULL WHERE id=1").bind(show?0:1).run();
       return json({ok:true,showExample:!!show,sectionVisible:!!show,previewFull:false});

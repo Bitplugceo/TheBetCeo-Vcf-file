@@ -27,7 +27,7 @@ let r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 let j=await r.json();assert.equal(j.settings.priceNgn,2000);assert.equal(j.settings.days,7);
 assert.equal(j.settings.maxSlots,5);assert.equal(j.settings.sectionVisible,true);
 assert.equal(j.example.example,true);
-assert.equal(j.examples.length,1); // ONE EXAMPLE awareness card when empty
+assert.equal(j.examples.length,3); // THREE EXAMPLE awareness cards when empty
 assert.equal(j.ads.length,0);assert.equal(j.visible,true);
 assert.equal(j.preview,false);assert.equal(j.full,false);assert.equal(j.slotsLeft,5); // apply open
 // unregistered number cannot apply
@@ -107,9 +107,9 @@ assert.equal((await r.json()).status,"removed");
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 assert.equal((await r.json()).ads.length,0);
 // page: sponsored section is before hero (very top), label + WhatsApp + apply form
-// Empty top: 1 EXAMPLE awareness card + apply open; Hide Sponsored section hides all
+// Empty top: 3 EXAMPLE awareness cards + apply open; Hide Sponsored section hides all
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
-j=await r.json();assert.equal(j.ads.length,0);assert.equal(j.examples.length,1);assert.equal(j.visible,true);
+j=await r.json();assert.equal(j.ads.length,0);assert.equal(j.examples.length,3);assert.equal(j.visible,true);
 assert.match(j.examples[0].business,/TheBetCeo/);assert.match(j.examples[0].whatsapp,/wa\.me/);
 r=await admin({request:req({action:"sponsored-section",show:false},{"x-admin-token":token}),env});
 j=await r.json();assert.equal(j.sectionVisible,false);
@@ -121,7 +121,7 @@ assert.equal(r.status,403);
 r=await admin({request:req({action:"sponsored-section",show:true},{"x-admin-token":token}),env});
 assert.equal((await r.json()).sectionVisible,true);
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});j=await r.json();
-assert.equal(j.examples.length,1);assert.equal(j.visible,true);assert.equal(j.full,false);
+assert.equal(j.examples.length,3);assert.equal(j.visible,true);assert.equal(j.full,false);
 assert.equal(j.slotsLeft,j.settings.maxSlots);
 // admin cannot approve an unverified advertiser; paid-claim also verified-only
 const adU=Number(env.DB._db.prepare("INSERT INTO sponsored_ads (phone,business,ad_text) VALUES ('+2348055555555','Unverified Biz','Ads')").run().lastInsertRowid);
@@ -159,7 +159,7 @@ const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 assert.match(panel,/Sponsored ads \(top of page\)/);
 assert.match(panel,/Max slots/);
 assert.match(panel,/sponsored-approve/);assert.match(panel,/sponsored-settings/);
-assert.match(panel,/Hide Sponsored section/);assert.match(panel,/1 EXAMPLE awareness card/);
+assert.match(panel,/Hide Sponsored section/);assert.match(panel,/3 EXAMPLE awareness cards/);
 assert.match(panel,/Payment collected/);
 assert.match(html,/id="sponsored" hidden/); // no flash before API decides
 assert.match(html,/id="nav-sponsored" hidden/);

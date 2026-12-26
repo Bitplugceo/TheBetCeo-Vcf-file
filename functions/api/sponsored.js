@@ -32,7 +32,7 @@ export async function ensureSponsoredTables(db){
   try{await db.prepare("ALTER TABLE sponsored_settings ADD COLUMN preview_full INTEGER NOT NULL DEFAULT 1").run();}catch(e){}
   try{await db.prepare("ALTER TABLE sponsored_settings ADD COLUMN preview_ends_at TEXT").run();}catch(e){}
   // Section visibility is Diana's switch alone (default shown). Empty top
-  // shows 1 EXAMPLE awareness card + apply; a real ad replaces it.
+  // shows 3 EXAMPLE awareness cards + apply; a real ad replaces it.
   try{await db.prepare("ALTER TABLE sponsored_settings ADD COLUMN section_hidden INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
 }
 export async function sponsoredSettings(db){
@@ -108,8 +108,8 @@ export async function onRequest({request,env}){
         if(row)mine={id:row.id,status:row.status,paid:!!row.paid,business:row.business,
           priceNgn:row.price_ngn,days:row.days,endsAt:row.ends_at,appliedAt:row.created_at};
       }
-      // Empty top: ONE EXAMPLE awareness card so people know what Sponsored
-      // is; apply stays open. First real ad replaces it.
+      // Empty top: THREE EXAMPLE awareness cards so people know what Sponsored
+      // is; apply stays open. First real ad replaces them.
       const exampleWa=biz=>"https://wa.me/2347069260719?text="+
         encodeURIComponent("Hello TheBetCeo, I want my business at the top like the EXAMPLE Sponsored ad ⭐ ("+biz+")");
       const examples=settings.sectionVisible&&ads.length===0?[
@@ -117,6 +117,12 @@ export async function onRequest({request,env}){
          text:"This is how your business will look at the very top ⭐ Everybody who opens this page sees you first.",
          name:"TheBetCeo ✅",city:"Nigeria",
          image:"/api/icon?size=full",whatsapp:exampleWa("TheBetCeo")},
+        {example:true,business:"Ada Fashion Store 👗",emoji:"👗",color:"linear-gradient(135deg,#4a1042,#c2185b)",
+         text:"Quality clothes, shoes and bags at sweet prices 👗 Nationwide delivery — chat me to order yours today!",
+         name:"Ada Fashion ✅",city:"Lagos",whatsapp:exampleWa("Ada Fashion Store")},
+        {example:true,business:"Tunde Phones 📱",emoji:"📱",color:"linear-gradient(135deg,#0d2137,#1565c0)",
+         text:"Phones, accessories and repairs 📱 Best prices, warranty on every phone — chat me now!",
+         name:"Tunde Phones ✅",city:"Abuja",whatsapp:exampleWa("Tunde Phones")},
       ]:[];
       const ends=ads.map(a=>a.endsAt).filter(Boolean).sort();
       // Section hidden only when Diana hides it in Admin.
