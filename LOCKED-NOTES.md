@@ -1,3 +1,14 @@
+# LOCKED — amount never fills with duplicates (Diana, 2026-12-27)
+Typed amount/New: if fewer unseen contacts exist than requested, give
+ONLY the unseen (page says "Only X new contacts available — you asked
+for Y. No already-downloaded contacts were added."); if zero unseen,
+clear "No new contacts available at the moment" and no file. NEVER
+complete the requested number with already-downloaded/saved contacts.
+Amount is new-only even on the Whole tab (Whole without amount repeats
+intentionally; Download again = last file). Server flags
+fewerThanRequested/noNewContacts; client pages until amount of unseen
+collected or batch exhausted.
+
 # LOCKED — amount file Premium first (Diana, 2026-12-27)
 Any selected-amount file: Premium contacts first, then others
 (ORDER BY is_premium DESC, id ASC, incl. amount paging).

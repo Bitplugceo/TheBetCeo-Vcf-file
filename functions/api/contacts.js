@@ -420,9 +420,12 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         // Duplicate battle: mode=new + valid device token excludes this
         // number's server seen; every file is deduped by normalized
         // number (0706... = 234706... = +234706...). Typed amount =
-        // exactly that many unseen; the rest stay New, nothing lost.
-        // Whole mode never excludes — repeats are intentional there.
-        const serverSeen=mode==="new"&&await seenIdentity(env,request,phone);
+        // UP TO that many unseen: if fewer unseen exist, return only
+        // those; if none, return empty + noNewContacts. NEVER fill the
+        // requested number with already-downloaded contacts (Diana
+        // 2026-12-27). Amount is new-only even on the Whole tab; Whole
+        // without an amount repeats intentionally.
+        const serverSeen=(mode==="new"||amount>0)&&await seenIdentity(env,request,phone);
         const seen=serverSeen?await loadSeen(env,phone):new Set();
         const want=amount||limit;
         let results=[],scanned=0,exhausted=false;
@@ -476,7 +479,11 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
           ?{id:c.id,name:contactName(c.name,c.phone,!!c.is_premium),phone:c.phone,
             city:c.city,gender:c.gender,is_premium:c.is_premium,premium:!!c.is_premium}
           :{name:contactName(c.name,c.phone,!!c.is_premium),phone:c.phone});
+        const noNewContacts=(mode==="new"||amount>0)&&contacts.length===0&&exhausted;
         return json({contacts,total,truncated,nextOffset,serverSeen,mode:mode||null,amount:amount||null,
+          requestedAmount:amount||null,returned:contacts.length,unseenExhausted:exhausted,
+          fewerThanRequested:!!amount&&contacts.length<amount&&exhausted,noNewContacts,
+          message:noNewContacts?"No new contacts available at the moment — you have already downloaded all the contacts available. No already-downloaded contacts were added.":null,
           nextCursor:truncated?await makeCursor(env,nextOffset,state+"|"+filterKey,gender,phone,premium):null,
           remainingRows:budget.remaining,
           filters:{state,states,gender,premiumOnly},...meta});

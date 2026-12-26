@@ -1261,11 +1261,32 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     window.__tbcLastGoodCount=(val,gender,mode)=>{const t=premiumToolState();
       return lastGoodCount(val+"|"+(gender||"all")+"|"+myPhone()+"|"+t.states.join(",")+"|"+(t.premiumOnly?1:0)+"|"+(mode||"")); };
 
-    async function loadBatch(state, gender, tools, limit, mode, amount) {
+    async function loadBatch(state, gender, tools, limit, mode, amount, offset) {
       const phoneAtStart = myPhone();
-      const j = await api("?action=list&state=" + encodeURIComponent(state) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools||premiumToolState()) + (limit?"&limit="+limit:"") + (mode?"&mode="+mode:"") + (amount?"&amount="+amount:""));
+      const j = await api("?action=list&state=" + encodeURIComponent(state) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools||premiumToolState()) + (limit?"&limit="+limit:"") + (mode?"&mode="+mode:"") + (amount?"&amount="+amount:"") + (offset?"&offset="+offset:""));
       if (j.premium) applyPremiumFlag(true, phoneAtStart);
       return j.contacts || [];
+    }
+    // Amount/New paging: keep fetching pages until the typed amount of
+    // UNSEEN contacts is collected or the batch is exhausted. If fewer
+    // unseen exist than requested, return only those — never fill the
+    // number with already-downloaded contacts (Diana 2026-12-27).
+    async function loadUnseenBatch(snap, amount, seen) {
+      const out = []; const keys = new Set(); let offset = 0;
+      while (out.length < amount) {
+        const pageSize = Math.min(1000, Math.max(100, amount - out.length + seen.size));
+        const list = await loadBatch(snap.state, snap.gender, snap.tools, pageSize, "new", 0, offset);
+        if (!list.length) break;
+        offset += list.length;
+        for (const c of dedupe(list)) {
+          const ph = normalizePhone(c.phone) || c.phone;
+          if (keys.has(ph) || seen.has(ph)) continue;
+          keys.add(ph); out.push(c);
+          if (out.length >= amount) break;
+        }
+        if (list.length < pageSize) break; // exhausted: only unseen returned
+      }
+      return out;
     }
     // Server seen sync (duplicate battle): upload this phone's local
     // seen once so the server excludes them on every device; after a
@@ -1443,17 +1464,20 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
           if(amount<0){notice("Type an exact amount","Type a whole number from 1 to 50,000 — or leave it empty for all new contacts.");return;}
           if(amount&&!isPremiumLocal()){guardPremiumTool($("pick-amount"));return;}
           // Duplicate battle: sync local seen to the server first, then
-          // mode=new excludes server seen + local seen. Whole repeats
-          // intentionally. Typed amount = exactly that many unseen.
-          let synced=false;
-          if(snap.tab==="new"&&seen.size)synced=await syncSeenToServer([...seen]);
-          const list = synced||!seen.size
-            ? await loadBatch(snap.state, snap.gender, snap.tools, 0, snap.tab, amount)
-            : await loadBatch(snap.state, snap.gender, snap.tools,
-                amount?Math.min(50000,amount+seen.size):0, snap.tab, 0);
-          fresh = dedupe(list).filter((c) => snap.tab === "whole" || !seen.has(normalizePhone(c.phone) || c.phone));
-          if (amount) fresh = fresh.slice(0, amount); // rest stay New — no duplicates, nothing lost
-          if (!fresh.length) { notice("No new contacts", "You already downloaded these. Come back when more numbers are saved, or use Download again if your last file failed."); return; }
+          // mode=new excludes server seen + local seen. Whole (no amount)
+          // repeats intentionally. Typed amount = UP TO that many unseen:
+          // fewer unseen = only those; zero = clear message. NEVER fill
+          // the requested number with already-downloaded contacts.
+          if((snap.tab==="new"||amount)&&seen.size)await syncSeenToServer([...seen]);
+          if (amount) {
+            fresh = await loadUnseenBatch(snap, amount, seen);
+          } else {
+            const list = await loadBatch(snap.state, snap.gender, snap.tools, 0, snap.tab, 0);
+            fresh = dedupe(list).filter((c) => snap.tab === "whole" || !seen.has(normalizePhone(c.phone) || c.phone));
+          }
+          if (!fresh.length && (snap.tab !== "whole" || amount)) { notice("No new contacts available at the moment", "You have already downloaded all the contacts available. No already-downloaded contacts were added to complete the number. Come back when more numbers are saved, or use Download again if your last file failed."); return; }
+          if (!fresh.length) { notice("No contacts", "No contacts match this selection yet."); return; }
+          if (amount && fresh.length < amount) shortAmountNote = "Only " + fresh.length + " new contact" + (fresh.length===1?"":"s") + " available — you asked for " + amount + ". No already-downloaded contacts were added.";
         }
         current = fresh;
         currentSnapshot = snap;
@@ -1461,7 +1485,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
           ? store.get("bitplug-last-name")
           : ((snap.tools&&snap.tools.premiumOnly?"premium-only-":"") + (snap.tools&&snap.tools.states.length?snap.tools.states.join("-").toLowerCase().replace(/\s+/g,"-"):(snap.state === "all" ? "all-states" : snap.state.toLowerCase().replace(/\s+/g, "-")))) + ".vcf";
         $("vcf-name").textContent = currentName;
-        $("vcf-meta").textContent = (snap.tab === "again" ? "Your last file" : snap.tab === "whole" ? "Whole file" : "New contacts") + " · " + current.length;
+        $("vcf-meta").textContent = (snap.tab === "again" ? "Your last file" : snap.tab === "whole" && !typedAmount(snap.tools) ? "Whole file" : "New contacts") + " · " + current.length + (shortAmountNote ? " · " + shortAmountNote : "");
         shareFile = new File([toVcf(current)], currentName, { type: "text/vcard" });
         // NOT marked seen here: only when she actually taps the file to share/download
         $("inapp").style.display = (navigator.canShare && navigator.canShare({ files: [shareFile] })) ? "none" : "block";

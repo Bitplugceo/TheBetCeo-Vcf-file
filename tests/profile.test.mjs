@@ -232,6 +232,31 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   j=await get("action=list&mode=whole&premiumOnly=1&phone=08031234567");
   assert.deepStrictEqual(j.contacts.map(c=>c.phone),["+2348031234567"],
     "Premium-only Whole repeats intentionally, one card");
+  // Amount > unseen: ONLY the unseen, never padded with downloaded
+  // people; zero unseen: clear no-new-contacts (Diana 2026-12-27).
+  j=await get("action=list&mode=new&phone=08031234567");
+  const unseenNow=j.contacts.map(c=>c.phone);
+  j=await get("action=list&mode=new&amount="+(unseenNow.length+10)+"&phone=08031234567");
+  assert.strictEqual(j.contacts.length,unseenNow.length,
+    "amount above unseen returns only unseen, no duplicate fill");
+  assert.strictEqual(j.fewerThanRequested,true,"fewerThanRequested flagged");
+  assert.ok(!j.contacts.some(c=>first.includes(c.phone)||c.phone==="+2347031112222"),
+    "short amount file contains no already-downloaded contact");
+  await post({action:"mark-seen",phone:"08031234567",phones:unseenNow});
+  j=await get("action=list&mode=new&amount=5&phone=08031234567");
+  assert.deepStrictEqual(j.contacts,[],"zero unseen = empty amount file");
+  assert.strictEqual(j.noNewContacts,true,"noNewContacts flagged at zero");
+  assert.match(j.message,/No new contacts available at the moment/,
+    "clear zero message, no duplicate fill");
+  j=await get("action=list&mode=whole&amount=5&phone=08031234567");
+  assert.deepStrictEqual(j.contacts,[],
+    "amount is new-only even on Whole tab — never fills with seen");
+  const page2=await (await import("node:fs")).promises.readFile(
+    new URL("../index.html",import.meta.url),"utf8");
+  assert.ok(page2.includes("No new contacts available at the moment"),
+    "page shows clear zero message");
+  assert.ok(page2.includes("No already-downloaded contacts were added"),
+    "page states no duplicate fill");
   // reset with token clears server seen
   rr=await post({action:"reset-seen",phone:"08031234567"});
   assert.strictEqual(rr.status,200);
