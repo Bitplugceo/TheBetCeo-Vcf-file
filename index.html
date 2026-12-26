@@ -1145,7 +1145,9 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         const dt=ph&&store.get("tbc-device-token-"+ph);
         if(dt){opts=opts||{};opts.headers={...(opts.headers||{}),"x-device-token":dt};}}catch(e){}
       const r = await (globalThis.__tbcFetch||fetch)("/api/contacts" + path, opts);
-      if (!r.ok) { const e = new Error("api " + r.status); e.status = r.status; throw e; }
+      if (!r.ok) { const j = await r.json().catch(()=>({}));
+        const e = new Error(j.message || j.error || ("api " + r.status));
+        e.status = r.status; e.serverMessage = j.message || ""; throw e; }
       return r.json();
     }
 
@@ -1492,6 +1494,8 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
           const seen = seenSet();
           const amount = typedAmount(snap.tools);
           if(amount<0){notice("Type an exact amount","Type a whole number from 1 to 50,000 — or leave it empty for all new contacts.");return;}
+          if((amount||snap.tools.premiumOnly||snap.tools.states.length||snap.gender!=="all")&&!serverPremium&&window.__verifiedPollNow){
+            try{await window.__verifiedPollNow();}catch(e){}}
           if(amount&&!isPremiumLocal()){guardPremiumTool($("pick-amount"));return;}
           // Duplicate battle: sync local seen to the server first, then
           // mode=new excludes server seen + local seen. Whole (no amount)
@@ -1522,7 +1526,8 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         $("filebox").classList.add("show");
         window.scrollTo(0, 0);
       } catch (e) {
-        if(e.status===403) notice("Premium batch ⭐","Free is everybody together at the "+window.__tbcDropShort()+" drop. Premium "+window.__tbcPrice()+" one-time: specific state, Male/Female filter, anytime."); else notice("Couldn't load contacts", "Check your connection and try again.");
+        if(e.status===403) notice("Premium ⭐ download", e.serverMessage || ("Free is everybody together at the "+window.__tbcDropShort()+" drop. Premium "+window.__tbcPrice()+" one-time: specific state, Male/Female filter, anytime. If you just paid or did the task, keep this page open a few seconds — approval switches Premium on by itself, then tap Download again."));
+        else notice("Couldn't load contacts", e.serverMessage || "Check your connection and try again.");
       } finally {
         btn.disabled = false;
         btn.textContent = "Download this .vcf";

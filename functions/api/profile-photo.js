@@ -14,7 +14,7 @@
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {rateLimited,sha256} from "./security.js";
 import {secretMatches} from "./send-push.js";
-import {hasDeviceToken,issueDeviceToken,deviceCookie,deviceTokenFromCookie} from "./device-token.js";
+import {hasAnyDeviceToken,issueDeviceToken,deviceCookie,deviceTokensFromCookie} from "./device-token.js";
 import {notifyPhone,notifyOwner} from "./notify.js";
 const OWNER="+2347069260719";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
@@ -147,7 +147,7 @@ function ensure(db){
 }
 // One credential check for read + first upload + change.
 async function isOwner(env,phone,creds,existing){
-  if(await hasDeviceToken(env.DB,phone,creds.deviceToken))return true;
+  if(await hasAnyDeviceToken(env.DB,phone,creds.deviceTokens||[creds.deviceToken]))return true;
   const photoToken=String(creds.photoToken||"").trim();
   if(photoToken&&existing&&await sha256(photoToken)===existing.token_hash)return true;
   // Round-2 103/104: revoked codes fail; codes are issued uppercase, so
@@ -174,7 +174,9 @@ const credsFrom=(request,form)=>({
   photoToken:request.headers.get("x-photo-token")||form?.get("photoToken")||"",
   proofCode:request.headers.get("x-proof-code")||form?.get("proofCode")||form?.get("proof")||"",
   claim:request.headers.get("x-task-claim")||form?.get("claim")||"",
-  deviceToken:request.headers.get("x-device-token")||form?.get("deviceToken")||deviceTokenFromCookie(request),
+  deviceToken:request.headers.get("x-device-token")||form?.get("deviceToken")||"",
+  deviceTokens:[request.headers.get("x-device-token"),form?.get("deviceToken"),
+    ...deviceTokensFromCookie(request)],
 });
 export async function onRequest({request,env,ctx}){
   if(!env.DB)return json({error:"database not bound yet"},503);

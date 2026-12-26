@@ -492,4 +492,49 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   assert.strictEqual(jj.premium,false,"task/profile stranger sees free");
   assert.strictEqual(jj.profile.premium,false);
 }
+
+// Identity any-token + queue clear (Diana 2026-12-27 test run):
+// stale header token must not block valid cookie; owner cookie is a
+// separate name; activation clears pending task + receipt queues.
+{
+  const ph="+2348039998888";
+  let rr=await contacts({request:req({name:"Testy",phone:"08039998888",city:"Lagos",gender:"male"},"5.5.5.5"),env});
+  assert.strictEqual(rr.status,201);
+  const tok=(await rr.clone().json()).deviceToken;
+  await env.DB.prepare("INSERT OR IGNORE INTO premium (phone,method) VALUES (?,?)").bind(ph,"owner-approved").run();
+  // stale/wrong header + valid user cookie -> premium-only amount=2 works
+  rr=await contacts({request:new Request(
+    "https://x/api/contacts?action=list&mode=new&premiumOnly=1&amount=2&phone="+encodeURIComponent(ph),
+    {headers:{"x-device-token":"f".repeat(64),cookie:"tbc-device-token="+tok}}),env});
+  assert.strictEqual(rr.status,200,"valid cookie wins over stale header token");
+  let jj=await rr.json();
+  assert.strictEqual(jj.premium,true);
+  assert.ok(jj.contacts.length>=1&&jj.contacts.length<=2,"premium-only amount=2 returns up to 2");
+  // owner cookie alone (other number) never grants this phone
+  const {issueDeviceToken,ownerDeviceCookie}=await import("../functions/api/device-token.js");
+  const ownerTok=await issueDeviceToken(env.DB,ownerPhone());
+  assert.match(ownerDeviceCookie(ownerTok),/^tbc-owner-device-token=/,"owner cookie separate name");
+  rr=await premiumApi({request:new Request("https://x/api/premium?phone="+encodeURIComponent(ph),
+    {headers:{cookie:"tbc-owner-device-token="+ownerTok}}),env});
+  assert.strictEqual((await rr.json()).premium,false,"owner token does not grant another number");
+  // both cookies present: user identity still recognised
+  rr=await premiumApi({request:new Request("https://x/api/premium?phone="+encodeURIComponent(ph),
+    {headers:{cookie:"tbc-device-token="+tok+"; tbc-owner-device-token="+ownerTok}}),env});
+  assert.strictEqual((await rr.json()).premium,true,"user cookie survives owner cookie");
+  // activation clears pending task + receipt queues
+  const db=env.DB._db;
+  db.prepare("CREATE TABLE IF NOT EXISTS task_submissions (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, kind TEXT, status TEXT, claim_hash TEXT, storage TEXT, r2_key TEXT, decided_at TEXT, proof_deleted INTEGER)").run();
+  db.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, status TEXT, proof_data BLOB, decided_at TEXT)").run();
+  db.prepare("INSERT INTO task_submissions (phone,kind,status) VALUES (?,'group','pending')").run(ph);
+  db.prepare("INSERT INTO premium_requests (phone,status) VALUES (?,'pending')").run(ph);
+  const {activatePremiumAndNotify}=await import("../functions/api/verified.js");
+  await activatePremiumAndNotify(env,ph,"owner-approved");
+  assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM task_submissions WHERE phone=? AND status='pending'").get(ph).n,0,
+    "receipt approval clears pending task queue");
+  assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM premium_requests WHERE phone=? AND status='pending'").get(ph).n,0,
+    "activation clears pending receipt queue");
+  const page=readPage("index.html");
+  assert.ok(page.includes("serverMessage"),"download error shows server message, not generic connection error");
+  assert.ok(page.includes("__verifiedPollNow"),"identity refresh before premium download");
+}
 console.log("profile.test.mjs all pass");

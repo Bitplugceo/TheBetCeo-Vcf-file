@@ -46,6 +46,36 @@ export async function activatePremiumAndNotify(env,phone,method){
     if(cur){hidden=!!cur.hidden;wasHidden=hidden;activatedAt=cur.activated_at;break;}
     // Row vanished (concurrent deactivate/remove): retry the insert.
   }
+  // Once verified by ANY route (receipt approve, Paystack, direct
+  // verify, task), stale pending queues for this number are closed:
+  // a member who paid after uploading task proof must not stay in
+  // Diana's Approvals queue, and their private screenshots are
+  // deleted (Diana 2026-12-27 test run). Best-effort, never blocks.
+  try{
+    const {results:pend}=await env.DB.prepare(
+      "SELECT id,storage,r2_key FROM task_submissions WHERE phone=? AND status IN ('pending','uploading')")
+      .bind(phone).all();
+    if(pend.length){
+      try{await env.DB.prepare(
+        "UPDATE task_submissions SET status='approved',decided_at=datetime('now') WHERE phone=? AND status IN ('pending','uploading')")
+        .bind(phone).run();}
+      catch(e){await env.DB.prepare(
+        "UPDATE task_submissions SET status='approved' WHERE phone=? AND status IN ('pending','uploading')")
+        .bind(phone).run();}
+      for(const s of pend){
+        try{await env.DB.prepare("DELETE FROM task_chunks WHERE sub_id=?").bind(s.id).run();}catch(e){}
+        if(s.storage==="r2"&&env.PROOFS&&s.r2_key)
+          try{await env.PROOFS.delete(s.r2_key);}catch(e){}
+        try{await env.DB.prepare("UPDATE task_submissions SET proof_deleted=1 WHERE id=?").bind(s.id).run();}catch(e){}
+      }
+    }
+  }catch(e){}
+  try{await env.DB.prepare(
+    "UPDATE premium_requests SET status='approved',decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'")
+    .bind(phone).run();}
+  catch(e){try{await env.DB.prepare(
+    "UPDATE premium_requests SET status='approved' WHERE phone=? AND status='pending'")
+    .bind(phone).run();}catch(e2){}}
   let pushSent=0;
   if(newly){
     try{pushSent=await sendUserPush(env,phone,{title:VERIFIED_TITLE,body:EVENT_BODY[method]||VERIFIED_BODY,url:"/profile"});}catch(e){}

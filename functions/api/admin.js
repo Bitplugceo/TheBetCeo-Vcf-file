@@ -13,7 +13,7 @@ import {notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
 import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 import {ensureReviewTables} from "./reviews.js";
 import {storedBytes} from "./profile-photo.js";
-import {issueDeviceToken,deviceCookie,revokeDeviceTokens,ensureDeviceTokens} from "./device-token.js";
+import {issueDeviceToken,ownerDeviceCookie,revokeDeviceTokens,ensureDeviceTokens} from "./device-token.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -409,7 +409,7 @@ export async function onRequest({request,env}){
       try{if(await isPremium(env.DB,OWNER))ownerProof=await ensureProofCode(env.DB,OWNER);}catch(e){}
       try{deviceToken=await issueDeviceToken(env.DB,OWNER);}catch(e){}
       const resp=json({ok:true,token,ownerPhone:OWNER,ownerProof,deviceToken});
-      if(deviceToken)resp.headers.set("set-cookie",deviceCookie(deviceToken));
+      if(deviceToken)resp.headers.set("set-cookie",ownerDeviceCookie(deviceToken));
       return resp;
     }
     if(body.action==="import-contacts"){ // owner bulk import (Diana's VCF): send-secret or admin session only

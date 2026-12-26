@@ -16,7 +16,7 @@ import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited,writeGuard} from "./security.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
 import {notifyOwner} from "./notify.js";
-import {issueDeviceToken,deviceCookie,hasDeviceToken,deviceTokenFromCookie} from "./device-token.js";
+import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_BYTES=15*1024*1024; // 15MB total screenshots
 const MIN_BYTES=128; // a real screenshot is never a header stub
@@ -161,7 +161,14 @@ export async function onRequest({request,env}){
       // query claim still accepted for the current page until it moves
       // to the header — see fix notes interface list.
       const claim=request.headers.get("x-task-claim")||q.get("claim")||"";
-      const mine=!!(sub&&claim&&sub.claim_hash&&await sha(claim)===sub.claim_hash);
+      let mine=!!(sub&&claim&&sub.claim_hash&&await sha(claim)===sub.claim_hash);
+      if(!mine&&claim){
+        const {results:subs}=await env.DB.prepare(
+          "SELECT claim_hash FROM task_submissions WHERE phone=? AND claim_hash IS NOT NULL ORDER BY id DESC LIMIT 20")
+          .bind(phone).all().catch(()=>({results:[]}));
+        const h=await sha(claim);
+        mine=subs.some(s=>s.claim_hash===h);
+      }
       let proofCode=null;
       // Valid proof holder (manual/code/Paystack member who entered their
       // code once) gets it echoed back so the device keeps it; a stranger
@@ -187,14 +194,14 @@ export async function onRequest({request,env}){
       // then works with no prompt ever (Diana 2026-12-26).
       let deviceToken=null;
       const presentedPhoto=String(request.headers.get("x-photo-token")||"");
-      const presentedDevice=String(request.headers.get("x-device-token")||"")||deviceTokenFromCookie(request);
+      const presentedDevices=[request.headers.get("x-device-token"),...deviceTokensFromCookie(request)];
       let photoOk=false;
       if(presentedPhoto){try{
         const prow=await env.DB.prepare("SELECT token_hash FROM profile_photos WHERE phone=?").bind(phone).first();
         photoOk=!!(prow&&await sha(presentedPhoto)===prow.token_hash);
       }catch(e){}}
-      const deviceOk=await hasDeviceToken(env.DB,phone,presentedDevice);
-      if(deviceOk)deviceToken=presentedDevice; // already proven: no new row per poll
+      const validDevice=await hasAnyDeviceToken(env.DB,phone,presentedDevices);
+      if(validDevice)deviceToken=validDevice; // already proven: no new row per poll
       else if(mine||proofOk||photoOk)
         deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
       // STRICT: Premium only for identity-token device (or a valid

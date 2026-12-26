@@ -11,7 +11,7 @@ import {activatePremiumAndNotify,VERIFIED_MESSAGE} from "./verified.js";
 import {getSettings} from "./settings.js";
 import {notifyOwner} from "./notify.js";
 import {recordRevenue,paymentFrom} from "./revenue.js";
-import {issueDeviceToken,deviceCookie,hasDeviceToken,deviceTokenFromCookie} from "./device-token.js";
+import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 import {validateImageBytes} from "./profile-photo.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -70,8 +70,8 @@ export async function onRequest({request,env}){
       // STRICT (Diana 2026-12-27): knowing/typing a Premium number is
       // NOT login. Premium is shown/granted only to a device holding
       // that number's identity token. No token = free view, no leak.
-      const tok=request.headers.get("x-device-token")||deviceTokenFromCookie(request);
-      const identity=!!r&&await hasDeviceToken(env.DB,phone,tok);
+      const toks=[request.headers.get("x-device-token"),...deviceTokensFromCookie(request)];
+      const identity=!!r&&!!(await hasAnyDeviceToken(env.DB,phone,toks));
       return json({premium:identity,verified:identity,identityRequired:!!r&&!identity,
         hidden:identity?!!r?.hidden:false,since:identity?r?.activated_at||null:null,
         message:identity?VERIFIED_MESSAGE:null});

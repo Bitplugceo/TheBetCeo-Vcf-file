@@ -35,6 +35,17 @@ export async function issueDeviceToken(db,phone){
     .bind(phone,hash,phone).run().catch(()=>{});
   return token;
 }
+// A browser can hold several identity tokens at once (user header +
+// user cookie + Diana owner cookie after Admin login in the same
+// browser). ANY token valid for THIS phone proves identity — a stale
+// or other-number token presented first must never block the valid
+// one (the premium-only amount download "Couldn't load contacts"
+// failure, Diana 2026-12-27).
+export async function hasAnyDeviceToken(db,phone,tokens){
+  for(const t of [...new Set((tokens||[]).filter(Boolean))])
+    if(await hasDeviceToken(db,phone,t))return t;
+  return "";
+}
 export async function hasDeviceToken(db,phone,token){
   const t=String(token||"").trim();
   if(!phone||!/^[0-9a-f]{64}$/.test(t))return false;
@@ -58,10 +69,20 @@ export async function revokeDeviceTokens(db,phone){
 // Cookie mirror so the token survives a localStorage partition wipe on
 // the same origin/app. HttpOnly: page JS never needs to read it back —
 // the server reads it directly; localStorage holds the header copy.
-export const deviceCookie=token=>
-  `tbc-device-token=${token}; Max-Age=31536000; Path=/; SameSite=Lax; Secure; HttpOnly`;
+export const deviceCookie=(token,name="tbc-device-token")=>
+  `${name}=${token}; Max-Age=31536000; Path=/; SameSite=Lax; Secure; HttpOnly`;
+// Admin login uses its OWN cookie name so Diana's owner token never
+// overwrites a normal user's identity cookie in the same browser.
+export const ownerDeviceCookie=token=>deviceCookie(token,"tbc-owner-device-token");
+export function deviceTokensFromCookie(request){
+  const c=String(request.headers.get("cookie")||"");
+  const out=[];
+  for(const name of ["tbc-device-token","tbc-owner-device-token"]){
+    const m=c.match(new RegExp("(?:^|;\\s*)"+name+"=([0-9a-f]{64})(?:;|$)"));
+    if(m)out.push(m[1]);
+  }
+  return out;
+}
 export function deviceTokenFromCookie(request){
-  const m=String(request.headers.get("cookie")||"")
-    .match(/(?:^|;\s*)tbc-device-token=([0-9a-f]{64})(?:;|$)/);
-  return m?m[1]:"";
+  return deviceTokensFromCookie(request)[0]||"";
 }

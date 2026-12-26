@@ -1,3 +1,16 @@
+# LOCKED — identity any-token + queue clear on verify (Diana, 2026-12-27)
+Premium download identity: ANY presented token valid for that phone
+(header, body, user cookie, owner cookie) proves it — a stale/other
+token first must never block the valid one ("Couldn't load contacts"
+on premium-only amount download). Admin login cookie is
+tbc-owner-device-token, never overwriting the user cookie. Task claim
+matches ANY submission for the phone (paid-by-receipt after task
+upload still exchanges claim -> device token). Page refreshes identity
+before a Premium download and shows the server's real 403 message.
+Activation by ANY route clears pending task + receipt queues for that
+number and deletes task screenshots — verified members never stay in
+Admin Approvals.
+
 # Browser QA fixes (2026-12-27)
 Install prompt EVERY website load is Diana locked design — kept.
 Hero contrast darkened; launch copy Sunday 8pm then Mon/Wed/Fri

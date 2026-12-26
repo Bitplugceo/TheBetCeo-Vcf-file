@@ -5,7 +5,7 @@ const OWNER="+2347069260719";
 import {rateLimited,writeGuard,sha256,securityStatus,recordFail} from "./security.js";
 import {getSettings,dropTimesFrom} from "./settings.js";
 import {maybeNotifyTick} from "./notify-cron.js";
-import {issueDeviceToken,deviceCookie,hasDeviceToken,deviceTokenFromCookie} from "./device-token.js";
+import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // Clean a display name (Issue 61): C0/C1 controls, bidi overrides/isolates
@@ -103,8 +103,9 @@ export function dedupeContacts(rows){
 // somebody else's number can never hide contacts from them.
 export async function seenIdentity(env,request,phone,body={}){
   if(!phone)return false;
-  const tok=request.headers.get("x-device-token")||body.deviceToken||deviceTokenFromCookie(request);
-  return hasDeviceToken(env.DB,phone,tok);
+  const toks=[request.headers.get("x-device-token"),body.deviceToken,
+    ...deviceTokensFromCookie(request)];
+  return !!(await hasAnyDeviceToken(env.DB,phone,toks));
 }
 async function loadSeen(env,phone){
   const {results}=await env.DB.prepare(
