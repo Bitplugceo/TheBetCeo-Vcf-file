@@ -20,7 +20,14 @@ export function ensureSettings(db){
       .catch(e=>{settingsEnsured.delete(db);throw e;}));
   return settingsEnsured.get(db);
 }
+// D1 rows_read emergency (2026-12-26): settings are read by almost every
+// endpoint; cache per isolate 30s. saveSettings invalidates immediately,
+// so Diana's own save is never stale on the isolate that saved it.
+const settingsCache=new WeakMap();
+export function invalidateSettings(db){settingsCache.delete(db);}
 export async function getSettings(db){
+  const hit=settingsCache.get(db);
+  if(hit&&Date.now()-hit.at<30000)return {...hit.value};
   await ensureSettings(db);
   const {results}=await db.prepare("SELECT key,value FROM site_settings").all();
   const out={...SETTING_DEFAULTS};
@@ -34,7 +41,8 @@ export async function getSettings(db){
     const clean=validateSetting(r.key,v);
     if(clean!==undefined)out[r.key]=clean;
   }
-  return out;
+  settingsCache.set(db,{at:Date.now(),value:out});
+  return {...out};
 }
 // Issue 122: empty tokens are dropped BEFORE parsing ("" must never become
 // day 0/Sunday) and every token must be a single digit 0-6.
@@ -138,6 +146,7 @@ export async function saveSettings(db,patch){
     if(typeof db.batch==="function")await db.batch(stmts);
     else for(const st of stmts)await st.run();
   }
+  invalidateSettings(db);
   // Return the re-read truth (includes any concurrent disjoint save).
   return getSettings(db);
 }

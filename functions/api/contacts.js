@@ -70,6 +70,14 @@ async function ensureTablesOnce(db){
   // number (or Diana approves a correction). Existing rows default 0.
   try{await db.prepare("ALTER TABLE contacts ADD COLUMN proven INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
   await db.prepare("CREATE TABLE IF NOT EXISTS premium (phone TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0, method TEXT, activated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  // D1 rows_read emergency (2026-12-26): covering indexes so count /
+  // by-state / waiting / digest range scans touch index entries for the
+  // matching slice instead of full table scans with per-row probes.
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_contacts_created ON contacts(created_at)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_contacts_city_gender_created ON contacts(city,gender,created_at,phone)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_contacts_gender_city_created ON contacts(gender,city,created_at,phone)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_hidden_phone ON premium(hidden,phone)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_activated ON premium(activated_at)").run();
 }
 export async function isPremium(db,phone){ if(!phone) return false; const r=await db.prepare("SELECT phone FROM premium WHERE phone=?").bind(phone).first(); return !!r; }
 // Strict ownership proof (Issue 66), implemented here because security.js
@@ -168,6 +176,46 @@ async function validCursor(env,cursor,offset,state,gender,phone,premium){
   if(typeof cursor!=="string"||!cursor)return false;
   return cursor===await makeCursor(env,offset,state,gender,phone,premium);
 }
+// D1 rows_read emergency (2026-12-26): count/by-state aggregates were
+// full contacts scans (x2 for count+waiting) on EVERY page load and
+// reached 76% of the 5M/day free rows_read. Aggregates are now
+// edge-cached 60s per colo (keyed by filter + premium + drop cutoff, so
+// free/premium and pre/post-drop never mix); the download LIST itself
+// is never cached. Mock DBs in tests bypass the edge cache.
+const aggCache=env=>{
+  try{return env.DB&&!env.DB._db&&typeof caches!=="undefined"?caches.default:null;}
+  catch(e){return null;}
+};
+const aggKey=(kind,state,gender,premium,cutoff)=>
+  new Request("https://agg-cache.thebetceo.internal/"+kind+
+    "?state="+encodeURIComponent(state)+"&gender="+encodeURIComponent(gender)+
+    "&premium="+(premium?1:0)+"&cutoff="+encodeURIComponent(cutoff||""));
+async function aggGet(env,key){
+  const c=aggCache(env);if(!c)return null;
+  try{const r=await c.match(key);return r?await r.json():null;}catch(e){return null;}
+}
+async function aggPut(env,ctx,key,payload){
+  const c=aggCache(env);if(!c)return;
+  const put=c.put(key,new Response(JSON.stringify(payload),
+    {headers:{"content-type":"application/json","cache-control":"public, max-age=60"}}))
+    .catch(()=>{});
+  if(ctx&&ctx.waitUntil)ctx.waitUntil(put);else await put;
+}
+// One scan for count AND waiting (was two full scans), hidden excluded.
+async function computeCount(env,state,gender,premium,cutoff){
+  const conds=[],binds=[];
+  if(cutoff){conds.push("contacts.created_at<=?");binds.push(cutoff);}
+  if(gender!=="all"){conds.push("contacts.gender=?");binds.push(gender);}
+  if(state!=="all"){conds.push("contacts.city=?");binds.push(state);}
+  const waiting=cutoff?"COALESCE(SUM(CASE WHEN contacts.created_at>? THEN 1 ELSE 0 END),0)":"0";
+  if(cutoff)binds.push(cutoff);
+  const row=await env.DB.prepare(
+    "SELECT COALESCE(SUM(CASE WHEN "+(conds.length?conds.join(" AND "):"1")+
+    " THEN 1 ELSE 0 END),0) AS n,"+waiting+" AS waiting FROM contacts "+
+    "WHERE NOT EXISTS (SELECT 1 FROM premium p WHERE p.phone=contacts.phone AND p.hidden=1)")
+    .bind(...binds).first();
+  return {count:row?.n??0,waitingCount:premium?0:(row?.waiting??0)};
+}
 export async function onRequest(ctx){
   const {request,env}=ctx;
   if(!env.DB) return json({error:"database not bound yet"},503);
@@ -181,16 +229,12 @@ export async function onRequest(ctx){
       const state=url.searchParams.get("state")||"all";
       if(state!=="all"&&!STATES.includes(state)) return json({error:"bad state"},400);
       const phone=normalizePhone(url.searchParams.get("phone")||"");
-      // Parallel: rate limit, premium flag and settings are independent
-      // D1 reads — sequential awaits made contacts take seconds to load.
-      const [limited,premium,siteSettings]=await Promise.all([
-        (action==="count"||action==="by-state")
-          ?rateLimited(env,request,"contacts-count",120,3600)
-          :Promise.resolve(false),
+      // Premium flag + settings (settings isolate-cached 30s) in parallel.
+      // Issue 57 rate limit now applies only on an aggregate cache MISS:
+      // a cache hit reads no contacts rows, so it cannot amplify D1.
+      const [premium,siteSettings]=await Promise.all([
         isPremium(env.DB,phone),
         getSettings(env.DB)]);
-      if(limited)
-        return json({error:"too many requests from this connection, try again later",retryAfter:3600},429,{"retry-after":"3600"});
       const {last,next}=dropTimesFrom(siteSettings);
       const LAUNCH=new Date("2026-12-26T08:15:00Z"); const cutoff=premium?null:sqlTime(last>LAUNCH?last:LAUNCH);
       const meta={premium,nextDrop:next.toISOString(),lastDrop:last.toISOString(),waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance}};
@@ -205,20 +249,24 @@ export async function onRequest(ctx){
       // visible = not hidden by premium owner; free also only released (created_at<=cutoff)
       const gfilter=gender==="all"?"":" AND contacts.gender='"+gender+"'";
       const vis="NOT EXISTS (SELECT 1 FROM premium p WHERE p.phone=contacts.phone AND p.hidden=1)"+(cutoff?" AND contacts.created_at<=?":"");
-      if(action==="count"){
-        const q="SELECT COUNT(*) AS n FROM contacts WHERE "+vis+gfilter+(state==="all"?"":" AND city=?");
-        const binds=[...(cutoff?[cutoff]:[]),...(state==="all"?[]:[state])];
-        const row=await env.DB.prepare(q).bind(...binds).first();
-        // how many new contacts are waiting for next drop (teaser count only, no numbers)
-        const w=premium?{n:0}:await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE created_at>? AND NOT EXISTS (SELECT 1 FROM premium p WHERE p.phone=contacts.phone AND p.hidden=1)").bind(cutoff).first();
-        return json({count:row?.n??0,waitingCount:w?.n??0,filters:{state,gender},...meta});
-      }
-      if(action==="by-state"){
-        // Honour the same state/gender filters as list/count (Issue 89).
-        const binds=[...(cutoff?[cutoff]:[]),...(state==="all"?[]:[state])];
-        const {results}=await env.DB.prepare("SELECT city,COUNT(*) AS n FROM contacts WHERE "+vis+gfilter+(state==="all"?"":" AND city=?")+" GROUP BY city").bind(...binds).all();
-        const states={};let total=0;for(const r of results){states[r.city]=r.n;total+=r.n;}
-        return json({total,states,filters:{state,gender},...meta});
+      if(action==="count"||action==="by-state"){
+        const key=aggKey(action,state,gender,premium,cutoff);
+        let agg=await aggGet(env,key);
+        if(!agg){
+          if(await rateLimited(env,request,"contacts-count",120,3600))
+            return json({error:"too many requests from this connection, try again later",retryAfter:3600},429,{"retry-after":"3600"});
+          if(action==="count"){
+            agg=await computeCount(env,state,gender,premium,cutoff);
+          }else{
+            // Honour the same state/gender filters as list/count (Issue 89).
+            const binds=[...(cutoff?[cutoff]:[]),...(state==="all"?[]:[state])];
+            const {results}=await env.DB.prepare("SELECT city,COUNT(*) AS n FROM contacts WHERE "+vis+gfilter+(state==="all"?"":" AND city=?")+" GROUP BY city").bind(...binds).all();
+            const states={};let total=0;for(const r of results){states[r.city]=r.n;total+=r.n;}
+            agg={total,states};
+          }
+          await aggPut(env,ctx,key,agg);
+        }
+        return json({...agg,filters:{state,gender},...meta});
       }
       if(action==="list"){
         // Explicit pagination (Issue 100): never silently truncate.
@@ -237,8 +285,13 @@ export async function onRequest(ctx){
           return json({error:"too many downloads from this connection, try again later",retryAfter:3600,...meta},429,{"retry-after":"3600"});
         const where=`${vis}${gfilter}${state==="all"?"":" AND city=?"}`;
         const binds=[...(cutoff?[cutoff]:[]),...(state==="all"?[]:[state])];
-        const totalRow=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE "+where).bind(...binds).first();
-        const total=totalRow?.n??0;
+        // Total from the 60s aggregate cache when warm (page load just
+        // counted); the list rows themselves are always read fresh.
+        const countKey=aggKey("count",state,gender,premium,cutoff);
+        let agg=await aggGet(env,countKey);
+        if(!agg){agg=await computeCount(env,state,gender,premium,cutoff);
+          await aggPut(env,ctx,countKey,agg);}
+        const total=agg.count;
         const pageRows=Math.min(limit,Math.max(0,total-offset));
         const budget=await reserveListRows(env,request,pageRows);
         if(!budget.ok)

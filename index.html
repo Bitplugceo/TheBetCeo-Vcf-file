@@ -1185,7 +1185,7 @@ footer{padding:26px 5vw 38px}
       const phoneAtStart = myPhone();
       const key = val + "|" + (gender || "all") + "|" + phoneAtStart;
       const hit = countCache.get(key);
-      if (hit && Date.now() - hit.at < 15000) return hit.promise;
+      if (hit && Date.now() - hit.at < 60000) return hit.promise; // D1 emergency: counts edge-cached 60s server-side too
       const promise = (async () => {
         try { const j = await api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart));
           applyPremiumFlag(!!j.premium, phoneAtStart);

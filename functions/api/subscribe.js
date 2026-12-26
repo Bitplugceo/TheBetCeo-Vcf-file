@@ -20,10 +20,20 @@ const PUSH_HOSTS=new Set(["web.push.apple.com","fcm.googleapis.com",
   "android.googleapis.com","updates.push.services.mozilla.com"]);
 const hostOk=h=>PUSH_HOSTS.has(h)||h.endsWith(".notify.windows.com");
 const subsMigratedFor=new WeakSet(); // per-DB, once per isolate
-export async function ensureSubs(db){
+const subsEnsured=new WeakMap();
+export function ensureSubs(db){
+  if(!subsEnsured.has(db))
+    subsEnsured.set(db,ensureSubsOnce(db).catch(e=>{
+      subsEnsured.delete(db);throw e;}));
+  return subsEnsured.get(db);
+}
+async function ensureSubsOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   try{await db.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
   try{await db.prepare("ALTER TABLE push_subscriptions ADD COLUMN last_seen TEXT").run();}catch(e){}
+  // D1 rows_read emergency: phone-tagged push + prune must not scan all subs.
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_push_phone ON push_subscriptions(phone)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_push_last_seen ON push_subscriptions(last_seen)").run();
   // Round-2 126 improvement: once per isolate, merge legacy variant rows
   // (case/default-port/fragment forms of one endpoint) into the canonical
   // row, preserving any phone/owner tag, so duplicates stop sending.
@@ -102,8 +112,12 @@ export async function onRequest({request,env}){
     if(await rateLimited(env,request,"subscribe",120,3600))
       return json({error:"too many requests, try again later"},429);
     // Prune long-dead subscriptions so broadcasts stay fast (issue 133).
-    try{await env.DB.prepare(
-      "DELETE FROM push_subscriptions WHERE last_seen IS NOT NULL AND last_seen<datetime('now','-180 days')").run();}catch(e){}
+    // At most hourly per isolate — not a scan on every re-subscribe.
+    if(Date.now()-(globalThis.__tbcSubsPrunedAt||0)>3600e3){
+      globalThis.__tbcSubsPrunedAt=Date.now();
+      try{await env.DB.prepare(
+        "DELETE FROM push_subscriptions WHERE last_seen IS NOT NULL AND last_seen<datetime('now','-180 days')").run();}catch(e){}
+    }
     const claimed=normalizePhone(body.phone||"");
     let tagged=false;
     // Subscription rotation (service worker pushsubscriptionchange): the

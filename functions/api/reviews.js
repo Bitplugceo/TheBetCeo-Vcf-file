@@ -23,6 +23,7 @@ async function ensureReviewTablesOnce(db){
     status TEXT NOT NULL DEFAULT 'new', created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
   // Additive: 1 only when the phone was proof-verified at submission.
   try{await db.prepare("ALTER TABLE reviews ADD COLUMN verified INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status)").run();
 }
 const clean=(s,max)=>String(s||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max);
 export async function onRequest({request,env}){

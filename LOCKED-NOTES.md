@@ -1,3 +1,18 @@
+# D1 ROWS_READ BUDGET — never full-scan per page load (2026-12-26 emergency)
+Cloudflare alerted 76% of 5M free rows_read/day: count (2 full contacts
+scans) + by-state scan ran on EVERY page load (~13k rows/load at 2,166
+contacts). Fixes that must stay: count/by-state aggregates edge-cached
+60s (keyed filter+premium+drop cutoff; LIST never cached), single-scan
+count+waiting, covering indexes (contacts created/city+gender+created,
+premium hidden/activated, task phone+id, sponsored status+ends,
+push phone, status indexes), settings/sponsored-settings isolate
+cache 30s (invalidated on Diana's save), owner badge cache 30s, DDL
+once per isolate everywhere, no device-token mint/touch per 15s poll,
+profile photo/tag-push once per session. Count may lag <=60s after a
+join; downloads/premium are always fresh. Do NOT re-add per-load
+aggregate scans or per-poll writes without checking rows_read cost.
+No paid Workers upgrade was used.
+
 # LOCKED DESIGN CHOICE — picture upload AUTOMATIC, no proof prompt (Diana, 2026-12-26)
 Profile picture add/change works automatically for owner and users —
 NO proof prompt, NO Admin unlock first, ever (Diana restated angrily

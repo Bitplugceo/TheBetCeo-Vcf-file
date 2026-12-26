@@ -7,7 +7,7 @@ import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
 import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan} from "./security.js";
 import {ensureTaskTables,deleteProof} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
-import {ensureSponsoredTables,sponsoredSettings,sweepExpired} from "./sponsored.js";
+import {ensureSponsoredTables,sponsoredSettings,sweepExpired,invalidateSponsoredSettings} from "./sponsored.js";
 import {getSettings,saveSettings} from "./settings.js";
 import {notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
 import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
@@ -79,6 +79,11 @@ async function ensureAdminOnce(db){
   try{await db.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
   try{await db.prepare("ALTER TABLE push_subscriptions ADD COLUMN last_seen TEXT").run();}catch(e){}
   await db.prepare("DELETE FROM admin_sessions WHERE expires_at<datetime('now')").run().catch(()=>{});
+  // D1 rows_read emergency: analytics/badge slices via indexes.
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_download_events_created ON download_events(created_at)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_codes_used ON premium_codes(used_by,revoked)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_push_phone ON push_subscriptions(phone)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_requests_status ON premium_requests(status)").run();
 }
 // Revoke every proof/activation code for a phone (deactivate/remove,
 // Issue 80): old proof must never reactivate Premium for free.
@@ -927,6 +932,7 @@ export async function onRequest({request,env}){
         return json({error:"Price ₦100+, days 1-365, slots 1-5 (top 5 only)."},400);
       await ensureSponsoredTables(env.DB);
       await env.DB.prepare("UPDATE sponsored_settings SET price_ngn=?,days=?,max_slots=? WHERE id=1").bind(price,days,slots).run();
+      invalidateSponsoredSettings(env.DB);
       return json({ok:true,sponsoredCfg:await sponsoredSettings(env.DB)});
     }
     // Issue 77: sponsored-preview is deleted — it flipped a flag no
@@ -941,6 +947,7 @@ export async function onRequest({request,env}){
         await env.DB.prepare("UPDATE sponsored_settings SET section_hidden=? WHERE id=1").bind(show?0:1).run();
       else
         await env.DB.prepare("UPDATE sponsored_settings SET show_example=? WHERE id=1").bind(show).run();
+      invalidateSponsoredSettings(env.DB);
       const cfg=await sponsoredSettings(env.DB);
       return json({ok:true,showExample:cfg.showExample,
         sectionVisible:cfg.sectionVisible,sponsoredCfg:cfg});

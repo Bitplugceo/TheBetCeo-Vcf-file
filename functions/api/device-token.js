@@ -42,7 +42,8 @@ export async function hasDeviceToken(db,phone,token){
       "SELECT token_hash FROM device_tokens WHERE phone=? AND token_hash=?")
       .bind(phone,await sha256(t)).first();
     if(!row)return false;
-    await db.prepare("UPDATE device_tokens SET last_seen_at=datetime('now') WHERE token_hash=?")
+    // D1 emergency: touch last_seen at most hourly, not on every poll.
+    await db.prepare("UPDATE device_tokens SET last_seen_at=datetime('now') WHERE token_hash=? AND last_seen_at<datetime('now','-1 hour')")
       .bind(row.token_hash).run().catch(()=>{});
     return true;
   }catch(e){return false;}

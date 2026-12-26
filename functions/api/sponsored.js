@@ -51,24 +51,34 @@ async function ensureSponsoredTablesOnce(db){
   // duplicates already exist the index simply is not created yet.
   try{await db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_sponsored_active_phone
     ON sponsored_ads(phone) WHERE status IN ('pending','live')`).run();}catch(e){}
+  // D1 rows_read emergency: sweep/list/mine run on every 60s poll.
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_sponsored_status_ends ON sponsored_ads(status,ends_at)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_sponsored_status_notified ON sponsored_ads(status,expired_notified)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_sponsored_phone_id ON sponsored_ads(phone,id)").run();
 }
 const clampInt=(v,lo,hi,fallback)=>{
   const n=Math.round(+v);
   return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):fallback;
 };
+const sponsoredSettingsCache=new WeakMap();
+export function invalidateSponsoredSettings(db){sponsoredSettingsCache.delete(db);}
 export async function sponsoredSettings(db){
+  const hit=sponsoredSettingsCache.get(db);
+  if(hit&&Date.now()-hit.at<30000)return {...hit.value};
   await ensureSponsoredTables(db);
   const r=await db.prepare("SELECT price_ngn,days,max_slots,show_example,section_hidden FROM sponsored_settings WHERE id=1").first();
   const sectionVisible=r?.section_hidden!==1;
   // Issue 117: settings are clamped on read — top 5 ceiling, sane price/days
   // — so a bad stored value can never flood or permanently close the top.
-  return {priceNgn:clampInt(r?.price_ngn,100,1000000,2000),
+  const value={priceNgn:clampInt(r?.price_ngn,100,1000000,2000),
     days:clampInt(r?.days,1,365,7),
     maxSlots:clampInt(r?.max_slots,1,5,5),
     // Issue 116: show_example is genuinely wired (and hiding the section
     // always hides examples too).
     showExample:sectionVisible&&r?.show_example!==0,
     sectionVisible,previewFull:false,previewEndsAt:null};
+  sponsoredSettingsCache.set(db,{at:Date.now(),value});
+  return {...value};
 }
 // Ownership proof for a phone number (issues 110/113). Any one of:
 // premium proof code, earn-by-task claim token, profile-photo token.

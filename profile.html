@@ -285,12 +285,15 @@ img,video{max-width:100%}
     try{localStorage.setItem(NOTIFY_PROMPTED_KEY,"1");}catch(e){}
     return reg;
   }
+  var taggedPushFor="";
   async function tagPush(ph){
     if(ph&&ph!==ownPhone())return; // never tag a viewed/shared number
+    if(ph&&taggedPushFor===ph)return; // once per session, not every 15s poll
     try{
       if(!("serviceWorker" in navigator)||!("PushManager" in window))return;
       if(!("Notification" in window)||Notification.permission!=="granted"){return;}
       await subscribePushProfile(ph); // auto subscribe/refresh, no prompt
+      if(ph)taggedPushFor=ph;
     }catch(e){}
   }
   
@@ -313,6 +316,7 @@ img,video{max-width:100%}
     $("gender-save").disabled=false;genderSaveSeq++;
     $("verified-banner").hidden=true;verifiedShown=false;
     lastPremium=null;lastStatus=null;
+    photoLoadedFor="";taggedPushFor="";
   }
   function loadError(ph){
     // Errors are always visible and stale data is marked, never left
@@ -444,8 +448,11 @@ img,video{max-width:100%}
       try{if(src.startsWith("data:image/"))localStorage.setItem("tbc-photo-data-"+ph,src);}catch(e){}};
     img.src=src;
   }
+  var photoLoadedFor="";
   async function loadPhoto(ph){
     if(viewOnly||ph!==currentPhone)return;
+    if(photoLoadedFor===ph)return; // once per session; local backup shows after
+    photoLoadedFor=ph;
     var ag=accountGen;
     try{var local=localStorage.getItem("tbc-photo-data-"+ph);if(local)showPhoto(local,ph);}catch(e){}
     var headers=photoHeaders(ph);

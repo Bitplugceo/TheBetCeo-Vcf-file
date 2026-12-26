@@ -47,6 +47,8 @@ async function ensureTaskTablesOnce(db){
   // deliberately outside this index and outside every admin queue.
   try{await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_task_one_pending ON task_submissions(phone) WHERE status='pending'").run();}catch(e){}
   try{await db.prepare("CREATE INDEX IF NOT EXISTS idx_task_status_created ON task_submissions(status,created_at)").run();}catch(e){}
+  // D1 rows_read emergency: status poll every 15s by phone.
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_task_phone_id ON task_submissions(phone,id)").run();
 }
 // ---- Video sniffing (93) ----
 // MP4/MOV/M4V: ISO-BMFF ftyp box. Box size may be normal, 1 (64-bit
@@ -220,7 +222,9 @@ export async function onRequest({request,env}){
         const prow=await env.DB.prepare("SELECT token_hash FROM profile_photos WHERE phone=?").bind(phone).first();
         photoOk=!!(prow&&await sha(presentedPhoto)===prow.token_hash);
       }catch(e){}}
-      if(mine||proofOk||photoOk||await hasDeviceToken(env.DB,phone,presentedDevice))
+      const deviceOk=await hasDeviceToken(env.DB,phone,presentedDevice);
+      if(deviceOk)deviceToken=presentedDevice; // already proven: no new row per poll
+      else if(mine||proofOk||photoOk)
         deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
       const resp=json({premium,deviceToken,status:mine?sub.status:"none",
         kind:mine?sub.kind:null,submittedAt:mine?sub.created_at:null,profile,

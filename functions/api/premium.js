@@ -13,30 +13,51 @@ import {recordRevenue,paymentFrom} from "./revenue.js";
 import {issueDeviceToken,deviceCookie} from "./device-token.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
-export async function onRequest({request,env}){
-  if(!env.DB) return json({error:"database not bound yet"},503);
-  try{
-    await ensureTables(env.DB);
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-    try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
-    try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN bound_phone TEXT").run();}catch(e){}
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
+// D1 rows_read emergency: DDL once per isolate (was every request,
+// incl. the owner badge poll every 60s), badge count cached 30s.
+const premiumEnsured=new WeakMap();
+function ensurePremiumTables(db){
+  if(!premiumEnsured.has(db))
+    premiumEnsured.set(db,ensurePremiumTablesOnce(db).catch(e=>{
+      premiumEnsured.delete(db);throw e;}));
+  return premiumEnsured.get(db);
+}
+async function ensurePremiumTablesOnce(db){
+    await db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+    try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN bound_phone TEXT").run();}catch(e){}
+    await db.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
     // Issue 62: at most ONE pending request per phone, enforced by a
     // partial unique index (not check-then-insert). If the live table
     // already holds duplicates, keep the oldest pending row per phone
     // and retry — the queue Diana sees must never double-count.
-    try{await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_premium_requests_one_pending ON premium_requests(phone) WHERE status='pending'").run();}
+    try{await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_premium_requests_one_pending ON premium_requests(phone) WHERE status='pending'").run();}
     catch(e){
-      await env.DB.prepare("DELETE FROM premium_requests WHERE status='pending' AND id NOT IN (SELECT MIN(id) FROM premium_requests WHERE status='pending' GROUP BY phone)").run();
-      await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_premium_requests_one_pending ON premium_requests(phone) WHERE status='pending'").run();
+      await db.prepare("DELETE FROM premium_requests WHERE status='pending' AND id NOT IN (SELECT MIN(id) FROM premium_requests WHERE status='pending' GROUP BY phone)").run();
+      await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_premium_requests_one_pending ON premium_requests(phone) WHERE status='pending'").run();
     }
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_requests_status ON premium_requests(status)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_codes_used ON premium_codes(used_by,revoked)").run();
+    await db.prepare("CREATE TABLE IF NOT EXISTS task_submissions (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', mime TEXT, size INTEGER, storage TEXT, r2_key TEXT, claim_hash TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
+    await db.prepare("CREATE TABLE IF NOT EXISTS sponsored_ads (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, business TEXT NOT NULL, ad_text TEXT NOT NULL, image_mime TEXT, image_data BLOB, status TEXT NOT NULL DEFAULT 'pending', paid INTEGER NOT NULL DEFAULT 0, payment_method TEXT, price_ngn INTEGER NOT NULL DEFAULT 2000, days INTEGER NOT NULL DEFAULT 7, starts_at TEXT, ends_at TEXT, expired_notified INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
+    await db.prepare("CREATE TABLE IF NOT EXISTS reviews (id INTEGER PRIMARY KEY AUTOINCREMENT, rating INTEGER, category TEXT NOT NULL DEFAULT 'opinion', message TEXT NOT NULL, name TEXT, phone TEXT, status TEXT NOT NULL DEFAULT 'new', created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_task_status ON task_submissions(status)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_sponsored_status ON sponsored_ads(status)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status)").run();
+}
+const pendingCache=new WeakMap();
+export async function onRequest({request,env}){
+  if(!env.DB) return json({error:"database not bound yet"},503);
+  try{
+    await ensureTables(env.DB);
+    await ensurePremiumTables(env.DB);
     if(request.method==="GET"){
       const q=new URL(request.url).searchParams;
       if(q.get("pending")==="1"){ // count only, no numbers — for owner badge
-        await env.DB.prepare("CREATE TABLE IF NOT EXISTS task_submissions (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', mime TEXT, size INTEGER, storage TEXT, r2_key TEXT, claim_hash TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
-        await env.DB.prepare("CREATE TABLE IF NOT EXISTS sponsored_ads (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, business TEXT NOT NULL, ad_text TEXT NOT NULL, image_mime TEXT, image_data BLOB, status TEXT NOT NULL DEFAULT 'pending', paid INTEGER NOT NULL DEFAULT 0, payment_method TEXT, price_ngn INTEGER NOT NULL DEFAULT 2000, days INTEGER NOT NULL DEFAULT 7, starts_at TEXT, ends_at TEXT, expired_notified INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
-        await env.DB.prepare("CREATE TABLE IF NOT EXISTS reviews (id INTEGER PRIMARY KEY AUTOINCREMENT, rating INTEGER, category TEXT NOT NULL DEFAULT 'opinion', message TEXT NOT NULL, name TEXT, phone TEXT, status TEXT NOT NULL DEFAULT 'new', created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+        const hit=pendingCache.get(env.DB);
+        if(hit&&Date.now()-hit.at<30000)return json({pending:hit.n});
         const r=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending')+(SELECT COUNT(*) FROM sponsored_ads WHERE status='pending')+(SELECT COUNT(*) FROM reviews WHERE status='new') AS n").first();
+        pendingCache.set(env.DB,{at:Date.now(),n:r?.n??0});
         return json({pending:r?.n??0});
       }
       const phone=normalizePhone(q.get("phone")||"");
