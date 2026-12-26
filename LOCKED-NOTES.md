@@ -1,3 +1,13 @@
+# LOCKED — count never errors when known (Diana, 2026-12-27)
+A failed count refresh (429/slow LTE/5xx) must NEVER replace a known
+count with "We could not load the count". Client retries transient
+failures 3x with backoff, keeps last good count per exact filter on
+the phone (tbc-last-count), shows it instantly while refreshing and
+as "last known count — reconnecting…" if refresh still fails.
+Server: device-token-verified mode=new count has NO IP rate limit
+(it 429'd the owner on shared carrier NAT); anonymous aggregate
+cache-miss limit is 600/hr/IP (hits never count). Do not re-lower.
+
 # LOCKED — existing number already added (Diana, 2026-12-26)
 Pressing Save with a number already in the file — including the
 2,000+ imported contacts (unknown state/gender too) — IMMEDIATELY

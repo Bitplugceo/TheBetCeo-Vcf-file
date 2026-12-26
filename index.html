@@ -1224,6 +1224,13 @@ footer{padding:26px 5vw 38px}
     function typedAmount(t){const raw=String((t&&t.amount)||"").trim();
       if(!raw)return 0;const n=Number(raw);
       return Number.isInteger(n)&&n>=1&&n<=50000?n:-1;}
+    // Last good count per exact filter, kept on the phone: a failed
+    // refresh (429/slow LTE) must NEVER replace a known count with an
+    // error (Diana 2026-12-27). Stale is shown, then refreshed quietly.
+    function lastGoodCount(key){
+      try{const j=JSON.parse(store.get("tbc-last-count")||"null");
+        return j&&j.key===key&&typeof j.count==="number"?j:null;}catch(e){return null;}
+    }
     function countFor(val, gender, mode) {
       const phoneAtStart = myPhone();
       const tools=premiumToolState();
@@ -1231,14 +1238,28 @@ footer{padding:26px 5vw 38px}
       const hit = countCache.get(key);
       if (hit && Date.now() - hit.at < 60000) return hit.promise; // D1 emergency: counts edge-cached 60s server-side too
       const promise = (async () => {
-        try { const j = await api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools) + (mode?"&mode="+mode:""));
-          applyPremiumFlag(!!j.premium, phoneAtStart);
-          return { count: j.count, meta: j }; }
-        catch (e) { countCache.delete(key); return null; }
+        // Retry transient failures (network, 429, 5xx) with backoff —
+        // one slow LTE request used to become "could not load".
+        for(let attempt=0;attempt<3;attempt++){
+          try { const j = await api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools) + (mode?"&mode="+mode:""));
+            applyPremiumFlag(!!j.premium, phoneAtStart);
+            try{store.set("tbc-last-count",JSON.stringify({key,count:j.count,meta:j,at:Date.now()}));}catch(e){}
+            return { count: j.count, meta: j }; }
+          catch (e) {
+            const transient=!e.status||e.status===429||e.status>=500;
+            if(!transient||attempt===2)break;
+            await new Promise((r)=>setTimeout(r,attempt?2000:800));
+          }
+        }
+        countCache.delete(key);
+        const stale=lastGoodCount(key);
+        return stale?{count:stale.count,meta:stale.meta,stale:true}:null;
       })();
       countCache.set(key, { at: Date.now(), promise });
       return promise;
     }
+    window.__tbcLastGoodCount=(val,gender,mode)=>{const t=premiumToolState();
+      return lastGoodCount(val+"|"+(gender||"all")+"|"+myPhone()+"|"+t.states.join(",")+"|"+(t.premiumOnly?1:0)+"|"+(mode||"")); };
 
     async function loadBatch(state, gender, tools, limit, mode, amount) {
       const phoneAtStart = myPhone();
@@ -1270,7 +1291,8 @@ footer{padding:26px 5vw 38px}
         $("count").textContent = n ? n + (n === 1 ? " contact" : " contacts") + " in your last file" : "No last file on this phone yet";
         return;
       }
-      $("count").textContent = "Checking contacts…";
+      const cached=window.__tbcLastGoodCount(pick.value,($("pick-gender")||{}).value||"all",tab);
+      $("count").textContent = cached?cached.count+(cached.count===1?" contact":" contacts")+" — refreshing…":"Checking contacts…";
       const res = await countFor(pick.value, ($("pick-gender")||{}).value || "all", tab);
       if (seq !== countSeq) return; // a newer choice already won
       const n = res ? res.count : null;
@@ -1285,6 +1307,7 @@ footer{padding:26px 5vw 38px}
           const when = new Date(dropMeta.nextDrop).toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"short",hour:"numeric",minute:"2-digit"});
           msg += " · Free: released contacts download now, new ones at " + when + " Lagos" + (dropMeta.waitingCount ? " · " + dropMeta.waitingCount + " new waiting 🔒 Premium gets them now" : "");
         }
+        if(res.stale)msg+=" · last known count — reconnecting…";
         $("count").textContent = msg;
       }
     }

@@ -362,4 +362,13 @@ assert.strictEqual(r.status,201,"different number can still be added");
  assert.match(html,/check-number/,"Save checks existing number first");
  assert.match(html,/✅ Already added/,"clear already-added notice on page");
  assert.match(html,/Want to add a different number/,"different-number path on page");}
+// ---- count never errors when a count is known (Diana 2026-12-27) ----
+{const html=readPage("index.html");
+ assert.match(html,/tbc-last-count/,"last good count kept on phone");
+ assert.match(html,/attempt<3/,"count retries transient failures");
+ assert.match(html,/stale:true/,"failed refresh falls back to cached count");
+ assert.match(html,/last known count/,"stale count shown, not an error");}
+{const src=await import("node:fs").then(fs=>fs.readFileSync(new URL("../functions/api/contacts.js",import.meta.url),"utf8"));
+ assert.match(src,/contacts-count",600/,"carrier-NAT-safe anonymous count limit");
+ assert.doesNotMatch(src,/contacts-count",120/,"old 120/hr count limit gone");}
 console.log("audit tests pass");

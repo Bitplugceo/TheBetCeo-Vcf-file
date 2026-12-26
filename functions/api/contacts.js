@@ -334,8 +334,10 @@ export async function onRequest(ctx){
         const hit=newCountMemo.get(memoKey);
         if(hit&&Date.now()-hit.at<30000)
           return json({count:hit.count,serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});
-        if(await rateLimited(env,request,"contacts-count",120,3600))
-          return json({error:"too many requests from this connection, try again later",retryAfter:3600},429,{"retry-after":"3600"});
+        // No IP rate limit here: the device token already proves this
+        // device belongs to this number, and 120/hr/IP 429'd the owner
+        // on shared carrier NAT (every cold isolate counted) — the
+        // "could not load the count" error Diana saw 2026-12-27.
         const seen=await loadSeen(env,phone);
         const cityCond2=states.length?" AND city IN ("+states.map(()=>"?").join(",")+")":(state==="all"?"":" AND city=?");
         const premCond2=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone AND pv.hidden=0)":"";
@@ -351,7 +353,9 @@ export async function onRequest(ctx){
         const key=aggKey(action,state,gender,premium,cutoff,filterKey);
         let agg=await aggGet(env,key);
         if(!agg){
-          if(await rateLimited(env,request,"contacts-count",120,3600))
+          // 600/hr/IP on cache MISS only: Nigerian carrier NAT puts many
+          // real users behind one IP; hits never count (60s edge cache).
+          if(await rateLimited(env,request,"contacts-count",600,3600))
             return json({error:"too many requests from this connection, try again later",retryAfter:3600},429,{"retry-after":"3600"});
           if(action==="count"){
             agg=await computeCount(env,state,gender,premium,cutoff,states,premiumOnly);
