@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#063f3a">
+<title>My Profile 👤 TheBetCeo 📲</title>
+<meta name="apple-mobile-web-app-title" content="TheBetCeo 📲">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" sizes="180x180" href="https://thebetceo-basketball.pages.dev/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="https://thebetceo-basketball.pages.dev/icons/app-192.png">
+<link rel="manifest" href="manifest.json">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#e7f8ee,#fff 460px);color:#10201c;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;z-index:3;background:linear-gradient(100deg,#043f38,#075e54 55%,#0a7a63);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top)) 6vw 12px;box-shadow:0 10px 30px rgba(4,63,56,.25)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:19px}
+.brand img{width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.35)}
+.brand small{display:block;font-size:10px;letter-spacing:.18em;color:#bff0d4}
+.home{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:9px 14px;font-size:14px;font-weight:800;text-decoration:none}
+main{max-width:560px;margin:0 auto;padding:22px 18px 40px}
+.kicker{font-size:12px;letter-spacing:.18em;font-weight:900;color:#0a7a5c;text-align:center}
+h1{text-align:center;margin:6px 0 18px;font-size:30px}
+.card{background:#fff;border-radius:26px;box-shadow:0 18px 45px rgba(6,78,69,.14);border:1px solid #e2efe7;padding:24px 20px;text-align:center}
+.avatar{width:92px;height:92px;margin:0 auto;border-radius:50%;background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#f5c542;display:grid;place-items:center;font-size:42px;font-weight:900;border:4px solid #d4af37}
+.name-row{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;flex-wrap:wrap}
+.name{font-size:27px;font-weight:900;line-height:1.15;word-break:break-word}
+.blue-badge{width:30px;height:30px;flex:none;filter:drop-shadow(0 3px 8px rgba(29,155,240,.45))}
+.sub{color:#5a6b66;margin-top:6px;font-size:16px}
+.pills{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.pill{border-radius:999px;padding:8px 14px;font-weight:900;font-size:15px}
+.pill.gold{background:linear-gradient(160deg,#f5c542,#d4af37);color:#4a3500}
+.pill.blue{background:#1d9bf0;color:#fff}
+.pill.grey{background:#eef3f1;color:#43565f}
+.info{text-align:left;margin-top:20px;border-top:1px solid #eef3f1}
+.row{display:flex;justify-content:space-between;gap:16px;padding:13px 2px;border-bottom:1px solid #eef3f1}
+.row span{color:#5a6b66}.row b{text-align:right}
+.status{margin-top:18px;border-radius:16px;padding:15px;font-weight:800;line-height:1.55;background:#e9f9ef;color:#063f3a}
+.status.wait{background:#fff8e1;color:#6b5200}.status.bad{background:#fdecec;color:#8c1d18}
+.code{margin-top:14px;background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:13px}
+.code b{font-size:22px;letter-spacing:.04em}
+label{display:block;text-align:left;font-weight:800;margin:18px 0 7px}
+input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-radius:13px}
+.btn{display:block;width:100%;margin-top:13px;padding:16px;border:0;border-radius:14px;background:linear-gradient(135deg,#1fbf5f,#128c7e);color:#fff;font-size:17px;font-weight:900;text-decoration:none;text-align:center;cursor:pointer}
+.btn.ghost{background:#fff;color:#063f3a;border:2px solid #cdeeda}
+.note{color:#5a6b66;font-size:14px;line-height:1.55;margin-top:14px}
+#verified-banner{position:fixed;inset:0;z-index:99;background:rgba(4,47,42,.72);display:flex;align-items:center;justify-content:center;padding:22px}
+#verified-banner[hidden]{display:none!important}
+.celebrate{background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#fff;border:3px solid #d4af37;border-radius:26px;padding:30px 24px;max-width:420px;width:100%;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+.celebrate h2{margin:12px 0 8px;font-size:30px}
+.celebrate p{font-size:18px;line-height:1.55;margin:0}
+.celebrate .btn{background:#f5c542;color:#063f3a}
+.celebrate .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.65)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="https://thebetceo-basketball.pages.dev/icons/app-192.png" alt=""><div>TheBetCeo 📲<small>MY PROFILE</small></div></div>
+  <a class="home" href="/">⌂ Home</a>
+</header>
+
+<div id="verified-banner" hidden role="alert">
+  <div class="celebrate">
+    <div style="font-size:72px;line-height:1">✅</div>
+    <h2>You have been verified!</h2>
+    <p>Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>Your blue verified badge is now in front of your name.</p>
+    <a class="btn" href="/#download">Download contacts now 📲</a>
+    <button type="button" class="btn ghost" id="verified-close">Close</button>
+  </div>
+</div>
+
+<main>
+  <div class="kicker">THEBETCEO 📲 ACCOUNT</div>
+  <h1>My Profile 👤</h1>
+
+  <section class="card" id="profile-card" aria-live="polite">
+    <div class="avatar" id="avatar">👤</div>
+    <div class="name-row" id="name-row">
+      <span class="name" id="profile-name">Loading your profile…</span>
+    </div>
+    <div class="sub" id="profile-sub">Checking your number</div>
+    <div class="pills" id="profile-pills"></div>
+    <div class="info" id="profile-info"></div>
+    <div class="status" id="profile-status">⏳ Loading…</div>
+    <div class="code" id="proof-code" hidden>Your proof code — keep it safe:<br><b id="proof-code-value"></b></div>
+
+    <label for="profile-phone">Your WhatsApp number</label>
+    <input id="profile-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07069260719">
+    <button type="button" class="btn" id="profile-check">Show my profile 👤</button>
+    <a class="btn ghost" href="/#download">Download contacts 📲</a>
+    <a class="btn ghost" href="/#premium">Premium ⭐ / Earn free by task 🎁</a>
+    <p class="note">This page checks live every 5 seconds while you wait. The moment Diana verifies you, you will get the message here — and a push notification if notifications are on.</p>
+  </section>
+</main>
+
+<script>
+(function profilePage(){
+  var $=function(id){return document.getElementById(id);};
+  var BLUE_BADGE='<svg class="blue-badge" viewBox="0 0 24 24" role="img" aria-label="Verified account"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1 3 3 1.2-1.2 3 1.2 3-3 1.2-1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1-3-3-1.2 1.2-3L1.3 7.6l3-1.2 1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg>';
+  function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+  function normalizePhone(raw){
+    var d=String(raw||"").replace(/\D/g,"");
+    if(d.startsWith("00"))d=d.slice(2);
+    if(d.startsWith("2340"))d="234"+d.slice(4);
+    else if(!d.startsWith("234")){
+      if(d.length===11&&d[0]==="0")d="234"+d.slice(1);
+      else if(d.length===10)d="234"+d;
+    }
+    return /^234[789]\d{9}$/.test(d)?"+"+d:"";
+  }
+  function storedPhone(){
+    try{return normalizePhone(new URLSearchParams(location.search).get("phone")||localStorage.getItem("bitplug-my-phone")||"");}catch(e){return "";}
+  }
+  var lastPremium=null,lastStatus=null,polling=false;
+  function showVerified(ph,since){
+    var key=String(since||"verified");
+    try{
+      if(localStorage.getItem("tbc-verified-seen-"+ph)===key)return;
+      localStorage.setItem("tbc-verified-seen-"+ph,key);
+    }catch(e){}
+    $("verified-banner").hidden=false;
+  }
+  $("verified-close").addEventListener("click",function(){$("verified-banner").hidden=true;});
+
+  function render(j,ph){
+    var pr=j.profile||{};
+    var name=pr.name||"Your account";
+    $("avatar").textContent=(name.replace(/\.TBC$/i,"").trim()[0]||"👤").toUpperCase();
+    // Blue verified badge IN FRONT of the name, like Twitter.
+    $("name-row").innerHTML=(pr.verified?BLUE_BADGE:"")+'<span class="name">'+esc(name)+'</span>';
+    $("profile-sub").textContent=ph+(pr.city?" · "+pr.city:"")+(pr.gender?" · "+pr.gender:"");
+    $("profile-pills").innerHTML=pr.premium
+      ? '<span class="pill gold">⭐ Premium forever</span><span class="pill blue">Verified account</span>'
+      : '<span class="pill grey">Free account</span><span class="pill grey">Not verified yet</span>';
+    var method={"task-earned":"Earned free by task 🎁","owner-approved":"Approved by Diana ✅","owner-admin":"Activated by Diana ✅","manual-proof":"Approved by Diana ✅","code":"Activation code","paystack":"Paystack payment"}[pr.method]||pr.method||"—";
+    var taskText=j.status==="approved"?"✅ Approved":j.status==="pending"?"⏳ Waiting — Diana is reviewing your proof":
+      j.status==="rejected"?"❌ Not approved — post again and upload a clearer screen record":"No task proof yet";
+    $("profile-info").innerHTML=
+      '<div class="row"><span>WhatsApp number</span><b>'+esc(ph)+'</b></div>'+
+      '<div class="row"><span>State</span><b>'+esc(pr.city||"—")+'</b></div>'+
+      '<div class="row"><span>Gender</span><b>'+esc(pr.gender||"—")+'</b></div>'+
+      '<div class="row"><span>Premium ⭐</span><b>'+(pr.premium?"Active forever":"Not active")+'</b></div>'+
+      '<div class="row"><span>Verified badge</span><b>'+(pr.verified?"Blue badge ON":"OFF")+'</b></div>'+
+      '<div class="row"><span>Task status</span><b>'+esc(taskText)+'</b></div>'+
+      (pr.premium?'<div class="row"><span>How you got it</span><b>'+esc(method)+'</b></div>':"")+
+      (pr.since?'<div class="row"><span>Verified since</span><b>'+esc(String(pr.since).slice(0,10))+'</b></div>':"");
+    var st=$("profile-status");
+    if(j.premium){
+      st.className="status";
+      st.textContent=j.message||"🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female.";
+    }else if(j.status==="pending"){
+      st.className="status wait";
+      st.textContent="⏳ Proof received — Diana is reviewing it herself. Keep this page open: the moment she verifies you, the message will show here.";
+    }else if(j.status==="rejected"){
+      st.className="status bad";
+      st.textContent="❌ Task not approved yet — post again, record clearly, and upload again from the Premium section.";
+    }else{
+      st.className="status wait";
+      st.textContent="Free account. Pay ₦1,000 once for Premium ⭐ forever — or earn it FREE by task in the Premium section.";
+    }
+    if(j.proofCode){$("proof-code").hidden=false;$("proof-code-value").textContent=j.proofCode;}
+    else $("proof-code").hidden=true;
+  }
+
+  async function load(){
+    if(polling||document.visibilityState==="hidden")return;
+    var ph=normalizePhone($("profile-phone").value)||storedPhone();
+    if(!ph){
+      $("profile-name").textContent="Enter your WhatsApp number";
+      $("profile-sub").textContent="Then tap Show my profile";
+      $("profile-status").className="status wait";
+      $("profile-status").textContent="Use the same WhatsApp number you registered / paid / uploaded proof with.";
+      return;
+    }
+    $("profile-phone").value=ph;
+    polling=true;
+    try{
+      try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}
+      var claim="";try{claim=localStorage.getItem("tbc-task-claim-"+ph)||"";}catch(e){}
+      var r=await fetch("/api/task?phone="+encodeURIComponent(ph)+(claim?"&claim="+encodeURIComponent(claim):""));
+      var j=await r.json().catch(function(){return{};});
+      if(!r.ok)throw new Error(j.error||"Could not load profile");
+      var wasPremium=lastPremium;
+      lastStatus=j.status;lastPremium=!!j.premium;
+      render(j,ph);
+      try{localStorage.setItem("bitplug-premium",j.premium?"1":"0");}catch(e){}
+      if(j.premium){
+        var since=(j.profile&&j.profile.since)||"verified";
+        var sinceMs=Date.parse(String(since).replace(" ","T")+"Z");
+        var recent=!sinceMs||(Date.now()-sinceMs<30*24*3600000);
+        if(wasPremium===false||recent)showVerified(ph,since);
+      }
+    }catch(e){
+      $("profile-status").className="status bad";
+      $("profile-status").textContent="Could not load your profile. Check your connection and tap Show my profile again.";
+    }
+    polling=false;
+  }
+  $("profile-check").addEventListener("click",function(){lastPremium=null;load();});
+  $("profile-phone").addEventListener("change",function(){lastPremium=null;load();});
+  var initial=storedPhone();if(initial)$("profile-phone").value=initial;
+  load();
+  setInterval(function(){if(lastPremium!==true||lastStatus==="pending")load();},5000);
+  document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")load();});
+})();
+</script>
+</body>
+</html>

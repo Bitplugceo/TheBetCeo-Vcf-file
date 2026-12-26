@@ -121,3 +121,18 @@ assert.match(html,/j\.message\|\|"🎉 You have been verified ✅/); // activati
 const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 assert.match(panel,/push message sent to their phone/);
 console.log("verified.test.mjs all pass");
+
+// Dedicated /profile page: blue badge in front of name, info alone, statuses
+const profile=readFileSync(new URL("../profile.html",import.meta.url),"utf8");
+assert.match(profile,/My Profile 👤/);
+assert.match(profile,/BLUE_BADGE/);
+assert.match(profile,/#1d9bf0/); // Twitter blue
+assert.match(profile,/\(pr\.verified\?BLUE_BADGE:""\)\+'<span class="name">'/); // badge in front
+assert.match(profile,/Premium ⭐/);
+assert.match(profile,/Task status/);
+assert.match(profile,/You have been verified!/);
+assert.match(profile,/tbc-verified-seen-/);
+assert.match(profile,/setInterval\(function\(\)\{if\(lastPremium!==true\|\|lastStatus==="pending"\)load\(\);\},5000\)/);
+assert.match(html,/id="header-profile" href="\/profile"/);
+assert.match(html,/Open my profile page 👤/);
+console.log("profile page assertions pass");
