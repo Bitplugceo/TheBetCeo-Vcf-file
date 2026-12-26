@@ -17,8 +17,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/api/icon?size=32">
   <link rel="icon" type="image/png" sizes="192x192" href="/api/icon?size=192">
   <link rel="manifest" href="manifest.json" id="app-manifest">
-  <script>(function(){try{var q=new URLSearchParams(location.search);var standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);var stored=false;try{stored=localStorage.getItem("tbc-owner-mode")==="1"||/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie||"");}catch(e){}var owner=q.get("owner")==="1"||location.pathname==="/owner"||location.pathname==="/admin"||(standalone&&stored);window.__tbcOwner=owner;if(owner){try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}try{document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax;Secure";}catch(e){}document.documentElement.classList.add("owner-mode");var m=document.getElementById("app-manifest");if(m)m.href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";try{if(location.pathname!=="/owner"&&location.pathname!=="/admin"){history.replaceState(null,"","/owner"+location.search);}}catch(e){}}}catch(e){window.__tbcOwner=false;}})();</script>
-  <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};try{var p=localStorage.getItem("bitplug-premium");if(p===null&&cookie("tbc-premium")){p=cookie("tbc-premium");localStorage.setItem("bitplug-premium",p);}if(p!==null)window.__tbcSetCookie("tbc-premium",p);if(p==="1")document.documentElement.classList.add("verified-member");var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));}catch(e){}})();</script>
+  <script>(function(){try{var q=new URLSearchParams(location.search);var standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);var stored=false;try{stored=localStorage.getItem("tbc-owner-mode")==="1"||/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie||"");}catch(e){}var owner=q.get("owner")==="1"||location.pathname==="/owner"||location.pathname==="/admin"||(standalone&&stored);window.__tbcOwner=owner;if(owner){try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}try{document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax;Secure";}catch(e){}document.documentElement.classList.add("owner-mode");document.documentElement.classList.add("verified-member");var m=document.getElementById("app-manifest");if(m)m.href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";try{if(location.pathname!=="/owner"&&location.pathname!=="/admin"){history.replaceState(null,"","/owner"+location.search);}}catch(e){}}}catch(e){window.__tbcOwner=false;}})();</script>
+  <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};try{var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);var p=localStorage.getItem("bitplug-premium");if(p===null&&cookie("tbc-premium")){p=cookie("tbc-premium");localStorage.setItem("bitplug-premium",p);}if(p!==null)window.__tbcSetCookie("tbc-premium",p);if(p==="1")document.documentElement.classList.add("verified-member");var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));}catch(e){}})();</script>
   <script>(function(){var STEPS=[0.85,0.925,1,1.075,1.15,1.25];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.85||v>1.25)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-font-scale",String(v));document.documentElement.dataset.fontScale=String(v);window.__tbcPageSize=v;window.__tbcFontScale=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-font-scale"));}catch(e){}apply(chosen===null?1:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-font-scale",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-font-scale",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=2;i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
   <!-- Pinned version so a future breaking release can't kill the page -->
   <style>
@@ -947,7 +947,7 @@ footer{padding:26px 5vw 38px}
     const store = {
       get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
       set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {}
-        if (k === "bitplug-premium" && window.__tbcSetCookie) window.__tbcSetCookie("tbc-premium", v); }
+        if (window.__tbcSetCookie&&k==="bitplug-premium") window.__tbcSetCookie("tbc-premium", v); if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my-phone", v); }
     };
     // Header height -> section nav sticks BELOW header, never over/inside it.
     (function measureHeader(){var h=document.querySelector("header");if(!h)return;
@@ -1023,7 +1023,7 @@ footer{padding:26px 5vw 38px}
       return out;
     };
     window.__tbcProofFields = proofFields;
-    const isPremiumLocal = () => store.get("bitplug-premium") === "1";
+    const isPremiumLocal = () => store.get("bitplug-premium") === "1" || !!window.__tbcOwner;
     let dropMeta = null;
     async function countFor(val, gender) {
       try { const j = await api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(myPhone())); if (myPhone()) store.set("bitplug-premium", j.premium ? "1" : "0"); return { count: j.count, meta: j }; } catch (e) { return null; }
@@ -1763,6 +1763,7 @@ footer{padding:26px 5vw 38px}
       // OPay/task). Show only Premium active + share + hide/show.
       let removedNodes=null, keepOrigins=null, navOrigin=null;
       function applyPremiumView(verified){
+        verified=!!verified||!!window.__tbcOwner; // LOCKED design: owner app is verified, selling sections gone forever
         const keep=$("verified-keep"), card=$("premium-card");
         if(!verified){
           // Restore everything a stale/revoked local flag hid — no reload needed.
@@ -1795,13 +1796,14 @@ footer{padding:26px 5vw 38px}
         hideBtn.hidden=false;
       }
       window.__applyPremiumView=applyPremiumView;
-      // Local flag is a pre-paint hint only (CSS hides selling sections);
-      // sections are removed only after the server confirms. No saved
-      // number = nothing to confirm, so clear the stale hint at once.
-      if(store.get("bitplug-premium")==="1"&&!myPhone()){
-        store.set("bitplug-premium","0");
-        document.documentElement.classList.remove("verified-member");
-      }
+      // LOCKED design choice (Diana): premium/task/pay/activate/check
+      // sections show ONLY to unverified users. Once verified they are
+      // gone FOREVER, everywhere, with no flash. The verified flag/owner
+      // mode therefore removes them immediately at startup — never clear
+      // it just because this app partition has no saved number yet
+      // (that was the owner-app regression). Server check still runs
+      // when a number is known.
+      if(window.__tbcOwner||store.get("bitplug-premium")==="1")applyPremiumView(true);
       let isHidden=false;
       async function check(){
         const phone=normalizePhone(phoneEl.value);
@@ -2182,7 +2184,7 @@ footer{padding:26px 5vw 38px}
       if(j.premium){
         var wasPremium=lastPremium;
         lastPremium=true;
-        try{localStorage.setItem("bitplug-premium","1");localStorage.setItem("bitplug-my-phone",ph);}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-premium","1");
+        try{localStorage.setItem("bitplug-premium","1");localStorage.setItem("bitplug-my-phone",ph);}catch(e){}if(window.__tbcSetCookie){window.__tbcSetCookie("tbc-premium","1");window.__tbcSetCookie("tbc-my-phone",ph);}
         showProfile(j);
         var since=(j.profile&&j.profile.since)||j.status||"verified";
         if(wasPremium===false)showVerified(ph,since,false); // live moment only
@@ -2391,7 +2393,7 @@ footer{padding:26px 5vw 38px}
       var pf=proofFields(ph);Object.keys(pf).forEach(function(k){fd.append(k,pf[k]);});
       var r=await fetch("/api/sponsored",{method:"POST",body:fd});
       var j=await r.json().catch(function(){return{};});
-      if(r.ok){try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}status(j.message||"Application received ✅ Now pay and send proof.");}
+      if(r.ok){try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-my-phone",ph);status(j.message||"Application received ✅ Now pay and send proof.");}
       else{status(j.message||j.error||"Application failed, try again.");if(j.verified===false){document.documentElement.classList.remove("verified-member");try{localStorage.setItem("bitplug-premium","0");}catch(e){}if(window.__applyPremiumView)window.__applyPremiumView(false);}}
     }catch(e){status("Application failed — check connection and try again.");}
     $("sponsored-apply").disabled=false;load();

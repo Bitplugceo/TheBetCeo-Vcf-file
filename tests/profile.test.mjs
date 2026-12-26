@@ -264,4 +264,19 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ✅");
   assert.match(html,/Share the page to your loved ones/);
   assert.doesNotMatch(html,/Diana reviews|Diana is reviewing|Diana verifies/);
 }
+
+// ---- LOCKED design: verified sections gone forever, owner regression ----
+{
+  const html=readPage("index.html"),profile=readPage("profile.html");
+  assert.match(html,/classList\.add\("owner-mode"\);document\.documentElement\.classList\.add\("verified-member"\)/,
+    "owner mode is verified-member pre-paint (no flash)");
+  assert.doesNotMatch(html,/bitplug-premium"\)==="1"&&!myPhone\(\)/,
+    "missing saved number must never clear verified flag");
+  assert.match(html,/if\(window\.__tbcOwner\|\|store\.get\("bitplug-premium"\)==="1"\)applyPremiumView\(true\)/,
+    "verified/owner removes selling sections at startup");
+  assert.match(html,/tbc-my-phone/,"phone persists in cookie across app partitions");
+  assert.match(profile,/html\.verified-member #task-link,html\.verified-member #signin-form/,
+    "profile premium/task entry hidden pre-paint for verified");
+  assert.match(profile,/tbc-my-phone/,"profile restores phone cookie");
+}
 console.log("profile.test.mjs all pass");

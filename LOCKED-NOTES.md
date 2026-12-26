@@ -1,3 +1,14 @@
+# LOCKED DESIGN CHOICE — verified sections (Diana, 2026-12-26)
+Premium / task / pay / activate / check sections show ONLY to people who
+have not been verified yet. Once a user is verified, they are gone
+FOREVER, everywhere (main page + profile), immediately, with no flash.
+Do not re-audit this as an issue and do not restore them for a verified
+user. Owner app (/owner, ⭐ Admin) is Diana verified: selling sections
+never show there. A missing saved number in a separate home-screen app
+partition must never clear the verified flag (owner-app regression,
+fixed 2026-12-26: owner-mode + verified flag remove sections at startup,
+phone+premium persist in cookies as well as localStorage).
+
 # LOCKED NOTES — VCF audit round 1 fixes (2026-12-26)
 Do not re-audit/revert these without Diana's order. All 167 issues fixed; details per batch below.
 Locked design preserved: install sheet every website open, never standalone; verified users see no premium/task/pay sections; Sponsored top 5 only, for a week, 3 EXAMPLE cards when empty, verified-only posting, hide-section switch; revenue = payment-collected only; notifications ask once; owner /owner ⭐ Admin; profile share fixed bottom; fluid sizing; Activated by TheBetCeo.
