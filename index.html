@@ -294,7 +294,7 @@ html { scroll-behavior:smooth; }
     <div class="header-actions"><button type="button" class="theme-btn" id="theme-btn" aria-label="Switch dark mode">🌙</button><a class="btn" href="https://wa.me/2347069260719">Contact owner</a></div>
   </header>
   <nav class="section-nav" aria-label="Page sections">
-    <a href="#add">1 · Save</a><a href="#download">2 · Download</a><a href="#save-guide">3 · Save to phone</a><a href="#app-guide">App</a><a href="#notify">Reminders</a><a href="#batches-section">Batches</a><a href="#channel">Channel</a><a href="#faq">FAQ</a>
+    <a href="#add">1 · Save</a><a href="#download">2 · Download</a><a href="#save-guide">3 · Save to phone</a><a href="#app-guide">App</a><a href="#notify">Reminders</a><a href="#premium">Premium ⭐</a><a href="#batches-section">Batches</a><a href="#channel">Channel</a><a href="#faq">FAQ</a>
   </nav>
 
   <section class="hero">
@@ -355,6 +355,9 @@ html { scroll-behavior:smooth; }
         <label for="city">Your state</label>
         <select id="city"></select>
         <p class="helper">Your number joins this state’s batch, so people near you can save you back.</p>
+        <label for="gender">Gender</label>
+        <select id="gender"><option value="">Select gender</option><option value="female">Female</option><option value="male">Male</option></select>
+        <p class="helper">So people can download Females or Males batch.</p>
         <div class="actions"><button class="btn big" id="save-btn" type="submit">Save my contact</button></div>
         <p class="privacy">By saving, your name and number go into the contact file that other people download and save — that is how the views grow. Only save a number you are happy to share. To remove your number later, message the owner.</p>
       </form>
@@ -375,7 +378,9 @@ html { scroll-behavior:smooth; }
         </div>
         <label for="pick">State</label>
         <select id="pick"></select>
-        <p class="helper">Pick one state, or All for everybody. “New contacts” never makes you download the same people twice.</p>
+        <p class="helper">Free batch: <b>Lagos only</b> OR <b>Females only</b>, at Mon/Wed/Fri 8pm drop. Premium ⭐: any state, Male/Female/All, anytime.</p>
+        <label for="pick-gender">Gender</label>
+        <select id="pick-gender"><option value="all">All</option><option value="female" selected>Females only</option><option value="male">Males only</option></select>
         <p class="count" id="count">Checking contacts…</p>
         <button type="button" class="btn ghost retry" id="retry-btn">Try again</button>
         <div class="warnbox" id="whole-warn">⚠️ Whole file includes people you may already have saved. Saving it twice creates duplicates on your phone. Only use it if you lost your contacts.</div>
@@ -383,6 +388,30 @@ html { scroll-behavior:smooth; }
         <p class="viral">Come back for NEW contacts 😎<br>New people join every day 🤝</p>
       </div>
     </div>
+  </section>
+
+  <section id="premium">
+    <div class="stack"><div class="card" style="border:2px solid #d4af37">
+      <div class="kicker">PREMIUM ⭐</div>
+      <h2>Premium — ₦1,000 one-time</h2>
+      <p class="copy">Pay once, keep it forever. No monthly payment.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
+        <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li>Download at the drop: <b>Mon, Wed &amp; Fri 8pm</b></li><li>One free batch: <b>Lagos only</b> OR <b>Females only</b></li><li>Drop reminder</li></ul></div>
+        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>Instant notification</b> when a new contact joins</li><li>Any specific state + Male/Female/All filter + Whole file anytime</li><li><b>Priority listing</b> — your name first in the file</li><li><b>Verified ✅</b> beside your name</li><li>Hide / show your number anytime</li><li>No install prompt</li></ul></div>
+      </div>
+      <p class="copy" id="premium-status">Already paid? Enter your WhatsApp number to check / activate.</p>
+      <label for="premium-phone">Your WhatsApp number</label>
+      <input id="premium-phone" type="tel" inputmode="tel" placeholder="07069260719" autocomplete="tel">
+      <label for="premium-code">Activation code (after payment)</label>
+      <input id="premium-code" type="text" placeholder="TBC-XXXXXX" autocomplete="off">
+      <div class="actions" style="display:grid;gap:10px">
+        <button type="button" class="btn big" id="premium-activate">Activate Premium ⭐</button>
+        <button type="button" class="btn ghost" id="premium-check">Check my Premium</button>
+        <button type="button" class="btn ghost" id="premium-hide" hidden>Hide my number</button>
+      </div>
+      <p class="helper" id="premium-pay-note">How to pay ₦1,000: bank transfer details coming here — for now tap below, send proof of payment to the owner on WhatsApp and you will get your activation code. Card payment (Paystack) coming soon.</p>
+      <div class="actions"><a class="btn ghost" id="premium-whatsapp" target="_blank" rel="noopener" href="https://wa.me/2347069260719?text=Hello%20TheBetCeo%2C%20I%20want%20Premium%20%E2%82%A61%2C000%20one-time.%20My%20number%20is%3A%20">Pay / send proof on WhatsApp</a></div>
+    </div></div>
   </section>
 
   <section id="save-guide">
@@ -714,12 +743,15 @@ html { scroll-behavior:smooth; }
       ].join("\r\n")).join("\r\n") + "\r\n";
     }
 
+    const myPhone = () => normalizePhone(store.get("bitplug-my-phone") || "");
+    const isPremiumLocal = () => store.get("bitplug-premium") === "1";
+    let dropMeta = null;
     async function countFor(val) {
-      try { const j = await api("?action=count&state=" + encodeURIComponent(val)); return j.count; } catch (e) { return null; }
+      try { const j = await api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(($("pick-gender")||{}).value||"all") + "&phone=" + encodeURIComponent(myPhone())); dropMeta = j; if (j.premium) store.set("bitplug-premium","1"); return j.count; } catch (e) { return null; }
     }
 
     async function loadBatch() {
-      const j = await api("?action=list&state=" + encodeURIComponent(pick.value));
+      const j = await api("?action=list&state=" + encodeURIComponent(pick.value) + "&gender=" + encodeURIComponent(($("pick-gender")||{}).value||"all") + "&phone=" + encodeURIComponent(myPhone())); dropMeta = j; if (j.premium) store.set("bitplug-premium","1");
       return j.contacts || [];
     }
 
@@ -741,7 +773,13 @@ html { scroll-behavior:smooth; }
         $("count").textContent = "We could not load the count. Check your connection, then try again.";
         retry.classList.add("show");
       } else {
-        $("count").textContent = n + (n === 1 ? " contact" : " contacts") + (pick.value === "all" ? " in total" : " in " + pick.value);
+        let msg = n + (n === 1 ? " contact" : " contacts") + (pick.value === "all" ? " in total" : " in " + pick.value);
+        if (dropMeta && dropMeta.premium) msg += " · Premium ⭐ download anytime";
+        else if (dropMeta && dropMeta.nextDrop) {
+          const when = new Date(dropMeta.nextDrop).toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"short",hour:"numeric",minute:"2-digit"});
+          msg += " · Free download opens at the drop (" + when + " Lagos)" + (dropMeta.waitingCount ? " · " + dropMeta.waitingCount + " new waiting 🔒 Premium gets them now" : "");
+        }
+        $("count").textContent = msg;
       }
     }
 
@@ -855,7 +893,7 @@ html { scroll-behavior:smooth; }
         $("filebox").classList.add("show");
         window.scrollTo(0, 0);
       } catch (e) {
-        notice("Couldn't load contacts", "Check your connection and try again.");
+        if(e.status===403) notice("Premium batch ⭐","Free batch is Lagos only or Females only, at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: any state, Male/Female, anytime."); else notice("Couldn't load contacts", "Check your connection and try again.");
       } finally {
         btn.disabled = false;
         btn.textContent = "Download this .vcf";
@@ -911,13 +949,15 @@ html { scroll-behavior:smooth; }
         return;
       }
       city.setCustomValidity("");
+      if (!$("gender").value) { $("gender").setCustomValidity("Select gender"); $("gender").reportValidity(); return; }
+      $("gender").setCustomValidity("");
       const base = cleanName(nameEl.value).replace(/\.TBC$/i, "").trim();
       if (!base) {
         nameEl.setCustomValidity("Enter your name");
         nameEl.reportValidity();
         return;
       }
-      const row = { name: phone === OWNER ? "TheBetCeo" : base + ".TBC", phone, city: city.value };
+      const row = { name: phone === OWNER ? "TheBetCeo" : base + ".TBC", phone, city: city.value, gender: $("gender").value };
       const btn = $("save-btn");
       btn.disabled = true;
       btn.textContent = "Saving…";
@@ -1010,7 +1050,7 @@ html { scroll-behavior:smooth; }
       }catch(e){ return 0; }
     }
     async function loadBatchAll(){
-      const keep=pick.value; pick.value="all";
+      const keep=pick.value; pick.value=isPremiumLocal()?"all":"Lagos";
       try{ return await loadBatch(); } finally { pick.value=keep; }
     }
     async function checkNewContacts(fromButton){
@@ -1058,7 +1098,7 @@ html { scroll-behavior:smooth; }
           if(sub){ const cur=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
             if(!cur||cur.length!==key.length||cur.some((v,i)=>v!==key[i])){ await sub.unsubscribe(); sub=null; } }
           if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-          const r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(sub)});
+          const r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...sub.toJSON(),phone:myPhone()||undefined})});
           pushOk=r.ok; if(!r.ok) pushErr="server "+r.status;
           if(pushOk){ try{ await reg.showNotification("TheBetCeo 📲",{body:"Notifications are ON ✅ This is how Mon, Wed & Fri 8pm will look 🔥",icon:"https://thebetceo-basketball.pages.dev/icons/app-192.png",tag:"notify-on-"+Date.now()}); }catch(e){} }
         }catch(e){ pushErr=String(e&&e.message||e); }
@@ -1226,7 +1266,7 @@ html { scroll-behavior:smooth; }
     });
     function maybeShowInstall(tries) {
       tries = tries || 0;
-      if (installStandalone() || appAlreadyInstalled()) return; // never in / after the app
+      if (installStandalone() || appAlreadyInstalled() || isPremiumLocal()) return; // never in / after the app; Premium: no install prompt
       if (installDismissedThisPage) return; // dismissed on this page only
       // Diana: install prompt is FIRST on website load, every website open.
       // Never stack over another modal/page: result notice, file page, picture viewer.
@@ -1266,6 +1306,54 @@ html { scroll-behavior:smooth; }
     });
     maybeStartSetup();
     const installTimer = setTimeout(async () => { if (!(await checkInstalledRelatedApps())) maybeShowInstall(0); }, 250); if (installTimer && installTimer.unref) installTimer.unref();
+
+    // ---------- Premium ₦1,000 one-time ----------
+    (function premiumUI(){
+      const phoneEl=$("premium-phone"), codeEl=$("premium-code"), status=$("premium-status"), hideBtn=$("premium-hide");
+      if(!phoneEl) return;
+      if(myPhone()) phoneEl.value=myPhone();
+      const setStatus=(t)=>{status.textContent=t;};
+      async function check(){
+        const phone=normalizePhone(phoneEl.value);
+        if(!phone){setStatus("Enter your correct WhatsApp number first.");return null;}
+        store.set("bitplug-my-phone",phone);
+        try{
+          const j=await (await fetch("/api/premium?phone="+encodeURIComponent(phone))).json();
+          store.set("bitplug-premium",j.premium?"1":"0");
+          hideBtn.hidden=!j.premium;
+          hideBtn.textContent=j.hidden?"Show my number again":"Hide my number";
+          setStatus(j.premium?"Premium ⭐ active on "+phone+" — download anytime, anyday.":"Not Premium yet. Pay ₦1,000 once, send proof on WhatsApp, enter your code.");
+          showCount();
+          return j;
+        }catch(e){setStatus("Could not check. Check your connection and try again.");return null;}
+      }
+      $("premium-check").addEventListener("click",check);
+      $("premium-activate").addEventListener("click",async()=>{
+        const phone=normalizePhone(phoneEl.value), code=codeEl.value.trim();
+        if(!phone){setStatus("Enter your correct WhatsApp number first.");return;}
+        if(!code){setStatus("Enter your activation code, or tap Pay / send proof on WhatsApp below.");return;}
+        store.set("bitplug-my-phone",phone);
+        try{
+          const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,code})});
+          const j=await r.json().catch(()=>({}));
+          if(r.ok&&j.premium){store.set("bitplug-premium","1");setStatus("Premium ⭐ activated! Download anytime, anyday — no waiting.");hideBtn.hidden=false;showCount();}
+          else setStatus(j.error==="code already used"?"That code was already used on another number. Message the owner on WhatsApp.":"Code not correct. Check it, or send proof of payment on WhatsApp.");
+        }catch(e){setStatus("Could not activate. Check your connection and try again.");}
+      });
+      hideBtn.addEventListener("click",async()=>{
+        const phone=normalizePhone(phoneEl.value); if(!phone) return;
+        const hide=hideBtn.textContent.startsWith("Hide");
+        try{
+          const r=await fetch("/api/premium",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,action:hide?"hide":"show"})});
+          if(r.ok){hideBtn.textContent=hide?"Show my number again":"Hide my number";setStatus(hide?"Your number is hidden from downloads.":"Your number is showing again.");}
+          else setStatus("Premium only — activate Premium first.");
+        }catch(e){setStatus("Could not update. Try again.");}
+      });
+      phoneEl.addEventListener("change",()=>{const ph=normalizePhone(phoneEl.value);if(ph)store.set("bitplug-my-phone",ph);});
+      const formPhone=$("phone");
+      if(formPhone) formPhone.addEventListener("change",()=>{const ph=normalizePhone(formPhone.value);if(ph){store.set("bitplug-my-phone",ph);phoneEl.value=ph;}});
+      const pg=$("pick-gender"); if(pg) pg.addEventListener("change",showCount); if(myPhone()) check();
+    })();
 
     showCount();
     renderBatches();

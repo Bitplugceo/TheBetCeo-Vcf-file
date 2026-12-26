@@ -55,7 +55,14 @@ export async function onRequest({request,env}){
     body:body.body||"New contacts are ready\nDownload is now available for everyone",
     url:"/#download"
   });
-  const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions").all();
+  let results;
+  if(body.premiumOnly){
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium (phone TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0, method TEXT, activated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    try{await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
+    ({results}=await env.DB.prepare("SELECT s.endpoint,s.p256dh,s.auth FROM push_subscriptions s JOIN premium p ON p.phone=s.phone").all());
+  }else{
+    ({results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions").all());
+  }
   let sent=0,failed=0,removed=0; const statuses=[];
   for(const sub of results){
     const host=(()=>{try{return new URL(sub.endpoint).host}catch{return "bad"}})();

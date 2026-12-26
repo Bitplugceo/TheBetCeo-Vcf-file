@@ -1,0 +1,53 @@
+// /api/premium — one-time ₦1,000 Premium, by phone. No expiry.
+// GET  ?phone= -> {premium,hidden}
+// POST {phone,code} activate with owner-issued code (env PREMIUM_CODE or one-time premium_codes row)
+// POST {phone,action:"hide"|"show"} premium-only privacy control
+// POST {phone,admin:true} + header x-send-secret=SEND_SECRET -> owner activates after manual proof
+// POST {action:"make-code"} + admin header -> {code} one-time activation code for Diana to give payer
+import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
+const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
+export async function onRequest({request,env}){
+  if(!env.DB) return json({error:"database not bound yet"},503);
+  try{
+    await ensureTables(env.DB);
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    if(request.method==="GET"){
+      const phone=normalizePhone(new URL(request.url).searchParams.get("phone")||"");
+      if(!phone) return json({error:"bad phone"},400);
+      const r=await env.DB.prepare("SELECT hidden FROM premium WHERE phone=?").bind(phone).first();
+      return json({premium:!!r,hidden:!!r?.hidden});
+    }
+    if(request.method!=="POST") return json({error:"method not allowed"},405);
+    let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
+    const admin=env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET;
+    if(body.action==="make-code"){
+      if(!admin) return json({error:"unauthorized"},401);
+      const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(6))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
+      await env.DB.prepare("INSERT INTO premium_codes (code) VALUES (?)").bind(code).run();
+      return json({code},201);
+    }
+    const phone=normalizePhone(body.phone);
+    if(!phone) return json({error:"bad phone"},400);
+    if(body.action==="hide"||body.action==="show"){
+      if(!(await isPremium(env.DB,phone))) return json({error:"premium only"},403);
+      await env.DB.prepare("UPDATE premium SET hidden=? WHERE phone=?").bind(body.action==="hide"?1:0,phone).run();
+      return json({ok:true,hidden:body.action==="hide"});
+    }
+    // activation
+    if(body.admin){
+      if(!admin) return json({error:"unauthorized"},401);
+    }else{
+      const code=String(body.code||"").trim().toUpperCase();
+      if(!code) return json({error:"code required"},400);
+      if(!(env.PREMIUM_CODE&&code===String(env.PREMIUM_CODE).toUpperCase())){
+        const row=await env.DB.prepare("SELECT code,used_by FROM premium_codes WHERE code=?").bind(code).first();
+        if(!row) return json({error:"bad code"},403);
+        if(row.used_by&&row.used_by!==phone) return json({error:"code already used"},403);
+        await env.DB.prepare("UPDATE premium_codes SET used_by=? WHERE code=?").bind(phone,code).run();
+      }
+    }
+    await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,?) ON CONFLICT(phone) DO NOTHING")
+      .bind(phone,body.admin?"manual-proof":"code").run();
+    return json({ok:true,premium:true});
+  }catch(e){return json({error:"server error"},500);}
+}
