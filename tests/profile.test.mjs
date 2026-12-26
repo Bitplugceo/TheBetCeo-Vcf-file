@@ -219,6 +219,18 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   rr=await contacts({request:new Request(
     "https://x/api/contacts?action=list&mode=new&amount=2&phone=08031111111"),env});
   assert.strictEqual(rr.status,403,"typed amount is Premium");
+  // filters + Premium-only: zero duplicates, seen still excluded
+  j=await get("action=list&mode=new&amount=2&states=Lagos&gender=female&phone=08031234567");
+  assert.strictEqual(new Set(j.contacts.map(c=>c.phone)).size,j.contacts.length,
+    "state+gender filter file zero duplicates");
+  assert.ok(!j.contacts.some(c=>first.includes(c.phone)),"filter New excludes seen");
+  // Ada (only Premium member here) was in the first amount=2 file and
+  // marked seen, so Premium-only New is empty; Whole shows her once.
+  j=await get("action=list&mode=new&premiumOnly=1&amount=5&phone=08031234567");
+  assert.deepStrictEqual(j.contacts,[],"Premium-only New empty once seen, zero duplicates");
+  j=await get("action=list&mode=whole&premiumOnly=1&phone=08031234567");
+  assert.deepStrictEqual(j.contacts.map(c=>c.phone),["+2348031234567"],
+    "Premium-only Whole repeats intentionally, one card");
   // reset with token clears server seen
   rr=await post({action:"reset-seen",phone:"08031234567"});
   assert.strictEqual(rr.status,200);
