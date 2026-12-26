@@ -1,3 +1,7 @@
+# LOCKED — amount file Premium first (Diana, 2026-12-27)
+Any selected-amount file: Premium contacts first, then others
+(ORDER BY is_premium DESC, id ASC, incl. amount paging).
+
 # LOCKED — Premium tools hidden for free (Diana, 2026-12-27)
 Premium tools section hidden entirely for normal/free users;
 only verified Premium (server identity) sees it. Download button

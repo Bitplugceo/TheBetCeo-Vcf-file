@@ -403,4 +403,6 @@ assert.strictEqual(r.status,201,"different number can still be added");
  assert.match(html,/tools\.hidden=!premiumNow/,"premium tools verified only");
  assert.match(html,/Next download On Sunday 8pm/,"dl button next download");
  assert.match(html,/font-size:12px[^"]*">.*dd/,"tiny countdown inside dl button");}
+{const src=await import("node:fs").then(fs=>fs.readFileSync(new URL("../functions/api/contacts.js",import.meta.url),"utf8"));
+ assert.match(src,/ORDER BY is_premium DESC, contacts\.id ASC/,"amount file premium first, then others");}
 console.log("audit tests pass");

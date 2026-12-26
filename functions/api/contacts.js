@@ -416,7 +416,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const q=`SELECT contacts.id,contacts.name,contacts.phone,contacts.city,contacts.gender,
           EXISTS(SELECT 1 FROM premium p WHERE p.phone=contacts.phone) AS is_premium
           FROM contacts WHERE ${where}
-          ORDER BY is_premium DESC, contacts.id ASC LIMIT ? OFFSET ?`;
+          ORDER BY is_premium DESC, contacts.id ASC LIMIT ? OFFSET ?`; // selected amount file: Premium contacts first, then others (Diana 2026-12-27)
         // Duplicate battle: mode=new + valid device token excludes this
         // number's server seen; every file is deduped by normalized
         // number (0706... = 234706... = +234706...). Typed amount =
