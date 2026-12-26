@@ -159,7 +159,7 @@ assert.doesNotMatch(profile,/MY PROFILE/);
 assert.doesNotMatch(profile,/checks live every 5 seconds/);
 assert.doesNotMatch(profile,/Download contacts 📲<\/a>/);
 assert.match(profile,/id="settings"/);
-assert.match(profile,/id="zoom-range"/);
+assert.match(profile,/id="zoom-down"/);assert.match(profile,/id="zoom-up"/);
 assert.match(profile,/id="settings-gender"/);
 assert.match(profile,/action:"set-gender"/);
 assert.match(profile,/gender-prompt/);

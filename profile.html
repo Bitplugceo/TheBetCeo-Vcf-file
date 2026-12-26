@@ -11,10 +11,10 @@
 <link rel="apple-touch-icon" sizes="180x180" href="https://thebetceo-basketball.pages.dev/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://thebetceo-basketball.pages.dev/icons/app-192.png">
 <link rel="manifest" href="manifest.json">
-<script>(function(){var DEFAULT=0.8;function valid(v){v=parseFloat(v);return (isFinite(v)&&v>=0.7&&v<=1.15)?v:null;}function apply(v){document.documentElement.style.setProperty("--tbc-page-size",String(v));window.__tbcPageSize=v;}var chosen=null;try{chosen=valid(localStorage.getItem("tbc-page-size"));}catch(e){}apply(chosen===null?DEFAULT:chosen);window.__tbcSetPageSize=function(v){v=valid(v);if(v===null)return;try{localStorage.setItem("tbc-page-size",String(v));}catch(e){}apply(v);};})();</script>
+<script>(function(){var DEFAULT=0.75;var STEPS=[0.5,0.75,0.85,1,1.15,1.25,1.5];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.5||v>1.5)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-page-size",String(v));document.documentElement.dataset.pageSize=String(v);window.__tbcPageSize=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-page-size"));}catch(e){}apply(chosen===null?DEFAULT:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-page-size",String(v));}catch(e){}apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=STEPS.indexOf(DEFAULT);i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
 <style>
 *{box-sizing:border-box}
-body{zoom:var(--tbc-page-size,.8);margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#e7f8ee,#fff 460px);color:#10201c;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
+body{zoom:var(--tbc-page-size,.75);margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#e7f8ee,#fff 460px);color:#10201c;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
 header{position:sticky;top:0;z-index:3;background:linear-gradient(100deg,#043f38,#075e54 55%,#0a7a63);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top)) 6vw 12px;box-shadow:0 10px 30px rgba(4,63,56,.25)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:19px}
 .brand img{width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.35)}
@@ -42,7 +42,7 @@ h1{text-align:center;margin:6px 0 18px;font-size:30px}
 .code{margin-top:14px;background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:13px}
 .code b{font-size:22px;letter-spacing:.04em}
 label{display:block;text-align:left;font-weight:800;margin:18px 0 7px}
-input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.8));border:2px solid #d7e3de;border-radius:13px}
+input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.75));border:2px solid #d7e3de;border-radius:13px}
 .btn{display:block;width:100%;margin-top:13px;padding:16px;border:0;border-radius:14px;background:linear-gradient(135deg,#1fbf5f,#128c7e);color:#fff;font-size:17px;font-weight:900;text-decoration:none;text-align:center;cursor:pointer}
 .btn.ghost{background:#fff;color:#063f3a;border:2px solid #cdeeda}
 .note{color:#5a6b66;font-size:14px;line-height:1.55;margin-top:14px}
@@ -55,9 +55,13 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
 .celebrate .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.65)}
 .settings{text-align:left;margin-top:22px;border-top:2px solid #e2efe7;padding-top:6px}
 .settings h2{font-size:20px;margin:14px 0 4px}
-.zoom-row{display:flex;gap:8px;align-items:center;margin-top:10px}
-.zoom-row button{flex:1;padding:12px;border-radius:12px;border:2px solid #cdeeda;background:#fff;font-weight:900;font-size:15px;cursor:pointer;color:#063f3a}
-#zoom-range{flex:2;accent-color:#0a7a5c;height:36px}
+.zoom-row{display:flex;align-items:stretch;margin-top:10px;background:#fff;border:2px solid #cdeeda;border-radius:999px;overflow:hidden}
+.zoom-row button{flex:1;padding:14px 8px;border:0;background:#fff;font-weight:900;cursor:pointer;color:#063f3a}
+.zoom-row button:active{background:#e7f8ee}.zoom-row button:disabled{opacity:.3;cursor:default}
+#zoom-down{font-size:16px;border-right:1px solid #dcebe3}#zoom-up{font-size:24px;border-left:1px solid #dcebe3}
+#zoom-value{flex:1;display:grid;place-items:center;font-weight:900;font-size:17px;color:#063f3a}
+.zoom-steps{display:flex;justify-content:space-between;color:#7a8b85;font-size:11px;font-weight:700;margin-top:7px;padding:0 4px}
+.zoom-steps .on{color:#0a7a5c}
 .gender-prompt{background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:12px;font-weight:800;color:#6b5200;margin-top:12px}
 </style>
 </head>
@@ -102,12 +106,13 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
     <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">You are verified — no task again. Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
     <div class="settings" id="settings">
       <h2>⚙️ Settings</h2>
-      <label for="zoom-range">Page zoom — <span id="zoom-value">80%</span></label>
-      <div class="zoom-row">
-        <button type="button" id="zoom-small">Smaller</button>
-        <input type="range" id="zoom-range" min="70" max="110" step="5" value="80" aria-label="Page zoom">
-        <button type="button" id="zoom-normal">Normal</button>
+      <label>Page zoom</label>
+      <div class="zoom-row" role="group" aria-label="Page zoom">
+        <button type="button" id="zoom-down" aria-label="Zoom out">A−</button>
+        <span id="zoom-value" aria-live="polite">75%</span>
+        <button type="button" id="zoom-up" aria-label="Zoom in">A+</button>
       </div>
+      <div class="zoom-steps" aria-hidden="true"><span>50%</span><span>75%</span><span>85%</span><span>100%</span><span>115%</span><span>125%</span><span>150%</span></div>
       <div id="gender-settings" hidden>
       <div id="gender-prompt" class="gender-prompt">⚠️ Please add your gender below — so Male / Female downloads work perfectly.</div>
       <label for="settings-gender">Your gender</label>
@@ -310,10 +315,9 @@ input,select{width:100%;padding:15px;font-size:calc(17px / var(--tbc-page-size,.
       else{await navigator.clipboard.writeText(data.text+" "+data.url);$("share-btn").textContent="Link copied ✅ Share it";}}catch(e){}
   });
   // ---- Settings: page zoom (stored) + gender (stored in D1) ----
-  function syncZoom(){var v=window.__tbcPageSize||0.8;$("zoom-range").value=Math.round(v*100);$("zoom-value").textContent=Math.round(v*100)+"%";}
-  $("zoom-range").addEventListener("input",function(){window.__tbcSetPageSize(Number(this.value)/100);syncZoom();});
-  $("zoom-small").addEventListener("click",function(){window.__tbcSetPageSize(0.8);syncZoom();});
-  $("zoom-normal").addEventListener("click",function(){window.__tbcSetPageSize(1);syncZoom();});
+  function syncZoom(){var v=window.__tbcPageSize||0.75;$("zoom-value").textContent=Math.round(v*100)+"%";$("zoom-down").disabled=v<=0.5;$("zoom-up").disabled=v>=1.5;var steps=document.querySelectorAll(".zoom-steps span");for(var i=0;i<steps.length;i++)steps[i].className=(Math.round(v*100)+"%")===steps[i].textContent?"on":"";}
+  $("zoom-down").addEventListener("click",function(){window.__tbcStepPageSize(-1);syncZoom();});
+  $("zoom-up").addEventListener("click",function(){window.__tbcStepPageSize(1);syncZoom();});
   syncZoom();
   $("gender-save").addEventListener("click",async function(){
     var ph=normalizePhone($("profile-phone").value)||storedPhone();
