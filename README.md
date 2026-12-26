@@ -28,9 +28,9 @@ WhatsApp number is their identity):
 Ways to get Premium (no activation key anywhere): bank transfer +
 receipt upload (owner verifies directly in Admin), Paystack (automatic),
 or earn it free by task — share the link to at least 2 WhatsApp group
-chats and upload a short screen recording for owner review. Premium
+chats and upload screenshot(s) clearly showing the link in at least 2 groups for owner review (rejected if not clear). Premium
 section order: WhatsApp number, bank account, Paystack, then
-"I have paid" with the receipt upload. Proof videos are private to the owner and are
+"I have paid" with the receipt upload. Proof screenshots are private to the owner and are
 deleted after approval/rejection. Revenue in Admin → Overview counts
 collected money only.
 

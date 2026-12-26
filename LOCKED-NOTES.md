@@ -1,3 +1,11 @@
+# LOCKED — task proof screenshots only (Diana, 2026-12-26)
+Earn-by-task proof = SCREENSHOT(S) only, NO screen recording/video
+(server rejects video). Up to 4 screenshots; page warns in red they
+must clearly show the link shared in at least 2 different group chats
+or it will be rejected. Admin views each screenshot privately;
+screenshots deleted after approve/reject. Legacy pending videos stay
+viewable in Admin until decided. Supersedes screen-record wording below.
+
 # LOCKED — NO activation key, direct Admin verify, task = 2 groups (Diana, 2026-12-26)
 Activation key UI REMOVED entirely (main input/button, Admin generate,
 unused-codes stats) and generation/redemption endpoints removed — old
@@ -5,7 +13,7 @@ keys grant nothing. Diana verifies directly in Admin; Paystack automatic;
 manual transfer = receipt + Admin approval. Premium order: WhatsApp
 number → bank account → Paystack → receipt + "I have paid" (disabled
 until receipt chosen). Earn-by-task: share the LINK to at least 2
-WhatsApp group chats (not status, not "post this site"), screen-record
+WhatsApp group chats (not status, not "post this site"), screenshot
 proof, Admin reviews. Internal proof codes/device tokens are silent
 ownership proof only — never shown as a key to type. This supersedes
 the short single-use code lock below.

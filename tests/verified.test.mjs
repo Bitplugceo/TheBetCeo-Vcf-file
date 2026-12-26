@@ -24,10 +24,11 @@ const statusByUrl={};
 const stub=push.stubFetch(call=>new Response("",{status:statusByUrl[call.url]||201}));
 try{
   // Ada task approve -> verified push to Ada only, VAPID verified (160)
-  const mp4=new Uint8Array(1000);
-  mp4.set([0,0,0,24],0);mp4.set([..."ftypisom"].map(c=>c.charCodeAt(0)),4);
+  const mp4=new Uint8Array(1000); // screenshot proof (PNG)
+  mp4.set([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,13],0);
+  mp4.set([..."IHDR"].map(c=>c.charCodeAt(0)),12);
   const fd=new FormData();fd.append("phone","08031234567");fd.append("kind","group");
-  fd.append("proof",new File([mp4],"proof.mp4",{type:"video/mp4"}));
+  fd.append("proof",new File([mp4],"proof.png",{type:"image/png"}));
   let r=await task({request:new Request("https://x/api/task",
     {method:"POST",headers:{"cf-connecting-ip":"2.2.2.2"},body:fd}),env});
   assert.strictEqual(r.status,201);

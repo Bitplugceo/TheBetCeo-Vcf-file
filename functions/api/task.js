@@ -1,15 +1,16 @@
 // /api/task — earn Premium ⭐ free by task: share the link to at
-// least 2 WhatsApp group chats, upload a short screen-record proof. TheBetCeo reviews each
+// least 2 WhatsApp group chats, upload screenshot proof (Diana
+// 2026-12-26: screenshots ONLY, no screen recording; screenshots must
+// clearly show the link in at least 2 groups or it is rejected).
+// TheBetCeo reviews each
 // one in admin; approve = Premium forever + verified ✅ badge (automatic in
 // the vCard) + a proof code shown only to the uploader (claim token).
-// Proof video is private: R2 bucket binding PROOFS if bound, else chunked
+// Proof screenshots are private: R2 bucket binding PROOFS if bound, else chunked
 // D1 blobs. Never public. Deleted after TheBetCeo decides.
 // Round-2 fixes: 92 proof is 'uploading' (invisible/undecidable) until its
 // bytes are fully stored, then flips to 'pending' — admin can never decide
 // a proof that is not there yet, and a decided proof never reappears;
-// 93 real screen recordings accepted (MIME parameters/empty type, wider
-// MP4 brands, largesize/zero boxes) and EBML stubs rejected (DocType +
-// Segment required); 94 task status only for the claim holder, claim via
+// 94 task status only for the claim holder, claim via
 // x-task-claim header; 101 content-length precheck before form parsing.
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited,writeGuard} from "./security.js";
@@ -17,10 +18,8 @@ import {VERIFIED_MESSAGE} from "./verified.js";
 import {notifyOwner} from "./notify.js";
 import {issueDeviceToken,deviceCookie,hasDeviceToken,deviceTokenFromCookie} from "./device-token.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
-export const MAX_BYTES=15*1024*1024; // 15MB short screen record
-const MIN_BYTES=128; // a real screen record is never a header stub
-const TYPES={"video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","video/x-m4v":"m4v"};
-const EXT_MIME={mp4:"video/mp4",mov:"video/quicktime",webm:"video/webm",m4v:"video/x-m4v"};
+export const MAX_BYTES=15*1024*1024; // 15MB total screenshots
+const MIN_BYTES=128; // a real screenshot is never a header stub
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function sha(s){return hex(await crypto.subtle.digest("SHA-256",enc.encode(s)));}
@@ -41,6 +40,7 @@ async function ensureTaskTablesOnce(db){
   // retryable instead of silently retaining the private video.
   try{await db.prepare("ALTER TABLE task_submissions ADD COLUMN proof_deleted INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
   try{await db.prepare("ALTER TABLE task_submissions ADD COLUMN proof_delete_error TEXT").run();}catch(e){}
+  try{await db.prepare("ALTER TABLE task_submissions ADD COLUMN proof_count INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
   // One pending proof per phone, enforced by the DB itself so two
   // concurrent uploads cannot both flip to pending (the flip that loses
   // this race deletes its bytes and returns 409). 'uploading' rows are
@@ -50,92 +50,63 @@ async function ensureTaskTablesOnce(db){
   // D1 rows_read emergency: status poll every 15s by phone.
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_task_phone_id ON task_submissions(phone,id)").run();
 }
-// ---- Video sniffing (93) ----
-// MP4/MOV/M4V: ISO-BMFF ftyp box. Box size may be normal, 1 (64-bit
-// largesize follows) or 0 (box runs to EOF). Major brand OR any
-// compatible brand may vouch for the file — phones emit many brands
-// (mp4v, avc3, iso4, hevc, 3gp…) and a whitelist of a few rejected
-// real recordings.
-const BRAND_OK=/^(isom|iso[0-9]|mp4[0-9v]|avc[0-9]|hev[0-9]|hvc[0-9]|3gp[0-9a-z]|3g2[0-9a-z]|M4V |M4VP|M4VH|M4A |qt  |dash|msdh|msix|F4V |mmp4|MSNV|heic|heix|hevc|av01|vp09|mj2s|piff|iso4|mp41|mp42)/;
-function isMp4Family(bytes){
-  if(bytes.length<MIN_BYTES)return false;
-  if(String.fromCharCode(...bytes.slice(4,8))!=="ftyp")return false;
-  const size32=(bytes[0]<<24|bytes[1]<<16|bytes[2]<<8|bytes[3])>>>0;
-  let headerLen=8,boxEnd;
-  if(size32===1){ // 64-bit largesize
-    if(bytes.length<24)return false;
-    let large=0n;
-    for(let i=8;i<16;i++)large=(large<<8n)|BigInt(bytes[i]);
-    if(large<24n||large>BigInt(bytes.length)||large>65536n)return false;
-    headerLen=16;boxEnd=Number(large);
-  }else if(size32===0){ // box extends to end of file
-    boxEnd=bytes.length;
-  }else{
-    if(size32<16||size32>bytes.length)return false;
-    boxEnd=size32;
-  }
-  const brandAt=off=>off+4<=boxEnd
-    ?String.fromCharCode(...bytes.slice(off,off+4)):null;
-  const major=brandAt(headerLen);
-  if(!major||!/^[\x20-\x7e]{4}$/.test(major))return false;
-  if(BRAND_OK.test(major))return true;
-  // Compatible brands follow major(4)+minor(4); any known one vouches.
-  for(let off=headerLen+8;off+4<=boxEnd;off+=4){
-    const b=brandAt(off);
-    if(b&&BRAND_OK.test(b))return true;
-  }
-  return false;
-}
-// WebM: EBML header must actually parse — DocType element = "webm"
-// inside a sane-sized header, followed by a Segment element. Four magic
-// bytes on an 8-byte stub no longer pass.
-function readVint(bytes,off,keepMarker){
-  if(off>=bytes.length)return null;
-  const first=bytes[off];
-  if(first===0)return null;
-  let len=1;while(len<=8&&!(first&(0x80>>(len-1))))len++;
-  if(len>8||off+len>bytes.length)return null;
-  let value=keepMarker?first:(first&(0xff>>len));
-  for(let i=1;i<len;i++)value=value*256+bytes[off+i];
-  return {value,len};
-}
-function isWebm(bytes){
-  if(bytes.length<MIN_BYTES)return false;
-  if(!(bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3))return false;
-  const size=readVint(bytes,4,false);
-  if(!size||size.value<=0)return false;
-  const headerEnd=4+size.len+size.value;
-  if(headerEnd>bytes.length||headerEnd<12)return false;
-  let off=4+size.len,docType=null;
-  while(off<headerEnd){
-    const id=readVint(bytes,off,true);if(!id)return false;
-    const sz=readVint(bytes,off+id.len,false);if(!sz)return false;
-    const dataOff=off+id.len+sz.len;
-    if(dataOff+sz.value>headerEnd)return false;
-    if(id.value===0x4282) // DocType
-      docType=String.fromCharCode(...bytes.slice(dataOff,dataOff+sz.value));
-    off=dataOff+sz.value;
-  }
-  if(docType!=="webm")return false;
-  // Segment element (0x18538067) must follow the EBML header.
-  const seg=readVint(bytes,headerEnd,true);
-  return !!seg&&seg.value===0x18538067;
-}
-// Detect the real container from bytes; returns ext or null. Declared
-// MIME is only a hint: parameters ("video/mp4; codecs=avc1") are stripped
-// to the essence, and an empty/octet-stream type is accepted when the
-// magic matches — some phones send no type for a real recording.
-export function detectVideo(bytes,declaredType){
+// ---- Screenshot sniffing (Diana 2026-12-26: screenshots only) ----
+// Real image magic only: PNG, JPEG, WebP, GIF, HEIC/HEIF, AVIF.
+// A video (screen recording) is rejected even if renamed.
+export const PROOF_MIME="application/x-tbc-screenshots";
+export const MAX_SCREENSHOTS=4;
+const IMG_MIME={png:"image/png",jpg:"image/jpeg",webp:"image/webp",
+  gif:"image/gif",heic:"image/heic",avif:"image/avif"};
+export function detectScreenshot(bytes,declaredType){
+  if(!bytes||bytes.length<MIN_BYTES)return null;
   const essence=String(declaredType||"").split(";")[0].trim().toLowerCase();
-  const declaredExt=TYPES[essence]||null;
-  if(declaredExt==="webm")return isWebm(bytes)?"webm":null;
-  if(declaredExt)return isMp4Family(bytes)?declaredExt:null;
-  if(essence===""||essence==="application/octet-stream"){
-    if(isMp4Family(bytes))return "mp4";
-    if(isWebm(bytes))return "webm";
-    return null;
+  if(essence.startsWith("video/"))return null; // no screen recordings
+  const ascii=(a,b)=>String.fromCharCode(...bytes.slice(a,b));
+  if(bytes[0]===0x89&&bytes[1]===0x50&&bytes[2]===0x4e&&bytes[3]===0x47&&
+     ascii(12,16)==="IHDR")return "png";
+  if(bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff&&
+     bytes[bytes.length-2]===0xff&&bytes[bytes.length-1]===0xd9)return "jpg";
+  if(ascii(0,4)==="RIFF"&&ascii(8,12)==="WEBP")return "webp";
+  if(ascii(0,6)==="GIF87a"||ascii(0,6)==="GIF89a")return "gif";
+  if(ascii(4,8)==="ftyp"){
+    const brands=ascii(8,Math.min(bytes.length,64));
+    if(/heic|heix|hevc|mif1|mif2|msf1|heim|heis/.test(brands))return "heic";
+    if(/avif|avis/.test(brands))return "avif";
   }
-  return null; // a declared non-video type is never a screen record
+  return null;
+}
+// Bundle 1-4 screenshots into the single private proof blob the
+// existing storage (R2 / D1 chunks) and delete-after-decision already
+// handle: magic + manifest length + JSON manifest + image bytes.
+const BUNDLE_MAGIC="TBCSCR1\n";
+export function packScreenshots(items){ // [{mime,bytes}]
+  const manifest=enc.encode(JSON.stringify(
+    items.map(i=>({mime:i.mime,size:i.bytes.length}))));
+  const total=8+4+manifest.length+items.reduce((a,i)=>a+i.bytes.length,0);
+  const out=new Uint8Array(total);
+  out.set(enc.encode(BUNDLE_MAGIC),0);
+  new DataView(out.buffer).setUint32(8,manifest.length);
+  out.set(manifest,12);
+  let off=12+manifest.length;
+  for(const i of items){out.set(i.bytes,off);off+=i.bytes.length;}
+  return out;
+}
+export function unpackScreenshots(bytes){
+  try{
+    if(!bytes||bytes.length<13)return null;
+    if(new TextDecoder().decode(bytes.slice(0,8))!==BUNDLE_MAGIC)return null;
+    const mLen=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(8);
+    if(mLen<=0||mLen>4096||12+mLen>bytes.length)return null;
+    const manifest=JSON.parse(new TextDecoder().decode(bytes.slice(12,12+mLen)));
+    if(!Array.isArray(manifest)||!manifest.length||manifest.length>MAX_SCREENSHOTS)return null;
+    let off=12+mLen;const items=[];
+    for(const m of manifest){
+      const size=Number(m&&m.size),mime=String(m&&m.mime||"");
+      if(!Object.values(IMG_MIME).includes(mime)||!(size>0)||off+size>bytes.length)return null;
+      items.push({mime,bytes:bytes.slice(off,off+size)});off+=size;
+    }
+    return off===bytes.length?items:null;
+  }catch(e){return null;}
 }
 // Delete the private proof and REPORT the outcome: callers record
 // proof_deleted/proof_delete_error and surface failures in admin with a
@@ -159,7 +130,7 @@ export async function deleteProof(env,sub){
 }
 // A worker that died mid-upload leaves an 'uploading' row + partial
 // private bytes. Sweep stale ones (30 min is far beyond a 15MB upload)
-// so private video is never retained without a reviewable submission.
+// so private screenshots are never retained without a reviewable submission.
 async function sweepStaleUploads(env){
   try{
     const {results}=await env.DB.prepare(
@@ -241,37 +212,47 @@ export async function onRequest({request,env}){
     // formData buffers the whole multipart body (15MB file + overhead).
     const declared=Number(request.headers.get("content-length")||0);
     if(declared>MAX_BYTES+512*1024)
-      return json({error:"Video too big (max 15MB). Record a shorter one — 10 to 20 seconds is enough."},413);
-    let form;try{form=await request.formData();}catch{return json({error:"upload the screen record file"},400);}
+      return json({error:"Screenshots too big (max 15MB total). Upload clear screenshots only."},413);
+    let form;try{form=await request.formData();}catch{return json({error:"upload your screenshot proof"},400);}
     const phone=normalizePhone(form.get("phone"));
     if(!phone)return json({error:"Enter your WhatsApp number first."},400);
     const kind=String(form.get("kind")||"");
-    if(kind!=="group")return json({error:"Share the link to at least 2 WhatsApp group chats, then upload your screen-record proof."},400);
+    if(kind!=="group")return json({error:"Share the link to at least 2 WhatsApp group chats, then upload screenshots clearly showing it in both groups."},400);
     if(await isPremium(env.DB,phone))return json({ok:true,premium:true,message:"Premium ⭐ already active on your number — verified ✅ badge is on."});
     await sweepStaleUploads(env);
     const pending=await env.DB.prepare(
       "SELECT id,status FROM task_submissions WHERE phone=? AND status IN ('pending','uploading') ORDER BY id DESC LIMIT 1")
       .bind(phone).first();
     if(pending)return json({error:"Your proof is already waiting for review ⏳ TheBetCeo will check it — no need to upload again."},409);
-    const file=form.get("proof");
-    if(!file||typeof file==="string"||!file.size)return json({error:"Choose your screen-record proof video."},400);
-    if(file.size>MAX_BYTES)return json({error:"Video too big (max 15MB). Record a shorter one — 10 to 20 seconds is enough."},413);
-    const bytes=new Uint8Array(await file.arrayBuffer());
-    const ext=bytes.length===file.size?detectVideo(bytes,file.type):null;
-    if(!ext)return json({error:"That file is not a real video. Upload your screen recording (MP4, MOV or WebM)."},415);
-    const mime=EXT_MIME[ext];
+    const files=form.getAll("proof").filter(x=>x&&typeof x!=="string"&&x.size);
+    if(!files.length)return json({error:"Choose your screenshot proof first — screenshots clearly showing the link in at least 2 group chats."},400);
+    if(files.length>MAX_SCREENSHOTS)
+      return json({error:`Too many screenshots (max ${MAX_SCREENSHOTS}). One clear screenshot per group is enough.`},400);
+    const totalSize=files.reduce((a,x)=>a+x.size,0);
+    if(totalSize>MAX_BYTES)return json({error:"Screenshots too big (max 15MB total). Upload clear screenshots only."},413);
+    const items=[];
+    for(const file of files){
+      if(file.size>8*1024*1024)
+        return json({error:"One screenshot is too big (max 8MB each). Screenshot it again and retry."},413);
+      const fb=new Uint8Array(await file.arrayBuffer());
+      const ext=fb.length===file.size?detectScreenshot(fb,file.type):null;
+      if(!ext)return json({error:"Screenshots only — no screen recording. Upload screenshot pictures clearly showing the link shared in at least 2 group chats, or it will be rejected."},415);
+      items.push({mime:IMG_MIME[ext],bytes:fb});
+    }
+    const bytes=packScreenshots(items);
+    const mime=PROOF_MIME;
     const claim=hex(crypto.getRandomValues(new Uint8Array(24)));
     const claimHash=await sha(claim);
     const storage=env.PROOFS?"r2":"d1";
-    const key=storage==="r2"?`task-proof/${claimHash.slice(0,32)}.${ext}`:null;
+    const key=storage==="r2"?`task-proof/${claimHash.slice(0,32)}.bin`:null;
     // Issue 92: the row is born 'uploading' — admin queues, pending
     // counts and decisions all key on 'pending', so nobody can see or
     // decide this proof until its bytes are fully stored and it flips.
     let id=null;
     try{
       const ins=await env.DB.prepare(
-        "INSERT INTO task_submissions (phone,kind,status,mime,size,storage,r2_key,claim_hash) VALUES (?,?,'uploading',?,?,?,?,?)")
-        .bind(phone,kind,mime,file.size,storage,key,claimHash).run();
+        "INSERT INTO task_submissions (phone,kind,status,mime,size,storage,r2_key,claim_hash,proof_count) VALUES (?,?,'uploading',?,?,?,?,?,?)")
+        .bind(phone,kind,mime,bytes.length,storage,key,claimHash,items.length).run();
       id=ins.meta?.last_row_id;
     }catch(e){
       if(/UNIQUE|constraint/i.test(String(e?.message||e)))
@@ -313,14 +294,14 @@ export async function onRequest({request,env}){
     }
     if(!(flip.meta&&flip.meta.changes>0)){
       // Row was swept/decided underneath us: remove the bytes we just
-      // stored rather than orphaning a private video.
+      // stored rather than orphaning private screenshots.
       await cleanup();
       return json({error:"Upload failed, try again."},500);
     }
     // Best-effort: the claim token must reach the uploader even if the
     // owner notification fails.
     try{await notifyOwner(env,{key:`task-new:${id}`,
-      body:"New earn-by-task proof 🎬\nWatch it in Admin and approve or reject.",url:"/owner"});}catch(e){}
+      body:"New earn-by-task proof 📸\nView the screenshots in Admin and approve or reject.",url:"/owner"});}catch(e){}
     // No device token here: a pending claim for a typed number must
     // never mint a credential that can read that number's private
     // picture. Approval exchange (GET, approved claim) issues it.

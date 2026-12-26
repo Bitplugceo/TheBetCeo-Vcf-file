@@ -127,7 +127,7 @@ button:disabled{opacity:.55;cursor:wait}
   </div>
   <div class="card" id="task-card">
     <h2>🎁 Earn-by-task proofs <span id="task-count" style="background:#e02424;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px" hidden>0</span></h2>
-    <p class="sub">Shared the link to at least 2 WhatsApp group chats and uploaded a screen record. Watch the proof, then <b>Verify account ✅</b> = Premium ⭐ forever + Verified ✅ badge starts immediately. Video is private and deleted after you decide.</p>
+    <p class="sub">Shared the link to at least 2 WhatsApp group chats and uploaded screenshot proof. View the screenshots — they must clearly show the link in at least 2 different groups, or Reject. <b>Verify account ✅</b> = Premium ⭐ forever + Verified ✅ badge starts immediately. Screenshots are private and deleted after you decide.</p>
     <div id="task-list"><p class="sub">Loading…</p></div>
   </div>
 
@@ -282,12 +282,12 @@ function normalizePhone(raw){
 }
 let listGen=0,analyticsGen=0,memberGen=0,contactGen=0,lastPendingTotal=null;
 const objectUrls=new Map(); // sponsored image id|version -> blob URL (revoked on lock)
-const taskVideoUrls=new Map(); // task id -> blob URL, one per proof (round2-54)
+const taskVideoUrls=new Map(); // task id -> [blob URLs] screenshots (legacy video: one)
 let sponsoredObserver=null;
 function revokeObjectUrls(){
   for(const u of objectUrls.values()){try{URL.revokeObjectURL(u);}catch(e){}}
   objectUrls.clear();
-  for(const u of taskVideoUrls.values()){try{URL.revokeObjectURL(u);}catch(e){}}
+  for(const us of taskVideoUrls.values())for(const u of [].concat(us)){try{URL.revokeObjectURL(u);}catch(e){}}
   taskVideoUrls.clear();
   if(sponsoredObserver){try{sponsoredObserver.disconnect();}catch(e){}sponsoredObserver=null;}
 }
@@ -558,10 +558,10 @@ async function loadList(){
   $("task-count").hidden=!tasks.length; $("task-count").textContent=tasks.length;
   $("task-list").innerHTML=tasks.length?tasks.map(t=>
     `<div class="row" style="align-items:flex-start"><div><b>${esc(t.name)||"Task proof"}</b>
-     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · shared link: ${t.kind==="group"?"at least 2 group chats":"WhatsApp status (old task)"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
-     <video controls playsinline preload="none" style="width:100%;max-width:320px;border-radius:12px;margin-top:8px;background:#000" data-task-video="${Number(t.id)||0}"></video></div>
+     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · shared link: ${t.kind==="group"?"at least 2 group chats":"WhatsApp status (old task)"} · ${String(t.mime||"").startsWith("video/")?"old screen-record proof":(Number(t.proof_count)||1)+" screenshot(s)"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
+     <div data-task-proof-box="${Number(t.id)||0}" data-proof-count="${Number(t.proof_count)||0}" data-proof-mime="${esc(t.mime||"")}"></div></div>
      <span style="display:flex;flex-direction:column;gap:6px">
-     <button class="small ghost" data-task-watch="${Number(t.id)||0}">▶ Watch proof</button>
+     <button class="small ghost" data-task-watch="${Number(t.id)||0}">👁 View proof</button>
      ${payTick("task-"+t.id,currentPremiumPrice,true)}
      <button class="small" data-task-verify="${Number(t.id)||0}">Verify account ✅</button>
      <button class="small ghost" data-task-reject="${Number(t.id)||0}">Reject</button></span></div>`).join("")
@@ -569,20 +569,40 @@ async function loadList(){
   // One blob URL per proof (round2-54): watching a second proof never
   // blanks the first; URLs for tasks that left the queue are revoked.
   const liveTaskIds=new Set(tasks.map(t=>String(t.id)));
-  for(const [id,u] of [...taskVideoUrls])
-    if(!liveTaskIds.has(id)){try{URL.revokeObjectURL(u);}catch(e){}taskVideoUrls.delete(id);}
+  for(const [id,us] of [...taskVideoUrls])
+    if(!liveTaskIds.has(id)){for(const u of [].concat(us)){try{URL.revokeObjectURL(u);}catch(e){}}taskVideoUrls.delete(id);}
   document.querySelectorAll("[data-task-watch]").forEach(b=>b.onclick=guard(b,async()=>{
     const id=b.dataset.taskWatch;
-    const v=document.querySelector('[data-task-video="'+CSS.escape(id)+'"]');
-    if(taskVideoUrls.has(id)){if(v){v.src=taskVideoUrls.get(id);v.play().catch(()=>{});}return;}
+    const box=document.querySelector('[data-task-proof-box="'+CSS.escape(id)+'"]');
+    if(taskVideoUrls.has(id)){if(box)box.hidden=!box.hidden;return;}
     b.textContent="Loading…";
-    try{const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
-      body:JSON.stringify({action:"task-proof",id:+id})});
-      if(!r.ok)throw new Error("proof unavailable");
-      const u=URL.createObjectURL(await r.blob());
-      taskVideoUrls.set(id,u);
-      if(v&&v.isConnected!==false){v.src=u;v.play().catch(()=>{});}
-    }finally{b.textContent="▶ Watch proof";}
+    try{
+      const urls=[];
+      if(box&&String(box.dataset.proofMime||"").startsWith("video/")){
+        const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
+          body:JSON.stringify({action:"task-proof",id:+id})});
+        if(!r.ok)throw new Error("proof unavailable");
+        const u=URL.createObjectURL(await r.blob());urls.push(u);
+        if(box){box.innerHTML="";const v=document.createElement("video");
+          v.controls=true;v.playsInline=true;v.preload="none";v.src=u;
+          v.style.cssText="width:100%;max-width:320px;border-radius:12px;margin-top:8px;background:#000";
+          box.appendChild(v);}
+      }else{
+        const count=Math.max(1,Number(box&&box.dataset.proofCount)||1);
+        for(let i=0;i<count;i++){
+          const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
+            body:JSON.stringify({action:"task-proof",id:+id,index:i})});
+          if(!r.ok)throw new Error("proof unavailable");
+          const u=URL.createObjectURL(await r.blob());urls.push(u);
+          if(box){const img=document.createElement("img");
+            img.alt="Task screenshot "+(i+1)+" of "+count;img.src=u;
+            img.style.cssText="width:100%;max-width:320px;border-radius:12px;margin-top:8px;display:block";
+            box.appendChild(img);}
+        }
+      }
+      taskVideoUrls.set(id,urls);
+      if(box)box.hidden=false;
+    }finally{b.textContent="👁 View proof";}
   }));
   document.querySelectorAll("[data-task-verify]").forEach(b=>b.onclick=guard(b,async()=>{
     const pay=payBody("task-"+b.dataset.taskVerify);
@@ -1000,7 +1020,7 @@ async function loadAnalytics(){
 const SWITCHES=[
  ["registrationOpen","Registration open","New people can save their contact"],
  ["premiumSalesOpen","Premium sales open","Pay / request Premium ⭐"],
- ["taskOpen","Earn-by-task open","Upload screen-record proofs"],
+ ["taskOpen","Earn-by-task open","Upload screenshot proofs"],
  ["sponsoredOpen","Sponsored ads open","Verified members can apply for the top"],
  ["maintenance","Maintenance mode","Pauses registration, Premium, task and ads"],
 ];

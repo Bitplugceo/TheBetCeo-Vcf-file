@@ -585,13 +585,14 @@ footer{padding:26px 5vw 38px}
           <li>Share the link to at least <b>2 WhatsApp group chats</b>:<br>
             <span id="earn-caption" style="display:block;background:#fff;border-radius:12px;padding:10px;margin:6px 0">Get more WhatsApp status views 🔥 Save contacts free here 👉 https://thebetceo-vcf-file.pages.dev — download, save everybody, watch your views grow 📈</span>
             <button type="button" class="btn ghost" id="earn-copy" style="width:100%">Copy the link text</button></li>
-          <li>Make a <b>short screen recording</b> (10–20 seconds) showing the link shared in at least <b>2 group chats</b>.</li>
-          <li>Upload the video below with your WhatsApp number. <b>TheBetCeo reviews every proof.</b></li>
+          <li>Take <b>screenshots</b> showing the link shared in at least <b>2 group chats</b> (one screenshot per group is best).</li>
+          <li>Upload the screenshot(s) below with your WhatsApp number. <b>TheBetCeo reviews every proof.</b><br>
+          <span style="color:#c81e1e;font-weight:800">⚠️ Do it well: your screenshots must clearly show the link shared in at least 2 different group chats. If it is not clear, or only 1 group shows, it will be rejected ❌</span></li>
           <li>Approved = <b>Premium ⭐ forever + Verified ✅ badge</b>. Your badge appears by itself after your name in every downloaded file — nothing else to do. Come back and tap <b>Check my task / profile</b> to see it big.</li>
         </ol>
-        <label for="earn-file">Screen-record proof (video, max 15MB)</label>
-        <input id="earn-file" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v">
-        <p class="helper">Your video is private — only TheBetCeo sees it, and it is deleted after review.</p>
+        <label for="earn-file">Screenshot proof (pictures only, up to 4 screenshots)</label>
+        <input id="earn-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/avif" multiple>
+        <p class="helper">Screenshots only — no screen recording. Your screenshots are private — only TheBetCeo sees them, and they are deleted after review.</p>
         <div class="actions" style="display:grid;gap:10px">
           <button type="button" class="btn big" id="earn-upload">Upload proof — earn Premium 🎁</button>
           <button type="button" class="btn ghost" id="earn-check">Check my task / profile 👤</button>
@@ -824,7 +825,7 @@ footer{padding:26px 5vw 38px}
     <nav class="legal" aria-label="Legal and contact">
       <a href="https://whatsapp.com/channel/0029VbEiqzl0bIdfB6yzwA1E" target="_blank" rel="noopener">WhatsApp Channel</a><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="https://wa.me/2347069260719">Contact</a>
     </nav>
-    <details class="legal-box" id="privacy"><summary>Privacy</summary><p>When you save your contact, your name, WhatsApp number, state and gender go into the contact file other people download and save — Premium members can download a specific state and a Male/Female batch, so your gender decides which gender batch your number appears in. Only save a number you are happy to share. If you send a review, your rating, message, name and number go to TheBetCeo. Task proof videos are private to TheBetCeo and deleted after review. A Sponsored ad picture you upload is shown publicly at the top of this page while your ad is live. If you turn on notifications, your phone's push subscription is stored so drop, Sponsored and slot alerts can reach you. This page keeps your download choices on your own phone so “New contacts” can skip people you already downloaded.</p></details>
+    <details class="legal-box" id="privacy"><summary>Privacy</summary><p>When you save your contact, your name, WhatsApp number, state and gender go into the contact file other people download and save — Premium members can download a specific state and a Male/Female batch, so your gender decides which gender batch your number appears in. Only save a number you are happy to share. If you send a review, your rating, message, name and number go to TheBetCeo. Task proof screenshots are private to TheBetCeo and deleted after review. A Sponsored ad picture you upload is shown publicly at the top of this page while your ad is live. If you turn on notifications, your phone's push subscription is stored so drop, Sponsored and slot alerts can reach you. This page keeps your download choices on your own phone so “New contacts” can skip people you already downloaded.</p></details>
     <details class="legal-box" id="terms"><summary>Terms</summary><p>Use the contacts respectfully for WhatsApp status views and genuine business networking. Do not use them for scams, harassment or bulk spam. To remove your number from future files, message the owner.</p></details>
     <div class="actions" aria-label="Text size"><span class="privacy">Text size:</span> <button type="button" class="link" id="size-down" aria-label="Smaller text" style="font-size:calc(15px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800">A−</button><span class="privacy" id="size-value">100%</span><button type="button" class="link" id="size-up" aria-label="Bigger text" style="font-size:calc(20px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800">A+</button></div>
     <div class="actions"><button type="button" class="link" id="reset-btn">Reset my downloads</button></div>
@@ -2428,7 +2429,7 @@ footer{padding:26px 5vw 38px}
     if(verified&&j.proofCode&&pr.phone){try{localStorage.setItem("tbc-proof-code-"+pr.phone,j.proofCode);}catch(e){}}
     if(j.deviceToken&&pr.phone){try{localStorage.setItem("tbc-device-token-"+pr.phone,j.deviceToken);}catch(e){}}
     var task=j.status==="pending"?"⏳ Task proof waiting — TheBetCeo is reviewing it":"";
-    if(j.status==="rejected")task="❌ Task not approved — share the link to at least 2 group chats again and upload a clearer screen record";
+    if(j.status==="rejected")task="❌ Task not approved — share the link to at least 2 group chats again and upload clear screenshots showing it in both groups";
     var blueBadge='<svg class="blue-badge" viewBox="0 0 24 24" role="img" aria-label="Verified account" style="width:.72em;height:.72em;vertical-align:-.08em;margin-left:.18em;border-radius:50%"><circle cx="12" cy="12" r="10" fill="#1d9bf0"/><path fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M7.5 12.4l3 3 6-6.4"/></svg> ';
     card.innerHTML=
       '<div style="font-size:calc(20px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900;margin-top:6px">'+escHtml(pr.name||"Your account")+(pr.verified?blueBadge:"")+'</div>'+
@@ -2458,7 +2459,7 @@ footer{padding:26px 5vw 38px}
       if(ph===ownPhone())lastPremium=!!j.premium; // typed other number never stops own polling (Issue 16)
       if(st)st.textContent=j.premium?"":
         j.status==="pending"?"⏳ Proof received — TheBetCeo is reviewing it.":
-        j.status==="rejected"?"❌ Not approved yet — share the link to at least 2 group chats again, record clearly, upload again.":
+        j.status==="rejected"?"❌ Not approved yet — share the link to at least 2 group chats again and upload clear screenshots showing it in both groups.":
         "No task proof yet — do the easy task above 🎁";
     }catch(e){
       if(st)st.textContent="Could not check — check your connection and tap Check again. Your proof is safe, do not re-upload.";
@@ -2473,12 +2474,16 @@ footer{padding:26px 5vw 38px}
     var t=setTimeout(function(){btn.textContent=label;},5000); if(t&&t.unref)t.unref();
   });
   if($("earn-upload"))$("earn-upload").addEventListener("click",async function(){
-    var ph=phone(),st=$("earn-status"),f=$("earn-file").files[0];
+    var ph=phone(),st=$("earn-status"),files=Array.prototype.slice.call($("earn-file").files||[]);
     if(window.__tbcMaintenance||(window.__tbcSiteSettings&&window.__tbcSiteSettings.taskOpen===false)){st.textContent="Earn-by-task is paused for a short time. Try again soon.";return;}
     if(!ph){st.textContent="Enter your WhatsApp number above first.";$("premium-phone").focus();return;}
-    if(!f){st.textContent="Choose your screen-record proof video first.";return;}
-    if(f.size>15*1024*1024){st.textContent="Video too big (max 15MB). Record a shorter one — 10 to 20 seconds is enough.";return;}
-    var fd=new FormData();fd.append("phone",ph);fd.append("kind","group");fd.append("proof",f);
+    if(!files.length){st.textContent="Choose your screenshot proof first — screenshots clearly showing the link in at least 2 group chats.";return;}
+    if(files.length>4){st.textContent="Too many screenshots (max 4). One clear screenshot per group is enough.";return;}
+    var total=files.reduce(function(a,x){return a+x.size;},0);
+    if(total>15*1024*1024){st.textContent="Screenshots too big (max 15MB total). Upload clear screenshots only.";return;}
+    if(files.some(function(x){return x.type&&x.type.indexOf("video/")===0;})){st.textContent="Screenshots only — no screen recording. Upload screenshot pictures clearly showing the link in at least 2 group chats, or it will be rejected.";return;}
+    var fd=new FormData();fd.append("phone",ph);fd.append("kind","group");
+    files.forEach(function(f){fd.append("proof",f);});
     $("earn-upload").disabled=true;st.textContent="Uploading proof… ⏳";
     try{
       var r=await (globalThis.__tbcFetch||fetch)("/api/task",{method:"POST",body:fd});

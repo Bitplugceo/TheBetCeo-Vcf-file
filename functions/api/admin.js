@@ -5,7 +5,7 @@
 // After login returns a 12h session token; send it as header x-admin-token.
 import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
 import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan} from "./security.js";
-import {ensureTaskTables,deleteProof} from "./task.js";
+import {ensureTaskTables,deleteProof,PROOF_MIME,unpackScreenshots} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired,invalidateSponsoredSettings} from "./sponsored.js";
 import {getSettings,saveSettings} from "./settings.js";
@@ -555,7 +555,7 @@ export async function onRequest({request,env}){
          LEFT JOIN contacts c ON c.phone=r.phone WHERE r.status='pending'
          ORDER BY r.created_at ASC LIMIT ?`).bind(CAP).all()).results;
       const taskQueue=(await env.DB.prepare(
-        `SELECT t.id,t.phone,t.kind,t.mime,t.size,t.created_at,c.name,c.city,c.gender,
+        `SELECT t.id,t.phone,t.kind,t.mime,t.size,t.proof_count,t.created_at,c.name,c.city,c.gender,
            CASE WHEN t.storage='r2' AND t.r2_key IS NOT NULL THEN 1
                 WHEN EXISTS(SELECT 1 FROM task_chunks ch WHERE ch.sub_id=t.id) THEN 1
                 ELSE 0 END AS proof_stored
@@ -580,7 +580,7 @@ export async function onRequest({request,env}){
          FROM reviews r LEFT JOIN contacts c ON c.phone=r.phone
          ORDER BY (r.status='new') DESC, r.id DESC LIMIT ?`).bind(CAP).all()).results;
       const security=await securityOverview(env.DB);
-      // Decided proofs whose private video could not be deleted yet
+      // Decided proofs whose private screenshots could not be deleted yet
       // (Issue 90): visible here with a retry action, never silent.
       const proofDeleteFailed=(await env.DB.prepare(
         "SELECT id,phone,status,proof_delete_error,decided_at FROM task_submissions WHERE status NOT IN ('pending','uploading') AND COALESCE(proof_deleted,0)=0 AND proof_delete_error IS NOT NULL ORDER BY id DESC LIMIT 50").all()).results;
@@ -661,7 +661,7 @@ export async function onRequest({request,env}){
         "content-disposition":ext?`inline; filename="receipt.${ext}"`:'attachment; filename="receipt.bin"',
         "content-security-policy":"sandbox"}});
     }
-    if(body.action==="task-proof"){ // Diana watches the private screen record
+    if(body.action==="task-proof"){ // Diana views the private screenshots (legacy: old video)
       const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE id=?").bind(+body.id||0).first();
       if(!sub)return json({error:"not found"},404);
       if(sub.status!=="pending")return json({error:sub.status==="uploading"?"proof still uploading":"proof already decided"},409);
@@ -673,8 +673,24 @@ export async function onRequest({request,env}){
       if(!bytes)return json({error:"proof file gone (already decided)"},410);
       // Whitelisted type only + nosniff (Issue 103): crafted bytes can
       // never be sniffed/rendered as markup on this origin.
-      const SAFE={"video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","video/x-m4v":"m4v"};
       const mime=String(sub.mime||"").toLowerCase();
+      if(mime===PROOF_MIME){
+        const items=unpackScreenshots(bytes);
+        if(!items)return json({error:"screenshot proof unreadable"},410);
+        const idx=Number(body.index);
+        if(!Number.isInteger(idx)||idx<0||idx>=items.length)
+          return json({error:"choose a screenshot",proofCount:items.length},400);
+        const it=items[idx];
+        const ext=it.mime==="image/jpeg"?"jpg":it.mime.slice(6);
+        return new Response(it.bytes,{headers:{
+          "content-type":it.mime,"cache-control":"no-store",
+          "x-content-type-options":"nosniff",
+          "content-disposition":`inline; filename="task-screenshot-${idx+1}.${ext}"`,
+          "content-security-policy":"sandbox"}});
+      }
+      // Legacy pending screen-record proof from before screenshots-only:
+      // still viewable so Diana can decide it; deleted after decision.
+      const SAFE={"video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","video/x-m4v":"m4v"};
       const ext=SAFE[mime];
       return new Response(bytes,{headers:{
         "content-type":ext?mime:"application/octet-stream",
@@ -724,7 +740,7 @@ export async function onRequest({request,env}){
       }
       // Issue 92: never decide a proof whose bytes are not stored yet.
       if(!(await proofStored(env,peek)))
-        return json({error:"Proof video is still uploading — wait a moment, watch it, then decide.",
+        return json({error:"Proof screenshots are still uploading — wait a moment, view them, then decide.",
           proofReady:false},409);
       // Already Premium + reject = stale entry: close as approved,
       // no rejection notice to a paying member (Issue 94).
@@ -742,11 +758,11 @@ export async function onRequest({request,env}){
            phone:sub.phone,amountNgn:pay.amountNgn});
         await ensureProofCode(env.DB,sub.phone);
       }
-      // Private video deleted once TheBetCeo has decided; failure is
+      // Private screenshots deleted once TheBetCeo has decided; failure is
       // recorded + returned, with admin retry (Issue 90).
       const del=await deleteProof(env,sub);
       if(!approve)await notifyUserEvent(env,sub.phone,
-        "Task not approved yet ❌\nPost again, record clearly (10–20 seconds), and upload again.","/#premium");
+        "Task not approved yet ❌\nShare the link to at least 2 group chats again and upload clear screenshots showing it in both groups.","/#premium");
       const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
       return json({ok:true,phone:sub.phone,premium:approve||alreadyPremium,alreadyPremium,
         revenueRecorded:rev.recorded,
@@ -886,7 +902,7 @@ export async function onRequest({request,env}){
         res.forEach((r,i)=>{const label=labels[i];
           if(label in cleanup)cleanup[label]+=(r.meta&&r.meta.changes)||0;});
       }
-      // Private proof videos: delete bytes, then the rows. A failed
+      // Private proof screenshots: delete bytes, then the rows. A failed
       // delete keeps its row as status='removed' with the error
       // recorded (visible/retryable), never a silent R2 orphan and
       // never an approvable leftover.

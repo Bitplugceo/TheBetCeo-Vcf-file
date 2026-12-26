@@ -12,39 +12,60 @@ let r=await contacts({request:req({name:"Bob",phone:"08039876543",city:"Oyo",gen
 assert.strictEqual(r.status,201);
 r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
 assert.strictEqual(r.status,201);
-// Patterned proof bytes so content (not just length) can be verified.
+// Patterned screenshot bytes so content (not just length) can be verified.
+const png=(size=600000,seed=7)=>{const b=new Uint8Array(size);
+  b.set([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,13],0);
+  b.set([..."IHDR"].map(c=>c.charCodeAt(0)),12);
+  for(let i=16;i<size;i++)b[i]=(i*31+seed)%251;return b;};
 const mp4=(size=600000,seed=7)=>{const b=new Uint8Array(size);
   b.set([0,0,0,24],0);b.set([..."ftypisom"].map(c=>c.charCodeAt(0)),4);
   for(let i=12;i<size;i++)b[i]=(i*31+seed)%251;return b;};
 let ipN=2;async function upload(file,kind="group",phone="08031234567"){
- const fd=new FormData();fd.append("phone",phone);fd.append("kind",kind);fd.append("proof",file);
+ const fd=new FormData();fd.append("phone",phone);fd.append("kind",kind);
+ for(const x of [].concat(file))fd.append("proof",x);
  return task({request:new Request("https://x/api/task",{method:"POST",
    headers:{"cf-connecting-ip":"2.2.2."+(ipN++)},body:fd}),env});}
-// fake video rejected (magic bytes), wrong type rejected, bad kind rejected
-r=await upload(new File([new Uint8Array(100)],"x.mp4",{type:"video/mp4"}));assert.strictEqual(r.status,415);
-r=await upload(new File([mp4()],"x.txt",{type:"text/plain"}));assert.strictEqual(r.status,415);
-r=await upload(new File([mp4()],"proof.mp4",{type:"video/mp4"}),"bad-kind");assert.strictEqual(r.status,400);
-r=await upload(new File([mp4()],"proof.mp4",{type:"video/mp4"}),"status");
+// screenshots only: video/screen-record rejected, fake image rejected,
+// wrong type rejected, bad kind rejected, too many screenshots rejected
+r=await upload(new File([mp4()],"proof.mp4",{type:"video/mp4"}));
+assert.strictEqual(r.status,415,"screen recording rejected");
+assert.match((await r.json()).error,/Screenshots only — no screen recording/);
+r=await upload(new File([new Uint8Array(1000)],"x.png",{type:"image/png"}));assert.strictEqual(r.status,415);
+r=await upload(new File([png()],"x.txt",{type:"text/plain"}));
+assert.strictEqual(r.status,201,"real PNG magic accepted despite declared type");
+{ // clean that pending proof via reject below would need admin; instead
+  // it belongs to Ada — remove rows directly to keep the flow below exact
+  env.DB._db.prepare("DELETE FROM task_chunks").run();
+  env.DB._db.prepare("DELETE FROM task_submissions").run(); }
+r=await upload([1,2,3,4,5].map(i=>new File([png(1000,i)],"s"+i+".png",{type:"image/png"})));
+assert.strictEqual(r.status,400,"more than 4 screenshots rejected");
+r=await upload(new File([png()],"proof.png",{type:"image/png"}),"bad-kind");assert.strictEqual(r.status,400);
+r=await upload(new File([png()],"proof.png",{type:"image/png"}),"status");
 assert.strictEqual(r.status,400,"status task removed: share link to at least 2 group chats only");
 assert.match((await r.json()).error,/at least 2 WhatsApp group chats/);
 // oversize rejected before storage, no submission row left (158)
-r=await upload(new File([mp4(MAX_BYTES+1)],"big.mp4",{type:"video/mp4"}));
+r=await upload(new File([png(MAX_BYTES+1)],"big.png",{type:"image/png"}));
 assert.strictEqual(r.status,413,"oversize proof rejected");
 assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM task_submissions").get().n,0,
   "oversize upload stored nothing");
-// real upload -> pending + strong claim; duplicate pending blocked
-const proofBytes=mp4();
-r=await upload(new File([proofBytes],"proof.mp4",{type:"video/mp4"}));
+// real upload: TWO screenshots (one per group) -> pending + strong claim;
+// duplicate pending blocked
+const proofBytes=png(600000,7),proofBytes2=png(300000,9);
+r=await upload([new File([proofBytes],"group1.png",{type:"image/png"}),
+                new File([proofBytes2],"group2.png",{type:"image/png"})]);
 assert.strictEqual(r.status,201);let j=await r.json();
 assert.strictEqual(j.status,"pending");const claim=j.claim;
 assert.match(claim,/^[0-9a-f]{48}$/,"claim token is 24 random bytes hex");
-r=await upload(new File([mp4()],"proof.mp4",{type:"video/mp4"}));assert.strictEqual(r.status,409);
+r=await upload(new File([png()],"proof.png",{type:"image/png"}));assert.strictEqual(r.status,409);
 // chunks: exactly ceil(size/500000), sizes exact, content reconstructs
 {
   const chunks=env.DB._db.prepare(
     "SELECT idx,length(data) len FROM task_chunks ORDER BY idx").all();
-  assert.deepStrictEqual(chunks.map(c=>[c.idx,c.len]),[[0,500000],[1,100000]],
-    "proof chunked exactly");
+  const total=chunks.reduce((a,c)=>a+c.len,0);
+  assert.ok(total>900000&&total<900200,"bundle holds both screenshots + manifest");
+  assert.deepStrictEqual(chunks.map(c=>c.idx),chunks.map((_,i)=>i),"chunk idx exact");
+  assert.strictEqual(env.DB._db.prepare(
+    "SELECT proof_count FROM task_submissions").get().proof_count,2,"proof_count=2");
 }
 // profile before decision: free, no badge, pending — claim holder only
 r=await task({request:new Request("https://x/api/task?phone=08031234567&claim="+claim),env});
@@ -67,18 +88,27 @@ r=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"diana"}),e
 const token=(await r.json()).token;assert.ok(token);
 r=await admin({request:req({action:"list"},{"x-admin-token":token}),env});
 j=await r.json();assert.strictEqual(j.taskQueue.length,1);assert.strictEqual(j.taskQueue[0].kind,"group");
+assert.strictEqual(j.taskQueue[0].proof_count,2,"admin queue shows 2 screenshots");
 const id=j.taskQueue[0].id;
 r=await admin({request:req({action:"task-proof",id}),env});assert.strictEqual(r.status,401); // private
 r=await admin({request:req({action:"task-proof",id},{"x-admin-token":token}),env});
+assert.strictEqual(r.status,400,"bundle needs a screenshot index");
+r=await admin({request:req({action:"task-proof",id,index:0},{"x-admin-token":token}),env});
 assert.strictEqual(r.status,200);
+assert.strictEqual(r.headers.get("content-type"),"image/png");
 assert.deepStrictEqual([...new Uint8Array(await r.arrayBuffer())],[...proofBytes],
-  "admin watches the exact uploaded proof bytes");
+  "admin views exact screenshot 1 bytes");
+r=await admin({request:req({action:"task-proof",id,index:1},{"x-admin-token":token}),env});
+assert.deepStrictEqual([...new Uint8Array(await r.arrayBuffer())],[...proofBytes2],
+  "admin views exact screenshot 2 bytes");
+r=await admin({request:req({action:"task-proof",id,index:2},{"x-admin-token":token}),env});
+assert.strictEqual(r.status,400,"no third screenshot");
 r=await admin({request:req({action:"task-approve",id},{"x-admin-token":token}),env});
 j=await r.json();assert.strictEqual(j.premium,true);assert.strictEqual(j.pendingCount,0);
 // proof deleted after decision: chunks zero, proof endpoint gone
 assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM task_chunks").get().n,0);
-r=await admin({request:req({action:"task-proof",id},{"x-admin-token":token}),env});
-assert.ok([404,409,410].includes(r.status),"decided proof no longer served");
+r=await admin({request:req({action:"task-proof",id,index:0},{"x-admin-token":token}),env});
+assert.ok([404,409,410].includes(r.status),"decided screenshots no longer served");
 // profile after: premium, verified badge, proof code only with claim
 r=await task({request:new Request("https://x/api/task?phone=08031234567&claim="+claim),env});
 j=await r.json();assert.strictEqual(j.status,"approved");assert.strictEqual(j.profile.premium,true);
@@ -98,7 +128,7 @@ assert.match(j.contacts[0].name,/✅/);
 assert.doesNotMatch(j.contacts[1].name,/✅/);
 // reject path: chunks deleted, status visible to claim holder only,
 // no premium, can re-upload
-r=await upload(new File([mp4(700000,3)],"p.mp4",{type:"video/mp4"}),"group","08039876543");
+r=await upload(new File([png(700000,3)],"p.png",{type:"image/png"}),"group","08039876543");
 assert.strictEqual(r.status,201);
 const bobClaim=(await r.json()).claim;
 assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM task_chunks").get().n,2);
@@ -107,7 +137,7 @@ const id2=(await r.json()).taskQueue[0].id;
 r=await admin({request:req({action:"task-reject",id:id2},{"x-admin-token":token}),env});
 assert.strictEqual((await r.json()).premium,false);
 assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM task_chunks").get().n,0,
-  "rejected proof chunks deleted (private video not retained)");
+  "rejected proof chunks deleted (private screenshots not retained)");
 assert.strictEqual(env.DB._db.prepare(
   "SELECT status FROM task_submissions WHERE id=?").get(id2).status,"rejected");
 r=await task({request:new Request("https://x/api/task?phone=08039876543&claim="+bobClaim),env});
@@ -117,14 +147,14 @@ j=await r.json();assert.strictEqual(j.status,"none","stranger cannot see rejecti
 assert.strictEqual(env.DB._db.prepare(
   "SELECT COUNT(*) n FROM premium WHERE phone='+2348039876543'").get().n,0);
 // can re-upload after rejection
-r=await upload(new File([mp4()],"p.mp4",{type:"video/mp4"}),"group","08039876543");
+r=await upload(new File([png()],"p.png",{type:"image/png"}),"group","08039876543");
 assert.strictEqual(r.status,201);
 // Unregistered number: profile says not registered, no premium granted
 // by uploading alone.
 {
   const env2={DB:mockDB()};
   const fd=new FormData();fd.append("phone","08037770001");fd.append("kind","group");
-  fd.append("proof",new File([mp4(1000)],"p.mp4",{type:"video/mp4"}));
+  fd.append("proof",new File([png(1000)],"p.png",{type:"image/png"}));
   let rr=await task({request:new Request("https://x/api/task",
     {method:"POST",headers:{"cf-connecting-ip":"3.3.3.3"},body:fd}),env:env2});
   const claim2=(await rr.json()).claim;
