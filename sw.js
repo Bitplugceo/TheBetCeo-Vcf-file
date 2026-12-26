@@ -9,7 +9,7 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('periodicsync', (e) => {
   if (e.tag === 'new-contacts') {
     e.waitUntil(self.registration.showNotification('TheBetCeo 📲', {
-      body: 'Check for new contacts — download New contacts to get everything you missed.',
+      body: 'New contacts are ready\nDownload is now available for everyone',
       icon: 'https://thebetceo-basketball.pages.dev/icons/app-192.png',
       tag: 'new-contacts'
     }));
@@ -19,7 +19,7 @@ self.addEventListener('push', (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch (_) {}
   e.waitUntil(self.registration.showNotification(data.title || 'TheBetCeo 📲', {
-    body: data.body || 'New contacts are waiting. Download New contacts to get everything you missed.',
+    body: data.body || 'New contacts are ready\nDownload is now available for everyone',
     icon: 'https://thebetceo-basketball.pages.dev/icons/app-192.png',
     badge: 'https://thebetceo-basketball.pages.dev/icons/app-192.png',
     tag: 'new-contacts-' + Date.now(), renotify: true, silent: false,

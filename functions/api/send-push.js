@@ -52,7 +52,7 @@ export async function onRequest({request,env}){
   const contacts=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts").first().catch(()=>({n:0}));
   const payload=JSON.stringify({
     title:"TheBetCeo 📲",
-    body:body.body||("New contacts are ready 🔥 "+(contacts?.n??0)+" contacts saved. Download the new file and save them to your phone to grow your status views 📈"),
+    body:body.body||"New contacts are ready\nDownload is now available for everyone",
     url:"/#download"
   });
   const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions").all();
