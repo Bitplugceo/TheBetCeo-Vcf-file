@@ -5,9 +5,8 @@
 // Proof video is private: R2 bucket binding PROOFS if bound, else chunked
 // D1 blobs. Never public. Deleted after TheBetCeo decides.
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
-import {rateLimited} from "./security.js";
+import {rateLimited,writeGuard} from "./security.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
-import {getSettings} from "./settings.js";
 import {notifyOwner} from "./notify.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_BYTES=15*1024*1024; // 15MB short screen record
@@ -22,15 +21,41 @@ export async function ensureTaskTables(db){
     storage TEXT, r2_key TEXT, claim_hash TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)`).run();
   await db.prepare("CREATE TABLE IF NOT EXISTS task_chunks (sub_id INTEGER NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(sub_id,idx))").run();
+  // Additive: proof-deletion state so a failed delete is visible and
+  // retryable instead of silently retaining the private video (Issue 90).
+  try{await db.prepare("ALTER TABLE task_submissions ADD COLUMN proof_deleted INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+  try{await db.prepare("ALTER TABLE task_submissions ADD COLUMN proof_delete_error TEXT").run();}catch(e){}
+  // One pending proof per phone, enforced by the DB itself so two
+  // concurrent uploads cannot both pass the check (Issue 96). If legacy
+  // duplicates ever block index creation, the pre-check still applies.
+  try{await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_task_one_pending ON task_submissions(phone) WHERE status='pending'").run();}catch(e){}
 }
 function magicOk(bytes,ext){
-  if(ext==="webm")return bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3;
-  // mp4/mov/m4v: ....ftyp at offset 4
-  return bytes.length>8&&String.fromCharCode(...bytes.slice(4,8))==="ftyp";
+  if(ext==="webm")return bytes.length>4&&bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3;
+  // mp4/mov/m4v: sane box size + ftyp at offset 4 + known brand family,
+  // not just the 4 magic letters in crafted bytes (Issue 103).
+  if(bytes.length<16)return false;
+  const boxSize=(bytes[0]<<24|bytes[1]<<16|bytes[2]<<8|bytes[3])>>>0;
+  if(boxSize<8||boxSize>bytes.length)return false;
+  if(String.fromCharCode(...bytes.slice(4,8))!=="ftyp")return false;
+  const brand=String.fromCharCode(...bytes.slice(8,12));
+  return /^(isom|iso2|iso5|iso6|avc1|mp41|mp42|M4V |M4VP|dash|qt  |3gp|3g2|heic|heix|mmp4|MSNV)/.test(brand);
 }
+// Delete the private proof and REPORT the outcome (Issue 90): callers
+// record proof_deleted/proof_delete_error and surface failures in admin
+// with a retry, instead of swallowing R2/D1 errors.
 export async function deleteProof(env,sub){
-  try{if(sub.storage==="r2"&&env.PROOFS&&sub.r2_key)await env.PROOFS.delete(sub.r2_key);}catch(e){}
-  try{await env.DB.prepare("DELETE FROM task_chunks WHERE sub_id=?").bind(sub.id).run();}catch(e){}
+  const errors=[];
+  if(sub.storage==="r2"&&sub.r2_key){
+    if(!env.PROOFS)errors.push("r2 not bound");
+    else{try{await env.PROOFS.delete(sub.r2_key);}catch(e){errors.push("r2 delete failed");}}
+  }
+  try{await env.DB.prepare("DELETE FROM task_chunks WHERE sub_id=?").bind(sub.id).run();}
+  catch(e){errors.push("chunk delete failed");}
+  const ok=errors.length===0;
+  try{await env.DB.prepare("UPDATE task_submissions SET proof_deleted=?,proof_delete_error=? WHERE id=?")
+    .bind(ok?1:0,ok?null:errors.join("; "),sub.id).run();}catch(e){}
+  return {ok,error:ok?null:errors.join("; ")};
 }
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:"database not bound yet"},503);
@@ -50,15 +75,22 @@ export async function onRequest({request,env}){
       const mine=claim&&sub.claim_hash&&await sha(claim)===sub.claim_hash;
       let proofCode=null;
       if(premium&&mine){
-        const row=await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? LIMIT 1").bind(phone).first().catch(()=>null);
+        try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+        const row=await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND COALESCE(revoked,0)=0 LIMIT 1").bind(phone).first().catch(()=>null);
         proofCode=row?.code||null;
       }
-      return json({premium,status:sub.status,kind:sub.kind,submittedAt:sub.created_at,profile,
+      // Task details only for the claim holder (Issue 95): knowing a
+      // number must not reveal their task status/kind/timing. Profile
+      // basics stay because the member's own profile page reads them
+      // here (name/state are already in the downloadable contact list;
+      // method renders as "Activated by TheBetCeo").
+      return json({premium,status:mine||premium?sub.status:"none",
+        kind:mine?sub.kind:null,submittedAt:mine?sub.created_at:null,profile,
         verified:premium,message:premium?VERIFIED_MESSAGE:null,
         badge:premium?"✅ Verified — ✅ shows after your name in every downloaded file":null,proofCode});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
-    const ss=await getSettings(env.DB);if(ss.maintenance||!ss.taskOpen)return json({error:"Earn-by-task is paused right now ⏸️"},403);
+    const paused=await writeGuard(env,"task");if(paused)return json({error:paused},403);
     if(await rateLimited(env,request,"task-upload",5,3600))
       return json({error:"Too many uploads from this connection. Try again later."},429);
     let form;try{form=await request.formData();}catch{return json({error:"upload the screen record file"},400);}
@@ -79,15 +111,25 @@ export async function onRequest({request,env}){
     const claim=hex(crypto.getRandomValues(new Uint8Array(24)));
     const claimHash=await sha(claim);
     const storage=env.PROOFS?"r2":"d1";
-    const ins=await env.DB.prepare(
-      "INSERT INTO task_submissions (phone,kind,mime,size,storage,claim_hash) VALUES (?,?,?,?,?,?)")
-      .bind(phone,kind,file.type,file.size,storage,claimHash).run();
-    const id=ins.meta?.last_row_id;
+    // Key generated BEFORE the row exists and stored in the row itself,
+    // so a later failure can always clean the exact object up — no
+    // orphaned private video with no row pointing at it (Issue 90).
+    const key=storage==="r2"?`task-proof/${claimHash.slice(0,32)}.${ext}`:null;
+    let id=null;
+    try{
+      const ins=await env.DB.prepare(
+        "INSERT INTO task_submissions (phone,kind,mime,size,storage,r2_key,claim_hash) VALUES (?,?,?,?,?,?,?)")
+        .bind(phone,kind,String(file.type).toLowerCase(),file.size,storage,key,claimHash).run();
+      id=ins.meta?.last_row_id;
+    }catch(e){
+      // Unique one-pending index lost the race (Issue 96).
+      if(/UNIQUE|constraint/i.test(String(e?.message||e)))
+        return json({error:"Your proof is already waiting for review ⏳ TheBetCeo will check it — no need to upload again."},409);
+      throw e;
+    }
     try{
       if(storage==="r2"){
-        const key=`task-proof/${id}-${claimHash.slice(0,16)}.${ext}`;
-        await env.PROOFS.put(key,bytes,{httpMetadata:{contentType:file.type}});
-        await env.DB.prepare("UPDATE task_submissions SET r2_key=? WHERE id=?").bind(key,id).run();
+        await env.PROOFS.put(key,bytes,{httpMetadata:{contentType:String(file.type).toLowerCase()}});
       }else{
         const CH=500000,stmts=[];
         for(let i=0,idx=0;i<bytes.length;i+=CH,idx++)
@@ -95,12 +137,15 @@ export async function onRequest({request,env}){
         await env.DB.batch(stmts);
       }
     }catch(e){
+      if(key&&env.PROOFS)await env.PROOFS.delete(key).catch(()=>{});
       await env.DB.prepare("DELETE FROM task_submissions WHERE id=?").bind(id).run().catch(()=>{});
       await env.DB.prepare("DELETE FROM task_chunks WHERE sub_id=?").bind(id).run().catch(()=>{});
       return json({error:"Upload failed, try again."},500);
     }
-    await notifyOwner(env,{key:`task-new:${id}`,
-      body:"New earn-by-task proof 🎬\nWatch it in Admin and approve or reject.",url:"/owner"});
+    // Best-effort (Issue 86): the claim token must reach the uploader
+    // even if the owner notification fails.
+    try{await notifyOwner(env,{key:`task-new:${id}`,
+      body:"New earn-by-task proof 🎬\nWatch it in Admin and approve or reject.",url:"/owner"});}catch(e){}
     return json({ok:true,status:"pending",claim,
       message:"Proof received ⏳ TheBetCeo will review it. If approved, Premium ⭐ + verified ✅ badge start automatically — come back here and tap Check my task."},201);
   }catch(e){return json({error:"server error"},500);}

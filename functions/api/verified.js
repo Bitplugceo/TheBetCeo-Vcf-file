@@ -29,8 +29,10 @@ export async function activatePremiumAndNotify(env,phone,method){
   let pushSent=0;
   if(newly){
     try{pushSent=await sendUserPush(env,phone,{title:VERIFIED_TITLE,body:EVENT_BODY[method]||VERIFIED_BODY,url:"/profile"});}catch(e){}
-    await notifyOwner(env,{key:`premium-new:${phone}`,
-      body:"New Premium ⭐ member verified ✅\nOpen Admin to see your members and money.",url:"/owner"});
+    // Best-effort only (Issue 86): an owner-notification failure must
+    // never turn a completed activation into a 500 / lost claim.
+    try{await notifyOwner(env,{key:`premium-new:${phone}`,
+      body:"New Premium ⭐ member verified ✅\nOpen Admin to see your members and money.",url:"/owner"});}catch(e){}
   }
   return {newlyVerified:newly,pushSent,verified:true,message:VERIFIED_MESSAGE};
 }

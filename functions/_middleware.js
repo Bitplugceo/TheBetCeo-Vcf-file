@@ -8,27 +8,38 @@
 // /owner itself, the HTML already carries the ⭐ Admin title + admin
 // manifest from the server, and pathname /owner = owner mode on every
 // launch, storage or no storage.
+// Audit fix (Issue 105): rewriting is pattern-based (attribute order /
+// quoting changes in index.html no longer silently break the owner
+// manifest+title), only GET/HEAD are served, and the
+// x-owner-rewrite header reports ok/partial so a deployment check can
+// catch a rewrite that stopped matching.
 export async function onRequest(ctx){
   const url=new URL(ctx.request.url);
   const ownerPath=url.pathname==="/owner"||url.pathname==="/owner/"||
                   url.pathname==="/admin"||url.pathname==="/admin/";
   if(!ownerPath||url.searchParams.get("install")==="1")return ctx.next();
+  if(ctx.request.method!=="GET"&&ctx.request.method!=="HEAD")
+    return new Response("method not allowed",{status:405,headers:{allow:"GET, HEAD"}});
   if(!ctx.env.ASSETS)return ctx.next();
   const asset=await ctx.env.ASSETS.fetch(new URL("/",url.origin));
   if(!asset.ok)return ctx.next();
   let html=await asset.text();
-  html=html
-    .replace('<link rel="manifest" href="manifest.json" id="app-manifest">',
-             '<link rel="manifest" href="/manifest-admin.json" id="app-manifest">')
-    .replace('<meta name="apple-mobile-web-app-title" content="TheBetCeo 📲">',
-             '<meta name="apple-mobile-web-app-title" content="TheBetCeo ⭐ Admin">')
-    .replace("<title>TheBetCeo 📲</title>","<title>TheBetCeo ⭐ Admin</title>")
-    .replace('<meta property="og:url" content="https://thebetceo-vcf-file.pages.dev/">',
-             '<meta property="og:url" content="https://thebetceo-vcf-file.pages.dev/owner">');
-  return new Response(html,{headers:{
+  let rewrites=0;
+  const sub=(re,replacement)=>{const next=html.replace(re,replacement);
+    if(next!==html){rewrites++;html=next;}};
+  sub(/<link\b[^>]*\brel\s*=\s*(["'])manifest\1[^>]*>/i,
+      '<link rel="manifest" href="/manifest-admin.json" id="app-manifest">');
+  sub(/<meta\b[^>]*\bname\s*=\s*(["'])apple-mobile-web-app-title\1[^>]*>/i,
+      '<meta name="apple-mobile-web-app-title" content="TheBetCeo ⭐ Admin">');
+  sub(/<title\b[^>]*>[^<]*<\/title>/i,"<title>TheBetCeo ⭐ Admin</title>");
+  sub(/(<meta\b[^>]*\bproperty\s*=\s*(["'])og:url\2[^>]*\bcontent\s*=\s*(["']))[^"']*(\3)/i,
+      "$1https://thebetceo-vcf-file.pages.dev/owner$4");
+  const headers={
     "content-type":"text/html; charset=utf-8",
     "cache-control":"no-store",
     "x-robots-tag":"noindex, nofollow",
     "x-content-type-options":"nosniff",
-  }});
+    "x-owner-rewrite":rewrites>=3?"ok":"partial:"+rewrites,
+  };
+  return new Response(ctx.request.method==="HEAD"?null:html,{headers});
 }

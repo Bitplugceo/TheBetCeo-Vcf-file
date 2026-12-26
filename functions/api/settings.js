@@ -26,6 +26,24 @@ export async function getSettings(db){
   }
   return out;
 }
+// Issue 122: empty tokens are dropped BEFORE parsing ("" must never become
+// day 0/Sunday) and every token must be a single digit 0-6.
+export function parseDropDays(raw){
+  const parts=Array.isArray(raw)?raw:String(raw??"").split(/[,\s]+/);
+  const days=[];
+  for(const part of parts){
+    const t=String(part).trim();
+    if(t==="")continue;
+    if(!/^[0-6]$/.test(t))return null;
+    if(!days.includes(+t))days.push(+t);
+  }
+  return days.sort();
+}
+function parseBool(v){
+  if(v===true||v===1||v==="1"||v==="true")return true;
+  if(v===false||v===0||v==="0"||v==="false")return false;
+  return null;
+}
 export async function saveSettings(db,patch){
   await ensureSettings(db);
   const cur=await getSettings(db);const next={...cur};
@@ -35,30 +53,47 @@ export async function saveSettings(db,patch){
     next.premiumPriceNgn=v;
   }
   if(patch.dropDays!=null){
-    const days=[...new Set(String(patch.dropDays).split(/[,\s]+/).map(x=>+x).filter(x=>x>=0&&x<=6))].sort();
-    if(!days.length)throw new Error("Pick at least one drop day");
+    const days=parseDropDays(patch.dropDays);
+    if(!days||!days.length)throw new Error("Pick at least one drop day (0=Sunday … 6=Saturday)");
     next.dropDays=days.join(",");
   }
   if(patch.dropHourLagos!=null){
+    // Issue 121: hour 0 (midnight Lagos) is valid — only missing/invalid
+    // values fall back, never a stored 0.
+    if(patch.dropHourLagos===""||typeof patch.dropHourLagos==="boolean"||
+       !Number.isFinite(+patch.dropHourLagos))
+      throw new Error("Drop hour must be 0–23 (Lagos time)");
     const v=Math.round(+patch.dropHourLagos);
     if(!(v>=0&&v<=23))throw new Error("Drop hour must be 0–23 (Lagos time)");
     next.dropHourLagos=v;
   }
-  for(const k of BOOLS)if(patch[k]!=null)next[k]=!!patch[k];
+  for(const k of BOOLS)if(patch[k]!=null){
+    const b=parseBool(patch[k]);
+    if(b===null)throw new Error(k+" must be true or false");
+    next[k]=b;
+  }
   if(patch.announcement!=null)next.announcement=String(patch.announcement).replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,200);
-  for(const [k,v] of Object.entries(next))
-    await db.prepare("INSERT INTO site_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
-      .bind(k,JSON.stringify(v)).run();
+  // Issue 123: one atomic batch — a failure applies NONE of the keys,
+  // never a half-new/half-old combination.
+  const stmts=Object.entries(next).map(([k,v])=>
+    db.prepare("INSERT INTO site_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+      .bind(k,JSON.stringify(v)));
+  if(typeof db.batch==="function")await db.batch(stmts);
+  else for(const st of stmts)await st.run();
   return next;
 }
 // Drop schedule from settings: days + Lagos hour (UTC = Lagos-1h).
 export function dropTimesFrom(settings,now=new Date()){
-  const days=String(settings?.dropDays||"1,3,5").split(",").map(x=>+x).filter(x=>x>=0&&x<=6);
-  const hourUtc=((Math.round(+settings?.dropHourLagos)||20)+23)%24;
+  const parsed=parseDropDays(settings?.dropDays??"1,3,5");
+  const days=parsed&&parsed.length?parsed:[1,3,5];
+  const rawHour=settings?.dropHourLagos;
+  const hourLagos=(rawHour!=null&&rawHour!==""&&Number.isFinite(+rawHour))
+    ?Math.min(23,Math.max(0,Math.round(+rawHour))):20;
+  const hourUtc=(hourLagos+23)%24; // 0 Lagos -> 23 UTC previous day; 20 -> 19
   const drops=[];
   for(let off=-10;off<=10;off++){
     const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+off,hourUtc,0,0));
-    // Lagos day of that instant = UTC day shifted +1h; at 19:00 UTC it is same calendar day in Lagos.
+    // Lagos day of that instant = UTC day shifted +1h.
     const lagosDay=new Date(d.getTime()+3600000).getUTCDay();
     if(days.includes(lagosDay))drops.push(d);
   }

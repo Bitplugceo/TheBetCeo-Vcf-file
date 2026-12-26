@@ -12,13 +12,18 @@ const ICONS={
 };
 export async function onRequestGet({request}){
   const size=new URL(request.url).searchParams.get("size")||"192";
-  const b64=ICONS[size]||ICONS["192"];
-  const bin=atob(b64);
+  // Issue 120: unknown sizes are a real 404 (never a 192 cached immutable
+  // for a year under the wrong URL); known icons revalidate weekly via ETag.
+  if(!Object.prototype.hasOwnProperty.call(ICONS,size))
+    return new Response(JSON.stringify({error:"unknown icon size",sizes:Object.keys(ICONS)}),
+      {status:404,headers:{"content-type":"application/json","cache-control":"no-store"}});
+  const bin=atob(ICONS[size]);
   const bytes=new Uint8Array(bin.length);
   for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-  return new Response(bytes,{headers:{
-    "content-type":"image/png",
-    "cache-control":"public, max-age=31536000, immutable",
-    "x-content-type-options":"nosniff"
-  }});
+  let h=2166136261;for(let i=0;i<bytes.length;i++){h^=bytes[i];h=Math.imul(h,16777619);}
+  const etag='"icon-'+size+'-'+bytes.length+'-'+(h>>>0).toString(16)+'"';
+  const headers={"content-type":"image/png","cache-control":"public, max-age=604800",
+    "x-content-type-options":"nosniff",etag};
+  if(request.headers.get("if-none-match")===etag)return new Response(null,{status:304,headers});
+  return new Response(bytes,{headers});
 }
