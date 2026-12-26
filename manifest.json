@@ -1,7 +1,7 @@
 {
   "name": "TheBetCeo 📲",
   "short_name": "TheBetCeo 📲",
-  "start_url": ".",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#064e45",
   "theme_color": "#064e45",
@@ -27,5 +27,6 @@
       "url": "https://thebetceo-vcf-file.pages.dev/manifest.json"
     }
   ],
-  "prefer_related_applications": false
+  "prefer_related_applications": false,
+  "scope": "/"
 }

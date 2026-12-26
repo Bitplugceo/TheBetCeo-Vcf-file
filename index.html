@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="https://thebetceo-basketball.pages.dev/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="https://thebetceo-basketball.pages.dev/icons/app-192.png">
   <link rel="manifest" href="manifest.json" id="app-manifest">
-  <script>(function(){try{var q=new URLSearchParams(location.search);var cookieOwner=/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie);if(q.get("owner")==="0"){localStorage.removeItem("tbc-owner-mode");localStorage.removeItem("tbc-admin-device");document.cookie="tbc-owner=;path=/;max-age=0;SameSite=Lax";cookieOwner=false;}var owner=q.get("owner")==="1"||cookieOwner||localStorage.getItem("tbc-owner-mode")==="1"||localStorage.getItem("tbc-admin-device")==="1";window.__tbcOwner=owner;if(owner){localStorage.setItem("tbc-owner-mode","1");document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax";document.getElementById("app-manifest").href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";}}catch(e){}})();</script>
+  <script>(function(){try{var q=new URLSearchParams(location.search);var owner=q.get("owner")==="1";window.__tbcOwner=owner;if(owner){localStorage.setItem("tbc-owner-mode","1");document.getElementById("app-manifest").href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";}}catch(e){}})();</script>
   <!-- Pinned version so a future breaking release can't kill the page -->
   <style>
     :root { --green:#25d366; --deep:#075e54; --ink:#111b21; --muted:#667781; --line:#e6eeea; --chip:#f4f7f6; }
@@ -1577,7 +1577,7 @@ html { scroll-behavior:smooth; }
 </div>
 <script>
 (function adminHeader(){
-  var isOwner=!!window.__tbcOwner; try{isOwner=isOwner||localStorage.getItem("tbc-owner-mode")==="1"||localStorage.getItem("tbc-admin-device")==="1"||/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie);}catch(e){}
+  var isOwner=!!window.__tbcOwner; // star only via /owner (?owner=1); normal / never
   if(!isOwner) return; // normal users keep Contact owner, no star
   var a=document.getElementById("header-owner"); if(!a) return;
   a.href="#admin"; a.textContent="⭐ Admin";

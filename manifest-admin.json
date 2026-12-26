@@ -1,7 +1,7 @@
 {
   "name": "TheBetCeo ⭐ Admin",
   "short_name": "TheBetCeo ⭐ Admin",
-  "start_url": "/?owner=1",
+  "start_url": "/owner",
   "scope": "/",
   "display": "standalone",
   "background_color": "#063f3a",
@@ -21,5 +21,5 @@
     }
   ],
   "description": "TheBetCeo owner admin — full site with Premium approvals.",
-  "id": "/?owner=1"
+  "id": "/owner"
 }
