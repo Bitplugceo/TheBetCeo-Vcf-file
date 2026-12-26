@@ -984,9 +984,10 @@ html { scroll-behavior:smooth; }
         try {
           await api("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(row) });
         } catch (e) {
-          if (e.status === 409) { notice("Contact already saved", "This number is already in the file."); return; }
+          if (e.status === 409) { store.set("bitplug-my-phone", phone); store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone(); notice("Contact already saved", "This number is already in the file."); return; }
           throw e;
         }
+        store.set("bitplug-my-phone", phone); store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone();
         const keep = city.value;
         form.reset();
         city.value = keep;
@@ -1155,6 +1156,8 @@ html { scroll-behavior:smooth; }
     ];
     let setupStep = Math.min(4, Math.max(0, Number(store.get("bitplug-setup-step") || 0) || 0));
     function setupDone(){ return store.get("bitplug-setup-done") === "1"; }
+    function setupSuppressed(){ return !!window.__tbcOwner || setupDone() || store.get("bitplug-registered") === "1" || !!myPhone(); }
+    window.__markSetupDone = markSetupDone; function markSetupDone(){ store.set("bitplug-setup-done","1"); try{localStorage.removeItem("bitplug-setup-step");localStorage.removeItem("bitplug-setup-pending");}catch(e){} $("setup-wizard").classList.remove("show"); $("setup-resume").classList.remove("show"); const b=$("setup-start-btn"); if(b)b.hidden=true; }
     function renderSetup(){
       const st = SETUP_STEPS[setupStep];
       $("setup-count").textContent = "Step " + (setupStep + 1) + " of 5";
@@ -1172,6 +1175,7 @@ html { scroll-behavior:smooth; }
       $("setup-resume").textContent = "Continue setup · " + (setupStep + 1) + "/5";
     }
     function openSetup(step){
+      if (setupSuppressed()) { markSetupDone(); return; }
       if (typeof step === "number") setupStep = Math.min(4, Math.max(0, step));
       renderSetup();
       $("setup-resume").classList.remove("show");
@@ -1182,9 +1186,7 @@ html { scroll-behavior:smooth; }
       if (showResume && !setupDone()) $("setup-resume").classList.add("show");
     }
     function finishSetup(){
-      store.set("bitplug-setup-done", "1");
-      try { localStorage.removeItem("bitplug-setup-step"); localStorage.removeItem("bitplug-setup-pending"); } catch(e) {}
-      closeSetup(false);
+      markSetupDone();
       notice("Setup complete ✅", "You are ready. Come back Mon, Wed & Fri 8pm for NEW contacts 😎", "New people join every day 🤝");
     }
     function advanceSetup(){
@@ -1192,11 +1194,11 @@ html { scroll-behavior:smooth; }
       setupStep++; renderSetup();
     }
     $("setup-next").addEventListener("click", advanceSetup);
-    $("setup-skip").addEventListener("click", advanceSetup);
-    $("setup-close").addEventListener("click", () => closeSetup(true));
+    $("setup-skip").addEventListener("click", () => markSetupDone());
+    $("setup-close").addEventListener("click", () => markSetupDone());
     $("setup-resume").addEventListener("click", () => openSetup());
     const setupStartBtn = $("setup-start-btn");
-    if (setupStartBtn) setupStartBtn.addEventListener("click", () => { try{localStorage.removeItem("bitplug-setup-done");}catch(e){} openSetup(0); });
+    if (setupStartBtn) { if (setupSuppressed()) setupStartBtn.hidden = true; setupStartBtn.addEventListener("click", () => openSetup(0)); }
     $("setup-action").addEventListener("click", async () => {
       const st = SETUP_STEPS[setupStep];
       if (st.notify) { await enableNotify(); advanceSetup(); return; }
@@ -1206,7 +1208,7 @@ html { scroll-behavior:smooth; }
     });
     $("setup-channel").addEventListener("click", () => { /* link opens channel; user returns and taps Finish */ });
     function maybeStartSetup(){
-      if (setupDone()) return;
+      if (setupSuppressed()) { markSetupDone(); return; }
       const pending = store.get("bitplug-setup-pending") === "1";
       let forced = false;
       try { forced = new URLSearchParams(location.search).get("setup") === "1"; } catch(e) {}
@@ -1572,7 +1574,7 @@ html { scroll-behavior:smooth; }
       });
   </script>
 <div id="admin-overlay" hidden style="position:fixed;inset:0;z-index:9999;background:#063f3a;flex-direction:column">
-  <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;color:#fff;font-weight:800"><span>⭐ Admin</span><button type="button" id="admin-close" style="background:#fff;color:#063f3a;border:0;border-radius:999px;padding:10px 18px;font-weight:800;font-size:16px">Close ✕</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:max(12px,env(safe-area-inset-top)) 16px 12px;color:#fff;font-weight:800"><span>⭐ Admin</span><button type="button" id="admin-close" aria-label="Close admin" style="background:#fff;color:#063f3a;border:0;border-radius:999px;padding:10px 18px;font-weight:800;font-size:16px">Close ✕</button></div>
   <iframe id="admin-frame" title="Owner admin" style="flex:1;width:100%;border:0;background:#063f3a"></iframe>
 </div>
 <script>

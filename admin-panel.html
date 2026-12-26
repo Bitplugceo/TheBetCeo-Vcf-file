@@ -8,12 +8,13 @@
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#000;min-height:100vh;padding:18px;color:#10201c}
 body.unlocked{background:linear-gradient(160deg,#063f3a,#0a7a5c)}
-.lock-wrap{min-height:92vh;display:flex;align-items:center;justify-content:center}
-.lock-card{background:#111116;border:1px solid #2a2a33;border-radius:18px;padding:34px 28px;width:min(92vw,430px);text-align:center;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,.7)}
-.lock-card h1{font-size:26px;margin:0 0 8px;color:#fff}
-.lock-card .sub{color:#b9b9c4}
-.lock-card input{background:#0b0b0f;border:1px solid #33333d;color:#fff;text-align:center;letter-spacing:.35em;font-size:20px !important;padding:18px}
-.lock-card button{background:#e11d1d;color:#fff;font-size:19px;padding:17px}
+.lock-wrap{min-height:92vh;display:flex;align-items:center;justify-content:center;padding:24px}
+.lock-card{position:relative;background:#17171a;border:1px solid #2b2b30;border-radius:14px;padding:28px 22px;width:100%;max-width:300px;text-align:center;color:#fff;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.lock-close{position:absolute;top:8px;right:8px;width:36px;height:36px;margin:0;padding:0;border-radius:999px;background:#26262c;color:#fff;font-size:18px;line-height:36px}
+.lock-card h1{font-size:16px;margin:0 0 6px;color:#fff;letter-spacing:.5px}
+.lock-card .sub{color:#9aa0a8;font-size:12px}
+.lock-card input{background:#0c0c0e;border:1px solid #3a3a40;color:#fff;text-align:center;letter-spacing:8px;font-size:22px !important;padding:12px 10px;border-radius:8px;margin-bottom:12px}
+.lock-card #login{background:#c91920;color:#fff;font-size:14px;padding:12px;border-radius:8px;margin-top:0}
 .lock-card #msg{color:#ff7b7b}
 .card{background:#fff;border-radius:20px;padding:20px;max-width:560px;margin:0 auto 16px;box-shadow:0 12px 32px rgba(0,0,0,.25)}
 h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:0 0 10px}.sub{color:#5a6b66;margin:0 0 14px}
@@ -32,11 +33,11 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
 </style>
 </head>
 <body>
-<div class="lock-wrap" id="login-card"><div class="lock-card">
+<div class="lock-wrap" id="login-card"><div class="lock-card"><button type="button" class="lock-close" id="lock-close" aria-label="Close">✕</button>
   <h1>🔒 TheBetCeo ⚡</h1>
-  <p class="sub" style="font-size:18px;color:#fff;margin-bottom:6px">Enter PIN to unlock</p>
+  <p class="sub" style="margin-bottom:6px">Enter PIN to unlock</p>
   <p class="sub">Checked by the server: without your PIN the admin stays closed.<br>⚠️ 2 wrong trials only — then admin locks for 24 hours and Diana is alerted by email/push.</p>
-  <input id="owner-code" type="password" autocomplete="current-password" placeholder="• • • •" aria-label="Enter PIN to unlock">
+  <input id="owner-code" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="8" placeholder="••••" aria-label="Enter PIN to unlock">
   <button id="login">Unlock</button>
   <p id="msg"></p>
 </div></div>
@@ -154,8 +155,10 @@ async function doLogin(){
   loggingIn=false;
 }
 $("login").onclick=doLogin;
+$("lock-close").onclick=()=>{try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/owner";}};
 // Instant unlock like the engines: fires itself the moment the PIN is complete
 $("owner-code").addEventListener("input",()=>{
+  $("owner-code").value=$("owner-code").value.replace(/\D/g,"").slice(0,8);
   let len=0;try{len=+localStorage.getItem("tbc-admin-code-len")||0;}catch(e){}
   if(len&&$("owner-code").value.trim().length>=len)doLogin();
 });
