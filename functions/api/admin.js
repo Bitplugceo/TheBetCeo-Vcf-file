@@ -248,7 +248,7 @@ export async function onRequest({request,env}){
         await env.DB.prepare("UPDATE sponsored_ads SET status='live',starts_at=datetime('now'),ends_at=?,decided_at=datetime('now'),expired_notified=0 WHERE id=?")
           .bind(ends,ad.id).run();
         const pushSent=await notifyUserEvent(env,ad.phone,
-          `Sponsored ⭐ is LIVE\nYour ad \u201c${ad.business}\u201d is now at the very top of TheBetCeo 📲 for ${days} days.`,"/#sponsored");
+          `Sponsored ⭐ is LIVE\nYour ad \u201c${ad.business}\u201d is now at the very top of TheBetCeo 📲 for ${days===7?"a week":days+" days"}.`,"/#sponsored");
         return json({ok:true,id:ad.id,status:"live",endsAt:ends,pushSent});
       }
       if(body.action==="sponsored-reject"){

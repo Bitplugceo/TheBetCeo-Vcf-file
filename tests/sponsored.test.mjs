@@ -69,13 +69,16 @@ j=await r.json();assert.equal(j.ads.length,1);assert.equal(j.ads[0].business,"Ad
 assert.match(j.ads[0].whatsapp,/^https:\/\/wa\.me\/2348031234567\?text=/);
 assert.equal(j.ads[0].hasImage,true);assert.equal(j.example,null);assert.deepEqual(j.examples,[]); // EXAMPLES replaced when a real ad is live
 assert.equal(j.mine.status,"live");assert.equal(j.slotsLeft,0);
+assert.equal(j.full,true);assert.ok(j.nextSlotAt);assert.equal(j.nextSlotAt,j.ads[0].endsAt); // countdown to earliest expiry
 r=await sponsored({request:new Request("https://x/api/sponsored?image="+adId),env});
 assert.equal(r.status,200);assert.equal(r.headers.get("content-type"),"image/jpeg");
 // second advertiser: slots full (max 1) -> approve blocked, reject works
 r=await contacts({request:req({name:"Bob",phone:"08039876543",city:"Oyo",gender:"male"}),env});
 assert.equal(r.status,201);
 r=await apply("08039876543","Bob Phones","Phones for sale, best price");
-assert.equal(r.status,201);const ad2=(await r.json()).id;
+assert.equal(r.status,409);j=await r.json();assert.equal(j.full,true);assert.ok(j.nextSlotAt);
+assert.match(j.error,/taken for a week/); // apply/payment gone while full
+const ad2=Number(env.DB._db.prepare("INSERT INTO sponsored_ads (phone,business,ad_text) VALUES ('+2348039876543','Bob Phones','Phones')").run().lastInsertRowid);
 r=await admin({request:req({action:"sponsored-approve",id:ad2},{"x-admin-token":token}),env});
 assert.equal(r.status,409);assert.match((await r.json()).error,/full/);
 r=await admin({request:req({action:"sponsored-reject",id:ad2},{"x-admin-token":token}),env});
@@ -123,6 +126,11 @@ assert.match(html,/id="sponsored-slots"/); // live remaining count urgency in pu
 assert.match(html,/Top 5 only Hurry to secure the slot for a week 🤝/);
 assert.match(html,/slots left — hurry/);
 assert.match(html,/All .*slots taken this week/);
+assert.match(html,/id="sponsored-countdown"/);
+assert.match(html,/Next slot opens in/);
+assert.match(html,/sponsored-apply-box"\).*hidden=full/);
+assert.match(html,/₦2,000 for a week/);
+assert.doesNotMatch(html,/7 days/); // public wording: for a week
 const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 assert.match(panel,/Sponsored ads \(top of page\)/);
 assert.match(panel,/Max slots/);

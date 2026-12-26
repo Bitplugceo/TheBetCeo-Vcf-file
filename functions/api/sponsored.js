@@ -1,6 +1,6 @@
 // /api/sponsored — Sponsored ⭐ ads at the very top of the page.
 // Only numbers already saved on the site can apply (business + ad text +
-// picture). Default ₦2,000 for 7 days, configurable in admin (price/days/
+// picture). Default ₦2,000 for a week, configurable in admin (price/days/
 // max slots). Pay by OPay transfer (proof on WhatsApp) or Paystack when
 // live keys are set; TheBetCeo approves/rejects/extends/removes in admin.
 // Live ads auto-expire; owner is push-notified on approve/reject/expire.
@@ -113,7 +113,10 @@ export async function onRequest({request,env}){
          text:"Hot party jollof & small chops 🍲 Events and daily orders — taste the difference!",
          name:"Nkechi",city:"Port Harcourt",whatsapp:exampleWa("Mama Nkechi Kitchen")},
       ]:[];
-      return json({ads,example:examples[0]||null,examples,settings,slotsLeft:Math.max(0,settings.maxSlots-ads.length),mine});
+      const ends=ads.map(a=>a.endsAt).filter(Boolean).sort();
+      return json({ads,example:examples[0]||null,examples,settings,
+        slotsLeft:Math.max(0,settings.maxSlots-ads.length),
+        full:ads.length>=settings.maxSlots,nextSlotAt:ends[0]||null,mine});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     const ct=request.headers.get("content-type")||"";
@@ -144,6 +147,11 @@ export async function onRequest({request,env}){
     if(business.length<2)return json({error:"Write your business name."},400);
     if(adText.length<5)return json({error:"Write a short ad text — what you sell / offer."},400);
     await sweepExpired(env);
+    const fullSettings=await sponsoredSettings(env.DB);
+    const liveCount=await env.DB.prepare("SELECT COUNT(*) AS n,MIN(ends_at) AS next_at FROM sponsored_ads WHERE status='live'").first();
+    if((liveCount?.n||0)>=fullSettings.maxSlots)
+      return json({error:"All Sponsored slots are taken for a week ⛔ The posts leave automatically and payment will be available again when the countdown finishes.",
+        full:true,nextSlotAt:liveCount?.next_at||null},409);
     const live=await env.DB.prepare("SELECT id,ends_at FROM sponsored_ads WHERE phone=? AND status='live'").bind(phone).first();
     if(live)return json({error:"Your ad is already live at the top ⭐ until "+String(live.ends_at).slice(0,10)+"."},409);
     const pending=await env.DB.prepare("SELECT id FROM sponsored_ads WHERE phone=? AND status='pending'").bind(phone).first();
@@ -160,6 +168,6 @@ export async function onRequest({request,env}){
       .bind(phone,business,adText,mime,bytes,settings.priceNgn,settings.days).run();
     return json({ok:true,id:ins.meta?.last_row_id,status:"pending",
       priceNgn:settings.priceNgn,days:settings.days,
-      message:`Application received ✅ Pay ₦${settings.priceNgn.toLocaleString("en-NG")} (OPay below or Paystack), send proof on WhatsApp — TheBetCeo approves and your ad goes to the very top for ${settings.days} days.`},201);
+      message:`Application received ✅ Pay ₦${settings.priceNgn.toLocaleString("en-NG")} (OPay below or Paystack), send proof on WhatsApp — TheBetCeo approves and your ad goes to the very top for ${settings.days===7?"a week":settings.days+" days"}.`},201);
   }catch(e){return json({error:"server error"},500);}
 }

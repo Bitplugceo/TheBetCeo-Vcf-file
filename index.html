@@ -368,13 +368,14 @@ footer{padding:26px 5vw 38px}
       <div id="sponsored-slots" aria-live="polite" style="font-weight:900;color:#b45309;background:#fef3c7;border:1px solid #f59e0b;border-radius:999px;padding:4px 10px;font-size:calc(12px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">🔥 Hurry — slots are going!</div>
     </div>
     <h2 style="font-size:calc(24px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));margin:4px 0 4px">Sponsored ⭐ businesses</h2>
-    <p class="helper" style="margin:0 0 12px">Paid ads from members. Tap <b>Chat on WhatsApp</b> to add them and buy. Want your business here, at the very top? <span id="sponsored-price">₦2,000 for 7 days</span> — only numbers already saved on this page can apply. <b id="sponsored-urgency">Top 5 only Hurry to secure the slot for a week 🤝</b></p>
+    <p class="helper" style="margin:0 0 12px">Paid ads from members. Tap <b>Chat on WhatsApp</b> to add them and buy. Want your business here, at the very top? <span id="sponsored-price">₦2,000 for a week</span> — only numbers already saved on this page can apply. <b id="sponsored-urgency">Top 5 only Hurry to secure the slot for a week 🤝</b></p>
     <div id="sponsored-list" aria-label="Sponsored businesses — swipe sideways" style="display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:2px 2px 10px;scrollbar-width:none"></div>
     <p class="helper" id="sponsored-swipe" hidden style="margin:0;text-align:center">Swipe sideways to see all 5 👉</p>
     <p class="helper" id="sponsored-empty" hidden>No sponsored business yet — be the first at the top ⭐</p>
+    <div id="sponsored-countdown" hidden aria-live="polite" style="margin-top:12px;background:#fff;border:2px dashed #d4af37;border-radius:18px;padding:16px;text-align:center;font-weight:900;color:#8a6d00"></div>
     <details id="sponsored-apply-box" style="margin-top:14px;background:#fff;border:2px solid #d4af37;border-radius:18px;padding:16px">
       <summary style="font-weight:900;cursor:pointer">📣 Put my business at the top — apply</summary>
-      <p class="helper">1) Save your contact on this page first (Step 1 below). 2) Apply here with your business, ad text and picture. 3) Pay <b id="sponsored-price-2">₦2,000</b> and send proof — TheBetCeo approves and your ad stays at the very top for <b id="sponsored-days">7 days</b>, then it leaves by itself.</p>
+      <p class="helper">1) Save your contact on this page first (Step 1 below). 2) Apply here with your business, ad text and picture. 3) Pay <b id="sponsored-price-2">₦2,000</b> and send proof — TheBetCeo approves and your ad stays at the very top for <b id="sponsored-days">a week</b>, then it leaves by itself.</p>
       <label for="sponsored-phone">Your WhatsApp number (already saved on this page)</label>
       <input id="sponsored-phone" type="tel" inputmode="tel" placeholder="07069260719" autocomplete="tel">
       <label for="sponsored-business">Business name</label>
@@ -1931,21 +1932,43 @@ footer{padding:26px 5vw 38px}
     return /^234[789]\d{9}$/.test(v)?"+"+v:"";}
   var settings={priceNgn:2000,days:7,maxSlots:5};
   function priceText(){return "₦"+Number(settings.priceNgn).toLocaleString("en-NG");}
+  var countdownTimer=null,nextSlotAt=null;
+  function earliestEnd(ads){var ends=(ads||[]).map(function(a){return a.endsAt;}).filter(Boolean).sort();return ends[0]||null;}
+  function parseUtc(v){if(!v)return null;var d=new Date(String(v).replace(" ","T")+(String(v).indexOf("Z")<0?"Z":""));return isNaN(d)?null:d;}
+  function startCountdown(at){
+    nextSlotAt=parseUtc(at);
+    var box=$("sponsored-countdown");
+    if(countdownTimer){clearInterval(countdownTimer);countdownTimer=null;}
+    if(!box)return;
+    if(!nextSlotAt){box.hidden=true;return;}
+    box.hidden=false;
+    function tick(){
+      var ms=nextSlotAt-Date.now();
+      if(ms<=0){clearInterval(countdownTimer);countdownTimer=null;box.textContent="⏳ A slot is opening…";load();return;}
+      var sec=Math.floor(ms/1000),d=Math.floor(sec/86400),h=Math.floor(sec%86400/3600),m=Math.floor(sec%3600/60),ss=sec%60;
+      box.innerHTML="⛔ All slots taken for a week<br><span style=\"font-size:1.35em\">⏳ Next slot opens in "+(d?d+"d ":"")+h+"h "+m+"m "+ss+"s</span><br><span style=\"font-weight:600\">The posts leave automatically — apply &amp; payment will be available again here.</span>";
+    }
+    tick();countdownTimer=setInterval(tick,1000);
+  }
   function render(j){
     settings=j.settings||settings;
-    $("sponsored-price").textContent=priceText()+" for "+settings.days+" days";
+    var durationText=settings.days===7?"a week":settings.days%7===0?(settings.days/7)+" weeks":settings.days+" days";
+    $("sponsored-price").textContent=priceText()+" for "+durationText;
     $("sponsored-price-2").textContent=priceText();
     $("sponsored-price-3").textContent=priceText();
-    $("sponsored-days").textContent=settings.days+" days";
+    $("sponsored-days").textContent=durationText;
     var maxSlots=Number(settings.maxSlots)||5;
     var left=(j.slotsLeft==null?maxSlots:Math.max(0,Number(j.slotsLeft)));
-    var weeks=settings.days===7?"a week":settings.days+" days";
+    var weeks=durationText;
     if($("sponsored-slots"))$("sponsored-slots").textContent=left<=0?"⛔ All "+maxSlots+" slots taken this week!":
       left===1?"🔥 Only 1 of "+maxSlots+" slots left — hurry!":
       "🔥 "+left+" of "+maxSlots+" slots left — hurry!";
     if($("sponsored-urgency"))$("sponsored-urgency").textContent=left<=0?
-      "All "+maxSlots+" slots are taken for "+weeks+" — apply now to be next when a slot opens! 🔥":
+      "All "+maxSlots+" slots are taken — the posts leave automatically and payment opens again when the countdown finishes ⏳":
       "Top 5 only Hurry to secure the slot for a week 🤝";
+    var full=left<=0;
+    if($("sponsored-apply-box")){$("sponsored-apply-box").hidden=full;if(full)$("sponsored-apply-box").open=false;}
+    startCountdown(full?(j.nextSlotAt||earliestEnd(j.ads)):null);
     var ads=j.ads||[];
     if(!ads.length)ads=(j.examples&&j.examples.length)?j.examples:(j.example?[j.example]:[]);
     $("sponsored-empty").hidden=ads.length>0;
@@ -2027,7 +2050,7 @@ footer{padding:26px 5vw 38px}
   if($("sponsored-copy"))$("sponsored-copy").addEventListener("click",async function(){
     try{await navigator.clipboard.writeText("6112434689");$("sponsored-copy").textContent="Copied ✅";}catch(e){}
   });
-  load();
+  load();setInterval(load,60000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")load();});
 })();
 </script>
