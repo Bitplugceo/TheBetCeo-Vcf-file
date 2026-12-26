@@ -44,6 +44,10 @@ assert.match((await r.json()).message,/Save your contact/);
 // register, then fake picture / missing picture rejected, real apply pending
 r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
 assert.equal(r.status,201);
+// registered but UNVERIFIED cannot post ads (server enforced)
+r=await apply("08031234567");assert.equal(r.status,403);
+j=await r.json();assert.equal(j.verified,false);assert.match(j.message,/Only verified members can post Sponsored ads/);
+env.DB._db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031234567','test')").run();
 r=await apply("08031234567","Ada Fashion","Quality clothes",new File([new Uint8Array(50)],"x.jpg",{type:"image/jpeg"}));
 assert.equal(r.status,415);
 r=await apply("08031234567","Ada Fashion","Quality clothes",null);assert.equal(r.status,400);
@@ -85,6 +89,7 @@ assert.equal(r.status,200);assert.equal(r.headers.get("content-type"),"image/jpe
 // second advertiser: slots full (max 1) -> approve blocked, reject works
 r=await contacts({request:req({name:"Bob",phone:"08039876543",city:"Oyo",gender:"male"}),env});
 assert.equal(r.status,201);
+env.DB._db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348039876543','test')").run();
 r=await apply("08039876543","Bob Phones","Phones for sale, best price");
 assert.equal(r.status,409);j=await r.json();assert.equal(j.full,true);assert.ok(j.nextSlotAt);
 assert.match(j.error,/taken for a week/); // apply/payment gone while full
@@ -135,6 +140,13 @@ r=await admin({request:req({action:"sponsored-preview",preview:false},{"x-admin-
 assert.equal((await r.json()).previewFull,false);
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});j=await r.json();
 assert.equal(j.preview,false);assert.equal(j.full,false);assert.equal(j.slotsLeft,j.settings.maxSlots);
+// admin cannot approve an unverified advertiser; paid-claim also verified-only
+const adU=Number(env.DB._db.prepare("INSERT INTO sponsored_ads (phone,business,ad_text) VALUES ('+2348055555555','Unverified Biz','Ads')").run().lastInsertRowid);
+r=await admin({request:req({action:"sponsored-approve",id:adU},{"x-admin-token":token}),env});
+assert.equal(r.status,403);assert.match((await r.json()).error,/Only verified members/);
+r=await sponsored({request:req({action:"paid-claim",phone:"08055555555"}),env});
+assert.equal(r.status,403);assert.equal((await r.json()).verified,false);
+env.DB._db.prepare("DELETE FROM sponsored_ads WHERE id=?").run(adU);
 const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 assert.match(html,/SPONSORED · EXAMPLE/);
 assert.match(html,/overflow-x:auto;scroll-snap-type:x mandatory/); // compact swipe strip, no tall stack
@@ -155,6 +167,10 @@ assert.match(html,/id="sponsored-countdown"/);
 assert.match(html,/Next slot opens in/);
 assert.match(html,/sponsored-apply-box"\).*hidden=full/);
 assert.match(html,/₦2,000 for a week/);
+assert.match(html,/Only verified members can post Sponsored ads/);
+assert.match(html,/id="sponsored-verify-first"/);assert.match(html,/Get verified first ✅/);
+assert.match(html,/html:not\(\.verified-member\) #sponsored-apply-box/);
+assert.match(html,/sponsored-verify-first"\)\)\$\("sponsored-verify-first"\)\.hidden=full/);
 assert.doesNotMatch(html,/7 days/); // public wording: for a week
 const panel=readFileSync(new URL("../admin-panel.html",import.meta.url),"utf8");
 assert.match(panel,/Sponsored ads \(top of page\)/);

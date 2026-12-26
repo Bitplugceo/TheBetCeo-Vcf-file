@@ -3,7 +3,7 @@
 // or a salted SHA-256 hash stored in D1 (set via bootstrap below, changeable in admin page).
 // Bootstrap/reset: POST {action:"setup",newCode} + header x-send-secret=SEND_SECRET.
 // After login returns a 12h session token; send it as header x-admin-token.
-import {normalizePhone,ensureTables,contactName} from "./contacts.js";
+import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
 import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan} from "./security.js";
 import {ensureTaskTables,deleteProof} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
@@ -248,6 +248,7 @@ export async function onRequest({request,env}){
       const cfg=await sponsoredSettings(env.DB);
       if(body.action==="sponsored-approve"){
         if(ad.status!=="pending")return json({error:"not waiting"},409);
+        if(!(await isPremium(env.DB,ad.phone)))return json({error:"Only verified members can post Sponsored ads ⭐ This advertiser is not verified yet."},403);
         const live=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
         if((live?.n??0)>=cfg.maxSlots)
           return json({error:`Top section is full (${cfg.maxSlots} slots). Wait for one to expire, remove one, or raise max slots.`},409);
@@ -267,6 +268,7 @@ export async function onRequest({request,env}){
         return json({ok:true,id:ad.id,status:"rejected",pushSent});
       }
       if(body.action==="sponsored-extend"){
+        if(!(await isPremium(env.DB,ad.phone)))return json({error:"Only verified members can post Sponsored ads ⭐ This advertiser is not verified yet."},403);
         const extra=Math.min(365,Math.max(1,Math.round(+body.days)||cfg.days));
         const base=ad.status==="live"&&ad.ends_at&&new Date(ad.ends_at.replace(" ","T")+"Z")>new Date()
           ?new Date(ad.ends_at.replace(" ","T")+"Z"):new Date();

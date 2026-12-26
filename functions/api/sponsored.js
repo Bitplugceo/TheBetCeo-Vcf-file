@@ -1,5 +1,5 @@
 // /api/sponsored — Sponsored ⭐ ads at the very top of the page.
-// Only numbers already saved on the site can apply (business + ad text +
+// Only VERIFIED (Premium) members already saved on the site can apply
 // picture). Default ₦2,000 for a week, configurable in admin (price/days/
 // max slots). Pay by OPay transfer (proof on WhatsApp) or Paystack when
 // live keys are set; TheBetCeo approves/rejects/extends/removes in admin.
@@ -148,10 +148,12 @@ export async function onRequest({request,env}){
       const ad=await env.DB.prepare(
         "SELECT id FROM sponsored_ads WHERE phone=? AND status='pending' ORDER BY id DESC LIMIT 1").bind(phone).first();
       if(!ad)return json({error:"Apply for Sponsored ⭐ first, then pay."},404);
+      if(!(await isPremium(env.DB,phone)))return json({error:"verified only",verified:false,
+        message:"Only verified members can post Sponsored ads ⭐ Get verified first (Premium ₦1,000 once, or earn it free by task), then come back."},403);
       await env.DB.prepare("UPDATE sponsored_ads SET paid=1,payment_method='opay-claim' WHERE id=?").bind(ad.id).run();
       return json({ok:true,message:"Payment claim received ✅ Send your proof on WhatsApp — TheBetCeo will check and put your ad at the top."});
     }
-    // Apply (multipart): registered numbers only.
+    // Apply (multipart): verified (Premium) members only — server enforced.
     if(await rateLimited(env,request,"sponsored-apply",5,3600))
       return json({error:"Too many applications from this connection. Try again later."},429);
     let form;try{form=await request.formData();}catch{return json({error:"fill the Sponsored form"},400);}
@@ -159,7 +161,9 @@ export async function onRequest({request,env}){
     if(!phone)return json({error:"Enter your WhatsApp number first."},400);
     const contact=await env.DB.prepare("SELECT name FROM contacts WHERE phone=?").bind(phone).first();
     if(!contact)return json({error:"not registered",
-      message:"Save your contact on this page first — only numbers already on TheBetCeo 📲 can buy Sponsored ⭐."},403);
+      message:"Save your contact on this page first — only verified members on TheBetCeo 📲 can buy Sponsored ⭐."},403);
+    if(!(await isPremium(env.DB,phone)))return json({error:"verified only",verified:false,
+      message:"Only verified members can post Sponsored ads ⭐ Get verified first (Premium ₦1,000 once, or earn it free by task), then come back and apply."},403);
     const business=clean(form.get("business"),60);
     const adText=clean(form.get("text"),180);
     if(business.length<2)return json({error:"Write your business name."},400);

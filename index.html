@@ -370,15 +370,21 @@ footer{padding:26px 5vw 38px}
       <div id="sponsored-slots" aria-live="polite" style="font-weight:900;color:#b45309;background:#fef3c7;border:1px solid #f59e0b;border-radius:999px;padding:4px 10px;font-size:calc(12px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">🔥 5/5 left hurry!</div>
     </div>
     <h2 style="font-size:calc(24px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));margin:4px 0 4px">Sponsored ⭐ businesses</h2>
-    <p class="helper" style="margin:0 0 12px">Paid ads from members. Tap <b>Chat on WhatsApp</b> to add them and buy. Want your business here, at the very top? <span id="sponsored-price">₦2,000 for a week</span> — only numbers already saved on this page can apply. <b id="sponsored-urgency">Top 5 only Hurry to secure the slot for a week 🤝</b></p>
+    <p class="helper" style="margin:0 0 12px">Paid ads from members. Tap <b>Chat on WhatsApp</b> to add them and buy. Want your business here, at the very top? <span id="sponsored-price">₦2,000 for a week</span> — <b>Only verified members can post ads</b> ⭐ <b id="sponsored-urgency">Top 5 only Hurry to secure the slot for a week 🤝</b></p>
     <div id="sponsored-list" aria-label="Sponsored businesses — swipe sideways" style="display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:2px 2px 10px;scrollbar-width:none"></div>
     <p class="helper" id="sponsored-swipe" hidden style="margin:0;text-align:center">Swipe sideways to see all 5 👉</p>
     <p class="helper" id="sponsored-empty" hidden>No sponsored business yet — be the first at the top ⭐</p>
     <div id="sponsored-countdown" hidden aria-live="polite" style="margin-top:12px;background:#fff;border:2px dashed #d4af37;border-radius:18px;padding:16px;text-align:center;font-weight:900;color:#8a6d00"></div>
+    <style>html:not(.verified-member) #sponsored-apply-box{display:none!important}html.verified-member #sponsored-verify-first{display:none!important}</style>
+    <div id="sponsored-verify-first" style="margin-top:14px;background:#fff;border:2px solid #d4af37;border-radius:18px;padding:16px;text-align:center">
+      <p style="margin:0 0 6px;font-weight:900">⭐ Only verified members can post Sponsored ads</p>
+      <p class="helper" style="margin:0 0 12px">Get verified first — Premium ₦1,000 once forever, or earn it free by task — then come back and put your business at the top.</p>
+      <a class="btn big" id="sponsored-verify-btn" href="#premium" style="display:block;text-align:center">Get verified first ✅</a>
+    </div>
     <details id="sponsored-apply-box" style="margin-top:14px;background:#fff;border:2px solid #d4af37;border-radius:18px;padding:16px">
       <summary style="font-weight:900;cursor:pointer">📣 Put my business at the top — apply</summary>
-      <p class="helper">1) Save your contact on this page first (Step 1 below). 2) Apply here with your business, ad text and picture. 3) Pay <b id="sponsored-price-2">₦2,000</b> and send proof — TheBetCeo approves and your ad stays at the very top for <b id="sponsored-days">a week</b>, then it leaves by itself.</p>
-      <label for="sponsored-phone">Your WhatsApp number (already saved on this page)</label>
+      <p class="helper">1) Verified member ✅ 2) Apply here with your business, ad text and picture. 3) Pay <b id="sponsored-price-2">₦2,000</b> and send proof — TheBetCeo approves and your ad stays at the very top for <b id="sponsored-days">a week</b>, then it leaves by itself.</p>
+      <label for="sponsored-phone">Your verified WhatsApp number</label>
       <input id="sponsored-phone" type="tel" inputmode="tel" placeholder="07069260719" autocomplete="tel">
       <label for="sponsored-business">Business name</label>
       <input id="sponsored-business" type="text" maxlength="60" placeholder="e.g. Ada Fashion Store">
@@ -510,7 +516,7 @@ footer{padding:26px 5vw 38px}
       <p class="copy" id="premium-intro">Pay once, keep it forever. No monthly payment.</p>
       <div id="premium-compare" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
         <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li>Download at the drop: <b>Mon, Wed &amp; Fri 8pm</b></li><li>Everybody together in one file</li><li>Drop reminder</li></ul></div>
-        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>Instant notification</b> when a new contact joins</li><li>Any specific state + Male/Female/All filter + Whole file anytime</li><li><b>Priority listing</b> — your name first in the file</li><li><b>Verified ✅</b> after your name</li><li>Hide / show your number anytime</li><li>No install prompt</li></ul></div>
+        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>Instant notification</b> when a new contact joins</li><li>Any specific state + Male/Female/All filter + Whole file anytime</li><li><b>Priority listing</b> — your name first in the file</li><li><b>Verified ✅</b> after your name</li><li>Hide / show your number anytime</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
       </div>
       <p class="copy" id="premium-status">Already paid? Enter your WhatsApp number to check / activate.</p>
       <label for="premium-phone" id="premium-phone-label">Your WhatsApp number</label>
@@ -1969,6 +1975,7 @@ footer{padding:26px 5vw 38px}
       "Top 5 only Hurry to secure the slot for a week 🤝";
     var full=left<=0;
     if($("sponsored-apply-box")){$("sponsored-apply-box").hidden=full;if(full)$("sponsored-apply-box").open=false;}
+    if($("sponsored-verify-first"))$("sponsored-verify-first").hidden=full;
     startCountdown(full?(j.nextSlotAt||earliestEnd(j.ads)):null);
     var ads=j.ads||[];
     if(!ads.length)ads=(j.examples&&j.examples.length)?j.examples:(j.example?[j.example]:[]);
@@ -2024,7 +2031,7 @@ footer{padding:26px 5vw 38px}
       var r=await fetch("/api/sponsored",{method:"POST",body:fd});
       var j=await r.json().catch(function(){return{};});
       if(r.ok){try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}status(j.message||"Application received ✅ Now pay and send proof.");}
-      else status(j.message||j.error||"Application failed, try again.");
+      else{status(j.message||j.error||"Application failed, try again.");if(j.verified===false){document.documentElement.classList.remove("verified-member");try{localStorage.setItem("bitplug-premium","0");}catch(e){}}}
     }catch(e){status("Application failed — check connection and try again.");}
     $("sponsored-apply").disabled=false;load();
   });

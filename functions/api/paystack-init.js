@@ -15,6 +15,7 @@ export async function onRequest({request,env}){
   if(env.DB){await ensureTables(env.DB);
     if(sponsored){await ensureSponsoredTables(env.DB);
       const ad=await env.DB.prepare("SELECT id,price_ngn FROM sponsored_ads WHERE phone=? AND status='pending' ORDER BY id DESC LIMIT 1").bind(phone).first();
+      if(!(await isPremium(env.DB,phone)))return json({error:"verified only",verified:false,message:"Only verified members can post Sponsored ads ⭐ Get verified first, then come back."},403);
       if(!ad)return json({error:"Apply for Sponsored ⭐ first, then pay."},404);
       adId=ad.id;amountKobo=(ad.price_ngn||(await sponsoredSettings(env.DB)).priceNgn)*100;
     }else if(await isPremium(env.DB,phone))return json({error:"Premium ⭐ is already active on this number — do not pay again.",premium:true},409);}
