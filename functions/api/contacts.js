@@ -374,8 +374,8 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
             const cityCond=states.length?" AND city IN ("+states.map(()=>"?").join(",")+")":(state==="all"?"":" AND city=?");
             const premCond=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone AND pv.hidden=0)":"";
             const {results}=await env.DB.prepare("SELECT city,COUNT(*) AS n FROM contacts WHERE "+vis+gfilter+cityCond+premCond+" GROUP BY city").bind(...binds).all();
-            const states={};let total=0;for(const r of results){states[r.city]=r.n;total+=r.n;}
-            agg={total,states};
+            const byState={};let total=0;for(const r of results){byState[r.city]=r.n;total+=r.n;}
+            agg={total,states:byState};
           }
           await aggPut(env,ctx,key,agg);
         }
