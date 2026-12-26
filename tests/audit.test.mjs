@@ -234,12 +234,18 @@ r=await webhook({request:new Request("https://x/api",{method:"POST",headers:{"x-
 assert.strictEqual(r.status,401);
 // code single-use across phones, reread both sides (144)
 r=await admin({request:req({action:"make-code"},"9.9.9.9",{"x-admin-token":token}),env});
-const code=(await r.json()).code; assert.match(code,/^TBC-.{10}$/);
+const code=(await r.json()).code; assert.match(code,/^TBC[A-Z2-9]{5}$/,"short TBC+5 code");
 r=await premium({request:req({phone:"08036660001",code,deviceId:"u1"},"2.2.2.2"),env}); assert.strictEqual(r.status,200);
 assert.ok(premiumRow("+2348036660001"),"code redeem created premium");
 r=await premium({request:req({phone:"08036660002",code,deviceId:"u2"},"3.3.3.3"),env}); assert.strictEqual(r.status,403);
 assert.strictEqual(premiumRow("+2348036660002"),undefined,
   "second phone with same code got no premium");
+// Single-use: expired the moment it verified — even same number again,
+// and the stored row is revoked (never a reusable proof/activation).
+r=await premium({request:req({phone:"08036660001",code,deviceId:"u1"}, "2.2.2.2"),env});
+assert.strictEqual(r.status,200); // already premium: code not consumed check path
+assert.strictEqual(env.DB._db.prepare("SELECT revoked FROM premium_codes WHERE code=?").get(code).revoked,1,
+  "activation code expired on verification");
 
 // ---- 144+161: mixed population, exact filter sets, drop release ----
 {

@@ -12,6 +12,7 @@ import {notifyOwner} from "./notify.js";
 import {recordRevenue,paymentFrom} from "./revenue.js";
 import {issueDeviceToken,deviceCookie} from "./device-token.js";
 import {validateImageBytes} from "./profile-photo.js";
+import {insertFreshActivationCode,activationCodeCandidates} from "./activation-code.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // D1 rows_read emergency: DDL once per isolate (was every request,
@@ -98,8 +99,7 @@ export async function onRequest({request,env}){
       const boundPhone=buyerRaw===undefined||buyerRaw===null||buyerRaw===""
         ?null:normalizePhone(buyerRaw);
       if(buyerRaw&&!boundPhone) return json({error:"bad buyer phone"},400);
-      const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(10))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
-      await env.DB.prepare("INSERT INTO premium_codes (code,bound_phone) VALUES (?,?)").bind(code,boundPhone).run();
+      const code=await insertFreshActivationCode(env.DB,boundPhone);
       return json({code,boundPhone},201);
     }
     const phone=normalizePhone(body.phone);
@@ -183,6 +183,7 @@ export async function onRequest({request,env}){
     if(adminActivation){
       if(!admin) return json({error:"unauthorized"},401);
     }else{
+      var redeemedCode=null;
       const code=String(body.code||"").trim().toUpperCase();
       if(!code) return json({error:"code required"},400);
       // Already Premium (Issue 104): succeed WITHOUT consuming the
@@ -191,25 +192,42 @@ export async function onRequest({request,env}){
       if(await isPremium(env.DB,phone))
         return json({ok:true,premium:true,alreadyPremium:true,
           message:"Premium ⭐ is already active on this number — your code was NOT used. Keep it safe or give it to the person who paid."});
-      if(!(env.PREMIUM_CODE&&code===String(env.PREMIUM_CODE).toUpperCase())){
-        const row=await env.DB.prepare("SELECT code,used_by,revoked,bound_phone FROM premium_codes WHERE code=?").bind(code).first();
-        // Revoked codes (deactivate/remove, Issue 80) never reactivate.
-        // A buyer-bound code redeems ONLY on the buyer's number — on any
-        // other number it fails exactly like a wrong key (same ban path,
-        // no hint that the code itself is real).
-        if(!row||row.revoked||(row.used_by&&row.used_by!==phone)||
+      if(!(env.PREMIUM_CODE&&activationCodeCandidates(code).includes(String(env.PREMIUM_CODE).toUpperCase().replace(/[^A-Z0-9]/g,"")))){
+        // Diana 2026-12-26: activation code is SINGLE-USE. It expires
+        // the moment it verifies an account (revoked=1 below, right
+        // after activation) — a used code never works again for anyone,
+        // including the same number. Typing is hyphen/case-insensitive.
+        let row=null;
+        for(const cand of activationCodeCandidates(code)){
+          row=await env.DB.prepare("SELECT code,used_by,revoked,bound_phone FROM premium_codes WHERE code=?").bind(cand).first();
+          if(row)break;
+        }
+        // Revoked/expired codes never reactivate. A buyer-bound code
+        // redeems ONLY on the buyer's number — on any other number it
+        // fails exactly like a wrong key (same ban path, no hint that
+        // the code itself is real).
+        if(!row||row.revoked||row.used_by||
            (row.bound_phone&&row.bound_phone!==phone)){
           const f=await recordFail(env,request,"activation",body.deviceId,phone);
-          return json({error:f.locked?"Wrong activation key. You are banned for 24 hours. The owner has been alerted."
-            :"Wrong activation key. ⚠️ 1 trial left — one more wrong key and you will be banned for 24 hours.",triesLeft:f.triesLeft,locked:f.locked},403);
+          return json({error:f.locked?"Wrong or already-used activation key. You are banned for 24 hours. The owner has been alerted."
+            :"Wrong or already-used activation key. ⚠️ 1 trial left — one more wrong key and you will be banned for 24 hours.",triesLeft:f.triesLeft,locked:f.locked},403);
         }
-        const claim=await env.DB.prepare("UPDATE premium_codes SET used_by=? WHERE code=? AND revoked=0 AND (used_by IS NULL OR used_by=?) AND (bound_phone IS NULL OR bound_phone=?) RETURNING code").bind(phone,code,phone,phone).first();
+        // Atomic single-use claim: only an unused code can be claimed,
+        // exactly once, even under concurrent redemption.
+        const claim=await env.DB.prepare("UPDATE premium_codes SET used_by=? WHERE code=? AND revoked=0 AND used_by IS NULL AND (bound_phone IS NULL OR bound_phone=?) RETURNING code").bind(phone,row.code,phone).first();
+        redeemedCode=row.code;
         if(!claim){const f=await recordFail(env,request,"activation",body.deviceId,phone);
-          return json({error:"That activation key was already used on another number.",triesLeft:f.triesLeft,locked:f.locked},403);}
+          return json({error:"That activation key was already used.",triesLeft:f.triesLeft,locked:f.locked},403);}
       }
     }
     if(!adminActivation)await clearFails(env,request,"activation",body.deviceId);
     const note=await activatePremiumAndNotify(env,phone,adminActivation?"manual-proof":"code");
+    // Expire the activation code NOW that the account is verified:
+    // single-use, dead forever (a regenerated same key is a fresh row
+    // reset by insertFreshActivationCode). Ownership proof from here
+    // is the device token issued below, never the activation code.
+    if(!adminActivation&&typeof redeemedCode!=="undefined"&&redeemedCode)
+      await env.DB.prepare("UPDATE premium_codes SET revoked=1 WHERE code=?").bind(redeemedCode).run().catch(()=>{});
     // Revenue only on a genuinely NEW activation (Issue 87): repeat
     // Activate with the collected tick must not duplicate money.
     // Default amount = settings price (default ₦1,000).

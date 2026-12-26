@@ -4,7 +4,6 @@ const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue",
 const OWNER="+2347069260719";
 import {rateLimited,writeGuard,sha256,securityStatus,recordFail} from "./security.js";
 import {getSettings,dropTimesFrom} from "./settings.js";
-import {notifyBroadcast} from "./notify.js";
 import {maybeNotifyTick} from "./notify-cron.js";
 import {issueDeviceToken,deviceCookie} from "./device-token.js";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
@@ -422,11 +421,8 @@ export async function onRequest(ctx){
           "INSERT INTO contacts (name,phone,city,gender,proven) VALUES (?,?,?,?,?) ON CONFLICT(phone) DO NOTHING RETURNING id")
           .bind(name,phone,city,gender,proven?1:0).first();
         if(ins){
-          // Premium instant notification: new contact just joined
-          // (deduped to one push per 10 minutes so a rush never spams).
-          const p=notifyBroadcast(env,{key:`new-contact-premium:${Math.floor(Date.now()/600e3)}`,
-            audience:"premium",body:"New contact just joined 🔥\nPremium: download anytime, no waiting",url:"/#download"}).catch(()=>{});
-          if(ctx.waitUntil)ctx.waitUntil(p);else await p;
+          // Diana 2026-12-26: NO push per new joiner (spam). Premium
+          // gets one new-contacts count on drop days (notify-cron).
           // Automatic picture/profile on this phone forever: secure
           // device token issued now, stored silently (Diana 2026-12-26).
           const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);

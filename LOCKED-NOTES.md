@@ -1,3 +1,17 @@
+# LOCKED — premium digest, short single-use codes, receipt gate (Diana, 2026-12-26)
+Premium users get NO push for every new joiner and NO hourly digest.
+Replacement benefit: ONE Premium-only new-contacts COUNT on drop days
+only (Mon/Wed/Fri, from midday Lagos until the drop, deduped per day,
+count since last drop). Activation code = TBC + 5 characters
+(e.g. TBCXCH7K), SINGLE-USE: expires (revoked) the moment it verifies
+an account, never works again for anyone; generation always succeeds
+(28.6M keys, collision retry, an old used/expired key regenerated is
+reset FRESH with the old member's proof preserved server-side).
+Diana can verify directly in Admin with no code. "I have paid —
+request approval" is DISABLED until a receipt screenshot is chosen.
+"Send proof on WhatsApp" buttons REMOVED (Premium + Sponsored).
+"Check my Premium" button REMOVED (status checks itself / poll).
+
 # LOCKED — instant approvals, receipt-gated verification, admin preview, body-only push (Diana, 2026-12-26)
 Page must feel 100% active/instant WITHOUT heavy polling: Admin panel
 (open+visible only) checks the cheap pending count every 10s and

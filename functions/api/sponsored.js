@@ -360,7 +360,7 @@ export async function onRequest({request,env}){
     const live=await env.DB.prepare("SELECT id,ends_at FROM sponsored_ads WHERE phone=? AND status='live'").bind(phone).first();
     if(live)return json({error:"Your ad is already live at the top ⭐ until "+String(live.ends_at).slice(0,10)+"."},409);
     const pending=await env.DB.prepare("SELECT id FROM sponsored_ads WHERE phone=? AND status='pending'").bind(phone).first();
-    if(pending)return json({error:"Your Sponsored application is already waiting ⏳ Pay and send proof — TheBetCeo will check it."},409);
+    if(pending)return json({error:"Your Sponsored application is already waiting ⏳ Pay, then tap I have paid — TheBetCeo will check it."},409);
     const file=form.get("picture");
     if(!file||typeof file==="string"||!file.size)return json({error:"Add a picture for your ad."},400);
     if(file.size>MAX_AD_IMAGE)return json({error:"Picture too big. Try a smaller photo."},413);
@@ -392,13 +392,13 @@ export async function onRequest({request,env}){
     }catch(e){
       // Issue 112: unique active-phone index caught a concurrent apply.
       if(/unique|constraint/i.test(String(e)))
-        return json({error:"Your Sponsored application is already waiting ⏳ Pay and send proof — TheBetCeo will check it."},409);
+        return json({error:"Your Sponsored application is already waiting ⏳ Pay, then tap I have paid — TheBetCeo will check it."},409);
       throw e;
     }
     await notifyOwner(env,{key:`ad-apply:${ins.meta?.last_row_id}`,
       body:`New Sponsored ⭐ application ⏳\n“${business}” wants the top — check payment and approve in Admin.`,url:"/owner"});
     return json({ok:true,id:ins.meta?.last_row_id,status:"pending",
       priceNgn:settings.priceNgn,days:settings.days,
-      message:`Application received ✅ Pay ₦${settings.priceNgn.toLocaleString("en-NG")} (OPay below or Paystack), send proof on WhatsApp — TheBetCeo approves and your ad goes to the very top for ${settings.days===7?"a week":settings.days+" days"}.`},201);
+      message:`Application received ✅ Pay ₦${settings.priceNgn.toLocaleString("en-NG")} (OPay below or Paystack), tap I have paid — TheBetCeo approves and your ad goes to the very top for ${settings.days===7?"a week":settings.days+" days"}.`},201);
   }catch(e){return json({error:"server error"},500);}
 }

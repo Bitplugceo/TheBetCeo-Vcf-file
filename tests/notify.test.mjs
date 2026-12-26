@@ -150,48 +150,47 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
   }finally{stub.restore();}
 }
 
-// Hourly digest: exact counts, no names/phones (privacy), dedupe,
-// next hour fires again. Fixed clock (165).
+// Premium drop-day count (Diana 2026-12-26): NO hourly digest, NO
+// per-joiner push. One Premium-only count on drop days from midday
+// Lagos, deduped per day; free users get nothing extra.
 {
   const {env,stub,payloads}=await scenario([ADA,BOB]);
   try{
     const db=env.DB._db;
-    // Previous hour (09:xx): 2 contacts + 1 premium. Current hour: 1 more
-    // contact who must NOT be in this digest.
+    // Wed 2026-12-30 is a drop day; last drop Mon 28th 19:00 UTC.
     db.prepare("INSERT INTO contacts (name,phone,city,created_at) VALUES (?,?,?,?)")
-      .run("SecretNameOne.TBC","+2348039990001","Lagos","2026-12-30 09:15:00");
+      .run("SecretNameOne.TBC","+2348039990001","Lagos","2026-12-29 09:15:00");
     db.prepare("INSERT INTO contacts (name,phone,city,created_at) VALUES (?,?,?,?)")
-      .run("SecretNameTwo.TBC","+2348039990002","Oyo","2026-12-30 09:45:00");
+      .run("SecretNameTwo.TBC","+2348039990002","Oyo","2026-12-30 08:45:00");
     db.prepare("INSERT INTO contacts (name,phone,city,created_at) VALUES (?,?,?,?)")
-      .run("CurrentHour.TBC","+2348039990003","Lagos","2026-12-30 10:02:00");
-    db.prepare("INSERT INTO premium (phone,method,activated_at) VALUES (?,?,?)")
-      .run("+2348039990001","paystack","2026-12-30 09:30:00");
+      .run("BeforeLastDrop.TBC","+2348039990003","Lagos","2026-12-28 18:00:00");
+    // 10:05 UTC = 11:05 Lagos: too early, nothing.
     let t=await notifyTick(env,new Date(Date.UTC(2026,11,30,10,5)));
-    assert.ok(t.fired.some(f=>f.event==="digest"),
-      "digest fired: "+JSON.stringify(t.fired.map(f=>f.event)));
-    let got=await payloads();
-    const digests=got.filter(g=>g.payload.body.includes("joined"));
-    assert.strictEqual(digests.length,2,"digest to all subscribers");
-    assert.strictEqual(digests[0].payload.body,
-      "2 new contacts joined 🔥\n1 new Premium ⭐ member\nOpen the app — download the newest file!",
-      "digest body exact counts");
-    assert.strictEqual(digests[0].headers.ttl,"7200","digest TTL exact 2h");
-    assert.strictEqual(digests[0].payload.title,NOTIFY_TITLE);
-    assert.strictEqual(digests[0].payload.url,"/#download");
-    assert.ok(!/SecretName|803999/.test(digests[0].payload.body),
-      "digest leaks no joiner names or numbers");
-    const before=stub.calls.length;
-    t=await notifyTick(env,new Date(Date.UTC(2026,11,30,10,20)));
-    assert.ok(!t.fired.some(f=>f.event==="digest"),"digest deduped same hour");
-    assert.strictEqual(stub.calls.length,before);
-    // Next hour: the 10:02 joiner is now counted, exactly 1.
+    assert.ok(!t.fired.some(f=>f.event==="premium-drop-digest"),"no digest before midday Lagos");
+    assert.strictEqual(stub.calls.length,0);
+    // 11:05 UTC = 12:05 Lagos drop day: Premium Ada only, exact count.
     t=await notifyTick(env,new Date(Date.UTC(2026,11,30,11,5)));
-    assert.ok(t.fired.some(f=>f.event==="digest"),"next-hour digest fires");
+    assert.ok(t.fired.some(f=>f.event==="premium-drop-digest"),
+      "premium drop digest fired: "+JSON.stringify(t.fired.map(f=>f.event)));
+    let got=await payloads();
+    assert.strictEqual(got.length,1,"premium only — free Bob gets no digest");
+    assert.strictEqual(got[0].name,"ada");
+    assert.strictEqual(got[0].payload.body,
+      "2 new contacts since the last drop 🔥\nPremium ⭐: download anytime, no waiting for tonight.");
+    assert.strictEqual(got[0].headers.ttl,"7200");
+    assert.ok(!/SecretName|803999/.test(got[0].payload.body),"no names/numbers leaked");
+    // Same drop day again: deduped.
+    const before=stub.calls.length;
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,30,13,5)));
+    assert.ok(!t.fired.some(f=>f.event==="premium-drop-digest"),"deduped same drop day");
+    assert.strictEqual(stub.calls.length,before);
+    // Non-drop day (Thu 31st midday Lagos): nothing.
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,31,11,5)));
+    assert.ok(!t.fired.some(f=>f.event==="premium-drop-digest"),"no digest on non-drop day");
+    // (drop-live catch-up for Wed may fire here — that is the free drop
+    // announcement, not a digest; assert no second digest payload.)
     got=await payloads();
-    const d2=got.filter(g=>g.payload.body.includes("joined")).slice(2);
-    assert.strictEqual(d2.length,2);
-    assert.strictEqual(d2[0].payload.body,
-      "1 new contact joined 🔥\nOpen the app — download the newest file!");
+    assert.strictEqual(got.filter(g=>g.payload.body.includes("since the last drop")).length,1);
   }finally{stub.restore();}
 }
 
@@ -247,7 +246,7 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     await push.seedSub(env,"https://push.example/owner",ownerRec,ownerPhone());
     const cases=[
       ["drop-reminder:ttl",3600],["drop-live:ttl",7200],
-      ["digest:ttl",7200],["slot-free:ttl",3600],
+      ["premium-drop-digest:ttl",7200],["slot-free:ttl",3600],
       ["slot-countdown-1h:ttl",3600],["slot-countdown-24h:ttl",7200],
       ["ad-expiry-1h:ttl",3600],["ad-expiry-24h:ttl",7200],
       ["ad-live:ttl",7200],["slots-full:ttl",7200],

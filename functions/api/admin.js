@@ -14,6 +14,7 @@ import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 import {ensureReviewTables} from "./reviews.js";
 import {storedBytes} from "./profile-photo.js";
 import {issueDeviceToken,deviceCookie,revokeDeviceTokens,ensureDeviceTokens} from "./device-token.js";
+import {insertFreshActivationCode} from "./activation-code.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -1154,15 +1155,15 @@ export async function onRequest({request,env}){
       // collected money is missing from the ledger, or vice versa.
       const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
       if(pay.error)return json({error:pay.error},400);
-      const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(10))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
-      const stmts=[env.DB.prepare("INSERT INTO premium_codes (code,bound_phone) VALUES (?,?)").bind(code,boundPhone)];
-      if(pay.collected){
-        await ensureRevenueTables(env.DB);
-        stmts.push(env.DB.prepare(
+      // Short TBC+5 single-use code (Diana 2026-12-26), always
+      // generatable: collisions retry, an old used/expired key that
+      // comes up again is reset fresh. Revenue ref is unique per
+      // generation so a recycled key never swallows collected money.
+      if(pay.collected)await ensureRevenueTables(env.DB);
+      const code=await insertFreshActivationCode(env.DB,boundPhone,
+        pay.collected?(c=>[env.DB.prepare(
           "INSERT OR IGNORE INTO revenue_events (ref,kind,method,phone,ad_id,amount_ngn) VALUES (?,?,?,?,NULL,?)")
-          .bind(`code:${code}`,"premium","code",boundPhone,pay.amountNgn));
-      }
-      await env.DB.batch(stmts);
+          .bind(`code:${c}:${Date.now()}:${[...crypto.getRandomValues(new Uint8Array(4))].map(x=>x.toString(16).padStart(2,"0")).join("")}`,"premium","code",boundPhone,pay.amountNgn)]):null);
       return json({code,boundPhone,paymentCollected:pay.collected,amountNgn:pay.amountNgn},201);
     }
     if(body.action==="change-code"){

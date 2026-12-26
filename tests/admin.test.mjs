@@ -157,8 +157,8 @@ const freeCode=(await r.json()).code;
 assert.ok(db.prepare("SELECT code FROM premium_codes WHERE code=? AND used_by IS NULL").get(freeCode));
 r=await admin({request:req({action:"make-code",paymentCollected:true,amountNgn:1500},H),env});
 j=await r.json();assert.strictEqual(j.paymentCollected,true);
-ledger=db.prepare("SELECT kind,method,amount_ngn FROM revenue_events WHERE ref=?")
-  .get("code:"+j.code);
+ledger=db.prepare("SELECT kind,method,amount_ngn FROM revenue_events WHERE ref LIKE ?")
+  .get("code:"+j.code+":%");
 assert.deepStrictEqual({...ledger},{kind:"premium",method:"code",amount_ngn:1500});
 {
   const stable=await analyticsStable(env,H);a=stable.analytics;

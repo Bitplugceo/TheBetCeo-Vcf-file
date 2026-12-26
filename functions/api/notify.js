@@ -119,7 +119,7 @@ async function finishSend(env,stored,attempts,result){
 function ttlForKey(key,audience){
   const k=String(key||"");
   if(/^(slot-free|slot-countdown-1h|drop-reminder|ad-expiry-1h)/.test(k))return 3600;
-  if(/^(drop-live|digest|ad-live|slots-full|slot-countdown-24h|ad-expiry-24h)/.test(k))return 7200;
+  if(/^(drop-live|premium-drop-digest|ad-live|slots-full|slot-countdown-24h|ad-expiry-24h)/.test(k))return 7200;
   return audience==="owner"||String(audience).startsWith("phone:")?86400:7200;
 }
 async function runNotify(env,{key,audience,body,url,title,send}){

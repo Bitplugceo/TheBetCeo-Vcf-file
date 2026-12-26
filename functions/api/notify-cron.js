@@ -103,52 +103,32 @@ export async function notifyTick(env,now=new Date()){
         key:`drop-live:${last.toISOString()}`,audience:"all",
         body:"New contacts are ready\nDownload is now available for everyone",url:"/#download"}))});
   });
-  // 5) Hourly digest with a watermark (issue 127): counts everything since
-  //    the last processed hour (bounded to 24h catch-up, aggregated into
-  //    ONE digest), and the watermark is claimed only AFTER the counts
-  //    succeed — a DB failure retries next tick instead of losing the hour.
-  await section("digest",async()=>{
-    const hourStart=new Date(now);hourStart.setUTCMinutes(0,0,0);
-    // Round-2 119: validate watermark keys — malformed or future keys are
-    // deleted instead of sorting first and breaking catch-up forever
-    // (a real watermark is only ever claimed for the current hour).
-    const {results:marks}=await env.DB.prepare(
-      "SELECT event_key FROM notify_events WHERE event_key LIKE 'digest-check:%' ORDER BY event_key DESC LIMIT 100").all();
-    let start=null;
-    for(const m of marks||[]){
-      const key=m.event_key;
-      const parsed=/^digest-check:\d{4}-\d{2}-\d{2}T\d{2}$/.test(key)
-        ?new Date(key.slice("digest-check:".length)+":00:00Z"):null;
-      if(!parsed||isNaN(parsed)||parsed>hourStart){
-        await env.DB.prepare("DELETE FROM notify_events WHERE event_key=?")
-          .bind(key).run().catch(()=>{});
-        continue;
-      }
-      if(!start)start=parsed; // latest valid watermark wins
-    }
-    if(!start)start=new Date(hourStart-3600e3); // first run: previous hour only
-    start=new Date(Math.max(start.getTime(),hourStart-24*3600e3));
-    if(start>=hourStart)return;
-    const nc=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE created_at>=? AND created_at<?")
-      .bind(sql(start),sql(hourStart)).first();
-    const np=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium WHERE activated_at>=? AND activated_at<?")
-      .bind(sql(start),sql(hourStart)).first();
-    const hourKey=hourStart.toISOString().slice(0,13);
-    if((nc?.n||0)>0||(np?.n||0)>0){
-      const parts=[];
-      if(nc.n)parts.push(`${nc.n} new contact${nc.n===1?"":"s"} joined 🔥`);
-      if(np.n)parts.push(`${np.n} new Premium ⭐ member${np.n===1?"":"s"}`);
-      // Round-2 119: send/claim the digest event FIRST (its digest:hour
-      // key dedupes and notify_events retries failures), THEN advance
-      // the watermark — dying in between re-counts next tick and the
-      // dedupe key stops a double digest, instead of losing it.
-      const r=await notifyBroadcast(env,{
-        key:`digest:${hourKey}`,audience:"all",
-        body:parts.join("\n")+"\nOpen the app — download the newest file!",url:"/#download"});
-      if(r?.error&&!r?.deduped)return; // claim failed: watermark stays, retry next tick
-      fired.push({event:"digest",...r});
-    }
-    await claimEvent(env,`digest-check:${hourKey}`,"all","","/");
+  // 5) Premium new-contacts COUNT — drop days only (Diana 2026-12-26:
+  //    no push for every new joiner, no hourly digest spam). Once on
+  //    each drop day from midday Lagos until the drop, Premium members
+  //    get ONE count of contacts joined since the last drop; they can
+  //    download anytime. Free users get only the drop reminder/live.
+  await section("premium-drop-digest",async()=>{
+    const settings=siteSettings;
+    if(!settings||settings.maintenance)return;
+    const lagos=new Date(now.getTime()+3600e3); // Lagos = UTC+1
+    const days=String(settings.dropDays||"1,3,5").split(",").map(Number);
+    const dropHour=Number(settings.dropHourLagos??20);
+    if(!days.includes(lagos.getUTCDay()))return;
+    const hour=lagos.getUTCHours();
+    if(hour<12||hour>=dropHour)return;
+    const {last}=dropTimesFrom(settings,now);
+    if(!last)return;
+    const nc=await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM contacts WHERE created_at>=?")
+      .bind(sql(last)).first();
+    const n=nc?.n||0;
+    const dayKey=lagos.toISOString().slice(0,10);
+    if(!n){await claimEvent(env,`premium-drop-digest:${dayKey}`,"premium","","/");return;}
+    fired.push({event:"premium-drop-digest",...(await notifyBroadcast(env,{
+      key:`premium-drop-digest:${dayKey}`,audience:"premium",
+      body:`${n} new contact${n===1?"":"s"} since the last drop 🔥\nPremium ⭐: download anytime, no waiting for tonight.`,
+      url:"/#download"}))});
   });
   return {fired:fired.filter(f=>!f.deduped),errors,checkedAt:now.toISOString(),
     slots:{live:ads.length,maxSlots:cfg.maxSlots,full,nextSlotAt},
