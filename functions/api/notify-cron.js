@@ -127,7 +127,7 @@ export async function notifyTick(env,now=new Date()){
     if(!n){await claimEvent(env,`premium-drop-digest:${dayKey}`,"premium","","/");return;}
     fired.push({event:"premium-drop-digest",...(await notifyBroadcast(env,{
       key:`premium-drop-digest:${dayKey}`,audience:"premium",
-      body:`${n} new contact${n===1?"":"s"} since the last drop 🔥\nPremium ⭐: download anytime, no waiting for tonight.`,
+      body:`${n} new contact${n===1?"":"s"} since the last drop 🔥\nPremium ⭐ early access from 6pm today — download anytime, free waits till 8pm.`,
       url:"/#download"}))});
   });
   return {fired:fired.filter(f=>!f.deduped),errors,checkedAt:now.toISOString(),

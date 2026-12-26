@@ -548,9 +548,24 @@ footer{padding:26px 5vw 38px}
         </div>
         <label for="pick">State</label>
         <select id="pick"></select>
-        <p class="helper">Free: <b>everybody together</b> at Mon/Wed/Fri 8pm drop. Premium ⭐: specific state, Male/Female filter, anytime.</p>
+        <p class="helper">Free: <b>everybody together</b> at Mon/Wed/Fri 8pm drop. Premium ⭐: early 6pm drop days + anytime, Premium-only file, multiple states, Male/Female, exact amount, verified directory.</p>
         <label for="pick-gender">Gender</label>
         <select id="pick-gender"><option value="all">All</option><option value="female">Females only ⭐</option><option value="male">Males only ⭐</option></select>
+        <div id="premium-tools" style="border:2px solid #d4af37;border-radius:16px;padding:14px;margin:12px 0;background:linear-gradient(160deg,#fff8e1,#e9f9ef)">
+          <b>Premium ⭐ tools</b>
+          <p class="helper" style="margin:6px 0">Premium-only file · multiple states · exact amount · verified directory · early 6pm on drop days (free 8pm) · no duplicates. Free users: these unlock with Premium ⭐.</p>
+          <label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" id="pick-premium-only" style="width:auto"> Premium-only contacts file ⭐ <small>(only verified Premium members)</small></label>
+          <label for="pick-amount">How many new contacts?</label>
+          <select id="pick-amount"><option value="all">All of them</option><option value="100">100 contacts ⭐</option><option value="500">500 contacts ⭐</option><option value="1000">1,000 contacts ⭐</option></select>
+          <details id="multi-state-box" style="margin-top:10px"><summary style="font-weight:800;cursor:pointer">Multiple states together ⭐</summary>
+            <p class="helper">Tick 2 or more states to download them in one file. None ticked = the single State picker above.</p>
+            <div id="multi-states" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px"></div>
+          </details>
+          <label for="directory-q">Verified members directory ⭐</label>
+          <div style="display:flex;gap:8px"><input id="directory-q" type="search" placeholder="Search verified name, state or number" style="flex:1"><button type="button" class="btn ghost" id="directory-btn">Search</button></div>
+          <div id="directory-results" aria-live="polite"></div>
+          <div id="download-history" aria-live="polite"></div>
+        </div>
         <p class="count" id="count">Checking contacts…</p>
         <button type="button" class="btn ghost retry" id="retry-btn">Try again</button>
         <div class="warnbox" id="whole-warn">⚠️ Whole file includes people you may already have saved. Saving it twice creates duplicates on your phone. Only use it if you lost your contacts.</div>
@@ -568,7 +583,7 @@ footer{padding:26px 5vw 38px}
       <p class="copy" id="premium-intro">Pay once, keep it forever. No monthly payment.</p>
       <div id="premium-compare" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
         <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li>Download at the drop: <b>Mon, Wed &amp; Fri 8pm</b></li><li>Everybody together in one file</li><li>Drop reminder</li></ul></div>
-        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>New-contacts count</b> on drop days (Mon, Wed &amp; Fri) — no spam for every joiner</li><li>Any specific state + Male/Female/All filter + Whole file anytime</li><li><b>Priority listing</b> — your name first in the file</li><li><b>Verified ✅</b> after your name</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
+        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>New-contacts count</b> on drop days (Mon, Wed &amp; Fri) — no spam for every joiner</li><li><b>Premium-only file</b> — only verified Premium members</li><li><b>Multiple states together</b> + Male/Female/All + Whole file anytime</li><li><b>Exact amount</b> — 100 / 500 / 1,000 / all new contacts</li><li><b>Verified directory search</b> ⭐</li><li><b>Early access 6pm</b> on drop days — free waits till 8pm (Premium is anytime)</li><li><b>Download history + no duplicates</b> — New never repeats people</li><li><b>Priority listing ⭐✅</b> — your name first in the file, star + verified after your name</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
       </div>
       <p class="copy" id="premium-status">Enter your WhatsApp number, then pay by bank transfer or Paystack.</p>
       <label for="premium-phone" id="premium-phone-label">Your WhatsApp number</label>
@@ -987,6 +1002,11 @@ footer{padding:26px 5vw 38px}
     states.forEach((s) => city.add(new Option(s, s)));
     pick.add(new Option("All", "all"));
     states.forEach((s) => pick.add(new Option(s, s)));
+    const multiBox=$("multi-states");
+    if(multiBox)states.forEach((s)=>{const lab=document.createElement("label");
+      lab.style.cssText="display:flex;gap:6px;align-items:center;font-weight:600";
+      const cb=document.createElement("input");cb.type="checkbox";cb.value=s;cb.className="multi-state";cb.style.width="auto";
+      lab.appendChild(cb);lab.appendChild(document.createTextNode(s));multiBox.appendChild(lab);});
 
     // Safe storage (Safari private mode throws on localStorage)
     const store = {
@@ -1172,10 +1192,13 @@ footer{padding:26px 5vw 38px}
     }
     function resetPremiumPickers(notifyUser) {
       const pg = $("pick-gender");
-      const had = (pick && pick.value !== "all") || (pg && pg.value !== "all");
+      const had = (pick && pick.value !== "all") || (pg && pg.value !== "all") || document.querySelector(".multi-state:checked") || (($("pick-premium-only")||{}).checked);
       if (!had) return;
       if (pick) pick.value = "all";
       if (pg) pg.value = "all";
+      document.querySelectorAll(".multi-state:checked").forEach((x)=>{x.checked=false;});
+      const po=$("pick-premium-only"); if(po)po.checked=false;
+      const am=$("pick-amount"); if(am)am.value="all";
       pillChoice = "all";
       if (typeof syncPills === "function") syncPills();
       if (notifyUser) notice("Premium filters ⭐", "Premium is not active on this number, so the download is back to everybody together at the " + window.__tbcDropShort() + " drop.");
@@ -1185,13 +1208,19 @@ footer{padding:26px 5vw 38px}
     // Issue 27: identical count requests share one promise/cache entry.
     const countCache = new Map();
     window.__tbcInvalidateCounts = () => countCache.clear();
+    function premiumToolState(){
+      const ms=[...document.querySelectorAll(".multi-state:checked")].map((x)=>x.value);
+      return {states:ms,premiumOnly:!!(($("pick-premium-only")||{}).checked),
+        amount:(($("pick-amount")||{}).value||"all")};}
+    function premiumToolQuery(t){return (t.states.length?"&states="+encodeURIComponent(t.states.join(",")):"")+(t.premiumOnly?"&premiumOnly=1":"");}
     function countFor(val, gender) {
       const phoneAtStart = myPhone();
-      const key = val + "|" + (gender || "all") + "|" + phoneAtStart;
+      const tools=premiumToolState();
+      const key = val + "|" + (gender || "all") + "|" + phoneAtStart + "|" + tools.states.join(",") + "|" + (tools.premiumOnly?1:0);
       const hit = countCache.get(key);
       if (hit && Date.now() - hit.at < 60000) return hit.promise; // D1 emergency: counts edge-cached 60s server-side too
       const promise = (async () => {
-        try { const j = await api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart));
+        try { const j = await api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools));
           applyPremiumFlag(!!j.premium, phoneAtStart);
           return { count: j.count, meta: j }; }
         catch (e) { countCache.delete(key); return null; }
@@ -1200,9 +1229,9 @@ footer{padding:26px 5vw 38px}
       return promise;
     }
 
-    async function loadBatch(state, gender) {
+    async function loadBatch(state, gender, tools, limit) {
       const phoneAtStart = myPhone();
-      const j = await api("?action=list&state=" + encodeURIComponent(state) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart));
+      const j = await api("?action=list&state=" + encodeURIComponent(state) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools||premiumToolState()) + (limit?"&limit="+limit:""));
       if (j.premium) applyPremiumFlag(true, phoneAtStart);
       return j.contacts || [];
     }
@@ -1230,8 +1259,8 @@ footer{padding:26px 5vw 38px}
         $("count").textContent = "We could not load the count. Check your connection, then try again.";
         retry.classList.add("show");
       } else {
-        let msg = n + (n === 1 ? " contact" : " contacts") + (pick.value === "all" ? " in total" : " in " + pick.value);
-        if (dropMeta && dropMeta.premium) msg += " · Premium ⭐ download anytime";
+        const _t=premiumToolState(); let msg = n + (n === 1 ? " contact" : " contacts") + (_t.premiumOnly?" Premium-only ⭐":"") + (_t.states.length?" in "+_t.states.join(" + "):(pick.value === "all" ? " in total" : " in " + pick.value));
+        if (dropMeta && dropMeta.premium) msg += " · Premium ⭐ early 6pm drop days + download anytime";
         else if (dropMeta && dropMeta.nextDrop) {
           const when = new Date(dropMeta.nextDrop).toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"short",hour:"numeric",minute:"2-digit"});
           msg += " · Free: released contacts download now, new ones at " + when + " Lagos" + (dropMeta.waitingCount ? " · " + dropMeta.waitingCount + " new waiting 🔒 Premium gets them now" : "");
@@ -1276,7 +1305,7 @@ footer{padding:26px 5vw 38px}
     });
     $("reset-btn").addEventListener("click", () => {
       if (!confirm("Reset my downloads? New contacts will then give you everybody again, which can create duplicates.")) return;
-      try { localStorage.removeItem("bitplug-seen"); localStorage.removeItem("bitplug-last"); } catch (e) {}
+      try { localStorage.removeItem("bitplug-seen"); localStorage.removeItem("bitplug-last"); localStorage.removeItem("tbc-download-history"); } catch (e) {} if(typeof renderHistory==="function")renderHistory();
       notice("Downloads reset", "New contacts will now include everybody again.", "Only download the whole file if you really lost your contacts.");
       showCount();
     });
@@ -1356,7 +1385,7 @@ footer{padding:26px 5vw 38px}
       if (btn.disabled) return;
       // Snapshot at tap time: changing tab/pickers during the load can no
       // longer mislabel or mis-filter the file (Issue 8).
-      const snap = { tab, state: pick.value, gender: ($("pick-gender")||{}).value || "all" };
+      const snap = { tab, state: pick.value, gender: ($("pick-gender")||{}).value || "all", tools: premiumToolState() };
       btn.disabled = true;
       btn.textContent = "Loading…";
       try {
@@ -1365,16 +1394,21 @@ footer{padding:26px 5vw 38px}
           fresh = dedupe(lastBatch());
           if (!fresh.length) { notice("No last file", "Download New contacts first — after that, your last file is kept here if it ever fails."); return; }
         } else {
-          const list = await loadBatch(snap.state, snap.gender);
           const seen = seenSet();
+          const amount = snap.tools.amount==="all"?0:Number(snap.tools.amount);
+          // Ask D1 only for amount + already-seen (New tab) so an exact
+          // 100/500/1000 file does not read the whole contacts table.
+          const limitHint = amount ? Math.min(50000, amount + (snap.tab==="whole"?0:seen.size)) : 0;
+          const list = await loadBatch(snap.state, snap.gender, snap.tools, limitHint);
           fresh = dedupe(list).filter((c) => snap.tab === "whole" || !seen.has(normalizePhone(c.phone) || c.phone));
+          if (amount) fresh = fresh.slice(0, amount); // rest stay New — no duplicates, nothing lost
           if (!fresh.length) { notice("No new contacts", "You already downloaded these. Come back when more numbers are saved, or use Download again if your last file failed."); return; }
         }
         current = fresh;
         currentSnapshot = snap;
         currentName = (snap.tab === "again" && store.get("bitplug-last-name"))
           ? store.get("bitplug-last-name")
-          : (snap.state === "all" ? "all-states" : snap.state.toLowerCase().replace(/\s+/g, "-")) + ".vcf";
+          : ((snap.tools&&snap.tools.premiumOnly?"premium-only-":"") + (snap.tools&&snap.tools.states.length?snap.tools.states.join("-").toLowerCase().replace(/\s+/g,"-"):(snap.state === "all" ? "all-states" : snap.state.toLowerCase().replace(/\s+/g, "-")))) + ".vcf";
         $("vcf-name").textContent = currentName;
         $("vcf-meta").textContent = (snap.tab === "again" ? "Your last file" : snap.tab === "whole" ? "Whole file" : "New contacts") + " · " + current.length;
         shareFile = new File([toVcf(current)], currentName, { type: "text/vcard" });
@@ -1397,6 +1431,12 @@ footer{padding:26px 5vw 38px}
       // Mark seen + keep last file ONLY after the share completes or the
       // fallback download actually triggers — a cancelled share keeps New.
       const commit = () => {
+        try{const h=JSON.parse(store.get("tbc-download-history")||"[]");
+          h.unshift({at:new Date().toISOString(),n:current.length,file:currentName,
+            tab:currentSnapshot?currentSnapshot.tab:"new",
+            premiumOnly:!!(currentSnapshot&&currentSnapshot.tools&&currentSnapshot.tools.premiumOnly),
+            states:currentSnapshot&&currentSnapshot.tools?currentSnapshot.tools.states:[]});
+          store.set("tbc-download-history",JSON.stringify(h.slice(0,20)));renderHistory();}catch(e){}
         const okSeen = markSeen(current);
         const okLast = store.set("bitplug-last", JSON.stringify(current));
         const okName = store.set("bitplug-last-name", currentName);
@@ -1421,6 +1461,34 @@ footer{padding:26px 5vw 38px}
       }
     }
 
+    function renderHistory(){
+      const box=$("download-history"); if(!box)return;
+      let h=[];try{h=JSON.parse(store.get("tbc-download-history")||"[]");}catch(e){}
+      box.innerHTML=h.length?("<p class=\"helper\" style=\"margin:10px 0 4px\"><b>Download history</b> (this phone) — New contacts never repeats people you already downloaded.</p>"+
+        h.slice(0,5).map((x)=>"<div class=\"helper\">"+new Date(x.at).toLocaleString("en-NG",{timeZone:"Africa/Lagos",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+" · "+x.n+" contacts · "+String(x.file||"").replace(/[<>&]/g,"")+(x.premiumOnly?" ⭐":"")+"</div>").join(""))
+        :"<p class=\"helper\" style=\"margin:10px 0 0\"><b>Download history</b> will show here. New contacts never repeats people — no duplicates.</p>";}
+    renderHistory();
+    function guardPremiumTool(el){
+      if(isPremiumLocal())return true;
+      notice("Premium ⭐ tool","Premium-only file, multiple states, exact amount and verified directory are Premium "+window.__tbcPrice()+" one-time. Free is everybody together at the "+window.__tbcDropShort()+" drop; Premium gets early 6pm on drop days and anytime.");
+      if(el){if(el.type==="checkbox")el.checked=false;else el.value="all";}
+      return false;}
+    ["pick-premium-only","pick-amount"].forEach((id)=>{const el=$(id);if(el)el.addEventListener("change",()=>{if(el.value!=="all"||el.checked){if(!guardPremiumTool(el))return;}showCount();});});
+    document.querySelectorAll(".multi-state").forEach((cb)=>cb.addEventListener("change",()=>{if(cb.checked&&!guardPremiumTool(cb))return;showCount();}));
+    const dirBtn=$("directory-btn");
+    if(dirBtn)dirBtn.addEventListener("click",async()=>{
+      const box=$("directory-results");
+      if(!guardPremiumTool(null)){box.innerHTML="";return;}
+      box.innerHTML="<p class=\"helper\">Searching verified members…</p>";
+      try{const q=($("directory-q")||{}).value||"";
+        const j=await api("?action=directory&q="+encodeURIComponent(q)+"&phone="+encodeURIComponent(myPhone()));
+        const esc=(x)=>String(x==null?"":x).replace(/[<>&\"']/g,(c)=>({"<":"&lt;",">":"&gt;", "&":"&amp;",'\"':"&quot;","'":"&#39;"}[c]));
+        box.innerHTML=(j.members&&j.members.length)?j.members.map((m)=>
+          "<div style=\"display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #e2efe7\"><span><b>"+esc(m.name)+"</b><br><small>"+esc(m.city||"")+(m.gender?" · "+esc(m.gender):"")+"</small></span>"+
+          "<a class=\"btn ghost\" style=\"white-space:nowrap\" target=\"_blank\" rel=\"noopener\" href=\"https://wa.me/"+String(m.phone).replace(/\D/g,"")+"\">WhatsApp</a></div>").join("")
+          :"<p class=\"helper\">No verified member found. Try another name or state.</p>";
+      }catch(e){box.innerHTML="<p class=\"helper\">"+(e.status===403?"Verified directory is Premium ⭐ only.":"Search failed — check connection and try again.")+"</p>";}
+    });
     $("dl-btn").addEventListener("click", openFile);
     $("vcf-file").addEventListener("click", openShare);
     $("file-close").addEventListener("click", () => { $("filebox").classList.remove("show"); const d=$("save-details"); if(d) d.open=true; const t=$("save-guide"); if(t) t.scrollIntoView({behavior:"smooth"}); });

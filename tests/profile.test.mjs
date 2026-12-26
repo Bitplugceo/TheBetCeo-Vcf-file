@@ -119,12 +119,50 @@ assert.strictEqual(r.status,401,"another user's token cannot read the photo");
 // Verified badge AFTER name in downloaded list
 r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=08031234567"),env});
 const list=(await r.json()).contacts;
-assert.strictEqual(list[0].name,"Ada ✅.TBC"); // badge AFTER name
+assert.strictEqual(list[0].name,"Ada ⭐✅.TBC"); // star+verified AFTER name, priority first
 // .TBC exactly once, badge after name only; owner derived (167)
 assert.strictEqual(contactName("Ada","+2348031234567",false),"Ada.TBC");
 assert.strictEqual(contactName("Ada.TBC.TBC","+2348031234567",false),"Ada.TBC");
-assert.strictEqual(contactName("✅ ✅ Ada ✅.TBC","+2348031234567",true),"Ada ✅.TBC");
-assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ✅");
+assert.strictEqual(contactName("⭐✅ Ada ⭐✅.TBC","+2348031234567",true),"Ada ⭐✅.TBC");
+assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅");
+
+
+// ---- Premium upgrades (Diana 2026-12-26): premium-only file, multi-state,
+// verified directory, early 6pm meta, amount/history UI ----
+{
+  const db=env.DB._db;
+  db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Bola','+2348031111111','Oyo','female')").run();
+  db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Chidi','+2348032222222','FCT','male')").run();
+  db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348032222222','task')").run();
+  const get=async q=>(await contacts({request:new Request("https://x/api/contacts?"+q),env})).json();
+  const getR=q=>contacts({request:new Request("https://x/api/contacts?"+q),env});
+  let j=await get("action=list&phone=08031234567&premiumOnly=1");
+  assert.deepStrictEqual(j.contacts.map(c=>c.phone).sort(),["+2348031234567","+2348032222222"],"premium-only file excludes free Bola");
+  assert.ok(j.contacts.every(c=>c.name.includes("⭐✅")),"premium-only names carry star+verified");
+  j=await get("action=list&phone=08031234567&states=Oyo,FCT");
+  assert.deepStrictEqual(j.contacts.map(c=>c.city).sort(),["FCT","Oyo"],"multiple states together in one file");
+  j=await get("action=count&phone=08031234567&states=Lagos,Oyo,FCT&premiumOnly=1");
+  assert.strictEqual(j.count,2,"multi-state premium-only count");
+  assert.ok(j.premiumEarlyDrop&&j.nextDrop&&
+    new Date(j.nextDrop)-new Date(j.premiumEarlyDrop)===2*3600*1000,"early access = 2h before free drop (6pm vs 8pm)");
+  j=await get("action=directory&phone=08031234567&q=Chidi");
+  assert.deepStrictEqual(j.members.map(m=>m.phone),["+2348032222222"],"verified directory search finds premium member");
+  j=await get("action=directory&phone=08031234567&q=Bola");
+  assert.deepStrictEqual(j.members,[],"directory excludes non-premium");
+  for(const q of ["action=list&phone=08031111111&premiumOnly=1",
+                  "action=list&phone=08031111111&states=Oyo,FCT",
+                  "action=directory&phone=08031111111&q=Ada"]){
+    const rr=await getR(q);assert.strictEqual(rr.status,403,"free user blocked: "+q);}
+  const rr=await getR("action=list&phone=08031234567&states=Lagos,Atlantis");
+  assert.strictEqual(rr.status,400,"bad multi-state rejected");
+  const page=readPage("index.html");
+  for(const needle of ['id="pick-premium-only"','id="pick-amount"','value="100"','value="500"','value="1000"',
+    'id="multi-states"','id="directory-q"','id="download-history"','tbc-download-history',
+    "Premium-only file","Multiple states together","Early access 6pm","no duplicates"])
+    assert.ok(page.includes(needle),"premium upgrade UI: "+needle);
+  db.prepare("DELETE FROM contacts WHERE phone IN ('+2348031111111','+2348032222222')").run();
+  db.prepare("DELETE FROM premium WHERE phone='+2348032222222'").run();
+}
 
 // ---- 151: remove-contacts identity exact, owner kept, cleanup rows ----
 {

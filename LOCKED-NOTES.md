@@ -1,3 +1,15 @@
+# LOCKED — Premium upgrades (Diana, 2026-12-26)
+Premium worth it: Premium-only contacts file (only verified Premium
+members), multiple states together in one file, exact amount
+100/500/1,000/all new contacts (rest stay New, no duplicates),
+verified members directory/search (Premium-only, capped 50,
+rate-limited, premium-table join — no per-load contacts scan),
+download history on phone + New never repeats, early access 6pm on
+drop days (free 8pm; Premium anytime), priority listing first with
+Name ⭐✅.TBC (star+verified after name). All filters server-enforced
+Premium; counts stay 60s edge-cached keyed by states+premiumOnly;
+amount downloads ask D1 only amount+seen rows.
+
 # LOCKED — logo splash loading (Diana, 2026-12-26)
 Main/profile/admin/owner open with green Contact Gain logo splash +
 spinner + Loading; stays a minimum of exactly 2 seconds, then

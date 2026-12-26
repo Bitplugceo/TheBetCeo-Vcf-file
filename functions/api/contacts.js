@@ -22,26 +22,27 @@ export function cleanNameBase(name){
     .replace(/\s+/g," ").trim();
   let prev;
   do{prev=base;
-    base=base.replace(/^(?:✅\s*)+/,"")
-             .replace(/(?:\s*✅)+$/,"")
+    base=base.replace(/^(?:[✅⭐]\s*)+/,"")
+             .replace(/(?:\s*[✅⭐])+$/,"")
              .replace(/(?:\s*\.TBC)+$/i,"")
              .trim();
   }while(base!==prev);
   base=[...base].slice(0,80).join("").replace(/[\u200d\ufe0f]+$/,"").trim();
   // Truncation can expose a trailing badge/suffix fragment; normalise again.
   do{prev=base;
-    base=base.replace(/(?:\s*✅)+$/,"").replace(/(?:\s*\.TBC)+$/i,"").trim();
+    base=base.replace(/(?:\s*[✅⭐])+$/,"").replace(/(?:\s*\.TBC)+$/i,"").trim();
   }while(base!==prev);
   return base;
 }
 // Every saved/downloaded name: exactly one .TBC suffix, verified badge
-// AFTER the name (Name ✅.TBC). Strips repeated ✅ / .TBC, never doubles.
+// AFTER the name (Premium: Name ⭐✅.TBC — star + verified, priority
+// listing first). Strips repeated ⭐/✅ / .TBC, never doubles.
 export function contactName(name,phone,premium){
   let base=cleanNameBase(name);
   if(phone===OWNER)base="TheBetCeo";
   else base=(base||"Contact")+".TBC";
   if(!premium)return base;
-  return base.endsWith(".TBC")?base.slice(0,-4)+" ✅.TBC":base+" ✅";
+  return base.endsWith(".TBC")?base.slice(0,-4)+" ⭐✅.TBC":base+" ⭐✅";
 }
 export function normalizePhone(raw){let d=String(raw||"").replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);if(d.startsWith("2340"))d="234"+d.slice(4);else if(!d.startsWith("234")){if(d.length===11&&d[0]==="0")d="234"+d.slice(1);else if(d.length===10)d="234"+d;}return /^234[789]\d{9}$/.test(d)?"+"+d:"";}
 // Drops Mon(1)/Wed(3)/Fri(5) 20:00 Africa/Lagos = 19:00 UTC. Returns {last,next} Dates.
@@ -185,10 +186,11 @@ const aggCache=env=>{
   try{return env.DB&&!env.DB._db&&typeof caches!=="undefined"?caches.default:null;}
   catch(e){return null;}
 };
-const aggKey=(kind,state,gender,premium,cutoff)=>
+const aggKey=(kind,state,gender,premium,cutoff,extra="")=>
   new Request("https://agg-cache.thebetceo.internal/"+kind+
     "?state="+encodeURIComponent(state)+"&gender="+encodeURIComponent(gender)+
-    "&premium="+(premium?1:0)+"&cutoff="+encodeURIComponent(cutoff||""));
+    "&premium="+(premium?1:0)+"&cutoff="+encodeURIComponent(cutoff||"")+
+    "&x="+encodeURIComponent(extra));
 const aggMemo=new Map(); // isolate layer over the edge cache (prod only)
 async function aggGet(env,key){
   const c=aggCache(env);if(!c)return null;
@@ -209,11 +211,13 @@ async function aggPut(env,ctx,key,payload){
   if(ctx&&ctx.waitUntil)ctx.waitUntil(put);else await put;
 }
 // One scan for count AND waiting (was two full scans), hidden excluded.
-async function computeCount(env,state,gender,premium,cutoff){
+async function computeCount(env,state,gender,premium,cutoff,states=[],premiumOnly=false){
   const conds=[],binds=[];
   if(cutoff){conds.push("contacts.created_at<=?");binds.push(cutoff);}
   if(gender!=="all"){conds.push("contacts.gender=?");binds.push(gender);}
-  if(state!=="all"){conds.push("contacts.city=?");binds.push(state);}
+  if(states.length){conds.push("contacts.city IN ("+states.map(()=>"?").join(",")+")");binds.push(...states);}
+  else if(state!=="all"){conds.push("contacts.city=?");binds.push(state);}
+  if(premiumOnly)conds.push("EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone AND pv.hidden=0)");
   const waiting=cutoff?"COALESCE(SUM(CASE WHEN contacts.created_at>? THEN 1 ELSE 0 END),0)":"0";
   if(cutoff)binds.push(cutoff);
   const row=await env.DB.prepare(
@@ -235,6 +239,12 @@ export async function onRequest(ctx){
       // checked before the aggregate/settings queries they used to amplify.
       const state=url.searchParams.get("state")||"all";
       if(state!=="all"&&!STATES.includes(state)) return json({error:"bad state"},400);
+      // Premium upgrades (Diana 2026-12-26): multiple states together +
+      // Premium-only file. Validated/deduped here; enforced Premium below.
+      const states=[...new Set((url.searchParams.get("states")||"").split(",").map(x=>x.trim()).filter(Boolean))];
+      if(states.some(x=>!STATES.includes(x))) return json({error:"bad state"},400);
+      const premiumOnly=["1","true"].includes((url.searchParams.get("premiumOnly")||"").toLowerCase());
+      const filterKey=states.join(",")+"|"+(premiumOnly?1:0);
       const phone=normalizePhone(url.searchParams.get("phone")||"");
       // Premium flag + settings (settings isolate-cached 30s) in parallel.
       // Issue 57 rate limit now applies only on an aggregate cache MISS:
@@ -244,36 +254,54 @@ export async function onRequest(ctx){
         getSettings(env.DB)]);
       const {last,next}=dropTimesFrom(siteSettings);
       const LAUNCH=new Date("2026-12-26T08:15:00Z"); const cutoff=premium?null:sqlTime(last>LAUNCH?last:LAUNCH);
-      const meta={premium,nextDrop:next.toISOString(),lastDrop:last.toISOString(),waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance}};
+      const meta={premium,nextDrop:next.toISOString(),lastDrop:last.toISOString(),
+        premiumEarlyDrop:new Date(next.getTime()-2*3600*1000).toISOString(),waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance}};
       const gender=(url.searchParams.get("gender")||"all").toLowerCase();
       if(!["all","male","female"].includes(gender)) return json({error:"bad gender"},400);
       // Free: everyone (all states, all gender) but only contacts released at Mon/Wed/Fri 8pm drop.
       // Premium: anytime + specific state + gender filter.
       // Same rule for list, count AND by-state (Issue 89): filtered
       // counts are part of the Premium value, not a free leak.
-      if(!premium&&(state!=="all"||gender!=="all"))
-        return json({error:"premium batch",message:"Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: specific state, Male/Female filter, anytime.",...meta},403);
+      if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||action==="directory"))
+        return json({error:"premium batch",message:"Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: Premium-only file, multiple states, Male/Female filter, verified directory, early 6pm drop-day access, anytime.",...meta},403);
+      if(action==="directory"){
+        // Verified members directory/search (Premium only). Reads the
+        // small premium table joined by phone PK, capped 50, rate-limited
+        // — never a per-load contacts scan.
+        if(await rateLimited(env,request,"directory",60,3600))
+          return json({error:"too many searches, try again later",retryAfter:3600,...meta},429,{"retry-after":"3600"});
+        const q=(url.searchParams.get("q")||"").trim().slice(0,40);
+        const like="%"+q.replace(/[\\%_]/g,"\\$&")+"%";
+        const {results}=await env.DB.prepare(
+          `SELECT contacts.name,contacts.phone,contacts.city,contacts.gender
+           FROM premium JOIN contacts ON contacts.phone=premium.phone
+           WHERE premium.hidden=0 AND (?='' OR contacts.name LIKE ? ESCAPE '\\' OR contacts.phone LIKE ? ESCAPE '\\' OR contacts.city LIKE ? ESCAPE '\\')
+           ORDER BY contacts.id ASC LIMIT 50`).bind(q,like,like,like).all();
+        return json({members:results.map(c=>({name:contactName(c.name,c.phone,true),phone:c.phone,city:c.city,gender:c.gender})),...meta});
+      }
       // visible = not hidden by premium owner; free also only released (created_at<=cutoff)
       const gfilter=gender==="all"?"":" AND contacts.gender='"+gender+"'";
       const vis="NOT EXISTS (SELECT 1 FROM premium p WHERE p.phone=contacts.phone AND p.hidden=1)"+(cutoff?" AND contacts.created_at<=?":"");
       if(action==="count"||action==="by-state"){
-        const key=aggKey(action,state,gender,premium,cutoff);
+        const key=aggKey(action,state,gender,premium,cutoff,filterKey);
         let agg=await aggGet(env,key);
         if(!agg){
           if(await rateLimited(env,request,"contacts-count",120,3600))
             return json({error:"too many requests from this connection, try again later",retryAfter:3600},429,{"retry-after":"3600"});
           if(action==="count"){
-            agg=await computeCount(env,state,gender,premium,cutoff);
+            agg=await computeCount(env,state,gender,premium,cutoff,states,premiumOnly);
           }else{
             // Honour the same state/gender filters as list/count (Issue 89).
-            const binds=[...(cutoff?[cutoff]:[]),...(state==="all"?[]:[state])];
-            const {results}=await env.DB.prepare("SELECT city,COUNT(*) AS n FROM contacts WHERE "+vis+gfilter+(state==="all"?"":" AND city=?")+" GROUP BY city").bind(...binds).all();
+            const binds=[...(cutoff?[cutoff]:[]),...(states.length?states:(state==="all"?[]:[state]))];
+            const cityCond=states.length?" AND city IN ("+states.map(()=>"?").join(",")+")":(state==="all"?"":" AND city=?");
+            const premCond=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone AND pv.hidden=0)":"";
+            const {results}=await env.DB.prepare("SELECT city,COUNT(*) AS n FROM contacts WHERE "+vis+gfilter+cityCond+premCond+" GROUP BY city").bind(...binds).all();
             const states={};let total=0;for(const r of results){states[r.city]=r.n;total+=r.n;}
             agg={total,states};
           }
           await aggPut(env,ctx,key,agg);
         }
-        return json({...agg,filters:{state,gender},...meta});
+        return json({...agg,filters:{state,states,gender,premiumOnly},...meta});
       }
       if(action==="list"){
         // Explicit pagination (Issue 100): never silently truncate.
@@ -287,16 +315,18 @@ export async function onRequest(ctx){
         const offset=Number.isFinite(rawOffset)?Math.max(0,Math.round(rawOffset)):0;
         // Generous request cap against request-floods; signed continuation
         // pages are exempt (Issue 59). The binding limit is rows served.
-        const continuing=offset>0&&await validCursor(env,url.searchParams.get("cursor"),offset,state,gender,phone,premium);
+        const continuing=offset>0&&await validCursor(env,url.searchParams.get("cursor"),offset,state+"|"+filterKey,gender,phone,premium);
         if(!continuing&&await rateLimited(env,request,"contacts-list-req",10000,3600))
           return json({error:"too many downloads from this connection, try again later",retryAfter:3600,...meta},429,{"retry-after":"3600"});
-        const where=`${vis}${gfilter}${state==="all"?"":" AND city=?"}`;
-        const binds=[...(cutoff?[cutoff]:[]),...(state==="all"?[]:[state])];
+        const cityCond=states.length?" AND city IN ("+states.map(()=>"?").join(",")+")":(state==="all"?"":" AND city=?");
+        const premCond=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone AND pv.hidden=0)":"";
+        const where=`${vis}${gfilter}${cityCond}${premCond}`;
+        const binds=[...(cutoff?[cutoff]:[]),...(states.length?states:(state==="all"?[]:[state]))];
         // Total from the 60s aggregate cache when warm (page load just
         // counted); the list rows themselves are always read fresh.
-        const countKey=aggKey("count",state,gender,premium,cutoff);
+        const countKey=aggKey("count",state,gender,premium,cutoff,filterKey);
         let agg=await aggGet(env,countKey);
-        if(!agg){agg=await computeCount(env,state,gender,premium,cutoff);
+        if(!agg){agg=await computeCount(env,state,gender,premium,cutoff,states,premiumOnly);
           await aggPut(env,ctx,countKey,agg);}
         const total=agg.count;
         const pageRows=Math.min(limit,Math.max(0,total-offset));
@@ -328,8 +358,8 @@ export async function onRequest(ctx){
              WHERE NOT EXISTS (SELECT 1 FROM download_events
                WHERE state=? AND gender=? AND created_at>datetime('now','-10 minutes')
                  AND ((? IS NOT NULL AND phone=?) OR (? IS NULL AND phone IS NULL AND ip_hash=?)))`)
-            .bind(phone||null,premium?1:0,state,gender,results.length,ipHash,truncated?1:0,nextOffset,
-                  state,gender,phone||null,phone||null,phone||null,ipHash).run();}catch(e){}
+            .bind(phone||null,premium?1:0,(states.length?states.join(","):state)+(premiumOnly?"|premium-only":""),gender,results.length,ipHash,truncated?1:0,nextOffset,
+                  (states.length?states.join(","):state)+(premiumOnly?"|premium-only":""),gender,phone||null,phone||null,phone||null,ipHash).run();}catch(e){}
         }
         // Issue 56: the free payload must not carry the Premium filter
         // dimensions (city/gender) or internal id/is_premium — otherwise
@@ -340,9 +370,9 @@ export async function onRequest(ctx){
             city:c.city,gender:c.gender,is_premium:c.is_premium,premium:!!c.is_premium}
           :{name:contactName(c.name,c.phone,!!c.is_premium),phone:c.phone});
         return json({contacts,total,truncated,nextOffset,
-          nextCursor:truncated?await makeCursor(env,nextOffset,state,gender,phone,premium):null,
+          nextCursor:truncated?await makeCursor(env,nextOffset,state+"|"+filterKey,gender,phone,premium):null,
           remainingRows:budget.remaining,
-          filters:{state,gender},...meta});
+          filters:{state,states,gender,premiumOnly},...meta});
       }
       return json({error:"bad action"},400);
     }
@@ -450,5 +480,5 @@ export async function onRequest(ctx){
         deviceToken?{"set-cookie":deviceCookie(deviceToken)}:{});
     }
     return json({error:"method not allowed"},405);
-  }catch(e){return json({error:"server error"},500);}
+  }catch(e){console.error(e);return json({error:"server error"},500);}
 }

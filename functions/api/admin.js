@@ -796,7 +796,7 @@ export async function onRequest({request,env}){
         // candidate exact names instead of loading every contact.
         const wanted=new Set(body.names.map(baseName).filter(Boolean));
         const candidates=[...wanted].flatMap(b=>
-          [b,b+".TBC",b+" ✅.TBC",b+" ✅","✅ "+b,"✅ "+b+".TBC","✅ "+b+" ✅.TBC"]);
+          [b,b+".TBC",b+" ✅.TBC",b+" ⭐✅.TBC",b+" ✅",b+" ⭐✅","✅ "+b,"✅ "+b+".TBC","✅ "+b+" ✅.TBC","⭐✅ "+b,"⭐✅ "+b+".TBC"]);
         const matched=new Set();
         for(const part of chunks(candidates,90)){
           const {results}=await env.DB.prepare(
