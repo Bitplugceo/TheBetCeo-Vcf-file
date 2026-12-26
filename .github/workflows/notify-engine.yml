@@ -1,12 +1,34 @@
 name: Notify engine (every 15 minutes)
+
 on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: notify-engine
+  cancel-in-progress: false
+
 jobs:
   notify:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Run notify cron
+        env:
+          PUSH_SEND_SECRET: ${{ secrets.PUSH_SEND_SECRET }}
         run: |
-          curl -fsS -X POST https://thebetceo-vcf-file.pages.dev/api/notify-cron -H "content-type: application/json" -H "x-send-secret: ${{ secrets.PUSH_SEND_SECRET }}" -d '{}'
+          set -euo pipefail
+          if [ -z "${PUSH_SEND_SECRET}" ]; then
+            echo "::error::PUSH_SEND_SECRET secret is not set."
+            exit 1
+          fi
+          curl --fail --silent --show-error \
+            --proto '=https' --tlsv1.2 \
+            --connect-timeout 10 --max-time 60 \
+            -X POST https://thebetceo-vcf-file.pages.dev/api/notify-cron \
+            -H "Content-Type: application/json" \
+            -H "x-send-secret: ${PUSH_SEND_SECRET}" \
+            -d '{}'
