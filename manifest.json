@@ -19,5 +19,13 @@
       "purpose": "any"
     }
   ],
-  "description": "WhatsApp contact gain — download the VCF, save contacts, grow status views."
+  "description": "WhatsApp contact gain — download the VCF, save contacts, grow status views.",
+  "id": "/",
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://thebetceo-vcf-file.pages.dev/manifest.json"
+    }
+  ],
+  "prefer_related_applications": false
 }

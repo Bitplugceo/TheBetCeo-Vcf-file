@@ -1182,18 +1182,34 @@ html { scroll-behavior:smooth; }
     // ---------- install bottom sheet on load ----------
     let deferredInstallPrompt = null;
     window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstallPrompt = e; });
-    window.addEventListener("appinstalled", () => { store.set("bitplug-install-later", String(Date.now())); store.set("bitplug-setup-pending", "1"); $("install-sheet").classList.remove("show"); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); });
-    function installStandalone() {
-      try { return !!((window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true); } catch (e) { return false; }
-    }
-    function hideInstall(remember) {
-      if (remember) store.set("bitplug-install-later", String(Date.now()));
+    // Diana rule: install sheet shows EVERY time they open the website, and
+    // NEVER again once they are using the app (Home Screen / installed).
+    // How we know: display-mode standalone / iOS navigator.standalone = app;
+    // appinstalled event + Android getInstalledRelatedApps = already installed.
+    let installDismissedThisPage = false; // Maybe later/X hides only this page; next open shows again
+    function markAppInstalled() {
+      store.set("bitplug-app-installed", "1");
+      try { localStorage.removeItem("bitplug-install-later"); } catch (e) {}
       $("install-sheet").classList.remove("show");
     }
-    const INSTALL_SEEN_MS = 30 * 24 * 60 * 60 * 1000; // once per new browser; re-show only after 30 days / storage cleared
-    function installSeenRecently() {
-      const seenAt = Number(store.get("bitplug-install-later"));
-      return Number.isFinite(seenAt) && seenAt > 0 && (Date.now() - seenAt) < INSTALL_SEEN_MS;
+    function appAlreadyInstalled() { return store.get("bitplug-app-installed") === "1"; }
+    window.addEventListener("appinstalled", () => { markAppInstalled(); store.set("bitplug-setup-pending", "1"); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); });
+    function installStandalone() {
+      try { return !!((window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: minimal-ui)").matches)) || navigator.standalone === true); } catch (e) { return false; }
+    }
+    async function checkInstalledRelatedApps() {
+      try {
+        if (navigator.getInstalledRelatedApps) {
+          const apps = await navigator.getInstalledRelatedApps();
+          if (apps && apps.length) { markAppInstalled(); return true; }
+        }
+      } catch (e) {}
+      return false;
+    }
+    if (installStandalone()) markAppInstalled(); // using the app: never show again
+    function hideInstall(remember) {
+      if (remember) installDismissedThisPage = true; // this page only — no 30-day suppression
+      $("install-sheet").classList.remove("show");
     }
     // iPhone Install pop-up guide — reuses Diana's 3 real full screenshots from #app-iphone
     const IPHONE_INSTALL_STEPS = [
@@ -1231,9 +1247,9 @@ html { scroll-behavior:smooth; }
     });
     function maybeShowInstall(tries) {
       tries = tries || 0;
-      if (installStandalone()) return; // never in the installed app
-      if (installSeenRecently()) return; // Maybe later / X / Install guide already seen in this browser
-      // Diana: install prompt is FIRST on website load, once per new browser.
+      if (installStandalone() || appAlreadyInstalled()) return; // never in / after the app
+      if (installDismissedThisPage) return; // dismissed on this page only
+      // Diana: install prompt is FIRST on website load, every website open.
       // Never stack over another modal/page: result notice, file page, picture viewer.
       if ($("overlay").classList.contains("show") || $("filebox").classList.contains("show") || $("viewer").classList.contains("show") || $("iphone-install").classList.contains("show")) {
         if (tries < 10) { const rt = setTimeout(() => maybeShowInstall(tries + 1), 3000); if (rt && rt.unref) rt.unref(); }
@@ -1253,7 +1269,7 @@ html { scroll-behavior:smooth; }
         const promptEvent = deferredInstallPrompt;
         deferredInstallPrompt = null;
         hideInstall(false);
-        try { await promptEvent.prompt(); const choice = await promptEvent.userChoice; if (choice && choice.outcome === "accepted") { store.set("bitplug-install-later", String(Date.now())); store.set("bitplug-setup-pending", "1"); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); } else store.set("bitplug-install-later", String(Date.now())); } catch (e) { store.set("bitplug-install-later", String(Date.now())); }
+        try { await promptEvent.prompt(); const choice = await promptEvent.userChoice; if (choice && choice.outcome === "accepted") { markAppInstalled(); store.set("bitplug-setup-pending", "1"); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); } } catch (e) {}
         return;
       }
       hideInstall(true);
@@ -1270,7 +1286,7 @@ html { scroll-behavior:smooth; }
       else { const t = $("app-guide"); if (t) t.scrollIntoView({ behavior: "smooth" }); }
     });
     maybeStartSetup();
-    const installTimer = setTimeout(() => maybeShowInstall(0), 250); if (installTimer && installTimer.unref) installTimer.unref();
+    const installTimer = setTimeout(async () => { if (!(await checkInstalledRelatedApps())) maybeShowInstall(0); }, 250); if (installTimer && installTimer.unref) installTimer.unref();
 
     showCount();
     renderBatches();
