@@ -94,6 +94,7 @@
     .os-toggle .pill { padding:10px 20px; font-weight:700; }
     .warnbox { display:none; background:#fff6e0; color:#7a5a00; border-radius:12px; padding:10px 12px; font-size:13px; margin-top:12px; line-height:1.45; }
     .warnbox.show { display:block; }
+    .viral { color:#d40000; font-weight:800; font-size:15px; line-height:1.45; margin:10px 0; }
     .privacy { color:var(--muted); font-size:13px; line-height:1.5; margin-top:12px; }
     .retry { display:none; margin:8px auto 0; }
     .retry.show { display:block; }
@@ -121,9 +122,10 @@
     </div>
     <div class="steps">
       <div class="card"><div class="n">1</div><b>Pick your state</b><p class="copy">Choose the state you are in.</p></div>
-      <div class="card"><div class="n">2</div><b>Save the number</b><p class="copy">Name and phone go into that state’s batch.</p></div>
-      <div class="card"><div class="n">3</div><b>Download &amp; open</b><p class="copy">Tap the .vcf file, choose Save to Files, then open it from Files.</p></div>
+      <div class="card"><div class="n">2</div><b>Save your contact</b><p class="copy">Scroll down to “Your contact” — your name and number go into that state’s batch.</p></div>
+      <div class="card"><div class="n">3</div><b>Download &amp; save</b><p class="copy">Download the file below, open it, and save all the contacts to your phone.</p></div>
     </div>
+    <p class="viral">🔥 The more people save, the more status views everybody gets — SHARE THE LINK!</p>
   </section>
 
   <section>
@@ -170,20 +172,23 @@
     <div class="stack">
       <form class="card" id="form" novalidate>
         <div class="kicker">ADD</div>
-        <h2>New contact</h2>
-        <label for="name">Name</label>
-        <input id="name" name="name" placeholder="TheBetCeo" maxlength="40" autocomplete="name" required>
-        <label for="phone">Number</label>
-        <input id="phone" name="phone" type="tel" inputmode="tel" placeholder="07069260719" autocomplete="tel" required>
+        <h2>Your contact</h2>
+        <p class="viral">⚠️ SAVE YOUR CONTACT FIRST — if you don't save yours, nobody can save you back!</p>
+        <label for="name">Your name</label>
+        <input id="name" name="name" placeholder="e.g. Adaeze" maxlength="40" autocomplete="name" required>
+        <label for="phone">Your WhatsApp number</label>
+        <input id="phone" name="phone" type="tel" inputmode="tel" placeholder="e.g. 08031234567" autocomplete="tel" required>
         <label for="city">Your state</label>
         <select id="city"></select>
-        <div class="actions"><button class="btn" id="save-btn" type="submit">Save contact</button></div>
+        <div class="actions"><button class="btn" id="save-btn" type="submit">Save my contact</button></div>
         <p class="privacy">By saving, your name and number go into the contact file that other people download and save — that is how the views grow. Only save a number you are happy to share. To remove your number later, message the owner.</p>
       </form>
 
       <div class="card">
         <div class="kicker">DOWNLOAD</div>
         <h2>Pick a batch</h2>
+        <p class="viral">⚠️ Downloading alone does nothing — you MUST save the contacts to your phone!</p>
+        <p class="copy" style="font-size:14px;margin:0 0 4px">New here? Start with <b>New contacts</b> — it gives you everybody you have not downloaded yet.</p>
         <div class="tabs" role="tablist">
           <button type="button" class="tab on" data-tab="new">New contacts<small>Only people you have not downloaded</small></button>
           <button type="button" class="tab" data-tab="again">Download again<small>Your last file, if it failed</small></button>
@@ -195,6 +200,7 @@
         <button type="button" class="btn ghost retry" id="retry-btn">Try again</button>
         <div class="warnbox" id="whole-warn">⚠️ Whole file includes people you may already have saved. Saving it twice creates duplicates on your phone. Only use it if you lost your contacts.</div>
         <div class="actions"><button class="btn" id="dl-btn" type="button">Download this .vcf</button></div>
+        <p class="viral">🚀 Come back for NEW contacts — new people join every day!</p>
         <div class="actions"><button type="button" class="link" id="reset-btn">Reset my downloads</button></div>
       </div>
     </div>
@@ -208,7 +214,7 @@
       <p class="copy">People drop a name and a number, pick their own state, and the card grows in batches. Download one state, or the whole file.</p>
       <p class="copy">Register your number, download the file and save it to your phone's contacts. When everybody saves everybody, more people can see each other's status. Nothing is automatic — it only works when people actually download and save, so do your own part too. You don't have to complain of low views anymore, just register your number, download it, save and enjoy.</p>
       <p class="copy">Your name and number will be in the file other people download. Only register a number you are happy to share. To remove it later, message the owner.</p>
-      <p class="copy">MAKE SURE YOU SHARE THE LINK TO MORE PEOPLE SO WE CAN KEEP HAVING MORE PEOPLE ON THE FILE SO YOU CAN HAVE A LOT OF VIEWS.</p>
+      <p class="viral">MAKE SURE YOU SHARE THE LINK TO MORE PEOPLE SO WE CAN KEEP HAVING MORE PEOPLE ON THE FILE SO YOU CAN HAVE A LOT OF VIEWS.</p>
       <p class="copy">The more people add their numbers the more views you get.</p>
       <p class="copy">Thanks ☺️ 🫂</p>
       <button class="btn" id="terms-close" type="button">Close</button>
@@ -592,7 +598,7 @@
         notice("Couldn't save", "Check your connection and try again. Your details are still in the form.");
       } finally {
         btn.disabled = false;
-        btn.textContent = "Save contact";
+        btn.textContent = "Save my contact";
       }
     });
 
