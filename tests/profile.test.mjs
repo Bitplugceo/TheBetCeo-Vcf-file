@@ -78,8 +78,8 @@ assert.match(html,/\["profile-card","share-loved","premium-hide","open-profile"\
 assert.match(html,/\[\.\.\.card\.children\]\.forEach\(el=>\{if\(el!==keep\)el\.remove\(\);\}\)/); // removed permanently
 assert.doesNotMatch(html,/You are verified/);
 assert.doesNotMatch(html,/in front of/);assert.doesNotMatch(profile,/in front of/);
-assert.match(profile,/\.blue-badge\{width:\.65em;height:\.65em/); // X-style small seal after name
-assert.match(html,/class="blue-badge"[^>]*width:\.65em;height:\.65em;vertical-align:baseline;margin-left:\.18em/);
+assert.match(profile,/<circle cx="12" cy="12" r="10" fill="#1d9bf0"\/>/); assert.doesNotMatch(profile,/Your picture is private/);
+assert.match(html,/<circle cx="12" cy="12" r="10" fill="#1d9bf0"\/>/); assert.match(html,/rel="prefetch" href="\/profile"/);
 assert.match(html,/window\.__applyPremiumView=applyPremiumView/);
 // .TBC exactly once, badge after name only
 assert.equal(contactName("Ada","+2348031234567",false),"Ada.TBC");

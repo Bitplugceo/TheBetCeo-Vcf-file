@@ -56,16 +56,11 @@ assert.ok(profile.indexOf("tbc-page-size") < profile.indexOf("<style>"), "profil
 assert.match(index, /body \{[^}]*zoom:var\(--tbc-page-size,\.75\)/);
 assert.match(profile, /body\{zoom:\.75;margin:0;/); // profile fixed 75%
 assert.equal((index.match(/font-size:calc\(17px \/ var\(--tbc-page-size,\.75\)\) !important/g) || []).length, 2);
-assert.match(profile, /input,select\{[^}]*font-size:calc\(17px \/ \.75\)/); assert.match(profile,/<label>Page zoom<\/label>/); assert.doesNotMatch(profile,/⚙️ Settings/);
+assert.match(profile, /input,select\{[^}]*font-size:calc\(17px \/ \.75\)/); assert.doesNotMatch(profile,/Page zoom/); assert.doesNotMatch(profile,/⚙️ Settings/);
 assert.match(index, /initial-scale=1, maximum-scale=1, user-scalable=no/);
 
-// Safari A- / % / A+ controls on profile Settings and index footer.
-for (const id of ["zoom-down", "zoom-value", "zoom-up"]) assert.match(profile, new RegExp(`id="${id}"`));
-assert.match(profile, /id="zoom-down"[^>]*>A−</);
-assert.match(profile, /id="zoom-up"[^>]*>A\+</);
-for (const pct of ["50%", "75%", "85%", "100%", "115%", "125%", "150%"])
-  assert.ok(profile.includes(`<span>${pct}</span>`), `profile step label ${pct}`);
-assert.doesNotMatch(profile, /zoom-range|Smaller|id="zoom-normal"/);
+// Zoom only small at end of main page; profile has no zoom control.
+assert.doesNotMatch(profile,/zoom-down|zoom-up|zoom-value/);
 for (const id of ["size-down", "size-value", "size-up"]) assert.match(index, new RegExp(`id="${id}"`));
 assert.match(index, /id="size-down"[^>]*>A−</);
 assert.match(index, /id="size-up"[^>]*>A\+</);

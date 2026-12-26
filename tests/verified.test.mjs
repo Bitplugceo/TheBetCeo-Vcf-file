@@ -115,7 +115,7 @@ assert.match(html,/id="verified-banner"/);
 assert.match(html,/You have been verified!/);
 assert.match(html,/window\.__showVerified=showVerified/);
 assert.match(html,/tbc-verified-seen-/);
-assert.match(html,/setInterval\(function\(\)\{if\(lastPremium!==true\|\|lastStatus==="pending"\)pollVerified\(\);\},5000\)/);
+assert.match(html,/setInterval\(function\(\)\{if\(lastPremium!==true\)pollVerified\(\);\},15000\)/);
 assert.match(html,/pollVerified\(\);\s*\n\s*setInterval/); // next-open check
 assert.match(html,/tagPushPhone\(ph\)/);
 assert.doesNotMatch(html,/You are verified/); // verified sections removed, popup once only
@@ -134,7 +134,7 @@ assert.match(profile,/Premium ⭐/);
 assert.doesNotMatch(profile,/<span>Task status<\/span>/);
 assert.match(profile,/You have been verified!/);
 assert.match(profile,/tbc-verified-seen-/);
-assert.match(profile,/setInterval\(function\(\)\{if\(lastPremium!==true\|\|lastStatus==="pending"\)load\(\);\},5000\)/);
+assert.match(profile,/setInterval\(function\(\)\{if\(lastPremium!==true\)load\(\);\},15000\)/);
 assert.match(html,/id="header-profile" href="\/profile"/);
 assert.match(html,/Open my profile page 👤/);
 console.log("profile page assertions pass");
@@ -160,7 +160,7 @@ assert.doesNotMatch(profile,/MY PROFILE/);
 assert.doesNotMatch(profile,/checks live every 5 seconds/);
 assert.doesNotMatch(profile,/Download contacts 📲<\/a>/);
 assert.match(profile,/id="settings"/);
-assert.match(profile,/id="zoom-down"/);assert.match(profile,/id="zoom-up"/);
+assert.doesNotMatch(profile,/id="zoom-down"|id="zoom-up"|Page zoom/);
 assert.match(profile,/id="settings-gender"/);
 assert.match(profile,/action:"set-gender"/);
 assert.match(profile,/gender-prompt/);
