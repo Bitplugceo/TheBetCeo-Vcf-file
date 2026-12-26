@@ -15,13 +15,13 @@ async function ensureAdmin(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS admin_attempts (ip_hash TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, locked_until TEXT)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
 }
-async function setCode(db,code){
+async function setCode(db,code){code=String(code).trim().toUpperCase();
   const salt=hex(crypto.getRandomValues(new Uint8Array(16)));
   const hash=await sha(salt+":"+code);
   await db.prepare("INSERT INTO admin_auth (id,salt,hash) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET salt=excluded.salt,hash=excluded.hash").bind(salt,hash).run();
 }
-async function checkCode(env,code){
-  if(env.ADMIN_CODE&&timingSafe(String(code),String(env.ADMIN_CODE)))return true;
+async function checkCode(env,code){code=String(code).trim().toUpperCase();
+  if(env.ADMIN_CODE&&timingSafe(code,String(env.ADMIN_CODE).trim().toUpperCase()))return true;
   const row=await env.DB.prepare("SELECT salt,hash FROM admin_auth WHERE id=1").first();
   if(!row)return false;
   return timingSafe(await sha(row.salt+":"+code),row.hash);
