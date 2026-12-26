@@ -429,6 +429,29 @@ html { scroll-behavior:smooth; }
       </div>
       <p class="helper" id="premium-pay-note">After transfer, tap “I have paid — request approval”, then send proof on WhatsApp. Owner approves and Premium ⭐ starts — no code needed.</p>
       <div class="actions" style="display:grid;gap:10px"><button type="button" class="btn big" id="premium-request">I have paid — request approval ⭐</button><a class="btn ghost" id="premium-whatsapp" target="_blank" rel="noopener" href="https://wa.me/2347069260719?text=Hello%20TheBetCeo%2C%20I%20paid%20%E2%82%A61%2C000%20for%20Premium%20to%20OPay%206112434689.%20Here%20is%20my%20proof.%20My%20number%20is%3A%20">Send proof on WhatsApp</a></div>
+
+      <div id="earn-premium" style="background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:2px dashed #0a7a5c;border-radius:18px;padding:18px;margin-top:16px">
+        <h3 style="margin:0 0 8px">🎁 No money? Earn Premium FREE by task</h3>
+        <ol style="margin:0;padding-left:20px;line-height:1.8">
+          <li>Post this site on your <b>WhatsApp status</b> or in a <b>group chat</b>:<br>
+            <span id="earn-caption" style="display:block;background:#fff;border-radius:12px;padding:10px;margin:6px 0">Get more WhatsApp status views 🔥 Save contacts free here 👉 https://thebetceo-vcf-file.pages.dev — download, save everybody, watch your views grow 📈</span>
+            <button type="button" class="btn ghost" id="earn-copy" style="width:100%">Copy the post text</button></li>
+          <li>Make a <b>short screen recording</b> (10–20 seconds) showing your post on your status / in the group.</li>
+          <li>Upload the video below with your WhatsApp number. <b>Diana reviews every proof herself.</b></li>
+          <li>Approved = <b>Premium ⭐ forever + Verified ✅ badge</b>. Your badge appears by itself beside your name in every downloaded file — nothing else to do. Come back and tap <b>Check my task / profile</b> to see it big.</li>
+        </ol>
+        <label for="earn-kind">Where did you post it?</label>
+        <select id="earn-kind"><option value="status">My WhatsApp status</option><option value="group">A group chat</option></select>
+        <label for="earn-file">Screen-record proof (video, max 15MB)</label>
+        <input id="earn-file" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v">
+        <p class="helper">Your video is private — only Diana sees it, and it is deleted after she decides.</p>
+        <div class="actions" style="display:grid;gap:10px">
+          <button type="button" class="btn big" id="earn-upload">Upload proof — earn Premium 🎁</button>
+          <button type="button" class="btn ghost" id="earn-check">Check my task / profile 👤</button>
+        </div>
+        <p class="helper" id="earn-status" aria-live="polite"></p>
+        <div id="profile-card" hidden style="background:#fff;border-radius:16px;padding:16px;margin-top:12px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.08)"></div>
+      </div>
     </div></div>
   </section>
 
@@ -1611,6 +1634,61 @@ html { scroll-behavior:smooth; }
       "Could not send request. Check connection, or send proof on WhatsApp.";
   });
   if(wa)wa.addEventListener("click",function(){send();}); // proof tap also queues approval
+})();
+
+(function earnPremium(){
+  var $=function(id){return document.getElementById(id);};
+  function phone(){var el=$("premium-phone");var v=(el&&el.value||"").replace(/[^0-9]/g,"");
+    if(v.startsWith("234"))v="+"+v; else if(v.startsWith("0"))v="+234"+v.slice(1); else if(v.length===10)v="+234"+v;
+    return /^\+234[789]\d{9}$/.test(v)?v:null;}
+  function claimKey(ph){return "tbc-task-claim-"+ph;}
+  function showProfile(j){
+    var card=$("profile-card"),pr=j.profile||{};card.hidden=false;
+    var task=j.status==="pending"?"⏳ Task proof waiting — Diana is reviewing it":
+      j.status==="approved"?"✅ Task approved":"";
+    if(j.status==="rejected")task="❌ Task not approved — post again and upload a clearer screen record";
+    card.innerHTML='<div style="font-size:44px;line-height:1">'+(pr.verified?"✅":"👤")+'</div>'+
+      '<div style="font-size:20px;font-weight:900;margin-top:6px">'+String(pr.name||"Your account").replace(/[<>&"]/g,"")+(pr.verified?" ✅":"")+'</div>'+
+      '<div style="color:#5a6b66">'+String(pr.phone||"")+(pr.city?" · "+String(pr.city).replace(/[<>&"]/g,""):"")+'</div>'+
+      '<div style="margin-top:10px;font-weight:900;font-size:18px">'+(pr.premium?"Premium ⭐ active forever":"Free account")+'</div>'+
+      (pr.verified?'<div style="color:#0a7a5c;font-weight:800">Verified ✅ badge is ON — it shows beside your name in every downloaded file</div>':
+        '<div style="color:#5a6b66">No verified badge yet — pay ₦1,000 or earn it free by task above</div>')+
+      (task?'<div style="margin-top:8px;font-weight:700">'+task+'</div>':"")+
+      (j.proofCode?'<div style="margin-top:10px;background:#fff8e1;border:2px dashed #d4af37;border-radius:12px;padding:10px">Your proof code (keep it safe):<br><b style="font-size:20px">'+j.proofCode+'</b></div>':"");
+  }
+  async function check(){
+    var ph=phone(),st=$("earn-status");
+    if(!ph){st.textContent="Enter your WhatsApp number above first.";$("premium-phone").focus();return;}
+    var claim="";try{claim=localStorage.getItem(claimKey(ph))||"";}catch(e){}
+    var r=await fetch("/api/task?phone="+encodeURIComponent(ph)+(claim?"&claim="+encodeURIComponent(claim):""));
+    var j=await r.json().catch(function(){return{};});
+    if(!r.ok){st.textContent=j.error||"Could not check. Try again.";return;}
+    showProfile(j);
+    st.textContent=j.premium?"Premium ⭐ + Verified ✅ active on your number.":
+      j.status==="pending"?"⏳ Proof received — Diana is reviewing it herself.":
+      j.status==="rejected"?"❌ Not approved yet — post again, record clearly, upload again.":
+      "No task proof yet — do the easy task above 🎁";
+  }
+  if($("earn-check"))$("earn-check").addEventListener("click",check);
+  if($("earn-copy"))$("earn-copy").addEventListener("click",async function(){
+    try{await navigator.clipboard.writeText($("earn-caption").textContent.trim());$("earn-copy").textContent="Copied ✅ Now post it";}catch(e){}
+  });
+  if($("earn-upload"))$("earn-upload").addEventListener("click",async function(){
+    var ph=phone(),st=$("earn-status"),f=$("earn-file").files[0];
+    if(!ph){st.textContent="Enter your WhatsApp number above first.";$("premium-phone").focus();return;}
+    if(!f){st.textContent="Choose your screen-record proof video first.";return;}
+    if(f.size>15*1024*1024){st.textContent="Video too big (max 15MB). Record a shorter one — 10 to 20 seconds is enough.";return;}
+    var fd=new FormData();fd.append("phone",ph);fd.append("kind",$("earn-kind").value);fd.append("proof",f);
+    $("earn-upload").disabled=true;st.textContent="Uploading proof… ⏳";
+    try{
+      var r=await fetch("/api/task",{method:"POST",body:fd});
+      var j=await r.json().catch(function(){return{};});
+      if(r.ok&&j.claim){try{localStorage.setItem(claimKey(ph),j.claim);}catch(e){}}
+      st.textContent=j.message||j.error||"Upload failed, try again.";
+      if(r.ok)check();
+    }catch(e){st.textContent="Upload failed — check connection and try again.";}
+    $("earn-upload").disabled=false;
+  });
 })();
 </script>
 </body>

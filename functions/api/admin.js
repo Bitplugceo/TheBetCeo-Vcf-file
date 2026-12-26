@@ -5,6 +5,7 @@
 // After login returns a 12h session token; send it as header x-admin-token.
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan} from "./security.js";
+import {ensureTaskTables,deleteProof} from "./task.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -47,7 +48,7 @@ export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
   let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
   try{
-    await ensureTables(env.DB);await ensureAdmin(env.DB);
+    await ensureTables(env.DB);await ensureAdmin(env.DB);await ensureTaskTables(env.DB);
     if(body.action==="setup"){
       if(!env.SEND_SECRET||request.headers.get("x-send-secret")!==env.SEND_SECRET)return json({error:"unauthorized"},401);
       const code=String(body.newCode||"");
@@ -106,8 +107,11 @@ export async function onRequest({request,env}){
       const pending=(await env.DB.prepare(
         `SELECT r.id,r.phone,r.created_at,c.name,c.city,c.gender FROM premium_requests r
          LEFT JOIN contacts c ON c.phone=r.phone WHERE r.status='pending' ORDER BY r.created_at ASC`).all()).results;
+      const taskQueue=(await env.DB.prepare(
+        `SELECT t.id,t.phone,t.kind,t.mime,t.size,t.created_at,c.name,c.city,c.gender FROM task_submissions t
+         LEFT JOIN contacts c ON c.phone=t.phone WHERE t.status='pending' ORDER BY t.created_at ASC`).all()).results;
       const security=await securityOverview(env.DB);
-      return json({premium:results,pending,pendingCount:pending.length,unusedCodes:codes?.n??0,totalContacts:contacts?.n??0,security});
+      return json({premium:results,pending,taskQueue,pendingCount:pending.length+taskQueue.length,unusedCodes:codes?.n??0,totalContacts:contacts?.n??0,security});
     }
     if(body.action==="activate"||body.action==="deactivate"){
       const phone=normalizePhone(body.phone);
@@ -129,6 +133,31 @@ export async function onRequest({request,env}){
         .bind(body.action==="approve"?"approved":"rejected",phone).run();
       const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
       return json({ok:true,phone,premium:body.action==="approve",pendingCount:left?.n??0});
+    }
+    if(body.action==="task-proof"){ // Diana watches the private screen record
+      const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE id=?").bind(+body.id||0).first();
+      if(!sub)return json({error:"not found"},404);
+      let bytes=null;
+      if(sub.storage==="r2"&&env.PROOFS&&sub.r2_key){const o=await env.PROOFS.get(sub.r2_key);if(o)bytes=new Uint8Array(await o.arrayBuffer());}
+      else{const {results}=await env.DB.prepare("SELECT data FROM task_chunks WHERE sub_id=? ORDER BY idx ASC").bind(sub.id).all();
+        if(results.length){const parts=results.map(r=>new Uint8Array(r.data));bytes=new Uint8Array(parts.reduce((a,b)=>a+b.length,0));
+          let off=0;for(const part of parts){bytes.set(part,off);off+=part.length;}}}
+      if(!bytes)return json({error:"proof file gone (already decided)"},410);
+      return new Response(bytes,{headers:{"content-type":sub.mime||"video/mp4","cache-control":"no-store","content-disposition":"inline"}});
+    }
+    if(body.action==="task-approve"||body.action==="task-reject"){
+      const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE id=? AND status='pending'").bind(+body.id||0).first();
+      if(!sub)return json({error:"not waiting"},404);
+      const approve=body.action==="task-approve";
+      if(approve){
+        await env.DB.prepare("INSERT INTO premium (phone,method) VALUES (?,'task-earned') ON CONFLICT(phone) DO NOTHING").bind(sub.phone).run();
+        await ensureProofCode(env.DB,sub.phone);
+      }
+      await env.DB.prepare("UPDATE task_submissions SET status=?,decided_at=datetime('now') WHERE id=?")
+        .bind(approve?"approved":"rejected",sub.id).run();
+      await deleteProof(env,sub); // private video deleted once Diana has decided
+      const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
+      return json({ok:true,phone:sub.phone,premium:approve,pendingCount:left?.n??0});
     }
     if(body.action==="lift-ban"){
       await liftBan(env.DB,String(body.kind||""),String(body.keyHash||""));

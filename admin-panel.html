@@ -48,6 +48,11 @@ button.small{width:auto;padding:8px 14px;font-size:14px;margin:0}
     <p class="sub">People who paid by transfer and sent proof. Approve = Premium ⭐ starts immediately.</p>
     <div id="pending-list"><p class="sub">Loading…</p></div>
   </div>
+  <div class="card" id="task-card">
+    <h2>🎁 Earn-by-task proofs <span id="task-count" style="background:#e02424;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px" hidden>0</span></h2>
+    <p class="sub">Posted on status / group and uploaded a screen record. Watch the proof, then <b>Verify account ✅</b> = Premium ⭐ forever + Verified ✅ badge starts immediately. Video is private and deleted after you decide.</p>
+    <div id="task-list"><p class="sub">Loading…</p></div>
+  </div>
   <div class="card">
     <h2>⭐ Activate Premium</h2>
     <p class="sub">Buyer paid by OPay transfer? Enter their WhatsApp number — Premium starts immediately.</p>
@@ -119,6 +124,32 @@ async function loadList(){
   document.querySelectorAll("[data-reject]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Reject "+b.dataset.reject+"?"))return;
     await api({action:"reject",phone:b.dataset.reject});loadList();});
+  const tasks=j.taskQueue||[];
+  $("task-count").hidden=!tasks.length; $("task-count").textContent=tasks.length;
+  $("task-list").innerHTML=tasks.length?tasks.map(t=>
+    `<div class="row" style="align-items:flex-start"><div><b>${esc(t.name)||"Task proof"}</b>
+     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · posted: ${t.kind==="group"?"group chat":"WhatsApp status"} · ${(t.size/1048576).toFixed(1)}MB · ${String(t.created_at||"").slice(0,16)}</small>
+     <video controls playsinline preload="none" style="width:100%;max-width:320px;border-radius:12px;margin-top:8px;background:#000" data-task-video="${t.id}"></video></div>
+     <span style="display:flex;flex-direction:column;gap:6px">
+     <button class="small ghost" data-task-watch="${t.id}">▶ Watch proof</button>
+     <button class="small" data-task-verify="${t.id}">Verify account ✅</button>
+     <button class="small ghost" data-task-reject="${t.id}">Reject</button></span></div>`).join("")
+    :'<p class="sub">No task proofs waiting ✅</p>';
+  document.querySelectorAll("[data-task-watch]").forEach(b=>b.onclick=async()=>{
+    b.disabled=true;b.textContent="Loading…";
+    try{const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
+      body:JSON.stringify({action:"task-proof",id:+b.dataset.taskWatch})});
+      if(!r.ok)throw new Error("proof unavailable");
+      const url=URL.createObjectURL(await r.blob());
+      const v=document.querySelector('[data-task-video="'+b.dataset.taskWatch+'"]');v.src=url;v.play().catch(()=>{});
+      b.textContent="▶ Watch proof";}catch(e){alert(e.message);b.textContent="▶ Watch proof";}
+    b.disabled=false;});
+  document.querySelectorAll("[data-task-verify]").forEach(b=>b.onclick=async()=>{
+    if(!confirm("Verify this account? Premium ⭐ + Verified ✅ badge start immediately, forever."))return;
+    await api({action:"task-approve",id:+b.dataset.taskVerify});loadList();});
+  document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=async()=>{
+    if(!confirm("Reject this proof? They can post again and re-upload."))return;
+    await api({action:"task-reject",id:+b.dataset.taskReject});loadList();});
   const sec=j.security||{bans:[],events:[]};
   $("security-list").innerHTML=sec.bans.length?sec.bans.map(b=>
     `<div class="row"><div><b>🚫 ${b.kind==="admin"?"Admin PIN":"Activation key"} ban</b><small>Locked until ${String(b.locked_until).slice(0,16)} UTC</small></div>
