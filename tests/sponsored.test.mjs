@@ -124,8 +124,10 @@ assert.doesNotMatch(html,/top slot\(s\) free/); // never say free — they are p
 assert.match(html,/SPONSORED · TOP 5 ONLY/);
 assert.match(html,/id="sponsored-slots"/); // live remaining count urgency in public header
 assert.match(html,/Top 5 only Hurry to secure the slot for a week 🤝/);
-assert.match(html,/slots left — hurry/);
-assert.match(html,/All .*slots taken this week/);
+assert.match(html,/5\/5 left hurry/); // initial pill
+assert.ok(html.includes('left+"/"+maxSlots+" left hurry!"')); // X/5 left hurry, e.g. 4/5
+assert.match(html,/Slots Full — Check back next week/);
+assert.match(html,/Slots Full<br>Check back next week/); // countdown box when full
 assert.match(html,/id="sponsored-countdown"/);
 assert.match(html,/Next slot opens in/);
 assert.match(html,/sponsored-apply-box"\).*hidden=full/);
