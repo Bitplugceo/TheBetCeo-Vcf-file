@@ -1022,10 +1022,10 @@ html { scroll-behavior:smooth; }
         try {
           await api("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(row) });
         } catch (e) {
-          if (e.status === 409) { store.set("bitplug-my-phone", phone); store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone(); notice("Contact already saved", "This number is already in the file."); return; }
+          if (e.status === 409) { store.set("bitplug-my-phone", phone); if(window.__tagPushPhone)window.__tagPushPhone(phone); store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone(); notice("Contact already saved", "This number is already in the file."); return; }
           throw e;
         }
-        store.set("bitplug-my-phone", phone); store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone();
+        store.set("bitplug-my-phone", phone); store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone(); if(window.__tagPushPhone)window.__tagPushPhone(phone);
         const keep = city.value;
         form.reset();
         city.value = keep;
@@ -1134,6 +1134,18 @@ html { scroll-behavior:smooth; }
       }
       return n;
     }
+    // Tag this phone's push subscription with the user's number (existing
+    // subscription only, never prompts) so event pushes reach the right person.
+    window.__tagPushPhone=async function(ph){
+      try{
+        if(!ph||!("serviceWorker" in navigator)||!("PushManager" in window))return;
+        if(!("Notification" in window)||Notification.permission!=="granted")return;
+        const reg=await navigator.serviceWorker.ready;
+        const sub=await reg.pushManager.getSubscription();if(!sub)return;
+        await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},
+          body:JSON.stringify({...sub.toJSON(),phone:ph})});
+      }catch(e){}
+    };
     async function enableNotify(){
       const note=$("notify-note");
       if(!("Notification" in window)){ note.textContent="This browser cannot show notifications. Add TheBetCeo 📲 to your Home Screen, then open it Mon, Wed & Fri after 8pm — new contacts will show here."; return; }

@@ -84,7 +84,8 @@ try{
   assert.equal(payload.title,"TheBetCeo 📲");
   assert.match(payload.body,/You have been verified ✅/);
   assert.match(payload.body,/Premium ⭐ is now active forever/);
-  assert.equal(payload.url,"/#premium");
+  assert.equal(payload.url,"/profile");
+  assert.match(payload.body,/Task approved ✅/);
 
   // Re-activating Ada does not spam another push
   r=await admin({request:req({action:"activate",phone:"08031234567"},{"x-admin-token":token}),env});

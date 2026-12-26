@@ -177,6 +177,16 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
     else $("proof-code").hidden=true;
   }
 
+  async function tagPush(ph){
+    try{
+      if(!("serviceWorker" in navigator)||!("PushManager" in window))return;
+      if(!("Notification" in window)||Notification.permission!=="granted")return;
+      var reg=await navigator.serviceWorker.register("sw.js");
+      var sub=await reg.pushManager.getSubscription();if(!sub)return;
+      await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify(Object.assign({},sub.toJSON(),{phone:ph}))});
+    }catch(e){}
+  }
   async function load(){
     if(polling||document.visibilityState==="hidden")return;
     var ph=normalizePhone($("profile-phone").value)||storedPhone();
@@ -198,7 +208,7 @@ input{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-rad
       if(!r.ok)throw new Error(j.error||"Could not load profile");
       var wasPremium=lastPremium;
       lastStatus=j.status;lastPremium=!!j.premium;
-      render(j,ph);loadPhoto(ph);
+      render(j,ph);loadPhoto(ph);tagPush(ph);
       try{localStorage.setItem("bitplug-premium",j.premium?"1":"0");}catch(e){}
       if(j.premium){
         var since=(j.profile&&j.profile.since)||"verified";

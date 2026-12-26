@@ -6,7 +6,7 @@
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan} from "./security.js";
 import {ensureTaskTables,deleteProof} from "./task.js";
-import {activatePremiumAndNotify} from "./verified.js";
+import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -135,6 +135,8 @@ export async function onRequest({request,env}){
         await ensureProofCode(env.DB,phone);}
       await env.DB.prepare("UPDATE premium_requests SET status=?,decided_at=datetime('now') WHERE phone=? AND status='pending'")
         .bind(body.action==="approve"?"approved":"rejected",phone).run();
+      if(body.action==="reject")await notifyUserEvent(env,phone,
+        "Payment not approved yet ❌\nSend clear proof on WhatsApp, or earn Premium free by task.","/#premium");
       const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
       return json({ok:true,phone,premium:body.action==="approve",pendingCount:left?.n??0,...(note||{})});
     }
@@ -160,7 +162,9 @@ export async function onRequest({request,env}){
       }
       await env.DB.prepare("UPDATE task_submissions SET status=?,decided_at=datetime('now') WHERE id=?")
         .bind(approve?"approved":"rejected",sub.id).run();
-      await deleteProof(env,sub); // private video deleted once Diana has decided
+      await deleteProof(env,sub); // private video deleted once TheBetCeo has decided
+      if(!approve)await notifyUserEvent(env,sub.phone,
+        "Task not approved yet ❌\nPost again, record clearly (10–20 seconds), and upload again.","/#premium");
       const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
       return json({ok:true,phone:sub.phone,premium:approve,pendingCount:left?.n??0,...(note||{})});
     }
