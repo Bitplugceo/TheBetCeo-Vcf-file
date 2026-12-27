@@ -4,7 +4,7 @@
 // Bootstrap/reset: POST {action:"setup",newCode} + header x-send-secret=SEND_SECRET.
 // After login returns a 12h session token; send it as header x-admin-token.
 import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
-import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan} from "./security.js";
+import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan,signedAdminSessionToken,isSignedAdminSessionToken} from "./security.js";
 import {ensureTaskTables,deleteProof,PROOF_MIME,unpackScreenshots} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired,invalidateSponsoredSettings} from "./sponsored.js";
@@ -54,6 +54,19 @@ const inList=arr=>arr.map(()=>"?").join(",");
 // list / push-tagging read are created here once instead of on every
 // analytics call; expired admin sessions are pruned in the same pass.
 const adminEnsured=new WeakMap();
+// Login fast path (Diana, 2026-12-27: correct PIN -> "server error"):
+// unlock must never wait on, or die with, the task/sponsored/review/
+// contacts schema chain. It needs only the two auth tables; every
+// other table is ensured by the panel actions that actually use it.
+const adminAuthEnsured=new WeakMap();
+function ensureAdminAuth(db){
+  if(!adminAuthEnsured.has(db))
+    adminAuthEnsured.set(db,(async()=>{
+      await db.prepare("CREATE TABLE IF NOT EXISTS admin_auth (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, hash TEXT NOT NULL)").run();
+      await db.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, expires_at TEXT NOT NULL)").run();
+    })().catch(e=>{adminAuthEnsured.delete(db);throw e;}));
+  return adminAuthEnsured.get(db);
+}
 function ensureAdmin(db){
   if(!adminEnsured.has(db))
     adminEnsured.set(db,ensureAdminOnce(db).catch(e=>{
@@ -124,8 +137,13 @@ export async function ensureProofCode(db,phone){
 async function authed(env,request){
   const token=request.headers.get("x-admin-token")||"";
   if(!token)return false;
-  const row=await env.DB.prepare("SELECT expires_at FROM admin_sessions WHERE token_hash=?").bind(await sha(token)).first();
-  return !!row&&new Date(row.expires_at.replace(" ","T")+"Z")>new Date();
+  // Signed fallback session (issued only when the D1 session insert
+  // failed at login): verifies from the server secret alone.
+  if(await isSignedAdminSessionToken(env,token))return true;
+  try{
+    const row=await env.DB.prepare("SELECT expires_at FROM admin_sessions WHERE token_hash=?").bind(await sha(token)).first();
+    return !!row&&new Date(row.expires_at.replace(" ","T")+"Z")>new Date();
+  }catch(e){console.error("admin authed check failed",e);return false;}
 }
 // ---------- Analytics (Diana's money + growth, from real D1 records) ----------
 // Revenue = revenue_events ledger ONLY: money Diana ticked as collected,
@@ -365,8 +383,13 @@ export async function onRequest({request,env}){
   let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
   if(!plainObject(body))return json({error:"bad json"},400);
   try{
-    await ensureTables(env.DB);await ensureAdmin(env.DB);await ensureTaskTables(env.DB);await ensureSponsoredTables(env.DB);await ensureReviewTables(env.DB);
+    // Login/setup/unlock-link take the fast path (auth tables only);
+    // every panel action still ensures the full schema it uses.
+    if(!["login","setup","unlock-link"].includes(body.action)){
+      await ensureTables(env.DB);await ensureAdmin(env.DB);await ensureTaskTables(env.DB);await ensureSponsoredTables(env.DB);await ensureReviewTables(env.DB);
+    }
     if(body.action==="setup"){
+      await ensureAdminAuth(env.DB);
       if(!env.SEND_SECRET||request.headers.get("x-send-secret")!==env.SEND_SECRET)return json({error:"unauthorized"},401);
       // Issue 68: when the Cloudflare secret PIN is set it wins at
       // login, so setup must refuse exactly like change-code instead
@@ -389,7 +412,21 @@ export async function onRequest({request,env}){
         :json({error:"link expired, already used, or not an admin unlock link"},403);
     }
     if(body.action==="login"){
-      const st=await securityStatus(env,request,"admin",body.deviceId);
+      // Auth tables only, and even that is best-effort when the PIN
+      // secret is set: checkCode then needs no D1 read, and a failed
+      // session insert falls back to the signed session below. A D1
+      // hiccup must never turn Diana's correct PIN into "server error"
+      // (2026-12-27). Without a secret the D1 hash is the PIN check,
+      // so a failure there still surfaces as a clear retry message.
+      try{await ensureAdminAuth(env.DB);}
+      catch(e){console.error("admin login ensureAuth failed",e);
+        if(!(env.ADMIN_KEY||env.ADMIN_CODE))throw e;}
+      // Ban check is anti-guessing, not the credential: if D1 cannot
+      // answer it, the PIN itself is still checked exactly as before
+      // and a wrong PIN still tries to record the fail below.
+      let st={locked:false};
+      try{st=await securityStatus(env,request,"admin",body.deviceId);}
+      catch(e){console.error("admin login securityStatus failed",e);}
       if(st.locked)return json({error:st.global
         ?"Admin login is cooling down after too many wrong trials from many devices. Diana: use the secure link sent to your email/push, or lift it in admin Security from another device."
         :"Admin locked for 24 hours after 2 wrong trials. Diana: use the secure link sent to your email/push, or lift it in admin Security from another device.",
@@ -397,18 +434,36 @@ export async function onRequest({request,env}){
       const code=String(body.code||"").trim();
       if(!code)return json({error:"Enter your PIN first"},400); // empty = no trial used
       if(!(await checkCode(env,code))){
-        const f=await recordFail(env,request,"admin",body.deviceId);
+        let f={triesLeft:1,locked:false,globalLocked:false};
+        try{f=await recordFail(env,request,"admin",body.deviceId);}
+        catch(e){console.error("admin login recordFail failed",e);}
         return json({error:f.globalLocked
           ?"Wrong PIN. Too many wrong trials from many devices — admin login is cooling down. Diana has been alerted by email/push with a secure lift link."
           :f.locked?"Wrong PIN. Admin is now locked for 24 hours. Diana has been alerted by email/push with a secure lift link."
           :"Wrong PIN. 1 trial left — one more wrong trial locks admin for 24 hours.",
           triesLeft:f.triesLeft,locked:f.locked,global:!!f.globalLocked},401);
       }
-      await clearFails(env,request,"admin",body.deviceId);
-      await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at<datetime('now')").run();
-      const token=hex(crypto.getRandomValues(new Uint8Array(32)));
+      // PIN is correct from here: cleanup writes are best-effort and
+      // the session insert retries once, then falls back to the
+      // signed session — unlock itself must not fail on D1 writes.
+      try{await clearFails(env,request,"admin",body.deviceId);}catch(e){console.error("admin login clearFails failed",e);}
+      try{await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at<datetime('now')").run();}catch(e){}
+      let token=hex(crypto.getRandomValues(new Uint8Array(32)));
       const exp=new Date(Date.now()+12*3600000).toISOString().slice(0,19).replace("T"," ");
-      await env.DB.prepare("INSERT INTO admin_sessions (token_hash,expires_at) VALUES (?,?)").bind(await sha(token),exp).run();
+      try{
+        await env.DB.prepare("INSERT INTO admin_sessions (token_hash,expires_at) VALUES (?,?)").bind(await sha(token),exp).run();
+      }catch(e){
+        console.error("admin login session insert failed, retrying",e);
+        try{
+          await new Promise(r=>setTimeout(r,300));
+          await env.DB.prepare("INSERT INTO admin_sessions (token_hash,expires_at) VALUES (?,?)").bind(await sha(token),exp).run();
+        }catch(e2){
+          console.error("admin login session insert failed twice",e2);
+          const signed=await signedAdminSessionToken(env);
+          if(!signed)throw e2;
+          token=signed;
+        }
+      }
       // Diana's own phone: admin unlock silently issues her secure
       // device token (+ proof code if missing) so her profile picture
       // upload is automatic — never a proof prompt (2026-12-26).
@@ -1183,5 +1238,10 @@ export async function onRequest({request,env}){
       return json({ok:true,message:"Owner code changed. All sessions signed out — log in with the new code."});
     }
     return json({error:"bad action"},400);
-  }catch(e){return json({error:"server error"},500);}
+  }catch(e){
+    console.error("admin "+String(body.action||"?")+" failed",e);
+    if(body.action==="login")
+      return json({error:"Admin unlock hit a database hiccup — wait a few seconds and enter your PIN again. This error used no trial."},500);
+    return json({error:"server error"},500);
+  }
 }

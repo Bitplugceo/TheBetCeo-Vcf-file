@@ -574,4 +574,31 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   const csv=await blobs[blobs.length-1].text();
   assert.match(csv,/"lifetime","2","2500"/,"analytics CSV lifetime row exact");
 }
+// Diana 2026-12-27: correct PIN showed "server error". Login must
+// survive D1 write failures in its own chain: with the session insert
+// AND the security-attempts table broken, a wrong PIN is still a 401
+// (never 500) and the correct PIN still unlocks, issuing the signed
+// fallback session that panel actions accept.
+{
+  const raw=mockDB();
+  const broken={_db:raw._db,batch:s=>raw.batch(s),exec:s=>raw.exec(s),
+    prepare(sql){
+      if(/INSERT INTO admin_sessions|security_attempts/.test(sql))
+        throw new Error("simulated D1 failure");
+      return raw.prepare(sql);
+    }};
+  const envB={DB:broken,ADMIN_CODE:"OwnerPin9"};
+  let rr=await admin({request:req({action:"login",code:"WrongPin9",deviceId:"diana"}),env:envB});
+  assert.strictEqual(rr.status,401,"wrong PIN with broken D1 writes is 401, not server error");
+  rr=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"diana"}),env:envB});
+  assert.strictEqual(rr.status,200,"correct PIN unlocks despite broken session insert");
+  const jB=await rr.json();
+  assert.match(jB.token,/^[0-9a-f]{64}$/,"fallback session token is 64 hex");
+  assert.match(rr.headers.get("set-cookie")||"",/tbc-admin-session=[0-9a-f]{64}/,
+    "fallback session cookie set for owner download identity");
+  rr=await admin({request:req({action:"settings-get"},{"x-admin-token":jB.token}),env:envB});
+  assert.strictEqual(rr.status,200,"signed fallback session authorizes panel actions");
+  rr=await admin({request:req({action:"settings-get"},{"x-admin-token":"0".repeat(64)}),env:envB});
+  assert.strictEqual(rr.status,401,"forged 64-hex token still refused");
+}
 console.log("admin analytics/settings/members tests pass");

@@ -34,6 +34,29 @@ export function clientIp(request){
   return request.headers.get("cf-connecting-ip")||"unknown";
 }
 
+// Signed admin-session fallback (Diana, 2026-12-27: correct PIN showed
+// "server error" when a D1 write in the login chain failed). Login
+// normally stores a random session row in D1; only if that insert
+// fails does it issue this token instead: a SHA-256 of the server-only
+// ADMIN_KEY/ADMIN_CODE secret + a 6-hour bucket, so it is 64 hex chars
+// like a normal session token, cannot be forged without the secret,
+// and dies on its own (current + previous two buckets = 12-18h, the
+// same lifetime as a stored session). Changing the PIN secret kills
+// every fallback token at once.
+const ADMIN_SESSION_BUCKET_MS=6*3600000;
+const adminSecret=env=>String(env?.ADMIN_KEY||env?.ADMIN_CODE||"").trim().toUpperCase();
+export async function signedAdminSessionToken(env,now=Date.now()){
+  const secret=adminSecret(env);if(!secret)return "";
+  return sha256("tbc-admin-session:"+secret+":"+Math.floor(now/ADMIN_SESSION_BUCKET_MS));
+}
+export async function isSignedAdminSessionToken(env,token,now=Date.now()){
+  const t=String(token||"").trim();
+  if(!/^[0-9a-f]{64}$/.test(t)||!adminSecret(env))return false;
+  for(let back=0;back<=2;back++)
+    if(t===await signedAdminSessionToken(env,now-back*ADMIN_SESSION_BUCKET_MS))return true;
+  return false;
+}
+
 // Round-2 Issue 100: schema DDL runs once per DB object (per isolate in
 // production; keyed by the binding so a different DB still gets its
 // schema), not on every request. The one-time pass also prunes rows

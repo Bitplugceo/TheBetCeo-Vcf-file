@@ -2,7 +2,7 @@
 // Premium (verified phone in premium table): anytime, all-states/whole, priority+verified in list.
 const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
 const OWNER="+2347069260719";
-import {rateLimited,writeGuard,sha256,securityStatus,recordFail} from "./security.js";
+import {rateLimited,writeGuard,sha256,securityStatus,recordFail,isSignedAdminSessionToken} from "./security.js";
 import {getSettings,dropTimesFrom} from "./settings.js";
 import {maybeNotifyTick} from "./notify-cron.js";
 import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
@@ -413,13 +413,18 @@ export async function onRequest(ctx){
       if(!identity&&phone===OWNER){
         const m=String(request.headers.get("cookie")||"")
           .match(/(?:^|;\s*)tbc-admin-session=([0-9a-f]{64})(?:;|$)/);
-        if(m){try{
-          const sess=await env.DB.prepare(
-            "SELECT expires_at FROM admin_sessions WHERE token_hash=?")
-            .bind(await sha256(m[1])).first();
-          if(sess&&new Date(String(sess.expires_at).replace(" ","T")+"Z")>new Date())
-            identity=true;
-        }catch(e){}}
+        if(m){
+          // Signed fallback session (D1 session insert failed at
+          // login, 2026-12-27) verifies from the secret alone.
+          if(await isSignedAdminSessionToken(env,m[1]))identity=true;
+          else try{
+            const sess=await env.DB.prepare(
+              "SELECT expires_at FROM admin_sessions WHERE token_hash=?")
+              .bind(await sha256(m[1])).first();
+            if(sess&&new Date(String(sess.expires_at).replace(" ","T")+"Z")>new Date())
+              identity=true;
+          }catch(e){}
+        }
       }
       const premium=premiumRow&&identity;
       // Premium number on a device with no identity token (owner app
