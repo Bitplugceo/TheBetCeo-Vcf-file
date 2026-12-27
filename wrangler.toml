@@ -7,3 +7,8 @@ compatibility_date = "2026-12-26"
 binding = "DB"
 database_name = "thebetceo-vcf"
 database_id = "f446f216-8d77-4b98-ae6a-c12123e27d2e"
+
+# Private R2 bound as CONTACTS_R2 in Pages project (production).
+[[r2_buckets]]
+binding = "CONTACTS_R2"
+bucket_name = "thebetceo-vcf-contacts"
