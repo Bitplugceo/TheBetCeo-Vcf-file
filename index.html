@@ -1293,6 +1293,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       const phoneAtStart = myPhone();
       const j = await api("?action=list&state=" + encodeURIComponent(state) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools||premiumToolState()) + (limit?"&limit="+limit:"") + (mode?"&mode="+mode:"") + (amount?"&amount="+amount:"") + (offset?"&offset="+offset:""));
       if (j.premium) applyPremiumFlag(true, phoneAtStart);
+      window.__tbcLastListMeta=j;
       return j.contacts || [];
     }
     // Amount/New paging: keep fetching pages until the typed amount of
@@ -1320,9 +1321,20 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     // seen once so the server excludes them on every device; after a
     // real download, mark the file's people seen on the server too.
     async function syncSeenToServer(phones) {
-      const ph=myPhone(); if(!ph||!phones.length)return false;
+      const ph=myPhone(); if(!ph)return false;
+      // Delta only: re-uploading the whole seen list (2,166 phones)
+      // before every download burned D1 writes/reads on launch day.
+      let synced=new Set();
+      try{synced=new Set(JSON.parse(store.get("tbc-seen-synced")||"[]"));}catch(e){}
+      const delta=(phones||[]).filter((x)=>!synced.has(x));
+      let watermark=null;
+      try{watermark=JSON.parse(store.get("tbc-seen-watermark")||"null");}catch(e){}
+      if(!delta.length&&!watermark)return true;
       try{await api("",{method:"POST",headers:{"content-type":"application/json"},
-        body:JSON.stringify({action:"mark-seen",phone:ph,phones})});return true;}
+        body:JSON.stringify({action:"mark-seen",phone:ph,phones:delta,watermark})});
+        delta.forEach((x)=>synced.add(x));
+        store.set("tbc-seen-synced",JSON.stringify([...synced]));
+        return true;}
       catch(e){return false;}
     }
 
@@ -1400,7 +1412,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     });
     $("reset-btn").addEventListener("click", () => {
       if (!confirm("Reset my downloads? New contacts will then give you everybody again, which can create duplicates.")) return;
-      try { localStorage.removeItem("bitplug-seen"); localStorage.removeItem("bitplug-last"); localStorage.removeItem("tbc-download-history"); } catch (e) {} if(typeof renderHistory==="function")renderHistory();
+      try { localStorage.removeItem("bitplug-seen"); localStorage.removeItem("tbc-seen-synced"); localStorage.removeItem("tbc-seen-watermark"); localStorage.removeItem("bitplug-last"); localStorage.removeItem("tbc-download-history"); } catch (e) {} if(typeof renderHistory==="function")renderHistory();
       const ph=myPhone(); if(ph)api("",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"reset-seen",phone:ph})}).catch(()=>{});
       notice("Downloads reset", "New contacts will now include everybody again.", "Only download the whole file if you really lost your contacts.");
       showCount();
@@ -1550,6 +1562,15 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
             states:currentSnapshot&&currentSnapshot.tools?currentSnapshot.tools.states:[]});
           store.set("tbc-download-history",JSON.stringify(h.slice(0,20)));renderHistory();}catch(e){}
         const okSeen = markSeen(current);
+        try{const m=window.__tbcLastListMeta,snap=currentSnapshot;
+          if(snap&&snap.tab==="new"&&snap.state==="all"&&snap.gender==="all"&&!snap.tools.states.length&&!snap.tools.premiumOnly&&!typedAmount(snap.tools)&&m&&typeof m.total==="number"){
+            const filter=[snap.state,(snap.tools.states||[]).join(","),snap.gender,snap.tools.premiumOnly?1:0].join("|");
+            // total at download = seen-before + this file; unseen
+            // count later = new total - this watermark total.
+            const seenBefore=Math.max(0,(seenSet().size)-current.length);
+            store.set("tbc-seen-watermark",JSON.stringify({filter,cutoff:m.lastDrop||null,total:seenBefore+current.length}));
+          }else if(snap&&typedAmount(snap.tools)){store.set("tbc-seen-watermark","null");}
+        }catch(e){}
         syncSeenToServer(current.map((c)=>c.phone)); // server seen too: New never repeats, any device
         const okLast = store.set("bitplug-last", JSON.stringify(current));
         const okName = store.set("bitplug-last-name", currentName);
@@ -2935,7 +2956,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     if(!ok)status("Copy this account number: "+n);
     var t=setTimeout(function(){btn.textContent=label;},4000);if(t&&t.unref)t.unref();
   });
-  load();setInterval(load,60000);
+  load();setInterval(function(){if(document.visibilityState==="visible")load();},300000); // D1 survival: sponsored poll 5min visible-only
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")load();});
 })();
 </script>

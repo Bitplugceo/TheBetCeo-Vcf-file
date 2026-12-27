@@ -64,7 +64,7 @@ const sponsoredSettingsCache=new WeakMap();
 export function invalidateSponsoredSettings(db){sponsoredSettingsCache.delete(db);}
 export async function sponsoredSettings(db){
   const hit=sponsoredSettingsCache.get(db);
-  if(hit&&Date.now()-hit.at<30000)return {...hit.value};
+  if(hit&&Date.now()-hit.at<120000)return {...hit.value};
   await ensureSponsoredTables(db);
   const r=await db.prepare("SELECT price_ngn,days,max_slots,show_example,section_hidden FROM sponsored_settings WHERE id=1").first();
   const sectionVisible=r?.section_hidden!==1;
@@ -119,6 +119,8 @@ const credsFrom=(request,src={})=>({
 // Issue 115: ALL expiries are swept first, then ONE slot-free broadcast
 // with the final slotsLeft — never one push per ad.
 export async function sweepExpired(env){
+  // Live ads are capped at top-5, so this sweep reads only a handful
+  // of indexed rows; client poll is 5min visible-only (D1 survival).
   await ensureSponsoredTables(env.DB);
   const nowMs=Date.now();
   const parseEnds=v=>{

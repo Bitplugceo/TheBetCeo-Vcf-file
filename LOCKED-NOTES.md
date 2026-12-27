@@ -181,14 +181,20 @@ their own verified push; never broadcast.
 Cloudflare alerted 76% of 5M free rows_read/day: count (2 full contacts
 scans) + by-state scan ran on EVERY page load (~13k rows/load at 2,166
 contacts). Fixes that must stay: count/by-state aggregates edge-cached
-60s (keyed filter+premium+drop cutoff; LIST never cached), single-scan
+300s (keyed filter+premium+drop cutoff), download LIST payload
+edge+isolate cached 60s per filter (internal key; seen/duplicates
+filtered in memory per user after cache; <=60s to appear in file),
+unseen count = cached total - seen intersection (full-download
+watermark shortcut, no per-load contacts scan), delta-only seen sync,
 count+waiting, covering indexes (contacts created/city+gender+created,
 premium hidden/activated, task phone+id, sponsored status+ends,
 push phone, status indexes), settings/sponsored-settings isolate
-cache 30s (invalidated on Diana's save), owner badge cache 30s, DDL
+cache 120s (invalidated on Diana's save), sponsored client poll
+5min visible-only, profile premium poll 5min visible-only, admin
+analytics isolate cache 120s, DDL
 once per isolate everywhere, no device-token mint/touch per 15s poll,
-profile photo/tag-push once per session. Count may lag <=60s after a
-join; downloads/premium are always fresh. Do NOT re-add per-load
+profile photo/tag-push once per session. Count may lag <=5min after a
+join (drop/launch cutoff in key switches on time); premium fresh. Do NOT re-add per-load
 aggregate scans or per-poll writes without checking rows_read cost.
 No paid Workers upgrade was used.
 

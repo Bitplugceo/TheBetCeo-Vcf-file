@@ -601,8 +601,11 @@ img,video{max-width:100%}
   load();
   // Free/pending: check every 15s. Premium: slower 60s check too, so a
   // revocation while the page stays open is noticed without reopening.
-  setInterval(function(){if(lastPremium!==true)load();},15000);
-  setInterval(function(){if(lastPremium===true)load();},60000);
+  var lastProfileLoad=Date.now();
+  var origLoad=load; load=function(){lastProfileLoad=Date.now();return origLoad();};
+  setInterval(function(){if(document.visibilityState!=="visible")return;
+    if(lastPremium!==true)load();
+    else if(Date.now()-lastProfileLoad>=300000)load();},15000); // D1 survival: visible-only, premium 5min
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")load();});
 })();
 </script>

@@ -109,7 +109,7 @@ export async function onRequest({request,env}){
        !(await keysValid(p256dh,auth)))
       return json({error:"bad keys"},400);
     // Issue 134: per-IP subscribe throttle (refresh-on-open still fits).
-    if(await rateLimited(env,request,"subscribe",120,3600))
+    if(await rateLimited(env,request,"subscribe",600,3600))
       return json({error:"too many requests, try again later"},429);
     // Prune long-dead subscriptions so broadcasts stay fast (issue 133).
     // At most hourly per isolate — not a scan on every re-subscribe.

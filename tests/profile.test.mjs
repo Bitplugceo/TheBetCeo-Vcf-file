@@ -553,4 +553,45 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   assert.ok(page.includes("serverMessage"),"download error shows server message, not generic connection error");
   assert.ok(page.includes("__verifiedPollNow"),"identity refresh before premium download");
 }
+
+// D1 survival (Diana 2026-12-27, no paid upgrade): download payload
+// edge-cached 60s, seen filtered in memory after cache, unseen count
+// = cached total - seen intersection (no per-user contacts scan).
+{
+  const cacheStore=new Map();
+  globalThis.caches={default:{
+    async match(k){const v=cacheStore.get(k.url);return v?v.clone():null;},
+    async put(k,r){cacheStore.set(k.url,r.clone());}}};
+  const raw=mockDB();let listScans=0;
+  const wrapped={prepare:sql=>{if(sql.includes("ORDER BY is_premium"))listScans++;
+      return raw.prepare(sql);},
+    batch:raw.batch.bind(raw),exec:raw.exec.bind(raw)};
+  const envC={DB:wrapped};
+  const post=(body,ip="9.9.9.9")=>contacts({request:new Request("https://x/api/contacts",
+    {method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":ip},
+     body:JSON.stringify(body)}),env:envC});
+  let rc=await post({name:"Cache Ada",phone:"08031110001",city:"Lagos",gender:"female"});
+  const tokC=(await rc.json()).deviceToken;
+  await post({name:"Cache Bob",phone:"08031110002",city:"Oyo",gender:"male"});
+  raw._db.prepare("UPDATE contacts SET created_at='2026-12-20 00:00:00'").run(); // released at a past drop
+  const getC=(qs,headers={})=>contacts({request:new Request(
+    "https://x/api/contacts?"+qs,{headers:{"cf-connecting-ip":"9.9.9.9",...headers}}),env:envC});
+  let jc=await (await getC("action=list&phone=08031110001")).json();
+  assert.strictEqual(jc.contacts.length,2,"first download lists both");
+  assert.strictEqual(listScans,1,"first download scans contacts once");
+  jc=await (await getC("action=list&phone=08031110002")).json();
+  assert.strictEqual(jc.contacts.length,2,"second user same file from cache");
+  assert.strictEqual(listScans,1,"second download served from payload cache, zero contacts scan");
+  // Seen still exact after cache: mark one seen, New excludes it.
+  await post({action:"mark-seen",phone:"08031110001",phones:["+2348031110002"],deviceToken:tokC});
+  jc=await (await getC("action=list&mode=new&phone=08031110001",
+    {"x-device-token":tokC})).json();
+  assert.deepStrictEqual(jc.contacts.map(c=>c.phone),["+2348031110001"],
+    "cached payload + server seen = no duplicates");
+  assert.strictEqual(listScans,1,"seen filtering needs no new contacts scan");
+  jc=await (await getC("action=count&mode=new&phone=08031110001",
+    {"x-device-token":tokC})).json();
+  assert.strictEqual(jc.count,1,"unseen count = total - seen intersection");
+  delete globalThis.caches;
+}
 console.log("profile.test.mjs all pass");

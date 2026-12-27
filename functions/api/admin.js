@@ -131,7 +131,15 @@ async function authed(env,request){
 // Revenue = revenue_events ledger ONLY: money Diana ticked as collected,
 // plus Paystack-confirmed payments. Approving (manual/code/task/ad) without
 // the tick counts ₦0; all pre-ledger approvals reset to ₦0.
+const analyticsMemo=new WeakMap();
 async function analytics(env){
+  const hit=env.DB._db?null:analyticsMemo.get(env.DB); // mock DBs fresh
+  if(hit&&Date.now()-hit.at<120000)return hit.value;
+  const value=await analyticsFresh(env);
+  if(!env.DB._db)analyticsMemo.set(env.DB,{at:Date.now(),value});
+  return value;
+}
+async function analyticsFresh(env){
   const db=env.DB;const settings=await getSettings(db);
   const price=settings.premiumPriceNgn;
   const one=async(sql,...b)=>(await db.prepare(sql).bind(...b).first())||{};

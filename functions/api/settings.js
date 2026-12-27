@@ -29,7 +29,7 @@ const settingsCache=new WeakMap();
 export function invalidateSettings(db){settingsCache.delete(db);}
 export async function getSettings(db){
   const hit=settingsCache.get(db);
-  if(hit&&Date.now()-hit.at<30000)return {...hit.value};
+  if(hit&&Date.now()-hit.at<120000)return {...hit.value}; // D1 survival: 120s isolate (save invalidates)
   await ensureSettings(db);
   const {results}=await db.prepare("SELECT key,value FROM site_settings").all();
   const out={...SETTING_DEFAULTS};
