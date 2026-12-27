@@ -1035,7 +1035,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       <div class="kicker">REMINDERS</div>
       <h2>Never miss new contacts</h2>
         <div class="warnbox" id="new-banner" role="status"></div>
-        <p class="privacy" id="notify-note"><b>Premium ⭐ members</b> get a notification the moment a new file drops. <b>Free members</b> open the site by themselves on <span id="notify-when">Mon, Wed &amp; Fri 8pm</span>. The installed app asks once to turn notifications on; news from TheBetCeo reaches everybody.</p>
+        <p class="privacy" id="notify-note"><b>Premium ⭐ members</b> get a notification the moment a new file drops. <b>Free members</b> open the site by themselves on <span id="notify-when">Mon, Wed &amp; Fri 8pm</span>. Tap <b>Allow</b> when we ask, so news from TheBetCeo reaches you.</p>
     </div></div>
   </section>
 
@@ -1234,7 +1234,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       <div class="install-head">
         <div class="kicker">THEBETCEO 📲</div>
         <h3 id="notify-prompt-title">🔔 Turn on notifications</h3>
-        <p>You get news from TheBetCeo here, and the good news when you are verified. Premium ⭐ members are also told the moment a new file drops.</p>
+        <p>So you know at once when TheBetCeo approves you, or why your proof was rejected. Premium ⭐ members also hear the moment a new file drops.</p>
       </div>
       <div class="install-body">
         <div class="install-actions">
@@ -2191,7 +2191,18 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     // on/subscribed (or after Maybe later). Browsers require the user's own
     // Allow tap on that one prompt — that cannot be bypassed. If permission
     // is already granted, subscribe/refresh silently on every open.
-    const NOTIFY_PROMPTED_KEY="tbc-notify-prompted-once";
+    // LOCKED (owner 2026-12-27): everybody is asked until they tap Allow, new
+    // people right after they join. The app asks each time it is opened, the
+    // website once a day. Only the phone can say yes: it needs that one tap.
+    const NOTIFY_ASKED_KEY="tbc-notify-asked";
+    let notifyAskedNow=false;
+    function notifyAsked(){ notifyAskedNow=true; try{sessionStorage.setItem(NOTIFY_ASKED_KEY,"1");}catch(e){} store.set(NOTIFY_ASKED_KEY,String(Date.now())); }
+    function notifyAskedAlready(){
+      if(notifyAskedNow)return true;
+      try{if(sessionStorage.getItem(NOTIFY_ASKED_KEY)==="1")return true;}catch(e){}
+      const ago=Date.now()-(Number(store.get(NOTIFY_ASKED_KEY))||0);
+      return !installStandalone()&&ago>=0&&ago<20*3600e3;
+    }
     async function subscribePush(showConfirm){
       if(!("PushManager" in window)) throw new Error("push not supported in this browser");
       const reg=await swReady(8000);
@@ -2202,31 +2213,31 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
       const r=await (globalThis.__tbcFetch||fetch)("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...sub.toJSON(),phone:myPhone()||undefined,ownerApp:window.__tbcOwner?true:undefined,refresh:true,...proofFields(myPhone())})});
       if(!r.ok) throw new Error("server "+r.status);
-      store.set(NOTIFY_PROMPTED_KEY,"1"); // on/subscribed: never prompt again
       if(showConfirm){ try{ await reg.showNotification("Admin ⭐️",{body:"Notifications are ON ✅ News from TheBetCeo will reach you here 🔥",icon:"/icons/192.png",tag:"notify-on-"+Date.now()}); }catch(e){} }
       return true;
     }
     async function enableNotify(){
       const note=$("notify-note");
       if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
-        note.textContent="This browser cannot show notifications. Add TheBetCeo 📲 to your Home Screen, open the app, and notifications will ask once there."; return false;
+        note.textContent="This browser cannot show notifications. Add TheBetCeo 📲 to your Home Screen, open the app, then tap Allow there."; return false;
       }
       try{localStorage.removeItem("tbc-notifications-off");}catch(e){}
       try{
         const reg=await navigator.serviceWorker.register("sw.js");
         if(reg.periodicSync){ try{ await reg.periodicSync.unregister("new-contacts"); }catch(e){} } // it told free members too
       }catch(e){
-        note.textContent="Notifications could not start on this browser ("+String(e&&e.message||e)+"). Add TheBetCeo 📲 to your Home Screen, open the app — it will ask once there.";
+        note.textContent="Notifications could not start on this browser ("+String(e&&e.message||e)+"). Add TheBetCeo 📲 to your Home Screen, open the app, then tap Allow there.";
         return false;
       }
       let perm=Notification.permission;
       if(perm!=="granted") perm=await Notification.requestPermission();
       store.set("bitplug-notify",perm);
       if(perm!=="granted"){
-        store.set(NOTIFY_PROMPTED_KEY,"1"); // asked once — never auto-ask again
-        note.textContent=perm==="denied"
+        note.textContent=perm==="denied"&&!installStandalone()
+          ?"Notifications are blocked in this browser. Tap the small sign left of the address → Permissions → Notifications → Allow. Then open the site again."
+          :perm==="denied"
           ?"Notifications are blocked for this app. iPhone: Settings → Notifications → TheBetCeo 📲 → Allow. Android: Settings → Apps → TheBetCeo 📲 → Notifications → Allow. Then close and reopen the app."
-          :"Notifications not allowed yet. Choose Allow on the one-time prompt — that one tap is required by your phone.";
+          :"Notifications not allowed yet. Tap Allow when we ask again — your phone needs that one tap.";
         return false;
       }
       try{
@@ -2241,7 +2252,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     }
     function hideNotifyPrompt(){ const s=$("notify-prompt"); if(s)s.classList.remove("show"); }
     $("notify-prompt-later").addEventListener("click",()=>{
-      store.set(NOTIFY_PROMPTED_KEY,"1"); // once only — never auto-ask again
+      notifyAsked(); // not again now; the next time they open it
       hideNotifyPrompt();
     });
     let notifyPromptFailed=false;
@@ -2255,30 +2266,28 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         if(ok) hideNotifyPrompt();
         else{
           notifyPromptFailed=true;
-          store.set(NOTIFY_PROMPTED_KEY,"1");
           const n=$("notify-prompt-note");
-          if(n)n.innerHTML="Notifications were not allowed. We will not ask again.";
+          if(n)n.textContent=Notification.permission==="denied"?$("notify-note").textContent:"Your phone did not turn it on. We will ask again next time.";
           btn.textContent="Close";
         }
       }finally{ btn.disabled=false; }
     });
-    // First open of the INSTALLED app only: ask once. Waits for the setup
-    // wizard / other sheets so prompts never stack. Already granted ->
+    // Asks who is logged in. Waits for the setup wizard / other sheets (the
+    // install sheet first) so prompts never stack. Already granted ->
     // subscribe silently (below) and never show this.
     let notifyWaiting=false; // stopped waiting: try again when the page comes back in view
     document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&notifyWaiting){ notifyWaiting=false; maybeAutoNotifyPrompt(0); } });
     function maybeAutoNotifyPrompt(tries){
       tries=tries||0;
       try{
-        if(!installStandalone())return; // website: install sheet first, no notify prompt
-        if(store.get(NOTIFY_PROMPTED_KEY)==="1")return; // once only
-        if(store.get("bitplug-notify")){ store.set(NOTIFY_PROMPTED_KEY,"1"); return; } // already asked before
+        if(window.__tbcPreviewUnverified||!myPhone()||document.documentElement?.classList?.contains("need-login"))return; // after the login
+        if(notifyAskedAlready())return;
         if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
-        if(Notification.permission==="granted"){ store.set(NOTIFY_PROMPTED_KEY,"1"); return; } // on: never prompt
+        if(Notification.permission!=="default")return; // on, or the phone refused: only its settings can change that
         const busy=["login","setup-wizard","overlay","filebox","viewer","install-sheet","iphone-install"]
           .some(id=>{const el=$(id);return el&&el.classList.contains("show");});
         if(busy){ notifyWaiting=tries>=60; if(tries<60){ const t=setTimeout(()=>maybeAutoNotifyPrompt(tries+1),3000); if(t&&t.unref)t.unref(); } return; }
-        const sheet=$("notify-prompt"); if(sheet)sheet.classList.add("show");
+        const sheet=$("notify-prompt"); if(sheet){ sheet.classList.add("show"); notifyAsked(); }
       }catch(e){}
     }
     const shareSiteVisible=(btn)=>window.__tbcShareButton(btn);

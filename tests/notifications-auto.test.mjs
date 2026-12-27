@@ -3,8 +3,8 @@
 // prompted/unprompted, granted/denied/default, Allow/Later — sheet
 // visibility, storage writes and subscribe calls asserted exactly.
 // Diana LOCKED order: NO notification toggle/button anywhere (main or
-// profile), NO hide-number option anywhere; only the once-only auto
-// prompt + silent subscribe when already granted.
+// profile), NO hide-number option anywhere; only the auto prompt (until
+// they allow, owner 2026-12-27) + silent subscribe when already granted.
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import {readPage,makeDocument,makeStorage,flush} from "./helpers.test.mjs";
@@ -38,7 +38,7 @@ for(const [name,html] of [["index",index],["profile",profile]]){
 
 // ---- Extract the real main-page notification code ----
 function indexNotifySlice(html){
-  const start=html.indexOf('const NOTIFY_PROMPTED_KEY=');
+  const start=html.indexOf('const NOTIFY_ASKED_KEY=');
   const shareAt=html.indexOf("const shareSiteVisible=",start);
   const autoAt=html.indexOf('if("serviceWorker" in navigator){ navigator.serviceWorker.register',start);
   const autoEnd=html.indexOf("let reminderChecked",autoAt);
@@ -53,7 +53,7 @@ const vapidKeyBytes=Uint8Array.from(
 
 function runIndexNotify({standalone=true,permission="default",
     requestResult=null,seed={},subscribed=false,busyId=null,
-    slice=null}={}){
+    slice=null,phone="+2348031234567",visit={},login=false,preview=false}={}){
   const doc=makeDocument(index);
   if(busyId)doc.getElementById(busyId).classList.add("show");
   const storage=makeStorage(seed);
@@ -92,17 +92,17 @@ function runIndexNotify({standalone=true,permission="default",
     },
   };
   const window={PushManager:function(){},Notification,
-    __tbcDropShort:()=>"Mon, Wed & Fri 8pm"};
+    __tbcPreviewUnverified:preview,__tbcDropShort:()=>"Mon, Wed & Fri 8pm"};
   const navigator={serviceWorker:{
     register:async()=>reg,ready:Promise.resolve(reg)}};
   const code=slice??indexNotifySlice(index);
   const api=new Function("$","store","installStandalone","window",
     "navigator","Notification","localStorage","swReady","myPhone",
     "proofFields","checkNewContacts","fetch","setTimeout","clearTimeout",
-    "document",
+    "document","sessionStorage",
     code+"\nreturn {maybeAutoNotifyPrompt,enableNotify};")(
     id=>doc.getElementById(id),store,()=>standalone,window,navigator,
-    Notification,storage,async()=>reg,()=>"+2348031234567",
+    Notification,storage,async()=>reg,()=>phone,
     ()=>({proofCode:"TBC-PROOF"}),()=>{},
     async(url,opts={})=>{
       calls.fetch.push({url,method:opts.method||"GET",body:opts.body});
@@ -111,7 +111,8 @@ function runIndexNotify({standalone=true,permission="default",
     },
     (fn,ms)=>{const t=setTimeout(fn,ms);if(t.unref)t.unref();
       calls.timers.push({fn,ms});return t;},
-    clearTimeout,doc);
+    clearTimeout,Object.assign(doc,{documentElement:{classList:{contains:c=>login&&c==="need-login"}}}),
+    {getItem:k=>visit[k]??null,setItem:(k,v)=>{visit[k]=v;}});
   return {doc,storage,storeData,calls,api,Notification,
     sheet:()=>doc.getElementById("notify-prompt")};
 }
@@ -125,7 +126,7 @@ function runIndexNotify({standalone=true,permission="default",
   assert.strictEqual(doc.getElementById("notify-btn"),null,
     "no notification toggle button on main");
 }
-// 1. Standalone, unprompted, default permission: prompt shows once.
+// 1. Standalone, default permission: the prompt shows.
 {
   const r=runIndexNotify({});
   await flush();
@@ -134,29 +135,31 @@ function runIndexNotify({standalone=true,permission="default",
   r.api.maybeAutoNotifyPrompt(0);
   assert.strictEqual(r.sheet().classList.contains("show"),true,
     "standalone first open shows the prompt");
-  assert.strictEqual(r.storeData["tbc-notify-prompted-once"],undefined,
-    "showing alone does not mark prompted");
   assert.strictEqual(r.calls.fetch.length,0,"no subscribe before Allow");
 }
-// 2. Browser (not standalone): never prompts.
+// 2. In the browser too: right after they join, then once a day.
 {
-  const r=runIndexNotify({standalone:false});
-  r.api.maybeAutoNotifyPrompt(0);await flush();
-  assert.strictEqual(r.sheet().classList.contains("show"),false,
-    "website visitor gets install sheet, not notify prompt");
+  const go=o=>{const r=runIndexNotify({standalone:false,...o});r.api.maybeAutoNotifyPrompt(0);return r;};
+  const shown=r=>r.sheet().classList.contains("show");
+  const first=go({});assert.strictEqual(shown(first),true,"new people are asked in the browser");
+  assert.strictEqual(shown(go({seed:first.storeData})),false,"not twice on one day");
+  assert.strictEqual(shown(go({seed:{"tbc-notify-asked":String(Date.now()-21*3600e3)}})),true,"again the next day");
+  assert.strictEqual(shown(go({seed:{"tbc-notify-asked":String(Date.now()+9e9)}})),true,"a wrong phone clock does not stop it for long");
+  const wait=go({busyId:"install-sheet"});assert.strictEqual(shown(wait),false,"the install sheet comes first");
+  assert.ok(wait.calls.timers.some(t=>t.ms===3000),"and this one after it");
 }
-// 3. Already prompted: never again.
-{
-  const r=runIndexNotify({seed:{"tbc-notify-prompted-once":"1"}});
-  r.api.maybeAutoNotifyPrompt(0);await flush();
-  assert.strictEqual(r.sheet().classList.contains("show"),false);
+// 3. Nobody who is not logged in, and not in the owner's preview.
+for(const o of [{phone:""},{login:true},{preview:true}]){
+  const r=runIndexNotify(o);r.api.maybeAutoNotifyPrompt(0);
+  assert.strictEqual(r.sheet().classList.contains("show"),false,JSON.stringify(o));
 }
-// 4. Already asked via old button/setup: marks prompted, no prompt.
-{
-  const r=runIndexNotify({seed:{"bitplug-notify":"default"}});
-  r.api.maybeAutoNotifyPrompt(0);await flush();
-  assert.strictEqual(r.sheet().classList.contains("show"),false);
-  assert.strictEqual(r.storeData["tbc-notify-prompted-once"],"1");
+{ // An answer from before ("Maybe later", once only) no longer stops it.
+  const r=runIndexNotify({seed:{"tbc-notify-prompted-once":"1","bitplug-notify":"default"}});
+  r.api.maybeAutoNotifyPrompt(0);assert.strictEqual(r.sheet().classList.contains("show"),true);
+}
+{ // Refused in the phone's own box: only the phone settings can change it.
+  const r=runIndexNotify({permission:"denied"});
+  r.api.maybeAutoNotifyPrompt(0);assert.strictEqual(r.sheet().classList.contains("show"),false);
 }
 // 5. Granted: no prompt, silent auto-subscribe on open, ON status.
 {
@@ -165,7 +168,6 @@ function runIndexNotify({standalone=true,permission="default",
   r.api.maybeAutoNotifyPrompt(0);
   assert.strictEqual(r.sheet().classList.contains("show"),false,
     "granted users are never prompted");
-  assert.strictEqual(r.storeData["tbc-notify-prompted-once"],"1");
   assert.strictEqual(r.calls.subscribe,1,"auto-subscribed silently");
   assert.deepStrictEqual(r.calls.fetch.map(c=>[c.method,c.url]),
     [["POST","/api/subscribe"]],"exactly one subscribe POST");
@@ -184,18 +186,20 @@ function runIndexNotify({standalone=true,permission="default",
   assert.ok(r.calls.timers.some(t=>t.ms===3000),
     "busy prompt schedules a 3s retry");
 }
-// 7. Later: hides, marks prompted, never returns.
+// 7. Later: hides, and comes back the next time the app is opened.
 {
-  const r=runIndexNotify({});
+  const visit={},r=runIndexNotify({visit});
   r.api.maybeAutoNotifyPrompt(0);
   await r.doc.getElementById("notify-prompt-later").click();await flush();
   assert.strictEqual(r.sheet().classList.contains("show"),false,
     "Later hides the prompt");
-  assert.strictEqual(r.storeData["tbc-notify-prompted-once"],"1",
-    "Later marks prompted once-only");
   assert.strictEqual(r.calls.fetch.length,0,"Later subscribes nothing");
-  assert.strictEqual(r.sheet().classList.contains("show"),false,
-    "prompt never returns after Later");
+  r.api.maybeAutoNotifyPrompt(0);
+  assert.strictEqual(r.sheet().classList.contains("show"),false,"not again on the same visit");
+  const same=runIndexNotify({visit,seed:r.storeData});same.api.maybeAutoNotifyPrompt(0);
+  assert.strictEqual(same.sheet().classList.contains("show"),false,"not again on the next page of the same visit");
+  const next=runIndexNotify({seed:r.storeData});next.api.maybeAutoNotifyPrompt(0);
+  assert.strictEqual(next.sheet().classList.contains("show"),true,"the app asks again when it is opened again");
 }
 // 8. Allow -> granted: subscribes, hides, confirmation.
 {
@@ -209,7 +213,6 @@ function runIndexNotify({standalone=true,permission="default",
     [["POST","/api/subscribe"]]);
   assert.strictEqual(r.sheet().classList.contains("show"),false,
     "prompt hides after Allow succeeds");
-  assert.strictEqual(r.storeData["tbc-notify-prompted-once"],"1");
   assert.strictEqual(r.storeData["bitplug-notify"],"granted");
   assert.strictEqual(r.calls.showNotification.length,1,
     "confirmation notification shown");
@@ -222,8 +225,7 @@ function runIndexNotify({standalone=true,permission="default",
   await allow.click();await flush();
   assert.strictEqual(r.calls.subscribe,0,"denied subscribes nothing");
   assert.strictEqual(r.calls.fetch.length,0);
-  assert.strictEqual(r.storeData["tbc-notify-prompted-once"],"1",
-    "denied marks prompted, never auto-asks again");
+  assert.match(r.doc.getElementById("notify-prompt-note").textContent,/Settings → Notifications/,"told where the phone keeps it");
   assert.strictEqual(allow.textContent,"Close");
   assert.strictEqual(r.sheet().classList.contains("show"),true,
     "denied explanation stays visible until Close");
@@ -232,6 +234,11 @@ function runIndexNotify({standalone=true,permission="default",
     "Close hides the prompt");
   assert.strictEqual(r.calls.requestPermission,1,
     "Close does not re-ask permission");
+}
+{
+  const r=runIndexNotify({standalone:false,requestResult:"denied"});r.api.maybeAutoNotifyPrompt(0);
+  await r.doc.getElementById("notify-prompt-allow").click();await flush();
+  assert.match(r.doc.getElementById("notify-prompt-note").textContent,/left of the address/,"the browser has its own place");
 }
 // 10. Old OFF key from before Diana's rule is cleared and ignored:
 // granted users auto-subscribe again.
@@ -257,14 +264,14 @@ function runIndexNotify({standalone=true,permission="default",
     "mutated prompt can never show — scenario 1 would fail");
   assert.throws(()=>new vm.Script(
     indexNotifySlice(index).replace(
-      'const NOTIFY_PROMPTED_KEY=','const NOTIFY_PROMPTED_KEY==')),
+      'const NOTIFY_ASKED_KEY=','const NOTIFY_ASKED_KEY==')),
     SyntaxError,"syntax error in notify code fails parsing");
   new vm.Script(indexNotifySlice(index)); // real slice parses
 }
 
 // ---- Profile: NO toggle button; silent subscribe only ----
 function profileNotifySlice(html){
-  const start=html.indexOf('var NOTIFY_PROMPTED_KEY=');
+  const start=html.indexOf('async function subscribePushProfile');
   const end=html.indexOf("function loadError",start);
   assert.ok(start>0&&end>start,"profile notify slice found");
   return html.slice(start,end);
@@ -323,7 +330,6 @@ function runProfileNotify({permission="default",subscribed=false,seed={}}={}){
   assert.strictEqual(r.calls.requestPermission,0,"profile never asks permission");
   assert.deepStrictEqual(r.calls.fetch.map(c=>[c.method,c.url]),
     [["POST","/api/subscribe"]]);
-  assert.strictEqual(r.storage.data["tbc-notify-prompted-once"],"1");
 }
 {
   // Not granted: profile does nothing (auto prompt lives on main, once).

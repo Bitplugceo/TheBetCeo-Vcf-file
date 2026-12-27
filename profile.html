@@ -355,7 +355,6 @@ img,video{max-width:100%}
   // LOCKED (Diana): NO notification toggle/button anywhere on profile or
   // main, and NO hide-number option anywhere. Silent subscribe/refresh
   // only when permission already granted (auto prompt lives on main).
-  var NOTIFY_PROMPTED_KEY="tbc-notify-prompted-once";
   try{localStorage.removeItem("tbc-notifications-off");}catch(e){}
   async function subscribePushProfile(ph){
     var reg=await navigator.serviceWorker.register("sw.js");
@@ -368,7 +367,6 @@ img,video{max-width:100%}
     var body=Object.assign({},sub.toJSON(),{refresh:true},ph?{phone:ph,deviceToken:stored("tbc-device-token-"+ph)}:{});
     var r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
     if(!r.ok)throw new Error("server "+r.status);
-    try{localStorage.setItem(NOTIFY_PROMPTED_KEY,"1");}catch(e){}
     return reg;
   }
   var taggedPushFor="";

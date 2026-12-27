@@ -957,3 +957,9 @@ Measured for one new person (open, account, download, profile): 34 requests befo
 - **Payments and receipts: 100 an hour from one connection** (payment check 300). Every one still needs a login.
 - **Everybody on the website sees the install prompt, Premium members too.** Only the installed app and the owner's app do not. This replaces "Premium: no install prompt"; its line left the comparison (14 lines now). The Install button waits 2.4 seconds for Chrome's own box; without it the steps come in a box above the login (before, they lay behind it). Inside Facebook or Instagram it says to open Chrome or Safari first.
 - Tests: reject, page-rules.
+
+## Notifications: everybody is asked until they allow (2026-12-27, owner's request)
+- This replaces "notifications ask once only". Who is logged in is asked, new people right after they join: in the installed app each time it is opened, on the website once a day (after the install prompt), until they tap Allow. Then it stays on: every open connects it again by itself, and there is still no off button on the site.
+- No website can turn notifications on without the person's own tap on Allow; the phone decides. Who refused in the phone's own box is not asked again and reads where the phone settings are. On an iPhone it works in the installed app only.
+- The words say what it is for: approved, rejected and why, new files for Premium.
+- Tests: notifications-auto.
