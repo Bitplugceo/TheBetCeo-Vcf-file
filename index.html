@@ -551,7 +551,7 @@ body.dark .android-steps li{background:#12241f;color:#eef7f2;border-color:#23423
         <label for="gender">Gender</label>
         <select id="gender" required aria-describedby="gender-error"><option value="" disabled selected>Select gender</option><option value="female">Female</option><option value="male">Male</option></select><p class="field-error" id="gender-error" role="alert" hidden></p>
         <p class="helper">So people can download Females or Males batch.</p>
-        <div class="actions"><button class="btn big" id="save-btn" type="submit">Save my contact</button></div>
+        <div class="actions"><button class="btn big" id="save-btn" type="submit" hidden>Save my contact</button></div>
         <p class="helper" id="save-status" role="status" aria-live="polite" hidden></p>
         <p class="privacy">By saving, your name, number, state and gender go into the contact file that other people download and save (Premium can download by state and Male/Female batch) — that is how the views grow. Only save a number you are happy to share. To remove your number later, message the owner.</p>
       </form>
@@ -1393,7 +1393,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       // Free download is everybody together; a state batch is Premium.
       // Only Premium users get the download picker set to a state.
       pick.value = isPremiumLocal() ? val : "all";
-      if (val !== "all") city.value = val;
+      if (val !== "all") { city.value = val; if (window.__tbcUpdateSaveBtn) window.__tbcUpdateSaveBtn(); }
       syncPills();
       showCount();
     }
@@ -1401,7 +1401,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       choose(p.dataset.state);
       $("add").scrollIntoView({ behavior: "smooth" });
     }));
-    pick.addEventListener("change", () => { pillChoice = pick.value; const note=$("pick-note"); if (pick.value !== "all" && !isPremiumLocal()) { if(note)note.textContent="⭐ "+pick.value+"-only download is Premium. Free download is everybody together, so this is back to All. Premium "+window.__tbcPrice()+" one-time: specific state, Male/Female filter, anytime."; pick.value="all"; pillChoice="all"; } else if(note)note.textContent = pick.value==="all"?"All states — everybody together.":"Premium ⭐ download set to "+pick.value+"."; if (pick.value !== "all") city.value = pick.value; syncPills(); showCount(); });
+    pick.addEventListener("change", () => { pillChoice = pick.value; const note=$("pick-note"); if (pick.value !== "all" && !isPremiumLocal()) { if(note)note.textContent="⭐ "+pick.value+"-only download is Premium. Free download is everybody together, so this is back to All. Premium "+window.__tbcPrice()+" one-time: specific state, Male/Female filter, anytime."; pick.value="all"; pillChoice="all"; } else if(note)note.textContent = pick.value==="all"?"All states — everybody together.":"Premium ⭐ download set to "+pick.value+"."; if (pick.value !== "all") { city.value = pick.value; if (window.__tbcUpdateSaveBtn) window.__tbcUpdateSaveBtn(); } syncPills(); showCount(); });
     city.addEventListener("change", () => { if (city.value) pillChoice = city.value; if (city.value && isPremiumLocal()) { pick.value = city.value; } syncPills(); showCount(); });
     $("retry-btn").addEventListener("click", () => { window.__tbcInvalidateCounts(); showCount(); renderBatches(); updateStats(); });
     document.querySelectorAll("[data-tab]").forEach((b, i, all) => {
@@ -1642,6 +1642,21 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     const nameEl = $("name"), phoneEl = $("phone");
     function fieldError(el,msg){ const e=$(el.id+"-error"); if(e){e.textContent=msg||"";e.hidden=!msg;} el.setAttribute("aria-invalid",msg?"true":"false"); if(msg){el.scrollIntoView({behavior:"smooth",block:"center"}); try{el.focus({preventScroll:true});}catch(_){el.focus();}} return !msg; }
     [nameEl, phoneEl, city, $("gender")].forEach((el) => { if(!el)return; const clear=()=>{el.setCustomValidity("");fieldError(el,"");}; el.addEventListener("input",clear); el.addEventListener("change",clear); });
+    // Diana 2026-12-27: Save my contact stays HIDDEN until every
+    // field is complete — name, a VALID Nigerian number, state and
+    // gender. It appears the moment the last field is completed and
+    // hides again if any field is cleared/invalid.
+    function updateSaveBtnVisibility() {
+      const btn = $("save-btn"); if (!btn) return;
+      const complete = !!cleanName(nameEl.value).replace(/\.TBC$/i, "").trim()
+        && !!normalizePhone(phoneEl.value)
+        && !!city.value
+        && ($("gender").value === "female" || $("gender").value === "male");
+      btn.hidden = !complete;
+    }
+    window.__tbcUpdateSaveBtn = updateSaveBtnVisibility;
+    [nameEl, phoneEl, city, $("gender")].forEach((el) => { if(!el)return; el.addEventListener("input",updateSaveBtnVisibility); el.addEventListener("change",updateSaveBtnVisibility); });
+    updateSaveBtnVisibility();
     phoneEl.addEventListener("input", () => { const st = $("save-status"); if (st) { st.hidden = true; st.textContent = ""; } });
     // Diana 2026-12-26: a number already in the file (imported 2,000+
     // included) is told IMMEDIATELY on Save — clear already-added
@@ -1702,6 +1717,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       } finally {
         btn.disabled = false;
         btn.textContent = "Save my contact";
+        updateSaveBtnVisibility();
       }
     });
 

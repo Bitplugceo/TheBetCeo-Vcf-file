@@ -208,6 +208,10 @@ memory after R2. Bucket must stay private (no public access/custom
 domain) — it contains phone numbers. `shortAmountNote` in
 openFile() must stay declared (`let shortAmountNote = "";`) —
 undeclared it threw ReferenceError and broke every download.
+SAVE BUTTON (Diana 2026-12-27): "Save my contact" stays HIDDEN
+until name + VALID Nigerian number + state + gender are all
+complete; it appears the moment the last field completes and hides
+again if any field is cleared/invalid. Do not show it disabled.
 
 # LOCKED DESIGN CHOICE — picture upload AUTOMATIC, no proof prompt (Diana, 2026-12-26)
 Profile picture add/change works automatically for owner and users —

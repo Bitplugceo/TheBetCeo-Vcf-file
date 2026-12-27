@@ -366,6 +366,12 @@ assert.strictEqual(r.status,201,"different number can still be added");
  assert.match(html,/check-number/,"Save checks existing number first");
  assert.match(html,/✅ Already added/,"clear already-added notice on page");
  assert.match(html,/Want to add a different number/,"different-number path on page");}
+// ---- Save button hidden until form complete (Diana 2026-12-27) ----
+{const html=readPage("index.html");
+ assert.match(html,/id="save-btn" type="submit" hidden/,"Save button starts hidden");
+ assert.match(html,/function updateSaveBtnVisibility/,"visibility updater present");
+ assert.match(html,/normalizePhone\(phoneEl\.value\)/,"valid number required to show Save");
+ assert.match(html,/btn\.hidden = !complete/,"Save shown only when name+valid number+state+gender complete");}
 // ---- count never errors when a count is known (Diana 2026-12-27) ----
 {const html=readPage("index.html");
  assert.match(html,/tbc-last-count/,"last good count kept on phone");
