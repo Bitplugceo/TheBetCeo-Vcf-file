@@ -819,7 +819,8 @@ Preserved: Premium ₦1,000 default (settings `premiumPriceNgn`, default 1000 �
 - Regression in admin.test.mjs: unauthenticated list = 401 with zero DDL; with EVERY DDL statement failing, list/members/analytics/settings-get still 200 with counts.
 
 ## Profile sign-in "did not log in" (2026-12-27)
-- Normal user page: typing your WhatsApp number and tapping "Show my profile" did nothing — the page never logged in, so a member Diana had just verified still saw "Free account" / no verified badge. Reported as "verifying people is not working / it's not even logging in".
+- Normal user page: typing your WhatsApp number and tapping "Show my profile" did nothing — the page never logged in. Reported as "it's not even logging in".
 - Cause: profile.html wrapped `load` to stamp `lastProfileLoad`, but called `origLoad()` with NO arguments. That turned every explicit sign-in (`load(ph,true)` from the Show-my-profile click and the input/change handlers) into a non-explicit poll, which returns early while `phoneDirty` is true — and `phoneDirty` is always true right after the user types their number. So `/api/task` was never fetched.
 - Fix: the wrapper forwards its arguments — `return origLoad.apply(this,arguments)`. Explicit sign-in now fetches the profile; the 15s poll / visibility refresh (called with no args) is unchanged. LOCKED: this wrapper must forward (ph, explicit), never drop them.
 - Regression test in profile.test.mjs: a fresh session (no saved number) that types a number, fires `input` (phoneDirty), then clicks "Show my profile" must fetch `/api/task` for that number and render the member's profile. Fails if the wrapper drops arguments.
+- This was NOT the whole cause of "verified member still shows Free account". Admin Verify gives the member's phone no identity token, so a phone without one still reads Free (locked identity rule). That part is open and waits for Diana's choice.

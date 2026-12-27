@@ -707,7 +707,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
     calls.push(String(url));
     if(String(url).startsWith("/api/task"))
       return new Response(JSON.stringify({premium:false,status:"none",proofCode:null,
-        profile:{name:"Rubby.TBC",phone:"+2349167656276",city:"Ogun",gender:"male",
+        profile:{name:"Test Member.TBC",phone:"+2348011111111",city:"Lagos",gender:"female",
           premium:false,verified:false,method:null,since:null,registered:true}}),
         {status:200,headers:{"content-type":"application/json"}});
     return new Response(JSON.stringify({ok:true}),
@@ -731,16 +731,16 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
     "fresh session with no saved number does not auto-fetch a profile");
   // User types their number, then taps Show my profile.
   const input=doc.getElementById("profile-phone");
-  input.value="+2349167656276";
+  input.value="+2348011111111";
   await input.dispatch("input"); // marks phoneDirty=true, as a real keystroke does
   await doc.getElementById("profile-check").click();
   await flush();
   const signInCall=calls.find(u=>u.startsWith("/api/task")
-    &&u.includes(encodeURIComponent("+2349167656276")));
+    &&u.includes(encodeURIComponent("+2348011111111")));
   assert.ok(signInCall,
     "Show my profile must fetch /api/task for the typed number (sign-in not dropped)");
   // The profile actually rendered (logged in), not stuck on the hint.
-  assert.match(doc.getElementById("name-row").innerHTML,/Rubby\.TBC/,
+  assert.match(doc.getElementById("name-row").innerHTML,/Test Member\.TBC/,
     "typed sign-in renders the member's profile");
 }
 
