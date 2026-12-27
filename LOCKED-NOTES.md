@@ -910,3 +910,8 @@ Where an older note above says something else, THIS section counts.
 - **Log out** on the profile page ends the key on the server first and takes private messages off this phone. The list of downloaded people stays on the phone.
 - An emptied phone store (iPhone does it after a week) comes back by the server's own cookie, without a PIN.
 - Tests: login, two-at-once (create, guesses, start), and the changed ones in admin, audit, notifications-auto, owner-review, page-rules, page-size, profile, reviews, server-rules, sponsored, task, verified, workflows.
+
+## The profile page stands on one screen (2026-12-27, owner's request)
+- **No scrolling on the profile page.** The card was one screen high under a header, so it always scrolled. Now header, card and share box fill one screen together, and the spaces shrink on a small phone (`--h`, `--s`). Checked in a browser, free, waiting and verified, on 11 sizes from 360x640 and 375x553 up. A person who chose bigger letters (A+) may still have to scroll.
+- **The share box is compact:** title and button only. The yellow messages are two lines.
+- Tests: page-rules.

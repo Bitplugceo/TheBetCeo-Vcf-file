@@ -26,7 +26,7 @@ header{position:sticky;top:0;z-index:60;background:linear-gradient(100deg,#043f3
 .brand small{display:block;font-size:calc(10px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));letter-spacing:.18em;color:#bff0d4}
 .home{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:9px 14px;font-size:calc(14px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800;text-decoration:none}
 main{width:100%;max-width:none;margin:0;padding:0}
-.card{background:#fff;border-radius:0;box-shadow:none;border:0;padding:26px 6vw 44px;text-align:center;width:100%;min-height:calc(100vh - 70px)}
+.card{background:#fff;border-radius:0;box-shadow:none;border:0;padding:26px 6vw 44px;text-align:center;width:100%}
 .avatar{width:92px;height:92px;margin:0 auto;border-radius:50%;background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#f5c542;display:grid;place-items:center;font-size:calc(42px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900;border:4px solid #d4af37;overflow:hidden}.avatar img{width:100%;height:100%;object-fit:cover;display:block}.photo-btn{margin-top:12px;background:#fff;color:#063f3a;border:2px solid #cdeeda;border-radius:999px;padding:9px 16px;font-weight:900;cursor:pointer}.share-box{background:#fff;border:2px dashed #0a7a5c;border-radius:18px;padding:16px 18px;margin:28px 0 0}.share-box h3{margin:0 0 6px}
 .name-row{display:flex;align-items:center;justify-content:center;gap:.18em;margin-top:16px;flex-wrap:wrap;font-size:calc(27px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))}
 .name{font-size:calc(27px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900;line-height:1.15;word-break:break-word}
@@ -79,9 +79,32 @@ header{padding:calc(32px + env(safe-area-inset-top)) 5vw 14px;gap:8px}
 .btn{padding:12px;margin-top:11px}
 .share-box{padding:12px 14px}
 /* LOCKED (owner 2026-12-27): sharing is the last thing on the page, for
-   everybody, so the profile above it stays clean. */
-.card{display:flex;flex-direction:column}
+   everybody, and the whole page stands on ONE screen without scrolling.
+   --h is the part of the screen that can be seen; every space grows with it
+   between a smallest and a largest size (--s). Never give the card a height of its
+   own again: header + card must stay one screen together. */
+:root{--h:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+@supports(height:100dvh){:root{--h:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}}
+/* A free page has a message and a button more. */
+:root{--s:calc(var(--h) - 80px)}
+html.verified-member{--s:var(--h)}
+body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+main{flex:1 0 auto;display:flex;flex-direction:column}
+.card{flex:1 0 auto;min-height:0;display:flex;flex-direction:column;padding-top:clamp(6px,calc(6px + (var(--s) - 560px)*0.0538),20px);padding-bottom:clamp(6px,calc(6px + (var(--s) - 560px)*0.0462),18px)}
 .card-main{flex:1 0 auto;width:100%}
+header{padding-top:calc(clamp(8px,calc(8px + (var(--s) - 560px)*0.0923),32px) + env(safe-area-inset-top));padding-bottom:clamp(8px,calc(8px + (var(--s) - 560px)*0.0231),14px)}
+.avatar{width:clamp(44px,calc(44px + (var(--s) - 560px)*0.1231),76px);height:clamp(44px,calc(44px + (var(--s) - 560px)*0.1231),76px);border-width:3px;font-size:clamp(24px,calc(24px + (var(--s) - 560px)*0.0462),36px)}
+.photo-btn{margin-top:clamp(4px,calc(4px + (var(--s) - 560px)*0.0231),10px);padding:clamp(3px,calc(3px + (var(--s) - 560px)*0.0154),7px) 13px}
+.name-row{margin-top:clamp(4px,calc(4px + (var(--s) - 560px)*0.0385),14px)}
+.sub{margin-top:clamp(0px,calc(0px + (var(--s) - 560px)*0.0192),5px)}
+.pills,.info,.status{margin-top:clamp(5px,calc(5px + (var(--s) - 560px)*0.0346),14px)}
+.pill{padding:clamp(3px,calc(3px + (var(--s) - 560px)*0.0115),6px) 11px}
+.row{padding:clamp(2px,calc(2px + (var(--s) - 560px)*0.0308),10px) 2px;line-height:1.35}
+.status{padding:clamp(5px,calc(5px + (var(--s) - 560px)*0.0308),13px) 12px;line-height:1.4;font-size:.95rem}
+#task-link{margin-top:clamp(5px,calc(5px + (var(--s) - 560px)*0.0231),11px);padding:clamp(7px,calc(7px + (var(--s) - 560px)*0.0192),12px)}
+.share-box{margin-top:clamp(6px,calc(6px + (var(--s) - 560px)*0.0462),18px);padding:clamp(6px,calc(6px + (var(--s) - 560px)*0.0231),12px) 12px}
+.share-box h3{margin:0;font-size:1.05rem}
+.share-box .btn{margin-top:clamp(5px,calc(5px + (var(--s) - 560px)*0.0154),9px);padding:clamp(8px,calc(8px + (var(--s) - 560px)*0.0154),12px)}
 .settings:has(> #gender-settings[hidden]){display:none}
 img,video{max-width:100%}
 </style>
@@ -185,7 +208,7 @@ img,video{max-width:100%}
     </div>
     <button type="button" class="photo-btn" id="log-out">Log out</button>
     </div>
-    <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
+    <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
   </section>
 </main>
 
@@ -219,7 +242,7 @@ img,video{max-width:100%}
   // Admin Settings is the source of truth for price + drop (round2-37):
   // defaults below are only the fallback if /api/settings cannot load.
   var premiumPriceText="₦1,000",dropText="Mon, Wed & Fri 8pm";
-  function freeStatusText(){return "Free account. Pay "+premiumPriceText+" once for Premium ⭐ forever — or earn it FREE by task in the Premium section.";}
+  function freeStatusText(){return "Free account. Pay "+premiumPriceText+" once for Premium ⭐ forever, or earn it FREE by task.";}
   function loadSiteSettings(){
     fetch("/api/settings",{cache:"no-store"}).then(function(r){
       if(!r.ok)throw new Error("settings "+r.status);return r.json();
@@ -301,10 +324,10 @@ img,video{max-width:100%}
       st.hidden=true;st.textContent=""; // no verified section for verified members
     }else if(j.status==="pending"){st.hidden=false;
       st.className="status wait";
-      st.textContent="⏳ Proof received — TheBetCeo is reviewing it. Keep this page open: the moment you are verified, the message will show here.";
+      st.textContent="⏳ Proof received. TheBetCeo is checking it. The good news will show here.";
     }else if(j.status==="rejected"){st.hidden=false;
       st.className="status bad";
-      st.textContent="❌ Task not approved yet — share the link again and upload clear screenshots from the Premium section.";
+      st.textContent="❌ Task not approved yet. Share the link again and upload clear screenshots.";
     }else{st.hidden=false;
       st.className="status wait";
       st.textContent=signedIn?freeStatusText():"Your number is not in the contact list any more. Message TheBetCeo on WhatsApp.";

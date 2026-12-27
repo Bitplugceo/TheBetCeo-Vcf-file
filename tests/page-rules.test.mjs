@@ -85,6 +85,10 @@ assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","b
   assert.ok(card.indexOf('id="share-box"')>card.indexOf('id="gender-settings"')&&card.indexOf('id="share-box"')>card.indexOf('id="task-link"'),"sharing is the last thing");
   assert.match(card,/<\/div>\s*<div class="share-box"[^\n]*\n\s*$/,"nothing stands behind it");
   assert.doesNotMatch(profile,/share-fixed|share-box\{position:fixed/);
+  // Header and card are one screen together: nothing may give the card a height of its own.
+  assert.doesNotMatch(profile,/\.card\{[^}]*min-height:calc\(/);
+  assert.match(profile,/body\{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh\}/);
+  assert.match(profile,/\.card\{flex:1 0 auto;min-height:0;/);
   // The page stays on the part it was opened for while the rest loads.
   const land=blocks.find(b=>b.includes("landOnPart"));
   const run=(hash,touch)=>{let n=0;const timers=[],on={};
