@@ -112,7 +112,15 @@ export async function readBodyCapped(request,maxBytes){
   }
   const buf=new Uint8Array(total);let off=0;
   for(const c of chunks){buf.set(c,off);off+=c.byteLength;}
-  return {text:new TextDecoder().decode(buf)};
+  return {bytes:buf,get text(){return new TextDecoder().decode(buf);}};
+}
+// The same for forms with pictures: reading stops at the limit, whatever
+// size the request says it has.
+export async function formCapped(request,maxBytes){
+  const r=await readBodyCapped(request,maxBytes);
+  if(r.tooLarge)return {tooLarge:true};
+  try{return {form:await new Response(r.bytes||"",{headers:{"content-type":request.headers.get("content-type")||""}}).formData()};}
+  catch{return {form:null};}
 }
 export async function parseJsonCapped(request,maxBytes=MAX_JSON_BYTES){
   const r=await readBodyCapped(request,maxBytes);

@@ -10,6 +10,7 @@ export const SETTING_DEFAULTS={
   premiumSalesOpen:true,
   taskOpen:true,
   sponsoredOpen:true,
+  dropChangedAt:"",              // when days, hour or launch were changed last (set by the server)
   downloadsOpen:false,           // pre-launch lock; launchAt auto-opens free downloads
   launchAt:"2026-12-27T19:00:00.000Z", // Sunday 8pm Lagos launch (extra drop)
   announcement:"",               // optional banner text (empty = none)
@@ -96,7 +97,7 @@ function validateSetting(key,v){
     return b===null?undefined:b;
   }
   if(key==="announcement")return cleanAnnouncement(v);
-  if(key==="launchAt"){const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():undefined;}
+  if(key==="launchAt"||key==="dropChangedAt"){const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():undefined;}
   return undefined;
 }
 export async function saveSettings(db,patch){
@@ -104,6 +105,9 @@ export async function saveSettings(db,patch){
   // error, never a raw TypeError 500.
   if(!patch||typeof patch!=="object"||Array.isArray(patch))
     throw new Error("Settings must be an object");
+  // A setting nobody knows is a mistake, and 99.6 is not 100.
+  const odd=Object.keys(patch).find(k=>!(k in SETTING_DEFAULTS)||k==="dropChangedAt");
+  if(odd)throw new Error("Unknown setting: "+String(odd).slice(0,40));
   await ensureSettings(db);
   // Round-2 114: validate into ONLY the patched keys and batch-write
   // just those — concurrent disjoint saves (price in one tab,
@@ -112,7 +116,7 @@ export async function saveSettings(db,patch){
   const entries={};
   if(patch.premiumPriceNgn!=null){
     const n=strictNumber(patch.premiumPriceNgn);
-    const v=n===null?NaN:Math.round(n);
+    const v=Number.isInteger(n)?n:NaN;
     if(!(v>=100&&v<=1000000))throw new Error("Premium price must be ₦100 – ₦1,000,000");
     entries.premiumPriceNgn=v;
   }
@@ -125,7 +129,7 @@ export async function saveSettings(db,patch){
     // Issue 121: hour 0 (midnight Lagos) is valid — only missing/invalid
     // values fall back, never a stored 0. Round-2 115: []/true/{} reject.
     const n=strictNumber(patch.dropHourLagos);
-    const v=n===null?NaN:Math.round(n);
+    const v=Number.isInteger(n)?n:NaN;
     if(!(v>=0&&v<=23))throw new Error("Drop hour must be 0–23 (Lagos time)");
     entries.dropHourLagos=v;
   }
@@ -139,6 +143,13 @@ export async function saveSettings(db,patch){
     const a=cleanAnnouncement(patch.announcement);
     if(a===undefined)throw new Error("Announcement must be text");
     entries.announcement=a;
+  }
+  // New days or a new hour count from now: no drop is told that only the
+  // new days would have had in the past.
+  if("dropDays" in entries||"dropHourLagos" in entries||"launchAt" in entries){
+    const was=await getSettings(db);
+    if(["dropDays","dropHourLagos","launchAt"].some(k=>k in entries&&String(entries[k])!==String(was[k])))
+      entries.dropChangedAt=new Date().toISOString();
   }
   // Issue 123: one atomic batch — a failure applies NONE of the patched
   // keys, never a half-new/half-old combination.

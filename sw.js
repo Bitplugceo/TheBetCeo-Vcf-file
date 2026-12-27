@@ -77,7 +77,7 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('pushsubscriptionchange', (e) => {
   e.waitUntil((async () => {
-    const oldEndpoint = e.oldSubscription?.endpoint || '';
+    const old = e.oldSubscription, oldEndpoint = old?.endpoint || '', oldKeys = old?.toJSON?.().keys;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         let sub = e.newSubscription || null;
@@ -90,7 +90,7 @@ self.addEventListener('pushsubscriptionchange', (e) => {
         }
         // Send the OLD endpoint too so the server can transfer the phone /
         // owner tag to the new subscription and delete the stale one.
-        const body = Object.assign({}, sub.toJSON(), { refresh: true, oldEndpoint });
+        const body = Object.assign({}, sub.toJSON(), { refresh: true, oldEndpoint, oldKeys });
         const r = await fetch('/api/subscribe', {
           method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
         });
@@ -116,7 +116,8 @@ self.addEventListener('notificationclick', (e) => {
           const differs = (cur.pathname + cur.search + cur.hash) !== target;
           // Land on the exact section/query the push promised; an admin
           // panel is only ever navigated for a ban-lift unlock link.
-          if (differs && c.navigate && (!isAdmin || target.includes('unlock='))) {
+          const onlyHash = (cur.pathname + cur.search) === target.split('#')[0]; // no reload: the open panel stays open
+          if (differs && c.navigate && (!isAdmin || onlyHash || target.includes('unlock='))) {
             return c.navigate(target).then(() => c.focus()).catch(() => c.focus());
           }
           return c.focus();

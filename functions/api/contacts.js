@@ -1,12 +1,12 @@
 // /api/contacts D1 DB. Free: only contacts released at last Mon/Wed/Fri 20:00 Lagos drop.
 // Premium (verified phone in premium table): anytime, all-states/whole, priority+verified in list.
-const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
+export const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
 const OWNER="+2347069260719";
 import {rateLimited,writeGuard,sha256,securityStatus,recordFail,isSignedAdminSessionToken} from "./security.js";
 import {getSettings,dropTimesFrom} from "./settings.js";
 import {maybeNotifyTick} from "./notify-cron.js";
 import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
-import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
+import {ensureOnce,cacheGet,cacheSet,ensureCodes} from "./ensure-cache.js";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // Clean a display name (Issue 61): C0/C1 controls, bidi overrides/isolates
@@ -147,7 +147,7 @@ export async function strictPhoneProof(env,phone,body={}){
   const code=String(body.code||body.proofCode||body.proof||"").trim().toUpperCase();
   if(code){
     try{
-      try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+      await ensureCodes(env.DB);
       const row=await env.DB.prepare("SELECT used_by,revoked FROM premium_codes WHERE code=?").bind(code).first();
       if(row&&row.used_by===phone&&!row.revoked)return true;
     }catch(e){}
@@ -365,7 +365,7 @@ async function loadListRows(env,ctx,where,binds,cacheId){
   await r2PutListRows(env,ctx,cacheId,rows);
   return rows;
 }
-const hourWords=h=>(h%12||12)+(h<12?"am":"pm");
+export const hourWords=h=>(h%12||12)+(h<12?"am":"pm");
 export function dropWords(s){
   const names=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
   const d=String(s.dropDays).split(",").map(Number).filter(n=>n>=0&&n<=6);
@@ -640,7 +640,8 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
           return json({error:"too many downloads from this connection, try again later",
             retryAfter:budget.retryAfter,remainingRows:budget.remaining,...meta},
             429,{"retry-after":String(budget.retryAfter)});
-        if(offset===0&&results.length>0){
+        // One person alone (the owner) is no download, unless that is the file.
+        if(offset===0&&(results.length>1||(results.length&&exhausted&&total<=1))){
           try{await ensureDownloadEvents(env.DB);
           const ipHash=await sha256("ip:"+(request.headers.get("cf-connecting-ip")||"unknown"));
           await env.DB.prepare(

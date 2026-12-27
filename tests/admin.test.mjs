@@ -72,12 +72,15 @@ const savedSettings={premiumPriceNgn:1500,dropDays:"2,4",dropHourLagos:21,
   sponsoredOpen:true,downloadsOpen:true,launchAt:"2026-12-20T19:00:00.000Z",maintenance:false,announcement:"Hello 🔥"};
 r=await admin({request:req({action:"settings-save",settings:savedSettings},H),env});
 let j=await r.json();
+assert.ok(Date.parse(j.settings.dropChangedAt)>0,"new days are remembered with their time");
+delete j.settings.dropChangedAt;
 assert.deepStrictEqual(j.settings,savedSettings,
   "settings-save returns the exact distinct-pattern object");
 const s=await getSettings(env.DB);assert.strictEqual(s.announcement,"Hello 🔥");
 assert.strictEqual(s.premiumPriceNgn,1500,"settings reread from DB, not just response");
 r=await admin({request:req({action:"settings-get"},H),env});
 j=await r.json();
+delete j.settings.dropChangedAt;
 assert.deepStrictEqual(j.settings,savedSettings,
   "settings-get round-trips the exact saved object");
 const {next,last}=dropTimesFrom(s,new Date("2026-12-26T10:00:00Z")); // Sat
@@ -511,7 +514,6 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
       ["registrationOpen","Registration open",true],
       ["premiumSalesOpen","Premium sales open",false],
       ["taskOpen","Earn-by-task open",true],
-      ["sponsoredOpen","Sponsored ads open",false],
       ["maintenance","Maintenance mode",true]];
     const switchesHtml=doc.getElementById("set-switches").innerHTML;
     for(const [key,label,checked] of expectedSwitches){
@@ -542,7 +544,7 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   doc.getElementById("set-drop-hour").value="21";
   doc.getElementById("set-announcement").value="Hello";
   for(const [k,v] of [["registrationOpen",false],["premiumSalesOpen",true],
-      ["taskOpen",false],["sponsoredOpen",true],["maintenance",false]])
+      ["taskOpen",false],["maintenance",false]])
     doc.getElementById("set-"+k).checked=v;
   await doc.getElementById("settings-save").click();await flush();
   const saveCall=calls.find(c=>c.action==="settings-save");
@@ -550,7 +552,7 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   assert.deepStrictEqual(saveCall.settings,{
     premiumPriceNgn:2000,dropHourLagos:21,dropDays:"1,3,6",
     announcement:"Hello",registrationOpen:false,premiumSalesOpen:true,
-    taskOpen:false,sponsoredOpen:true,downloadsOpen:false,maintenance:false},
+    taskOpen:false,downloadsOpen:false,maintenance:false},
     "settings-save sends the exact inverse-pattern object + full dropDays");
   // Broadcast sends exact text/audience and reports the result.
   doc.getElementById("broadcast-text").value="New contacts tonight";
@@ -559,7 +561,7 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   const bc=calls.find(c=>c.action==="broadcast-push");
   assert.deepStrictEqual({text:bc.text,premiumOnly:bc.premiumOnly},
     {text:"New contacts tonight",premiumOnly:true});
-  assert.match(doc.getElementById("broadcast-status").textContent,/3 phone/);
+  assert.match(doc.getElementById("broadcast-status").textContent,/3 of 4 phone/);
   // Member search + exports produce real CSV blobs.
   doc.getElementById("member-search").value="Ada";
   doc.getElementById("member-filter").value="all";

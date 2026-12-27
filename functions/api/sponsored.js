@@ -7,13 +7,14 @@
 // top 5 only; Diana approves/rejects/extends/removes in admin and can
 // hide the whole section (hidden = no ads, no examples, no pictures).
 // Live ads auto-expire; advertiser + slot-free pushes on expiry.
+import {formCapped,parseJsonCapped} from "./paystack-init.js";
 import {hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
 import {rateLimited,sha256} from "./security.js";
 import {notifySlotFree,notifyOwner,notifyPhone} from "./notify.js";
 import {getSettings} from "./settings.js";
 import {storedBytes,validateImageBytes} from "./profile-photo.js";
-import {ensureOnce,cacheGet,cacheSet,cacheDelete} from "./ensure-cache.js";
+import {ensureOnce,cacheGet,cacheSet,cacheDelete,ensureCodes} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_AD_IMAGE=600*1024;
 const ensureSponsoredTablesCache=new WeakMap();
@@ -96,7 +97,7 @@ export async function hasOwnershipProof(db,phone,creds={}){
   const photoToken=String(creds.photoToken||"").trim();
   if(proof){try{
     // Round-2 103: revoked codes (deactivate/remove) prove nothing.
-    try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+    await ensureCodes(db);
     if(await db.prepare("SELECT code FROM premium_codes WHERE used_by=? AND code=? AND COALESCE(revoked,0)=0").bind(phone,proof).first())return true;
   }catch(e){}}
   if(claim){try{
@@ -212,6 +213,8 @@ export async function onRequest({request,env}){
       const settings=await sponsoredSettings(env.DB);
       const imageId=url.searchParams.get("image");
       if(imageId){ // ad picture: public only while live AND section shown
+        if(await rateLimited(env,request,"ad-picture",3000,3600))
+          return json({error:"too many requests, try again later"},429);
         await sweepExpired(env);
         // Issue 108: hidden section serves no ad pictures at all.
         if(!settings.sectionVisible)return json({error:"not found"},404);
@@ -298,7 +301,7 @@ export async function onRequest({request,env}){
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     const ct=request.headers.get("content-type")||"";
     if(ct.includes("application/json")){ // "I have paid" claim for OPay manual
-      let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
+      const got=await parseJsonCapped(request,65536);if(got.error)return json({error:got.error},got.status);const body=got.body;
       // Issue 138: JSON null/array is a 400, never a 500.
       if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"bad json"},400);
       if(body.action!=="paid-claim")return json({error:"bad action"},400);
@@ -335,7 +338,9 @@ export async function onRequest({request,env}){
     // Apply (multipart): verified (Premium) members only — server enforced.
     if(await rateLimited(env,request,"sponsored-apply",5,3600))
       return json({error:"Too many applications from this connection. Try again later."},429);
-    let form;try{form=await request.formData();}catch{return json({error:"fill the Sponsored form"},400);}
+    const got=await formCapped(request,MAX_AD_IMAGE+256*1024);
+    if(got.tooLarge)return json({error:"Picture too big. Try a smaller photo."},413);
+    const form=got.form;if(!form)return json({error:"fill the Sponsored form"},400);
     const phone=normalizePhone(form.get("phone"));
     if(!phone)return json({error:"Enter your WhatsApp number first."},400);
     const contact=await env.DB.prepare("SELECT name FROM contacts WHERE phone=?").bind(phone).first();

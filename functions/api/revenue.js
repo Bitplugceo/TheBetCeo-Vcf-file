@@ -30,7 +30,9 @@ export function paymentFrom(body,defaultAmount){
   }
   if(typeof body.amountNgn!=="number"&&typeof body.amountNgn!=="string")
     return{collected:false,amountNgn:0,error:"amount is not a number"};
-  const cleaned=String(body.amountNgn).replace(/[₦,\s]/g,"");
+  // Commas only where thousands have them: "1,000" yes, "1,00" no.
+  const typed=String(body.amountNgn).replace(/[₦\s]/g,"");
+  const cleaned=/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(typed)?typed.replace(/,/g,""):typed;
   if(!/^-?\d+(\.\d+)?$/.test(cleaned))
     return{collected:false,amountNgn:0,error:"amount is not a number"};
   // Round-2 123: fractional naira are rejected, never rounded into a

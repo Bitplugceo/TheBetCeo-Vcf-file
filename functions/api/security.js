@@ -11,7 +11,7 @@
 // once per ban transition, never per attempt while banned.
 import {sendOwnerPush} from "./send-push.js";
 import {getSettings} from "./settings.js";
-import {ensureOnce} from "./ensure-cache.js";
+import {ensureOnce,ensureCodes} from "./ensure-cache.js";
 const enc=new TextEncoder();
 export const sha256=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(String(s))))].map(x=>x.toString(16).padStart(2,"0")).join("");
 const OWNER_EMAIL="ridwantunde636@gmail.com";
@@ -92,10 +92,10 @@ async function keysFor(request,deviceId){
   if(dev)keys.push({hash:await sha256("dev:"+dev),type:"device"});
   return keys;
 }
-export async function securityStatus(env,request,kind,deviceId){
+export async function securityStatus(env,request,kind,deviceId,trusted){
   await ensureSecurity(env.DB);
   const keys=await keysFor(request,deviceId);
-  if(kind==="admin"){
+  if(kind==="admin"&&!trusted){
     // Global cooldown (Issue 97): checked before device/IP so a fresh
     // device/IP cannot keep guessing once the hourly budget is spent.
     const gk=await globalKeyHash();
@@ -111,6 +111,7 @@ export async function securityStatus(env,request,kind,deviceId){
   const hasDevice=keys.length>1;
   const now=new Date();
   for(const k of keys){
+    if(trusted&&hasDevice&&k.type==="ip")continue;
     const r=await env.DB.prepare("SELECT fails,locked_until,updated_at FROM security_attempts WHERE kind=? AND key_hash=?").bind(kind,k.hash).first();
     if(!r?.locked_until)continue;
     if(parse(r.locked_until)<=now){
@@ -153,14 +154,14 @@ async function alertOwner(env,kind,detail,unlockUrl){
 // cannot all read fails=0 and write fails=1 (Issue 85). Returns
 // {locked, triesLeft, until}. Alert + unlock link fire once, claimed
 // atomically via the alerted flag, only on the ban transition (Issue 79).
-export async function recordFail(env,request,kind,deviceId,phone){
+export async function recordFail(env,request,kind,deviceId,phone,trusted){
   await ensureSecurity(env.DB);
   const keys=await keysFor(request,deviceId);
   const hasDevice=keys.length>1;
   const now=new Date(),nowS=fmt(now);
   const lockS=fmt(new Date(now.getTime()+24*3600000));
   const staleS=fmt(new Date(now.getTime()-24*3600000));
-  let locked=false,triesLeft=TRIALS,until=null,newBan=false;
+  let locked=false,triesLeft=TRIALS,until=null,newBan=false,ipLock=null;
   for(const k of keys){
     const thr=k.type==="device"||!hasDevice?TRIALS:IP_HARD_FAILS;
     // fails expression: expired ban or >24h-old trial resets to 1;
@@ -174,8 +175,8 @@ export async function recordFail(env,request,kind,deviceId,phone){
        VALUES (?,?,1,CASE WHEN 1>=? THEN ? END,?,?,0)
        ON CONFLICT(kind,key_hash) DO UPDATE SET
          fails=${nf},
-         locked_until=CASE WHEN (${nf})>=? THEN ?
-                           WHEN locked_until IS NOT NULL AND locked_until>? THEN locked_until
+         locked_until=CASE WHEN locked_until IS NOT NULL AND locked_until>? THEN locked_until
+                           WHEN (${nf})>=? THEN ?
                            ELSE NULL END,
          alerted=CASE WHEN locked_until IS NOT NULL AND locked_until>? THEN alerted ELSE 0 END,
          window_started_at=CASE WHEN locked_until IS NOT NULL AND locked_until<=? THEN ?
@@ -185,7 +186,7 @@ export async function recordFail(env,request,kind,deviceId,phone){
        RETURNING fails,locked_until,alerted`)
       .bind(kind,k.hash,thr,lockS,nowS,nowS,
             nowS,staleS,               // fails=
-            nowS,staleS,thr,lockS,nowS,// locked_until=
+            nowS,nowS,staleS,thr,lockS,// locked_until= (a running lock keeps its end)
             nowS,                      // alerted=
             nowS,nowS,staleS,nowS,     // window_started_at=
             nowS)                      // updated_at=
@@ -194,16 +195,24 @@ export async function recordFail(env,request,kind,deviceId,phone){
     const isLocked=fails>=thr&&row?.locked_until&&parse(row.locked_until)>now;
     if(k.type==="device"||!hasDevice)triesLeft=Math.max(0,TRIALS-fails);
     if(isLocked){
-      locked=true;until=row.locked_until;
+      if(!(trusted&&hasDevice&&k.type==="ip")){locked=true;until=row.locked_until;}
       // Claim the one-time alert atomically; only the winner alerts.
       // IP hard-lock escalation does not alert again (the device ban
       // already did) — parallel guesses must not double-alert Diana.
-      if(k.type==="ip"&&hasDevice)continue;
+      if(k.type==="ip"&&hasDevice){ipLock=k.hash;continue;}
       const claim=await env.DB.prepare(
         "UPDATE security_attempts SET alerted=1 WHERE kind=? AND key_hash=? AND alerted=0 AND locked_until>? RETURNING key_hash")
         .bind(kind,k.hash,nowS).first();
       if(claim)newBan=true;
     }
+  }
+  // Somebody who changes phones all the time locks only the connection:
+  // the owner hears about that too, once.
+  if(ipLock&&!newBan&&triesLeft>0){
+    const claim=await env.DB.prepare(
+      "UPDATE security_attempts SET alerted=1 WHERE kind=? AND key_hash=? AND alerted=0 AND locked_until>? RETURNING key_hash")
+      .bind(kind,ipLock,nowS).first();
+    if(claim)newBan=true;
   }
   // Global admin budget (Issue 97): one atomic fixed-window counter for
   // every admin failure, whatever device/IP it came from. At the cap the
@@ -233,7 +242,7 @@ export async function recordFail(env,request,kind,deviceId,phone){
       if(parse(globalUntil)<=now)globalUntil=fmt(new Date(now.getTime()+GLOBAL_WINDOW_SEC*1000));
       await env.DB.prepare("UPDATE security_attempts SET locked_until=? WHERE kind='admin' AND key_hash=?")
         .bind(globalUntil,gk).run();
-      globalLocked=true;locked=true;until=globalUntil;
+      globalLocked=true;if(!trusted){locked=true;until=globalUntil;}
       // The global lock is the escalation Diana must hear about even if
       // a device-ban alert already went out this hour (claimed once via
       // the row's alerted flag, reset with each new window).
@@ -284,7 +293,7 @@ export async function recordFail(env,request,kind,deviceId,phone){
         .bind(kind,"alert email:"+a.email+" push:"+a.push,phone||null).run();
     }
   }
-  return {locked,triesLeft:locked?0:triesLeft,until,globalFails,globalLocked};
+  return {locked,triesLeft:locked?0:triesLeft,until,globalFails,globalLocked:globalLocked&&!trusted};
 }
 export async function clearFails(env,request,kind,deviceId){
   await ensureSecurity(env.DB);
@@ -385,7 +394,7 @@ export async function hasPhoneProof(env,phone,body={}){
   if(!prem)return false;
   const code=String(body.code||body.proofCode||body.proof||"").trim().toUpperCase();
   if(code){try{
-    try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+    await ensureCodes(env.DB);
     const row=await env.DB.prepare("SELECT used_by,revoked FROM premium_codes WHERE code=?").bind(code).first();
     if(row&&row.used_by===phone&&!row.revoked)return true;
   }catch(e){}}

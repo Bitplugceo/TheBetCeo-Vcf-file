@@ -9,18 +9,16 @@
 // DELETE {endpoint} -> remove subscription entirely. (Diana: there is no
 // notification OFF UI; DELETE/untag stay server-side only for stale-client
 // cleanup, and auto re-subscribe on open must always keep working.)
-import {deviceTokensFromCookie} from "./device-token.js";
+import {deviceTokensFromCookie,hasAnyDeviceToken} from "./device-token.js";
 import {normalizePhone} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {hasOwnershipProof} from "./sponsored.js";
-import {canonicalEndpoint} from "./send-push.js";
+import {canonicalEndpoint,pushHostOk} from "./send-push.js";
 import {ensureOnce} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const OWNER="+2347069260719";
 // Issue 134: exact known push hosts only (no arbitrary googleapis paths).
-const PUSH_HOSTS=new Set(["web.push.apple.com","fcm.googleapis.com",
-  "android.googleapis.com","updates.push.services.mozilla.com"]);
-const hostOk=h=>PUSH_HOSTS.has(h)||h.endsWith(".notify.windows.com");
+const hostOk=pushHostOk;
 const subsMigratedFor=new WeakSet(); // per-DB, once per isolate
 const subsEnsured=new WeakMap();
 export function ensureSubs(db){
@@ -84,6 +82,10 @@ async function keysValid(p256dh,auth){
 export async function onRequest({request,env}){
   if(!env.DB) return json({error:"database not bound yet"},503);
   try{
+    // The limit comes before the work, also for DELETE.
+    if(+request.headers.get("content-length")>10000)return json({error:"request too large"},413);
+    if(await rateLimited(env,request,"subscribe",600,3600))
+      return json({error:"too many requests, try again later"},429);
     await ensureSubs(env.DB);
     let body; try{body=await request.json();}catch{return json({error:"bad json"},400);}
     // Issue 138: JSON null/array is a 400, never a 500.
@@ -107,9 +109,6 @@ export async function onRequest({request,env}){
     if(!/^[A-Za-z0-9_-]{87}$/.test(p256dh)||!/^[A-Za-z0-9_-]{22}$/.test(auth)||
        !(await keysValid(p256dh,auth)))
       return json({error:"bad keys"},400);
-    // Issue 134: per-IP subscribe throttle (refresh-on-open still fits).
-    if(await rateLimited(env,request,"subscribe",600,3600))
-      return json({error:"too many requests, try again later"},429);
     // Prune long-dead subscriptions so broadcasts stay fast (issue 133).
     // At most hourly per isolate — not a scan on every re-subscribe.
     if(Date.now()-(globalThis.__tbcSubsPrunedAt||0)>3600e3){
@@ -126,7 +125,15 @@ export async function onRequest({request,env}){
     const oldRaw=String(body.oldEndpoint||"");
     const oldCanon=oldRaw&&oldRaw.length<=1000?canonicalEndpoint(oldRaw):null;
     let oldHost="";try{oldHost=new URL(oldCanon||"").hostname;}catch(e){}
-    const oldEndpoint=oldCanon&&oldCanon!==endpoint&&hostOk(oldHost)?oldCanon:"";
+    // Knowing an address is not enough: the old address moves only with its
+    // own keys, or from a phone that proves the number.
+    let oldEndpoint=oldCanon&&oldCanon!==endpoint&&hostOk(oldHost)?oldCanon:"";
+    if(oldEndpoint){
+      const row=await env.DB.prepare("SELECT p256dh,auth,phone FROM push_subscriptions WHERE endpoint=?").bind(oldEndpoint).first();
+      const keysMatch=!!row&&row.auth===String(body.oldKeys?.auth||"")&&row.p256dh===String(body.oldKeys?.p256dh||"");
+      const mine=!!row?.phone&&!!(await hasAnyDeviceToken(env.DB,row.phone,[request.headers.get("x-device-token"),body.deviceToken,...deviceTokensFromCookie(request)]));
+      if(!keysMatch&&!mine)oldEndpoint="";
+    }
     const deleteOld=async()=>{if(oldEndpoint)
       await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?")
         .bind(oldEndpoint).run().catch(()=>{});};

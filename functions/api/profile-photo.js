@@ -16,7 +16,7 @@ import {rateLimited,sha256} from "./security.js";
 import {secretMatches} from "./send-push.js";
 import {takeVerifyPass,hasAnyDeviceToken,issueDeviceToken,deviceCookie,deviceTokensFromCookie} from "./device-token.js";
 import {notifyPhone,notifyOwner} from "./notify.js";
-import {ensureOnce} from "./ensure-cache.js";
+import {ensureOnce,ensureCodes} from "./ensure-cache.js";
 const OWNER="+2347069260719";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_PHOTO_BYTES=400*1024;
@@ -153,7 +153,7 @@ async function isOwner(env,phone,creds,existing){
   // trim+uppercase exactly like security.hasPhoneProof.
   const proofCode=String(creds.proofCode||"").trim().toUpperCase();
   if(proofCode){try{
-    try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+    await ensureCodes(env.DB);
     if(await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND code=? AND COALESCE(revoked,0)=0")
       .bind(phone,proofCode).first())return true;
   }catch(e){}}

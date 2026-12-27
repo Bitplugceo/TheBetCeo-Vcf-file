@@ -17,6 +17,7 @@
 // records the price as revenue and the excess as refund-owed; 91 a manual
 // sponsored tick already in the ledger is never double-counted;
 // 101 raw body size cap before signature check.
+import {ensureCodes} from "./ensure-cache.js";
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {ensureProofCode} from "./admin.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
@@ -209,8 +210,7 @@ export async function fulfilPaystackPayment(env,{ref,phone:rawPhone,amountKobo,
     await recordRevenue(db,{ref:`paystack:${ref}`,kind:"premium",method:"paystack",
       phone,amountNgn:ngn(dueKobo)}); // price only (90)
     note=await activatePremiumAndNotify(env,phone,"paystack");
-    await db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-    try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+    await ensureCodes(db);
     await ensureProofCode(db,phone);
     await db.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
     // Issue 88: verify closes the queue exactly like the webhook did.
@@ -244,7 +244,7 @@ export async function fulfilPaystackPayment(env,{ref,phone:rawPhone,amountKobo,
     await notifyUserEvent(env,phone,terminal
       ?"Sponsored ⭐ payment received ✅\nTheBetCeo will check your ad and message you."
       :"Sponsored ⭐ payment received ✅\nTheBetCeo will check your ad and put it at the very top.",
-      "/#sponsored");
+      "/#sponsored",`paid-ad:${ref}`);
     return {ok:true,sponsored:true,paid:true,premium:false,phone,purpose,
       adId:ad.id,adStatus:ad.status,excessKobo,excessNgn:ngn(excessKobo),
       refundOwed:excessKobo>0||duplicatePayment||terminal,outcome,

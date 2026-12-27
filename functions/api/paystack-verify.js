@@ -8,6 +8,7 @@
 // the checkout claim-token holder. A fulfilled-then-deactivated or
 // refunded reference can never re-activate Premium (85), and recorded
 // init purpose/phone/amount beat metadata (86).
+import {ensureCodes} from "./ensure-cache.js";
 import {ensureTables,isPremium} from "./contacts.js";
 import {ensureProofCode} from "./admin.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
@@ -76,8 +77,7 @@ export async function onRequest({request,env}){
       .bind(ref).run().catch(()=>{});
   }
   if(claimed&&await isPremium(env.DB,phone)){
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-    try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+    await ensureCodes(env.DB);
     const code=await ensureProofCode(env.DB,phone);
     const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
     const resp=json({ok:true,premium:true,phone,code,deviceToken,duplicate:!!result.duplicate,

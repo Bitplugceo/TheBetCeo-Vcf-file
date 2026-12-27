@@ -4,7 +4,7 @@
 // Bootstrap/reset: POST {action:"setup",newCode} + header x-send-secret=SEND_SECRET.
 // After login returns a 12h session token; send it as header x-admin-token.
 import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
-import {TRIALS,securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan,signedAdminSessionToken,isSignedAdminSessionToken} from "./security.js";
+import {sha256 as sha256Hex,TRIALS,securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan,signedAdminSessionToken,isSignedAdminSessionToken} from "./security.js";
 import {ensureTaskTables,deleteProof,PROOF_MIME,unpackScreenshots} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired,invalidateSponsoredSettings} from "./sponsored.js";
@@ -13,8 +13,10 @@ import {notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
 import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 import {ensureReviewTables} from "./reviews.js";
 import {storedBytes} from "./profile-photo.js";
-import {issueDeviceToken,ownerDeviceCookie,revokeDeviceTokens,ensureDeviceTokens} from "./device-token.js";
-import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
+import {issueDeviceToken,ownerDeviceCookie,revokeDeviceTokens,ensureDeviceTokens,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
+import {parseJsonCapped} from "./paystack-init.js";
+import {looksReal,cleanNameBase,STATES} from "./contacts.js";
+import {ensureOnce,cacheGet,cacheSet,ensureCodes} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -87,11 +89,9 @@ async function ensureAdminOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
   try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN proof_mime TEXT").run();}catch(e){}
   try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN proof_data BLOB").run();}catch(e){}
-  await db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-  try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+  await ensureCodes(db);
   // premium_codes now holds only internal ownership proof codes
     // (never shown/typed); activation keys were removed 2026-12-26.
-  try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN bound_phone TEXT").run();}catch(e){}
   // Additive: per-activation id so ticked revenue is keyed to THIS
   // activation and a retry after a mid-step failure records it once
   // (Issue 80). Premium table is created by ensureTables before this.
@@ -125,6 +125,7 @@ async function setCode(db,code){code=String(code).trim().toUpperCase();
 // It is chosen in Admin itself and kept here as a salted hash made with the
 // long server secret. The Cloudflare ADMIN_KEY stays the way back in: the
 // day it is changed there, the newer Cloudflare value counts again.
+const OWNER_NUMBER="+2347069260719";
 export const PIN_RE=/^\d{6}$/;
 const cfPin=env=>String(env.ADMIN_KEY||env.ADMIN_CODE||"").trim().toUpperCase();
 const pinHash=(env,salt,code)=>sha("pin:"+salt+":"+String(env.SEND_SECRET||"")+":"+code);
@@ -179,18 +180,15 @@ function memoryFail(keys){if(memTries.size>5000)memTries.clear();
   for(const x of keys){const m=memTries.get(x.k);
     if(m&&m.until>Date.now())m.n++;else memTries.set(x.k,{n:1,until:Date.now()+x.sec*1000});}}
 const memoryClear=keys=>{for(const x of keys)memTries.delete(x.k);};
-const proofCodeCols=new WeakSet();
 export async function ensureProofCode(db,phone){
-  // Sibling endpoints call this without ensureAdmin; ensure the column
-  // once per DB, not on every activation (Issue 100).
-  if(!proofCodeCols.has(db)){proofCodeCols.add(db);
-    try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}
-    catch(e){proofCodeCols.delete(db);}}
-  const ex=await db.prepare("SELECT code FROM premium_codes WHERE used_by=? AND COALESCE(revoked,0)=0").bind(phone).first();
+  await ensureCodes(db);
+  const now=()=>db.prepare("SELECT code FROM premium_codes WHERE used_by=? AND COALESCE(revoked,0)=0 ORDER BY rowid LIMIT 1").bind(phone).first();
+  const ex=await now();
   if(ex)return ex.code;
   const code="TBC-"+[...crypto.getRandomValues(new Uint8Array(10))].map(b=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b%31]).join("");
-  await db.prepare("INSERT INTO premium_codes (code,used_by) VALUES (?,?)").bind(code,phone).run();
-  return code;
+  // Two actions at the same moment: the first one counts for both.
+  await db.prepare("INSERT INTO premium_codes (code,used_by) VALUES (?,?) ON CONFLICT DO NOTHING").bind(code,phone).run();
+  return (await now())?.code||code;
 }
 async function authed(env,request){
   const token=request.headers.get("x-admin-token")||"";
@@ -273,8 +271,9 @@ async function analyticsFresh(env){
   // it); money history lives in the revenue ledger above. A durable
   // activation ledger would need verified.js/paystack to write it too.
   const byMethod=await all("SELECT COALESCE(method,'unknown') AS method,COUNT(*) AS n FROM premium GROUP BY method ORDER BY n DESC");
-  const adByMethod=await all("SELECT COALESCE(method,'collected') AS method,COUNT(*) AS n,COALESCE(SUM(amount_ngn),0) AS total FROM revenue_events WHERE kind IN ('sponsored','sponsored-refund') GROUP BY method");
-  const paystack=await one("SELECT COUNT(*) AS n,COALESCE(SUM(amount_ngn),0) AS total FROM revenue_events WHERE method='paystack'");
+  // Money given back goes in the same line it came in by; it is no sale.
+  const adByMethod=await all("SELECT CASE WHEN method='paystack-refund' THEN 'paystack' ELSE COALESCE(method,'collected') END AS method,SUM(CASE WHEN amount_ngn>0 THEN 1 ELSE 0 END) AS n,COALESCE(SUM(amount_ngn),0) AS total FROM revenue_events WHERE kind IN ('sponsored','sponsored-refund') GROUP BY 1");
+  const paystack=await one("SELECT SUM(CASE WHEN amount_ngn>0 THEN 1 ELSE 0 END) AS n,COALESCE(SUM(amount_ngn),0) AS total FROM revenue_events WHERE method IN ('paystack','paystack-refund')");
   const cRow=await one(
     `SELECT COUNT(*) AS contacts,
        SUM(CASE WHEN created_at>=? THEN 1 ELSE 0 END) AS contactsToday,
@@ -373,9 +372,12 @@ async function recordActivationRevenue(db,phone,pay,methodLabel){
   if(row.method==="paystack"||row.method==="code")
     return {recorded:false,skipped:row.method,alreadyRecorded:true};
   const existing=await db.prepare(
-    `SELECT ref FROM revenue_events WHERE kind='premium' AND phone=?
+    // Money that came by Paystack at any later day is the same payment,
+    // unless it was given back.
+    `SELECT ref FROM revenue_events r WHERE kind='premium' AND phone=?
        AND created_at>=datetime(?,'-10 minutes')
-       AND created_at<=datetime(?,'+7 days') LIMIT 1`)
+       AND (created_at<=datetime(?,'+7 days') OR (method='paystack' AND NOT EXISTS(
+         SELECT 1 FROM revenue_events x WHERE x.kind='premium-refund' AND x.phone=r.phone AND x.created_at>=r.created_at))) LIMIT 1`)
     .bind(phone,row.activated_at,row.activated_at).first();
   if(existing)return {recorded:false,alreadyRecorded:true,ref:existing.ref};
   let activationId=row.activation_id||null;
@@ -435,9 +437,9 @@ export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
   // Issue 101 (admin side): reject oversized bodies before parsing.
   // 1MB still fits a 500-contact import / 5,000-number removal list.
-  const declared=+request.headers.get("content-length")||0;
-  if(declared>1000000)return json({error:"request too large"},413);
-  let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
+  const got=await parseJsonCapped(request,1000000);
+  if(got.error)return json({error:got.error},got.status);
+  const body=got.body;
   if(!plainObject(body))return json({error:"bad json"},400);
   try{
     // Login/setup/unlock-link take the fast path (auth tables only).
@@ -456,6 +458,19 @@ export async function onRequest({request,env}){
       await setCode(env.DB,code);
       await env.DB.prepare("DELETE FROM admin_sessions").run();
       return json({ok:true});
+    }
+    if(body.action==="logout"){
+      // "Log out" ends this session on the server too, and this phone is no
+      // longer the owner's phone until the PIN is typed again.
+      const t=request.headers.get("x-admin-token")||"";
+      if(!t||!(await authed(env,request)))return json({error:"login first"},401);
+      await env.DB.prepare("DELETE FROM admin_sessions WHERE token_hash=?").bind(await sha(t)).run();
+      for(const k of new Set([body.deviceToken,...deviceTokensFromCookie(request)].filter(k=>/^[0-9a-f]{64}$/.test(String(k||"")))))
+        await env.DB.prepare("DELETE FROM device_tokens WHERE phone=? AND token_hash=?").bind(OWNER_NUMBER,await sha256Hex(k)).run().catch(()=>{});
+      const resp=json({ok:true});
+      for(const c of ["tbc-admin-session","tbc-owner-device-token"])
+        resp.headers.append("set-cookie",`${c}=; Max-Age=0; Path=/; SameSite=Lax; Secure; HttpOnly`);
+      return resp;
     }
     if(body.action==="unlock-link"){ // Diana only: secure link from email/push alert
       // Issue 96: only an ADMIN ban token works here; an activation
@@ -490,7 +505,10 @@ export async function onRequest({request,env}){
       catch(e){dbDown=true;console.error("admin login reserve failed",e);}
       const done=async r=>{await releaseTry(env,tryKeys).catch(()=>{});return r;};
       let st={locked:false};
-      try{st=await securityStatus(env,request,"admin",body.deviceId);}
+      // The owner's own phone (it holds the owner key) keeps its own trials
+      // when strangers have closed the connection or the whole Admin login.
+      const trusted=!!(await hasAnyDeviceToken(env.DB,OWNER_NUMBER,[request.headers.get("x-device-token"),...deviceTokensFromCookie(request)]).catch(()=>""));
+      try{st=await securityStatus(env,request,"admin",body.deviceId,trusted);}
       catch(e){dbDown=true;console.error("admin login securityStatus failed",e);}
       if(st.locked)return done(json({error:st.global
         ?"Admin login is closed for a while after too many wrong trials from many devices. Owner: open the unlock link sent to your email or notifications."
@@ -503,7 +521,7 @@ export async function onRequest({request,env}){
       if(!(await checkCode(env,code))){
         memoryFail(tryKeys);
         let f={triesLeft:TRIALS-1,locked:false,globalLocked:false};
-        try{f=await recordFail(env,request,"admin",body.deviceId);}
+        try{f=await recordFail(env,request,"admin",body.deviceId,undefined,trusted);}
         catch(e){console.error("admin login recordFail failed",e);}
         return done(json({error:f.globalLocked
           ?"Wrong PIN. Too many wrong trials from many devices — Admin is closed for a while. The owner has been sent an unlock link."
@@ -575,7 +593,7 @@ export async function onRequest({request,env}){
       for(const c of list){
         const phone=normalizePhone(c&&c.phone);
         let name=String((c&&c.name)||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,80);
-        if(!phone||!name){invalid++;continue;}
+        if(!phone||!looksReal(phone)||!name){invalid++;continue;}
         if(seen.has(phone)){duplicateInList++;continue;}
         seen.add(phone);
         valid.push({phone,name:contactName(name,phone,false)});
@@ -616,7 +634,7 @@ export async function onRequest({request,env}){
 
     if(body.action==="analytics"){
       return json({ok:true,analytics:await analytics(env,body.fresh===true)});}
-    if(body.action==="settings-get"){return json({ok:true,settings:await getSettings(env.DB),
+    if(body.action==="settings-get"){return json({ok:true,settings:await getSettings(env.DB),states:STATES,
       sponsoredCfg:await sponsoredSettings(env.DB),
       // Issue 68 improvement: where the PIN lives (never its value), so
       // the panel can point Diana at Cloudflare vs the change form.
@@ -652,6 +670,22 @@ export async function onRequest({request,env}){
       return json({ok:true,members:results,total,limit,offset,
         truncated:offset+results.length<total});
     }
+    if(body.action==="edit-contact"){
+      // The owner corrects a saved name, state or gender. The number stays.
+      const phone=normalizePhone(body.phone);
+      if(!phone)return json({error:"bad phone"},400);
+      const cur=await env.DB.prepare("SELECT name,city,gender FROM contacts WHERE phone=?").bind(phone).first();
+      if(!cur)return json({error:"This number is not saved on the site."},404);
+      const name=body.name===undefined?null:cleanNameBase(body.name);
+      const city=body.city===undefined?null:String(body.city).trim();
+      const gender=body.gender===undefined?null:String(body.gender).toLowerCase();
+      if(name===""||(name!==null&&phone===OWNER_NUMBER))return json({error:"Write a name."},400);
+      if(city!==null&&!STATES.includes(city))return json({error:"Choose a state."},400);
+      if(gender!==null&&!["male","female"].includes(gender))return json({error:"Choose Male or Female."},400);
+      await env.DB.prepare("UPDATE contacts SET name=COALESCE(?,name),city=COALESCE(?,city),gender=COALESCE(?,gender) WHERE phone=?")
+        .bind(name===null?null:contactName(name,phone,false),city,gender,phone).run();
+      return json({ok:true,contact:await env.DB.prepare("SELECT name,phone,city,gender FROM contacts WHERE phone=?").bind(phone).first()});
+    }
     if(body.action==="push-diagnostics"){
       // Table/columns ensured once by ensureAdmin (Issue 100).
       const {results}=await env.DB.prepare("SELECT endpoint,phone,created_at,last_seen FROM push_subscriptions ORDER BY created_at").all();
@@ -665,7 +699,8 @@ export async function onRequest({request,env}){
       const j=await notifyBroadcast(env,{key:`admin-broadcast:${Date.now()}:${Math.random().toString(36).slice(2,8)}`,
         audience:body.premiumOnly?"premium":"all",body:text,url:"/"});
       if(j.error)return json({error:j.error},502);
-      return json({ok:true,sent:j.sent||0,failed:j.failed||0,removed:j.removed||0,subscriptions:j.subscriptions||0,statuses:j.statuses||[]});
+      if(j.configured===false)return json({error:"Notifications are not set up: the push keys are missing in Cloudflare.",configured:false},503);
+      return json({ok:true,sent:j.sent||0,failed:j.failedCount||0,left:j.left||0,queuedRetry:!!((j.failed||j.more)&&!j.exhausted),removed:j.removed||0,subscriptions:j.subscriptions||0,statuses:j.statuses||[]});
     }
     if(body.action==="list"){
       // Issue 72: badge counts come from COUNT(*) queries, every list
@@ -673,7 +708,12 @@ export async function onRequest({request,env}){
       // undercount exactly when Diana is busiest, and the response
       // must not grow without bound. proof_code is deterministic
       // (earliest live code), never an arbitrary LIMIT 1 pick.
+      // "Show more" asks for the next 200 of one list (part + offset).
+      const PARTS=["premium","pending","taskQueue","sponsoredQueue","sponsoredLive","reviews"];
+      if(body.part!==undefined&&!PARTS.includes(body.part))return json({error:"bad part"},400);
+      const from=k=>body.part===k?Math.max(0,Math.floor(+body.offset)||0):0;
       const CAP=200;
+      await sweepExpired(env); // clean first, then count
       const count=async(sql,...b)=>(await env.DB.prepare(sql).bind(...b).first())?.n||0;
       // Parallel waves (2026-12-27): ~17 sequential D1 round-trips
       // made the panel crawl and any hiccup killed it. Same queries,
@@ -692,50 +732,50 @@ export async function onRequest({request,env}){
            (SELECT code FROM premium_codes WHERE used_by=p.phone AND COALESCE(revoked,0)=0
             ORDER BY created_at ASC,code ASC LIMIT 1) AS proof_code
          FROM premium p LEFT JOIN contacts c ON c.phone=p.phone
-         ORDER BY p.activated_at DESC LIMIT ?`,CAP),
+         ORDER BY p.activated_at DESC,p.phone LIMIT ? OFFSET ?`,CAP,from("premium")),
         // Issue 70: revoked unused codes are not usable codes.
         count("SELECT COUNT(*) AS n FROM premium_codes WHERE used_by IS NULL AND COALESCE(revoked,0)=0"),
         count("SELECT COUNT(*) AS n FROM contacts"),
         all(`SELECT r.id,r.phone,r.created_at,c.name,c.city,c.gender,(r.proof_data IS NOT NULL) AS has_proof FROM premium_requests r
          LEFT JOIN contacts c ON c.phone=r.phone WHERE r.status='pending'
-         ORDER BY r.created_at ASC LIMIT ?`,CAP),
+         ORDER BY r.created_at ASC,r.id LIMIT ? OFFSET ?`,CAP,from("pending")),
         all(`SELECT t.id,t.phone,t.kind,t.mime,t.size,t.proof_count,t.created_at,c.name,c.city,c.gender,
            CASE WHEN t.storage='r2' AND t.r2_key IS NOT NULL THEN 1
                 WHEN EXISTS(SELECT 1 FROM task_chunks ch WHERE ch.sub_id=t.id) THEN 1
                 ELSE 0 END AS proof_stored
          FROM task_submissions t
          LEFT JOIN contacts c ON c.phone=t.phone WHERE t.status='pending'
-         ORDER BY t.created_at ASC LIMIT ?`,CAP)]);
+         ORDER BY t.created_at ASC,t.id LIMIT ? OFFSET ?`,CAP,from("taskQueue"))]);
       const totals={premium:totPremium,pending:totPending,taskQueue:totTask,
         sponsoredQueue:totSponQ,sponsoredLive:totSponLive,
         reviews:totReviews,newReviews:totNewReviews};
-      await sweepExpired(env);
       const [sponsoredQueue,sponsoredLive,sponsoredCfg,reviews,security,proofDeleteFailed]=
         await Promise.all([
         all(`SELECT a.id,a.phone,a.business,a.ad_text,a.paid,a.payment_method,a.price_ngn,a.days,a.created_at,c.name,c.city,
            (a.image_data IS NOT NULL) AS has_image
          FROM sponsored_ads a LEFT JOIN contacts c ON c.phone=a.phone
-         WHERE a.status='pending' ORDER BY a.created_at ASC LIMIT ?`,CAP),
+         WHERE a.status='pending' ORDER BY a.created_at ASC,a.id LIMIT ? OFFSET ?`,CAP,from("sponsoredQueue")),
         all(`SELECT a.id,a.phone,a.business,a.ad_text,a.paid,a.payment_method,a.price_ngn,a.days,a.starts_at,a.ends_at,c.name,c.city,
            (a.image_data IS NOT NULL) AS has_image
          FROM sponsored_ads a LEFT JOIN contacts c ON c.phone=a.phone
-         WHERE a.status='live' ORDER BY a.ends_at ASC LIMIT ?`,CAP),
+         WHERE a.status='live' ORDER BY a.ends_at ASC,a.id LIMIT ? OFFSET ?`,CAP,from("sponsoredLive")),
         sponsoredSettings(env.DB),
         all(`SELECT r.id,r.rating,r.category,r.message,r.name,r.phone,r.status,r.created_at,c.city,
            EXISTS(SELECT 1 FROM premium p WHERE p.phone=r.phone) AS is_premium
          FROM reviews r LEFT JOIN contacts c ON c.phone=r.phone
-         ORDER BY (r.status='new') DESC, (r.category='complaint' AND r.status<>'done') DESC, r.id DESC LIMIT ?`,CAP),
+         ORDER BY (r.status='new') DESC, (r.category='complaint' AND r.status<>'done') DESC, r.id DESC LIMIT ? OFFSET ?`,CAP,from("reviews")),
         securityOverview(env.DB),
         // Decided proofs whose private screenshots could not be deleted yet
         // (Issue 90): visible here with a retry action, never silent.
         all("SELECT id,phone,status,proof_delete_error,decided_at FROM task_submissions WHERE status NOT IN ('pending','uploading') AND COALESCE(proof_deleted,0)=0 AND proof_delete_error IS NOT NULL ORDER BY id DESC LIMIT 50")]);
       const truncated={
-        premium:results.length<totals.premium,pending:pending.length<totals.pending,
-        taskQueue:taskQueue.length<totals.taskQueue,
-        sponsoredQueue:sponsoredQueue.length<totals.sponsoredQueue,
-        sponsoredLive:sponsoredLive.length<totals.sponsoredLive,
-        reviews:reviews.length<totals.reviews};
-      return json({premium:results,pending,taskQueue,sponsoredQueue,sponsoredLive,sponsoredCfg,reviews,
+        premium:from("premium")+results.length<totals.premium,
+        pending:from("pending")+pending.length<totals.pending,
+        taskQueue:from("taskQueue")+taskQueue.length<totals.taskQueue,
+        sponsoredQueue:from("sponsoredQueue")+sponsoredQueue.length<totals.sponsoredQueue,
+        sponsoredLive:from("sponsoredLive")+sponsoredLive.length<totals.sponsoredLive,
+        reviews:from("reviews")+reviews.length<totals.reviews};
+      return json({premium:results,pending,taskQueue,sponsoredQueue,sponsoredLive,sponsoredCfg,sponsoredOpen:(await getSettings(env.DB)).sponsoredOpen,reviews,
         newReviews:totals.newReviews,totals,truncated,
         pendingCount:totals.pending+totals.taskQueue+totals.sponsoredQueue+totals.newReviews,
         pinOk:!!(await ownPin(env).catch(()=>null))||PIN_RE.test(cfPin(env)),
@@ -749,11 +789,15 @@ export async function onRequest({request,env}){
         // bad amount is a 400 with no activation, never a silent ₦0.
         const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
         if(pay.error)return json({error:pay.error},400);
+        // A typing mistake must not make a member who does not exist.
+        const saved=await env.DB.prepare("SELECT name FROM contacts WHERE phone=?").bind(phone).first();
+        if(!saved&&body.confirm!==true&&!(await isPremium(env.DB,phone)))
+          return json({error:"This number is not saved on the site. Verify it anyway?",needConfirm:true,notSaved:true,phone},409);
         const note=await activatePremiumAndNotify(env,phone,"owner-admin");
         const rev=await recordActivationRevenue(env.DB,phone,pay,"owner-admin");
         await ensureProofCode(env.DB,phone);
         await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'").bind(phone).run();
-        return json({ok:true,phone,premium:true,revenueRecorded:rev.recorded,
+        return json({ok:true,phone,name:saved?.name||null,premium:true,revenueRecorded:rev.recorded,
           alreadyRecorded:pay.collected&&!rev.recorded,
           ...(rev.skipped?{revenueSkipped:rev.skipped}:{}),...note});
       }
@@ -787,13 +831,16 @@ export async function onRequest({request,env}){
         // repeat tick never double-counts collected money.
         rev=await recordActivationRevenue(env.DB,phone,pay,"owner-approved");
         await ensureProofCode(env.DB,phone);}
+      const reqId=(await env.DB.prepare("SELECT id FROM premium_requests WHERE phone=? AND status='pending' ORDER BY id DESC LIMIT 1").bind(phone).first())?.id;
+      if(body.action==="reject"&&!reqId)return json({error:"not waiting"},409); // already decided: no second message
       await env.DB.prepare("UPDATE premium_requests SET status=?,decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'")
         .bind(body.action==="approve"?"approved":"rejected",phone).run();
       if(body.action==="reject")await notifyUserEvent(env,phone,
-        "Payment not approved yet ❌\nUpload a clear receipt screenshot on the site, or earn Premium free by task.","/#premium");
+        "Payment not approved yet ❌\nUpload a clear receipt screenshot on the site, or earn Premium free by task.","/#premium",reqId?`premium-reject:${reqId}`:undefined);
       const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
       return json({ok:true,phone,premium:body.action==="approve",pendingCount:left?.n??0,
         revenueRecorded:rev.recorded,
+        alreadyRecorded:!!rev.alreadyRecorded,
         ...(rev.skipped?{revenueSkipped:rev.skipped}:{}),...(note||{})});
     }
     if(body.action==="premium-proof"){ // Diana views the transfer receipt
@@ -915,7 +962,7 @@ export async function onRequest({request,env}){
       // recorded + returned, with admin retry (Issue 90).
       const del=await deleteProof(env,sub);
       if(!approve)await notifyUserEvent(env,sub.phone,
-        "Task not approved yet ❌\nShare the link to at least 2 group chats again and upload clear screenshots showing it in both groups.","/#premium");
+        "Task not approved yet ❌\nShare the link to at least 2 group chats again and upload clear screenshots showing it in both groups.","/#premium",`task-reject:${sub.id}`);
       const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
       return json({ok:true,phone:sub.phone,premium:approve||alreadyPremium,alreadyPremium,
         revenueRecorded:rev.recorded,
@@ -1121,7 +1168,8 @@ export async function onRequest({request,env}){
     if(body.action==="sponsored-settings"){
       // Issue 77: slots are the locked top-5 — validate 1-5 and return
       // the EFFECTIVE config, never a stored 50 the readers clamp to 5.
-      const price=Math.round(+body.priceNgn),days=Math.round(+body.days),slots=Math.round(+body.maxSlots);
+      const whole=v=>(typeof v==="number"||(typeof v==="string"&&/^\d+$/.test(v.trim())))&&Number.isInteger(+v)?+v:NaN;
+      const price=whole(body.priceNgn),days=whole(body.days),slots=whole(body.maxSlots);
       if(!(price>=100&&price<=1000000)||!(days>=1&&days<=365)||!(slots>=1&&slots<=5))
         return json({error:"Price ₦100+, days 1-365, slots 1-5 (top 5 only)."},400);
       await ensureSponsoredTables(env.DB);
@@ -1163,7 +1211,7 @@ export async function onRequest({request,env}){
           // Paystack dedupe inside); nobody is re-notified.
           const rev=await recordSponsoredApproveRevenue(env.DB,ad,pay);
           return json({ok:true,id:ad.id,status:"live",endsAt:ad.ends_at,
-            alreadyLive:true,revenueRecorded:rev.recorded,
+            alreadyLive:true,revenueRecorded:rev.recorded,alreadyRecorded:!!rev.alreadyRecorded,
             ...(rev.skipped?{revenueSkipped:rev.skipped}:{})});
         }
         if(ad.status!=="pending")return json({error:"not waiting"},409);
@@ -1197,11 +1245,11 @@ export async function onRequest({request,env}){
             "UPDATE sponsored_ads SET paid=1,payment_method=COALESCE(payment_method,'collected') WHERE id=?")
             .bind(ad.id).run();
         const pushSent=await notifyUserEvent(env,ad.phone,
-          `Sponsored ⭐ is LIVE\nYour ad \u201c${ad.business}\u201d is now at the very top of TheBetCeo 📲 for ${days===7?"a week":days+" days"}.`,"/#sponsored");
+          `Sponsored ⭐ is LIVE\nYour ad \u201c${ad.business}\u201d is now at the very top of TheBetCeo 📲 for ${days===7?"a week":days+" days"}.`,"/#sponsored",`ad-approved:${ad.id}`);
         const nowLive=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
         const broadcast=await notifyNewAdLive(env,{...ad,ends_at:ends},{liveCount:nowLive?.n||0,maxSlots:cfg.maxSlots});
         return json({ok:true,id:ad.id,status:"live",endsAt:ends,pushSent,broadcast,
-          revenueRecorded:rev.recorded,
+          revenueRecorded:rev.recorded,alreadyRecorded:!!rev.alreadyRecorded,
           ...(rev.skipped?{revenueSkipped:rev.skipped}:{})});
       }
       if(body.action==="sponsored-reject"){
@@ -1213,7 +1261,7 @@ export async function onRequest({request,env}){
           .bind(ad.id).first();
         if(!claimed)return json({error:"not waiting"},409);
         const pushSent=await notifyUserEvent(env,ad.phone,
-          "Sponsored ⭐ not approved yet ❌\nCheck your payment proof / ad picture and message TheBetCeo on WhatsApp.","/#sponsored");
+          "Sponsored ⭐ not approved yet ❌\nCheck your payment proof / ad picture and message TheBetCeo on WhatsApp.","/#sponsored",`ad-reject:${ad.id}`);
         return json({ok:true,id:ad.id,status:"rejected",pushSent});
       }
       if(body.action==="sponsored-extend"){

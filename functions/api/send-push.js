@@ -1,6 +1,7 @@
 // POST (header x-send-secret: env.SEND_SECRET) -> send Web Push to all subs
 // POST {dry:true} -> configured only; subscription count needs the secret too.
 // Env secrets (Pages): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, SEND_SECRET, VAPID_SUBJECT(optional)
+import {ensureOnce} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const b64uToBytes=s=>{s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";const b=atob(s);return Uint8Array.from(b,c=>c.charCodeAt(0));};
 const bytesToB64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -55,7 +56,7 @@ async function vapidJwt(endpoint,env){
   // current VAPID public key + subject, so rotating keys in a warm
   // isolate can never pair an old signature with the new public key.
   const fingerprint=await sha256Hex(String(env.VAPID_PUBLIC_KEY||"")+"|"+
-    String(env.VAPID_SUBJECT||""));
+    String(env.VAPID_SUBJECT||"")+"|"+String(env.VAPID_PRIVATE_KEY||""));
   const cacheKey=aud+"|"+fingerprint;
   const cached=jwtCache.get(cacheKey);
   if(cached&&cached.exp>Date.now()+600e3)return cached.jwt;
@@ -115,6 +116,8 @@ export function buildPayload({title,body,url,tag}){
   const u=slicePoints(url||"/",PUSH_LIMITS.url);
   const tg=tagFor(tag);
   let payload=JSON.stringify({title:t,body:b,url:u,tag:tg});
+  if([...String(body||"")].length>[...b].length)b=b.replace(/\s+\S*$/u,"")+"…"; // cut at a word
+  payload=JSON.stringify({title:t,body:b,url:u,tag:tg});
   while(new TextEncoder().encode(payload).length>3500&&b.length>0){
     b=slicePoints(b,Math.floor([...b].length*0.8));
     payload=JSON.stringify({title:t,body:b,url:u,tag:tg});
@@ -139,9 +142,25 @@ export function canonicalEndpoint(raw){
 }
 // Issue 135: bounded concurrency (20) + 10s per-endpoint timeout, so one
 // hung push service can never stall the whole broadcast.
-async function deliverAll(env,rawSubs,payload,ttlSeconds){
+// LOCKED (owner 2026-12-27): one message reaches a phone ONCE. Who has it is
+// written down in groups of 25 while sending, so a repeat after a fault (or
+// after the server's own limit per run) goes only to the phones that still
+// miss it. "left" says how many were not tried in this run.
+const PUSH_HOSTS=new Set(["web.push.apple.com","fcm.googleapis.com",
+  "android.googleapis.com","updates.push.services.mozilla.com"]);
+export const pushHostOk=h=>PUSH_HOSTS.has(h)||h.endsWith(".notify.windows.com");
+const deliveriesReady=new WeakMap();
+const ensureDeliveries=db=>ensureOnce(deliveriesReady,db,async d=>{await d.prepare(
+  "CREATE TABLE IF NOT EXISTS notify_deliveries (event_key TEXT NOT NULL, endpoint TEXT NOT NULL, at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (event_key,endpoint))").run();});
+async function deliverAll(env,rawSubs,payload,ttlSeconds,eventKey){
   // Dedupe variant rows of one endpoint before sending (126).
   const seen=new Set(),subs=[];
+  if(eventKey){
+    await ensureDeliveries(env.DB);
+    const {results}=await env.DB.prepare("SELECT endpoint FROM notify_deliveries WHERE event_key=?").bind(eventKey).all();
+    for(const r of results)seen.add(r.endpoint);
+  }
+  const before=seen.size;
   for(const sub of rawSubs||[]){
     const key=canonicalEndpoint(sub.endpoint);
     if(!key){ // legacy non-https/credentialed endpoint: prune, never fetch
@@ -150,11 +169,14 @@ async function deliverAll(env,rawSubs,payload,ttlSeconds){
         .bind(sub.endpoint,sub.p256dh,sub.auth).run().catch(()=>{});
       continue;
     }
-    if(seen.has(key))continue;
+    if(seen.has(key)||(!env.DB._db&&!pushHostOk(new URL(key).hostname)))continue;
     seen.add(key);subs.push({...sub,endpoint:key,_rawEndpoint:sub.endpoint});
   }
   let sent=0,failed=0,removed=0;const statuses=[];const statusCounts={};
-  let next=0;
+  let next=0,left=0,stopped=false,got=[];const refused=[];
+  const remember=async()=>{const part=got;got=[];
+    if(eventKey&&part.length)await env.DB.prepare("INSERT OR IGNORE INTO notify_deliveries (event_key,endpoint) SELECT ?,value FROM json_each(?)")
+      .bind(eventKey,JSON.stringify(part)).run().catch(e=>console.error("delivery list failed",e));};
   // Round-2 133: cleanup deletes ONLY the exact row that was attempted
   // (endpoint+keys) — a fresh re-subscription of the same endpoint with
   // new keys during the broadcast survives. The stored row may still be
@@ -168,7 +190,7 @@ async function deliverAll(env,rawSubs,payload,ttlSeconds){
     return !!(r?.meta?.changes);
   };
   async function worker(){
-    while(next<subs.length){
+    while(next<subs.length&&!stopped){
       const sub=subs[next++];
       const host=(()=>{try{return new URL(sub.endpoint).host}catch{return "bad"}})();
       let jwt;
@@ -190,7 +212,7 @@ async function deliverAll(env,rawSubs,payload,ttlSeconds){
         continue;
       }
       try{
-        const r=await fetch(sub.endpoint,{method:"POST",
+        const r=await fetch(sub.endpoint,{method:"POST",redirect:"manual",
           signal:AbortSignal.timeout(10000),
           headers:{"content-type":"application/octet-stream","content-encoding":"aes128gcm",
             ttl:String(ttlSeconds),urgency:"high",
@@ -200,26 +222,39 @@ async function deliverAll(env,rawSubs,payload,ttlSeconds){
         if(statuses.length<20)statuses.push({host,status:r.status,resp:respText});
         if(r.status===404||r.status===410){
           if(await pruneAttempted(sub,sub._rawEndpoint))removed++;
-        }else if(r.ok||r.status===201)sent++;else failed++;
+        }else if(r.ok||r.status===201){sent++;got.push(sub.endpoint);if(got.length>=25)await remember();}else{failed++;if(r.status===400||r.status===403)refused.push(sub.endpoint);}
       }catch(e){
+        // The server may only open so many connections in one run: stop here,
+        // the rest goes out in the next run. That is no fault of a phone.
+        if(/too many subrequests/i.test(String(e))){stopped=true;left++;continue;}
         failed++;statusCounts[0]=(statusCounts[0]||0)+1;
         if(statuses.length<20)statuses.push({host,status:0,resp:String(e).slice(0,200)});
       }
     }
   }
   await Promise.all(Array.from({length:Math.min(20,subs.length)},worker));
-  return {sent,failed,removed,subscriptions:subs.length,statuses,statusCounts};
+  await remember();
+  // A phone that refuses on 3 different days is gone. Only when other phones
+  // took the same message: a fault of our own keys must delete nobody.
+  if(refused.length&&sent){try{
+    try{await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN bad INTEGER NOT NULL DEFAULT 0").run();
+      await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN bad_at TEXT").run();}catch(e){}
+    await env.DB.prepare("UPDATE push_subscriptions SET bad=CASE WHEN COALESCE(last_seen,'')>COALESCE(bad_at,'') THEN 1 ELSE bad+1 END,bad_at=datetime('now') WHERE endpoint IN (SELECT value FROM json_each(?)) AND COALESCE(bad_at,'')<datetime('now','-20 hours')").bind(JSON.stringify(refused)).run();
+    await env.DB.prepare("DELETE FROM push_subscriptions WHERE bad>=3").run();
+  }catch(e){}}
+  left+=subs.length-next;
+  return {sent,failed,removed,left,already:before,subscriptions:subs.length+before,statuses,statusCounts};
 }
 // Push to ONE user's own subscribed phone(s), tagged with their WhatsApp
 // number when they turned notifications on.
-export async function sendUserPushDetailed(env,phone,{title,body,url,tag,ttlSeconds}={}){
+export async function sendUserPushDetailed(env,phone,{title,body,url,tag,ttlSeconds,eventKey}={}){
   const empty={sent:0,failed:0,removed:0,subscriptions:0,statuses:[],statusCounts:{},configured:false};
   if(!env.DB||!phone)return empty;
   if(!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY)return empty;
   await ensureSubsTable(env);
   const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE phone=?").bind(phone).all();
   const payload=buildPayload({title,body,url:url||"/#premium",tag});
-  return {...(await deliverAll(env,results,payload,clampTtl(ttlSeconds,86400))),configured:true};
+  return {...(await deliverAll(env,results,payload,clampTtl(ttlSeconds,86400),eventKey)),configured:true};
 }
 export async function sendUserPush(env,phone,opts={}){
   return (await sendUserPushDetailed(env,phone,opts)).sent;
@@ -229,12 +264,12 @@ export async function sendUserPush(env,phone,opts={}){
 export async function sendOwnerPush(env,{title,body,url,ttlSeconds}={}){
   return sendUserPush(env,"+2347069260719",{title,body,url:url||"/admin",ttlSeconds:ttlSeconds??86400});
 }
-export async function sendOwnerPushDetailed(env,{title,body,url,ttlSeconds}={}){
-  return sendUserPushDetailed(env,"+2347069260719",{title,body,url:url||"/admin",ttlSeconds:ttlSeconds??86400});
+export async function sendOwnerPushDetailed(env,{title,body,url,tag,ttlSeconds,eventKey}={}){
+  return sendUserPushDetailed(env,"+2347069260719",{title,body,tag,eventKey,url:url||"/admin",ttlSeconds:ttlSeconds??86400});
 }
 // Broadcast to everyone (audience "all") or Premium members only
 // (audience "premium"). Returns {sent,failed,removed,subscriptions,...}.
-export async function sendBroadcastPush(env,{audience="all",title,body,url,tag,ttlSeconds}={}){
+export async function sendBroadcastPush(env,{audience="all",title,body,url,tag,ttlSeconds,eventKey}={}){
   if(!env.DB||!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY)
     return {sent:0,failed:0,removed:0,subscriptions:0,statuses:[],statusCounts:{},configured:false};
   if(audience!=="all"&&audience!=="premium")
@@ -243,12 +278,12 @@ export async function sendBroadcastPush(env,{audience="all",title,body,url,tag,t
   let results;
   if(audience==="premium"){
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium (phone TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0, method TEXT, activated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-    ({results}=await env.DB.prepare("SELECT s.endpoint,s.p256dh,s.auth FROM push_subscriptions s JOIN premium p ON p.phone=s.phone").all());
+    ({results}=await env.DB.prepare("SELECT s.endpoint,s.p256dh,s.auth FROM push_subscriptions s JOIN premium p ON p.phone=s.phone ORDER BY s.rowid DESC").all());
   }else{
-    ({results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions").all());
+    ({results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions ORDER BY rowid DESC").all());
   }
   const payload=buildPayload({title,body,url,tag});
-  return {...(await deliverAll(env,results,payload,clampTtl(ttlSeconds,7200))),configured:true};
+  return {...(await deliverAll(env,results,payload,clampTtl(ttlSeconds,7200),eventKey)),configured:true};
 }
 // Round-2 130: strict boolean parsing — "false"/"0" mean false, junk is
 // a 400, never a truthy-string audience switch.

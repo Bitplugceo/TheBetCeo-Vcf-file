@@ -4,6 +4,7 @@
 // redemption anywhere — Diana verifies directly in Admin, Paystack is
 // automatic, manual transfer = receipt + Admin approval.
 // POST {phone,admin:true} + header x-send-secret=SEND_SECRET -> owner activates after manual proof
+import {formCapped,parseJsonCapped} from "./paystack-init.js";
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited,writeGuard} from "./security.js";
 import {activatePremiumAndNotify,VERIFIED_MESSAGE} from "./verified.js";
@@ -12,7 +13,7 @@ import {notifyOwner} from "./notify.js";
 import {recordRevenue,paymentFrom} from "./revenue.js";
 import {takeVerifyPass,issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 import {validateImageBytes} from "./profile-photo.js";
-import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
+import {ensureOnce,cacheGet,cacheSet,ensureCodes} from "./ensure-cache.js";
 const json=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...h}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // D1 rows_read emergency: DDL once per isolate (was every request,
@@ -22,9 +23,7 @@ function ensurePremiumTables(db){
   return ensureOnce(premiumEnsured,db,ensurePremiumTablesOnce);
 }
 async function ensurePremiumTablesOnce(db){
-    await db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-    try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
-    try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN bound_phone TEXT").run();}catch(e){}
+    await ensureCodes(db);
     await db.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
     // Issue 62: at most ONE pending request per phone, enforced by a
     // partial unique index (not check-then-insert). If the live table
@@ -78,10 +77,12 @@ export async function onRequest({request,env}){
     if(request.method!=="POST") return json({error:"method not allowed"},405);
     let body,proofFile=null;
     if((request.headers.get("content-type")||"").includes("multipart/form-data")){
-      let form;try{form=await request.formData();}catch{return json({error:"bad form"},400);}
+      const got=await formCapped(request,6*1024*1024);
+      if(got.tooLarge)return json({error:"Receipt picture too big (max 5MB). Screenshot it again and retry."},413);
+      const form=got.form;if(!form)return json({error:"bad form"},400);
       body={action:form.get("action"),phone:form.get("phone")};
       const f=form.get("proof");if(f&&typeof f!=="string"&&f.size)proofFile=f;
-    }else{try{body=await request.json();}catch{return json({error:"bad json"},400);}}
+    }else{const got=await parseJsonCapped(request,65536);if(got.error)return json({error:got.error},got.status);body=got.body;}
     // Issue 63: null/array/string/number bodies are 400, never a 500.
     if(!isPlainObject(body)) return json({error:"bad json"},400);
     const ACTIONS=["request"];

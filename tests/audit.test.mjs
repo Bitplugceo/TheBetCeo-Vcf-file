@@ -404,7 +404,7 @@ assert.strictEqual(r.status,201,"different number can still be added");
   assert.strictEqual(mon.last.toISOString(),"2026-12-28T19:00:00.000Z","Monday normal drop after launch");
   const html=readPage("index.html"),panel=readPage("admin-panel.html");
   assert.match(html,/LAUNCH — DOWNLOADS OPEN/,"launch countdown label");
-  assert.match(panel,/Launch Sun 2026-12-27 8pm/,"Admin launch wording");
+  assert.match(panel,/Opens by itself at the launch time/,"Admin launch wording");
 }
 {const html=readPage("index.html");
  assert.match(html,/id="premium-tools" hidden/,"premium tools hidden free");

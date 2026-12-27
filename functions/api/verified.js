@@ -2,8 +2,7 @@
 // account (or a code is redeemed), the user must be told immediately — push
 // notification to their own subscribed phone + a message the page can show
 // live / on next open. Never activate silently again.
-import {sendUserPush} from "./send-push.js";
-import {notifyOwner} from "./notify.js";
+import {notifyOwner,notifyPhone} from "./notify.js";
 import {openVerifyPass} from "./device-token.js";
 const OWNER_PHONE="+2347069260719";
 
@@ -15,8 +14,10 @@ export const VERIFIED_MESSAGE="🎉 You have been verified ✅ Premium ⭐ is no
 // re-approving / re-redeeming never spams the user. Push failure must never
 // undo or block the verification itself.
 // Push for every user event (task/payment rejected etc.) — never silent.
-export async function notifyUserEvent(env,phone,body,url){
-  try{return await sendUserPush(env,phone,{title:VERIFIED_TITLE,body,url:url||"/profile"});}catch(e){return 0;}
+export async function notifyUserEvent(env,phone,body,url,key){
+  // With a key, so a message that failed goes out again.
+  const id=[...crypto.getRandomValues(new Uint8Array(6))].map(x=>x.toString(16).padStart(2,"0")).join("");
+  try{return (await notifyPhone(env,{key:key||`user:${phone}:${id}`,phone,body,url:url||"/profile"})).sent||0;}catch(e){return 0;}
 }
 const EVENT_BODY={
   "task-earned":"Task approved ✅\nYou have been verified ✅ Premium ⭐ is now active forever.",
@@ -72,7 +73,7 @@ export async function activatePremiumAndNotify(env,phone,method){
     try{await openVerifyPass(env.DB,phone,OWNER_PHONE);}catch(e){console.error("verify pass failed",e);}
   let pushSent=0;
   if(newly){
-    try{pushSent=await sendUserPush(env,phone,{title:VERIFIED_TITLE,body:EVENT_BODY[method]||VERIFIED_BODY,url:"/profile"});}catch(e){}
+    try{pushSent=await notifyUserEvent(env,phone,EVENT_BODY[method]||VERIFIED_BODY,"/profile",`verified:${phone}:${activatedAt||""}`);}catch(e){}
     // Best-effort only (Issue 86): an owner-notification failure must
     // never turn a completed activation into a 500 / lost claim.
     // Issue 98: the key carries this activation episode (activated_at +

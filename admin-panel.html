@@ -80,7 +80,7 @@ button:disabled{opacity:.55;cursor:wait}
   <p class="sub">Checked by the server: without your PIN the admin stays closed.<br>⚠️ 3 wrong trials only — then Admin locks for 24 hours and the owner gets an unlock link.</p>
   <input id="owner-code" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="8" placeholder="••••" aria-label="Enter PIN to unlock">
   <button id="login">Unlock</button>
-  <p id="msg"></p>
+  <p id="msg" role="status" aria-live="polite"></p>
   <button id="unlock-retry" type="button" hidden>Retry lift link</button>
 </div></div>
 
@@ -89,7 +89,7 @@ button:disabled{opacity:.55;cursor:wait}
 <div><h1>⭐ Admin</h1><small>THEBETCEO 📲 CONTROL ROOM</small></div><div class="sp"></div>
 <button class="small ghost" id="admin-refresh-top" type="button">↻ Refresh</button>
 <button class="small ghost" id="admin-home" type="button">⌂ Site</button></div></header>
-<nav class="tabs" id="admin-tabs">
+<nav class="tabs" id="admin-tabs" role="tablist" aria-label="Admin sections">
 <button type="button" data-go="overview" class="on">📊 Overview</button>
 <button type="button" data-go="approvals">⏳ Approvals<span class="bdg" id="tab-pending-badge" hidden>0</span></button>
 <button type="button" data-go="sponsored">⭐ Sponsored<span class="bdg" id="tab-sponsored-badge" hidden>0</span></button>
@@ -145,8 +145,10 @@ button:disabled{opacity:.55;cursor:wait}
       <div><label for="sponsored-slots">Max slots (top 5 only)</label><input id="sponsored-slots" type="number" min="1" max="5"></div>
     </div>
     <button id="sponsored-settings-save" class="gold">Save Sponsored price / days / slots</button>
-    <div class="row" style="margin-top:12px"><div><b>⭐ Sponsored section</b><small id="sponsored-example-state">Shown. Empty top shows 3 EXAMPLE cards so people know, apply open; a real ad replaces it.</small></div>
+    <div class="row" style="margin-top:12px"><div><b>1. Show the section on the page</b><small id="sponsored-example-state">Shown. Empty top shows 3 EXAMPLE cards so people know; a real ad replaces them.</small></div>
     <button class="small ghost" id="sponsored-example-toggle">Hide Sponsored section</button></div>
+    <div class="row"><div><b>2. Take new ads</b><small id="sponsored-open-state">Loading…</small></div>
+    <button class="small ghost" id="sponsored-open-toggle">Stop new ads</button></div>
     <h2 style="margin-top:18px">⏳ Waiting for approval</h2>
     <div id="sponsored-queue"><p class="sub">Loading…</p></div>
     <h2 style="margin-top:18px">⭐ Live at the top</h2>
@@ -244,6 +246,7 @@ button:disabled{opacity:.55;cursor:wait}
   </div>
   <div class="card">
     <h2>Change Admin PIN</h2>
+    <p class="sub" id="pin-source"></p>
     <label for="new-owner-code">New Admin PIN (exactly 6 digits)</label>
     <input id="new-owner-code" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="New PIN">
     <label for="new-owner-code-confirm">Type the new PIN again</label>
@@ -315,7 +318,7 @@ function lockPanel(reason){
   // True lock: token gone, panel hidden, every sensitive list/input cleared,
   // in-flight renders invalidated. PIN is required again on next open.
   token="";listGen++;analyticsGen++;memberGen++;contactGen++;
-  revokeObjectUrls();lastAnalytics=null;lastMembers=[];
+  revokeObjectUrls();lastAnalytics=null;lastMembers=[];lastList=null;
   $("panel").hidden=true;$("login-card").hidden=false;
   document.body.classList.remove("unlocked");
   $("owner-code").value="";
@@ -342,7 +345,7 @@ function lockPanel(reason){
   const pt=$("preview-toggle");if(pt)pt.textContent="👁 Show user view";
   listGen++;analyticsGen++;memberGen++;contactGen++;
   for(const id of ["settings-status","broadcast-status","owner-push-status",
-    "remove-status","rev-note","sponsored-example-state"])
+    "remove-status","rev-note","sponsored-example-state","sponsored-open-state","pin-source"])
     {const el=$(id);if(el)el.textContent="";}
   const ac=$("activate-collected");if(ac)ac.checked=false;
   const aa=$("activate-amount");if(aa)aa.value="";
@@ -352,12 +355,49 @@ function lockPanel(reason){
   lastLockReason=reason||"";lastLockAt=Date.now();
   if(reason)msg(reason);
 }
+function stopIfLocked(mine){
+  if(mine===token)return;
+  const e=new Error("Admin was locked.");e.alreadyHandled=true;throw e;
+}
+// Private pictures: same time limit, and nothing is opened after Lock.
+async function apiBlob(body,words){
+  const mine=token,ctrl=("AbortController" in window)?new AbortController():null;
+  const timer=ctrl?setTimeout(()=>ctrl.abort(),30000):null;
+  try{
+    const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
+      body:JSON.stringify(body),signal:ctrl?ctrl.signal:undefined});
+    const b=r.ok?await r.blob():null;
+    stopIfLocked(mine);
+    if(!b)throw new Error(words);
+    return b;
+  }catch(e){if(e&&e.name==="AbortError")throw new Error("Request timed out — check connection and try again.");throw e;}
+  finally{if(timer)clearTimeout(timer);}
+}
+// What really happened to the money, in the server's own words.
+function moneyNote(answer,pay){
+  if(!pay||!pay.paymentCollected)return " · free ₦0";
+  if(answer&&answer.revenueRecorded)return " · collected ₦"+pay.amountNgn.toLocaleString()+", counted in Money made ✅";
+  if(answer&&(answer.revenueSkipped||answer.alreadyRecorded||answer.alreadyDone))return " · this payment was counted before, so it is not counted twice";
+  return " · ⚠️ the money was NOT counted. Look at Overview";
+}
+// A number that is not saved on the site is asked first.
+async function activateNumber(phone,pay){
+  try{return await api({action:"activate",phone,...pay});}
+  catch(e){
+    if(!(e.body&&e.body.notSaved))throw e;
+    if(!confirm(phone+" is NOT saved on the site. Is the number correct?\n\nVerify it anyway?"))return null;
+    return api({action:"activate",phone,...pay,confirm:true});
+  }
+}
 async function api(body){
   // Timeout so a hung request cannot leave the panel acting on stale data;
   // a 401 with a token means the session expired: relock immediately.
   // (403 here is a business refusal, e.g. advertiser not verified.)
   const ctrl=("AbortController" in window)?new AbortController():null;
   const timer=ctrl?setTimeout(()=>ctrl.abort(),20000):null;
+  // Work that started before Lock stops: an answer that comes after the
+  // panel was locked (or opened again) is thrown away.
+  const mine=token;
   let r;
   try{
     r=await fetch("/api/admin",{method:"POST",
@@ -368,6 +408,7 @@ async function api(body){
     throw e;
   }finally{if(timer)clearTimeout(timer);}
   const j=await r.json().catch(()=>({}));
+  stopIfLocked(mine);
   if(!r.ok){
     if(r.status===401&&token&&body.action!=="login")
       lockPanel("Session expired — enter your PIN again.");
@@ -505,6 +546,9 @@ async function loadList(){
     // every loadList, never cached for the life of the page (round2-33).
     const priceFetchStarted=Date.now();
     try{const sj=await api({action:"settings-get"});
+      if(Array.isArray(sj.states))stateNames=sj.states;
+      const ps=$("pin-source");if(ps)ps.textContent=sj.pinSource==="admin"?"Your PIN now: the one you chose here in Admin."
+        :sj.pinSource==="cloudflare-secret"?"Your PIN now: the one saved in Cloudflare. Choose a 6-digit PIN below to use that one.":"";
       if(!(sj.settings&&applyPremiumPrice(sj.settings.premiumPriceNgn))
          &&priceUpdatedAt<=priceFetchStarted)priceKnown=false;
     }catch(e){
@@ -517,6 +561,29 @@ async function loadList(){
   }
   const j=await api({action:"list"});
   if(gen!==listGen)return; // a newer refresh superseded this response
+  renderList(j,paySnap);
+}
+// Long lists come 200 at a time; "Show more" adds the next 200.
+let lastList=null;
+async function showMore(part){
+  const gen=listGen,snap=snapshotPayInputs(),have=lastList[part]||[];
+  const j=await api({action:"list",part,offset:have.length});
+  if(gen!==listGen)return;
+  const key=x=>x.id!=null?"i"+x.id:x.phone,seen=new Set(have.map(key));
+  renderList({...lastList,[part]:have.concat((j[part]||[]).filter(x=>!seen.has(key(x)))),
+    totals:j.totals||lastList.totals,truncated:{...lastList.truncated,[part]:!!(j.truncated||{})[part]}},snap);
+}
+function renderMore(part,box,j){
+  if(!(j.truncated||{})[part])return;
+  const b=document.createElement("button");b.type="button";b.className="ghost";
+  b.dataset.more=part;
+  b.textContent="Show more ("+(j[part]||[]).length+" of "+((j.totals||{})[part]||0)+")";
+  b.onclick=guard(b,()=>showMore(part));$(box).appendChild(b);
+}
+function renderList(j,paySnap){
+  lastList=j;
+  if(sponsoredObserver){try{sponsoredObserver.disconnect();}catch(e){}sponsoredObserver=null;}
+  const all=(k,rows)=>j.totals&&typeof j.totals[k]==="number"?j.totals[k]:rows.length;
   const premium=Array.isArray(j.premium)?j.premium:[];
   // Authenticated admin on Diana's phone: store HER proof code on this
   // device so her profile picture upload works in the owner app (separate
@@ -528,38 +595,37 @@ async function loadList(){
   const tasks=Array.isArray(j.taskQueue)?j.taskQueue:[];
   const sq=Array.isArray(j.sponsoredQueue)?j.sponsoredQueue:[];
   const sl=Array.isArray(j.sponsoredLive)?j.sponsoredLive:[];
-  $("stat-premium").textContent=premium.length;
+  $("stat-premium").textContent=all("premium",premium);
+  const nPend=all("pending",pend),nTasks=all("taskQueue",tasks),nSq=all("sponsoredQueue",sq);
   // One count source, from the queues themselves: Approvals badge =
   // payment + task waiting; Sponsored tab badge = ads waiting.
-  const approvalsWaiting=pend.length+tasks.length;
+  const approvalsWaiting=nPend+nTasks;
   $("tab-pending-badge").hidden=!approvalsWaiting;$("tab-pending-badge").textContent=approvalsWaiting;
-  $("tab-sponsored-badge").hidden=!sq.length;$("tab-sponsored-badge").textContent=sq.length;
-  $("pending-count").hidden=!pend.length; $("pending-count").textContent=pend.length;
+  $("tab-sponsored-badge").hidden=!nSq;$("tab-sponsored-badge").textContent=nSq;
+  $("pending-count").hidden=!nPend; $("pending-count").textContent=nPend;
   $("pending-list").innerHTML=pend.length?pend.map(r=>
     `<div class="row"><div><b>${esc(r.name)||"Payment request"}</b>
      <small>${esc(r.phone)} · ${esc(r.city||"")} ${esc(r.gender||"")} · ${esc(String(r.created_at||"").slice(0,16))} · ${r.has_proof?"🧾 receipt uploaded":"⚠️ no receipt"}</small>
      ${r.has_proof?`<button class="small ghost" data-receipt="${Number(r.id)||0}" style="margin-top:6px">🧾 View receipt</button><img alt="Transfer receipt" hidden style="width:100%;max-width:320px;border-radius:12px;margin-top:8px" data-receipt-img="${Number(r.id)||0}">`:""}</div>
      <span style="display:flex;flex-direction:column;gap:6px">${payTick("prem-"+r.phone,currentPremiumPrice,true)}<button class="small" data-approve="${esc(r.phone)}">Approve ⭐</button>
-     <button class="small ghost" data-reject="${esc(r.phone)}">Reject</button></span></div>`).join("")
+     <button class="small ghost" data-reject="${esc(r.phone)}" data-who="${esc((r.name||"")+" "+r.phone)}">Reject</button></span></div>`).join("")
     :'<p class="sub">Nothing waiting ✅</p>';
   document.querySelectorAll("[data-receipt]").forEach(b=>b.onclick=guard(b,async()=>{
     const img=document.querySelector('[data-receipt-img="'+CSS.escape(b.dataset.receipt)+'"]');
     if(img&&img.src){img.hidden=!img.hidden;return;}
     b.textContent="Loading…";
-    try{const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
-      body:JSON.stringify({action:"premium-proof",id:+b.dataset.receipt})});
-      if(!r.ok)throw new Error("receipt unavailable");
-      if(img){img.src=URL.createObjectURL(await r.blob());img.hidden=false;}
+    try{const blob=await apiBlob({action:"premium-proof",id:+b.dataset.receipt},"The receipt can not be opened now.");
+      if(img){img.src=URL.createObjectURL(blob);img.hidden=false;}
     }finally{b.textContent="🧾 View receipt";}
   }));
   document.querySelectorAll("[data-approve]").forEach(b=>b.onclick=guard(b,async()=>{
     const pay=payBody("prem-"+b.dataset.approve);
     const r=await api({action:"approve",phone:b.dataset.approve,...pay});
-    alert("Verified ✅ "+r.phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
+    alert("Verified ✅ "+r.phone+moneyNote(r,pay)+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
   document.querySelectorAll("[data-reject]").forEach(b=>b.onclick=guard(b,async()=>{
-    if(!confirm("Reject "+b.dataset.reject+"?"))return;
+    if(!confirm("Reject the payment of "+(b.dataset.who||b.dataset.reject)+"?"))return;
     await api({action:"reject",phone:b.dataset.reject});await refreshAfterAction();}));
-  $("task-count").hidden=!tasks.length; $("task-count").textContent=tasks.length;
+  $("task-count").hidden=!nTasks; $("task-count").textContent=nTasks;
   $("task-list").innerHTML=tasks.length?tasks.map(t=>
     `<div class="row" style="align-items:flex-start"><div><b>${esc(t.name)||"Task proof"}</b>
      <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · ${t.kind==="group"?"check that it shows 2 groups":"WhatsApp status (old task)"} · ${String(t.mime||"").startsWith("video/")?"old screen-record proof":(Number(t.proof_count)||1)+" screenshot(s)"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
@@ -582,10 +648,7 @@ async function loadList(){
     try{
       const urls=[];
       if(box&&String(box.dataset.proofMime||"").startsWith("video/")){
-        const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
-          body:JSON.stringify({action:"task-proof",id:+id})});
-        if(!r.ok)throw new Error("proof unavailable");
-        const u=URL.createObjectURL(await r.blob());urls.push(u);
+        const u=URL.createObjectURL(await apiBlob({action:"task-proof",id:+id},"The proof can not be opened now."));urls.push(u);
         if(box){box.innerHTML="";const v=document.createElement("video");
           v.controls=true;v.playsInline=true;v.preload="none";v.src=u;
           v.style.cssText="width:100%;max-width:320px;border-radius:12px;margin-top:8px;background:#000";
@@ -593,10 +656,7 @@ async function loadList(){
       }else{
         const count=Math.max(1,Number(box&&box.dataset.proofCount)||1);
         for(let i=0;i<count;i++){
-          const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
-            body:JSON.stringify({action:"task-proof",id:+id,index:i})});
-          if(!r.ok)throw new Error("proof unavailable");
-          const u=URL.createObjectURL(await r.blob());urls.push(u);
+          const u=URL.createObjectURL(await apiBlob({action:"task-proof",id:+id,index:i},"The proof can not be opened now."));urls.push(u);
           if(box){const img=document.createElement("img");
             img.alt="Task screenshot "+(i+1)+" of "+count;img.src=u;
             img.style.cssText="width:100%;max-width:320px;border-radius:12px;margin-top:8px;display:block";
@@ -611,7 +671,7 @@ async function loadList(){
     const pay=payBody("task-"+b.dataset.taskVerify);
     if(!confirm("Verify "+(b.dataset.who||"this account")+"? Premium ⭐ starts immediately, forever."))return;
     const r=await api({action:"task-approve",id:+b.dataset.taskVerify,...pay});
-    alert("Verified ✅ "+r.phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
+    alert("Verified ✅ "+r.phone+moneyNote(r,pay)+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
   document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Reject the task proof of "+(b.dataset.who||"this member")+"?"))return;
     await api({action:"task-reject",id:+b.dataset.taskReject});await refreshAfterAction();}));
@@ -619,12 +679,17 @@ async function loadList(){
   const cfg=j.sponsoredCfg||{};
   if(!sponsoredDirty&&document.activeElement?.id?.indexOf("sponsored-")!==0){
     $("sponsored-price").value=cfg.priceNgn||2000;$("sponsored-days").value=cfg.days||7;$("sponsored-slots").value=Math.max(1,Math.min(5,cfg.maxSlots||5));}
-  $("sponsored-count").hidden=!sq.length;$("sponsored-count").textContent=sq.length;
+  $("sponsored-count").hidden=!nSq;$("sponsored-count").textContent=nSq;
   const secOn=cfg.sectionVisible!==false;
   $("sponsored-example-state").textContent=secOn?(sl.length?"Shown — real ad(s) live at the top.":"Shown — empty top shows 3 EXAMPLE awareness cards + apply open. A real ad replaces the EXAMPLES."):"Hidden — whole Sponsored section, nav and apply are hidden.";
   $("sponsored-example-toggle").textContent=secOn?"Hide Sponsored section":"Show Sponsored section";
   $("sponsored-example-toggle").onclick=guard($("sponsored-example-toggle"),async()=>{
     await api({action:"sponsored-section",show:!secOn});await refreshAfterAction();});
+  const takes=j.sponsoredOpen!==false;
+  $("sponsored-open-state").textContent=takes?(secOn?"On. Verified members can send an ad.":"On, but the section is hidden, so nobody can send an ad now."):"Off. Ads that are live stay; nobody can send a new one.";
+  $("sponsored-open-toggle").textContent=takes?"Stop new ads":"Take new ads";
+  $("sponsored-open-toggle").onclick=guard($("sponsored-open-toggle"),async()=>{
+    await api({action:"settings-save",settings:{sponsoredOpen:!takes}});await refreshAfterAction();});
   const adRow=(a,buttons)=>`<div class="row" style="align-items:flex-start"><div>
     ${a.has_image?`<img alt="" loading="lazy" style="width:100%;max-width:320px;border-radius:12px;margin-bottom:8px" data-sponsored-img="${Number(a.id)||0}" data-img-version="${esc(a.updated_at||a.image_version||a.version||"")}">`:""}
     <b>⭐ ${esc(a.business)}</b><small>${esc(a.ad_text)}</small>
@@ -646,9 +711,8 @@ async function loadList(){
     const id=img.dataset.sponsoredImg;
     const key=id+"|"+(img.dataset.imgVersion||"");
     if(objectUrls.has(key)){img.src=objectUrls.get(key);return;}
-    try{const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json","x-admin-token":token},
-      body:JSON.stringify({action:"sponsored-image",id:+id})});
-      if(r.ok&&img.isConnected){const u=URL.createObjectURL(await r.blob());objectUrls.set(key,u);img.src=u;}}catch(e){}
+    try{const blob=await apiBlob({action:"sponsored-image",id:+id},"");
+      if(img.isConnected){const u=URL.createObjectURL(blob);objectUrls.set(key,u);img.src=u;}}catch(e){}
   };
   const imgs=[...document.querySelectorAll("[data-sponsored-img]")];
   // Cached pictures for ads/versions no longer shown are revoked, so a
@@ -676,7 +740,7 @@ async function loadList(){
       else throw e;
     }
     delete extendIds[id];
-    alert("Sponsored ⭐ "+r.status+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():"")+(r.endsAt?" until "+String(r.endsAt).slice(0,10):"")+(r.pushSent?" — push sent 📲":""));await refreshAfterAction();})();
+    alert("Sponsored ⭐ "+r.status+(pay.paymentCollected?moneyNote(r,pay):"")+(r.endsAt?" until "+String(r.endsAt).slice(0,10):"")+(r.pushSent?" — push sent 📲":""));await refreshAfterAction();})();
   document.querySelectorAll("[data-sponsored-approve]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-approve",+b.dataset.sponsoredApprove,"Have you seen the money and the ad? It goes to the very top immediately."));
   document.querySelectorAll("[data-sponsored-reject]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-reject",+b.dataset.sponsoredReject,"Reject this Sponsored application?"));
   document.querySelectorAll("[data-sponsored-extend]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-extend",+b.dataset.sponsoredExtend,"Extend this ad at the top?"));
@@ -684,7 +748,7 @@ async function loadList(){
   // Reviews: malformed rows (bad rating/status/category, non-array) must
   // never stop the rest of the panel rendering. Reviews tab stays.
   const revs=Array.isArray(j.reviews)?j.reviews:[];
-  const newRevs=revs.filter(r=>r&&r.status==="new").length;
+  const newRevs=all("newReviews",revs.filter(r=>r&&r.status==="new"));
   $("tab-reviews-badge").hidden=!newRevs;$("tab-reviews-badge").textContent=newRevs;
   $("reviews-count").hidden=!newRevs;$("reviews-count").textContent=newRevs;
   const catIcon={complaint:"🚨 Complaint",issue:"⚠️ Issue",idea:"💡 Idea",opinion:"💬 Opinion"};
@@ -724,12 +788,14 @@ async function loadList(){
   $("list").innerHTML=premium.length?premium.map(p=>
     `<div class="row"><div><b>${esc(p.name)||"Premium member"}</b>
      <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")} · ${esc(String(p.activated_at||"").slice(0,10))}</small></div>
-     <button class="small ghost" data-remove="${esc(p.phone)}">Remove</button></div>`).join("")
+     <button class="small ghost" data-remove="${esc(p.phone)}" data-who="${esc((p.name||"")+" "+p.phone)}">Remove</button></div>`).join("")
     :'<p class="sub">No Premium members yet.</p>';
   document.querySelectorAll("[data-remove]").forEach(b=>b.onclick=guard(b,async()=>{
-    if(!confirm("Remove Premium from "+b.dataset.remove+"?"))return;
+    if(!confirm("Remove Premium from "+(b.dataset.who||b.dataset.remove)+"?"))return;
     await api({action:"deactivate",phone:b.dataset.remove});await refreshAfterAction();
   }));
+  for(const [part,box] of [["pending","pending-list"],["taskQueue","task-list"],["sponsoredQueue","sponsored-queue"],
+    ["sponsoredLive","sponsored-live"],["reviews","reviews-list"],["premium","list"]])renderMore(part,box,j);
   restorePayInputs(paySnap);
 }
 function syncTopbarHeight(){
@@ -856,8 +922,9 @@ $("activate").onclick=guard($("activate"),async()=>{
     throw new Error("Premium price is unknown — tap Refresh first, so the collected amount is never a stale default.");
   const pay=validAmount($("activate-collected").checked,$("activate-amount").value);
   if(!confirm("Activate Premium ⭐ for "+phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+"?"))return;
-  const j=await api({action:"activate",phone,...pay});
-  alert("Verified ✅ Premium ⭐ active on "+j.phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));
+  const j=await activateNumber(phone,pay);
+  if(!j)return;
+  alert("Verified ✅ Premium ⭐ active on "+j.phone+moneyNote(j,pay)+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));
   $("buyer-phone").value="";await refreshAfterAction();
 });
 for(const id of ["sponsored-price","sponsored-days","sponsored-slots"])
@@ -920,6 +987,11 @@ $("change-code").onclick=guard($("change-code"),async()=>{
 });
 $("logout").onclick=guard($("logout"),async()=>{
   await removeOwnerPush(); // logout untags this device from owner alerts
+  // The session ends on the server too, and the owner key leaves this phone.
+  const own="tbc-device-token-+2347069260719";let key="";
+  try{key=localStorage.getItem(own)||"";}catch(e){}
+  try{await api({action:"logout",deviceToken:key});}catch(e){}
+  try{localStorage.removeItem(own);localStorage.removeItem("tbc-proof-code-+2347069260719");localStorage.removeItem("tbc-admin-device");}catch(e){}
   lockPanel("Logged out — enter your PIN to open admin again.");
   const app=(window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true;
   if(!app){try{top.location.href="/";}catch(e){location.href="/";}return;}
@@ -928,12 +1000,14 @@ $("logout").onclick=guard($("logout"),async()=>{
 // ---------- Tabs / full-page admin ----------
 const tabBtns=[...document.querySelectorAll("#admin-tabs [data-go]")];
 function goTab(name){
-  tabBtns.forEach(b=>b.classList.toggle("on",b.dataset.go===name));
+  tabBtns.forEach(b=>{const on=b.dataset.go===name;b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on));});
   document.querySelectorAll("section[data-tab]").forEach(sec=>sec.classList.toggle("on",sec.dataset.tab===name));
   try{history.replaceState(null,"","#"+name);}catch(e){}
   window.scrollTo({top:0});
 }
-tabBtns.forEach(b=>b.onclick=()=>goTab(b.dataset.go));
+tabBtns.forEach(b=>{b.setAttribute("role","tab");b.setAttribute("aria-selected",String(b.classList.contains("on")));b.onclick=()=>goTab(b.dataset.go);});
+window.addEventListener("hashchange",()=>{const h=(location.hash||"").slice(1);
+  if(token&&tabBtns.some(b=>b.dataset.go===h)&&!tabBtns.some(b=>b.dataset.go===h&&b.classList.contains("on")))goTab(h);});
 $("pin-note-go").onclick=()=>{goTab("security");$("new-owner-code").focus();};
 $("admin-home").onclick=closeAdmin;
 $("admin-refresh-top").onclick=guard($("admin-refresh-top"),async()=>{
@@ -979,11 +1053,11 @@ function startInstantApprovals(){
       loadList().catch(()=>{});
   });
 }
-const ngn=n=>"₦"+Number(n||0).toLocaleString("en-NG");
+const ngn=n=>(Number(n)<0?"−₦":"₦")+Math.abs(Number(n||0)).toLocaleString("en-NG");
 let lastAnalytics=null,lastMembers=[];
 function bars(el,xel,rows,key,label){
   const max=Math.max(1,...rows.map(r=>r[key]||0));
-  el.innerHTML=rows.map(r=>`<div class="bar${key==="revenueNgn"?" gold":""}" title="${esc(r[label])}: ${key==="revenueNgn"?ngn(r[key]):(Number(r[key])||0)}" style="height:${Math.max(2,Math.round((Number(r[key])||0)/max*100))}%"></div>`).join("");
+  el.innerHTML=rows.map(r=>`<div class="bar${key==="revenueNgn"?" gold":""}" title="${esc(r[label])}: ${key==="revenueNgn"?ngn(r[key]):(Number(r[key])||0)}" style="height:${(Number(r[key])||0)<0?0:Math.max(2,Math.round((Number(r[key])||0)/max*100))}%"></div>`).join("");
   xel.innerHTML=rows.map(r=>`<span>${esc(String(r[label]).slice(5))}</span>`).join("");
 }
 async function loadAnalytics(fresh){
@@ -1028,17 +1102,19 @@ const SWITCHES=[
  ["registrationOpen","Registration open","New people can save their contact"],
  ["premiumSalesOpen","Premium sales open","Pay / request Premium ⭐"],
  ["taskOpen","Earn-by-task open","Upload screenshot proofs"],
- ["sponsoredOpen","Sponsored ads open","Verified members can apply for the top"],
- ["downloadsOpen","Downloads open 🔓","Launch Sun 2026-12-27 8pm Lagos: free locked till then, Premium anytime; auto-opens at launch"],
+ ["downloadsOpen","Downloads open 🔓","Opens by itself at the launch time. Off before that: Free members wait, Premium downloads anytime"],
  ["maintenance","Maintenance mode","Pauses registration, Premium, task and ads"],
 ];
 function renderSettings(s){
   if(!s)return;
-  if(settingsDirty){
+  // Something was typed before the switches were built: build them, and keep
+  // what was typed.
+  const built=!!$("set-registrationOpen"),typed=settingsDirty;
+  if(settingsDirty&&built){
     $("settings-status").textContent="Unsaved settings kept — tap Save settings to apply them.";
     return;
   }
-  if(document.activeElement?.id?.indexOf("set-")!==0){
+  if(!typed&&document.activeElement?.id?.indexOf("set-")!==0){
     $("set-premium-price").value=s.premiumPriceNgn;$("set-drop-hour").value=s.dropHourLagos;
     $("set-announcement").value=s.announcement||"";
   }
@@ -1056,6 +1132,7 @@ function renderSettings(s){
 for(const id of ["set-premium-price","set-drop-hour","set-announcement"])
   $(id).addEventListener("input",()=>{settingsDirty=true;});
 $("settings-save").onclick=guard($("settings-save"),async()=>{
+  if(SWITCHES.some(([k])=>!$("set-"+k)))throw new Error("The settings are still loading. Tap Refresh, then save again.");
   const price=Number($("set-premium-price").value);
   const hour=Number($("set-drop-hour").value);
   const days=[...document.querySelectorAll("[data-drop-day]")].filter(b=>!b.classList.contains("ghost")).map(b=>b.dataset.dropDay).join(",");
@@ -1081,9 +1158,32 @@ $("broadcast-send").onclick=guard($("broadcast-send"),async()=>{
   const text=$("broadcast-text").value.trim();if(!text){alert("Write the message first.");return;}
   if(!confirm("Send this push notification now?"))return;
   const j=await api({action:"broadcast-push",text,premiumOnly:$("broadcast-premium").checked});
-  $("broadcast-status").textContent="Accepted by push service 📲 for "+j.sent+" phone(s) of "+j.subscriptions+" subscribed"+(j.failed?" · "+j.failed+" failed":"")+(j.statuses&&j.statuses.length?" ("+j.statuses.map(x=>x.host+" "+x.status).join(", ")+")":"")+". If a phone shows nothing, open the app on that phone once (subscription refreshes), check notifications are allowed for the app, then send again.";
+  $("broadcast-status").textContent=!j.subscriptions?"Nobody has turned on notifications yet, so nobody got it."
+    :"Sent 📲 to "+j.sent+" of "+j.subscriptions+" phone(s)"+(j.left?" · "+j.left+" more follow by themselves in a few minutes":"")+(j.failed?" · "+j.failed+" failed"+(j.queuedRetry?", will try again by itself":""):"")+(j.removed?" · "+j.removed+" old phone(s) taken off":"")+". If a phone shows nothing, open the app on that phone once (subscription refreshes), check notifications are allowed for the app, then send again.";
   $("broadcast-text").value="";
 });
+// The owner corrects a saved name, state or gender. The number stays.
+let stateNames=[];
+function openEdit(row,m){
+  if(!row||!m)return;
+  const open=row.nextElementSibling;
+  if(open&&open.classList.contains("edit-box")){open.remove();return;}
+  const box=document.createElement("div");box.className="row edit-box";
+  box.innerHTML=`<div style="width:100%"><label>Name<input data-e="name" maxlength="80" value="${esc(String(m.name||"").replace(/(\s*\.TBC|\s*⭐️?)+$/u,""))}"></label>
+    <label>State<select data-e="city"><option value="">Not known yet</option>${stateNames.map(s=>`<option${s===m.city?" selected":""}>${esc(s)}</option>`).join("")}</select></label>
+    <label>Gender<select data-e="gender"><option value="">Not known yet</option><option value="male"${m.gender==="male"?" selected":""}>Male</option><option value="female"${m.gender==="female"?" selected":""}>Female</option></select></label>
+    <button class="small" type="button">Save changes ✅</button></div>`;
+  row.after(box);
+  const save=box.querySelector("button"),val=k=>box.querySelector('[data-e="'+k+'"]').value.trim();
+  save.onclick=guard(save,async()=>{
+    const send={action:"edit-contact",phone:m.phone,name:val("name")};
+    if(val("city"))send.city=val("city");
+    if(val("gender"))send.gender=val("gender");
+    const j=await api(send);
+    alert("Saved ✅ "+j.contact.name+" · "+(j.contact.city||"")+" "+(j.contact.gender||""));
+    await searchMembers();
+  });
+}
 async function searchMembers(){
   const gen=++memberGen;
   const j=await api({action:"members",query:$("member-search").value,filter:$("member-filter").value});
@@ -1092,16 +1192,21 @@ async function searchMembers(){
   $("member-results").innerHTML=lastMembers.length?lastMembers.map(m=>
     `<div class="row"><div><b>${esc(m.name)}${m.method?" ⭐":""}</b>
      <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"} · joined ${esc(String(m.created_at||"").slice(0,10))}</small></div>
-     ${m.method?`<button class="small ghost" data-member-remove="${esc(m.phone)}">Remove Premium</button>`:
-     `<button class="small" data-member-activate="${esc(m.phone)}">Verify ⭐</button>`}</div>`).join("")
+     <span style="display:flex;flex-direction:column;gap:6px">${m.method?`<button class="small ghost" data-member-remove="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}">Remove Premium</button>`:
+     `<button class="small" data-member-activate="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}">Verify ⭐</button>`}
+     <button class="small ghost" data-member-edit="${esc(m.phone)}">Edit ✏️</button></span></div>`).join("")
     :'<p class="sub">No member found.</p>';
+  if(j.truncated)$("member-results").insertAdjacentHTML("beforeend",'<p class="sub">'+lastMembers.length+" of "+(Number(j.total)||0)+' shown. Write more of the name or number to find the others.</p>');
+  document.querySelectorAll("[data-member-edit]").forEach(b=>b.onclick=()=>openEdit(b.closest(".row"),lastMembers.find(m=>m.phone===b.dataset.memberEdit)));
   document.querySelectorAll("[data-member-activate]").forEach(b=>b.onclick=guard(b,async()=>{
-    const pay=askPay(currentPremiumPrice,"this Premium");
+    if(!priceKnown)throw new Error("The Premium price is not loaded yet. Tap Refresh first, then Verify.");
+    const pay=askPay(currentPremiumPrice,b.dataset.who||"this Premium");
     if(pay===null)return; // cancelled/invalid: nothing approved
-    const r=await api({action:"activate",phone:b.dataset.memberActivate,...pay});
-    alert("Verified ✅ "+r.phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0"));await searchMembers();await refreshAfterAction();}));
+    const r=await activateNumber(b.dataset.memberActivate,pay);
+    if(!r)return;
+    alert("Verified ✅ "+r.phone+moneyNote(r,pay));await searchMembers();await refreshAfterAction();}));
   document.querySelectorAll("[data-member-remove]").forEach(b=>b.onclick=guard(b,async()=>{
-    if(!confirm("Remove Premium from "+b.dataset.memberRemove+"?"))return;
+    if(!confirm("Remove Premium from "+(b.dataset.who||b.dataset.memberRemove)+"?"))return;
     await api({action:"deactivate",phone:b.dataset.memberRemove});await searchMembers();await refreshAfterAction();}));
 }
 $("member-search-btn").onclick=guard($("member-search-btn"),searchMembers);
@@ -1121,8 +1226,13 @@ $("export-members").onclick=()=>{
     ...lastMembers.map(m=>[m.name,m.phone,m.city,m.gender,m.method?"yes":"no",m.method||"",m.created_at])]);
 };
 $("export-premium").onclick=guard($("export-premium"),async()=>{
-  const j=await api({action:"list"}); // list rows carry the real proof_code
-  const rows=Array.isArray(j.premium)?j.premium:[];
+  // Every member, 200 at a time (the rows carry the real proof code).
+  const rows=[];
+  for(let more=true;more;){
+    const j=await api({action:"list",part:"premium",offset:rows.length});
+    const got=Array.isArray(j.premium)?j.premium:[];
+    rows.push(...got);more=!!(j.truncated&&j.truncated.premium)&&got.length>0;
+  }
   downloadCsv("thebetceo-premium.csv",[["name","phone","state","gender","method","proof_code","activated"],
     ...rows.map(m=>[m.name,m.phone,m.city,m.gender,m.method,m.proof_code||"",m.activated_at])]);
 });

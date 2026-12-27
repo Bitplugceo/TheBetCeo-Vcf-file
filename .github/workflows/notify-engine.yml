@@ -37,6 +37,17 @@ jobs:
               *) break ;;
             esac
           done
+          # Many phones: the site sends in parts. "more" says go on at once.
+          for part in $(seq 1 25); do
+            [ "$code" = 200 ] || break
+            python3 -c 'import json,sys;sys.exit(0 if json.load(open("answer.json")).get("more") else 1)' || break
+            echo "part $part sent, going on"
+            code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+              --proto '=https' --tlsv1.2 -o answer.json -w '%{http_code}' \
+              -X POST https://thebetceo-vcf-file.pages.dev/api/notify-cron \
+              -H "content-type: application/json" \
+              -H "x-send-secret: $SEND_SECRET" -d '{}') || code=000
+          done
           if [ "$code" != 200 ]; then echo "::error::notify-cron answered $code"; exit 1; fi
           python3 - <<'PY'
           import json,sys

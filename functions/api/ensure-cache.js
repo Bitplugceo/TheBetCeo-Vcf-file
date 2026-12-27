@@ -53,3 +53,18 @@ export function cacheSet(cache,db,value){
 export function cacheDelete(cache,db){
   cache.delete(db);cache._globalValue=undefined;
 }
+// The table of proof codes, set up once for every place that reads it.
+// LOCKED (owner 2026-12-27): one member has ONE working code; the database
+// itself refuses a second one.
+const codesReady=new WeakMap();
+export const ensureCodes=db=>ensureOnce(codesReady,db,async d=>{
+  await d.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  try{await d.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+  try{await d.prepare("ALTER TABLE premium_codes ADD COLUMN bound_phone TEXT").run();}catch(e){}
+  const one=()=>d.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_premium_codes_one ON premium_codes(used_by) WHERE used_by IS NOT NULL AND revoked=0").run();
+  try{await one();}
+  catch(e){
+    await d.prepare("UPDATE premium_codes SET revoked=1 WHERE used_by IS NOT NULL AND revoked=0 AND rowid NOT IN (SELECT MIN(rowid) FROM premium_codes WHERE used_by IS NOT NULL AND revoked=0 GROUP BY used_by)").run();
+    await one();
+  }
+});

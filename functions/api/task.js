@@ -12,12 +12,13 @@
 // a proof that is not there yet, and a decided proof never reappears;
 // 94 task status only for the claim holder, claim via
 // x-task-claim header; 101 content-length precheck before form parsing.
+import {formCapped} from "./paystack-init.js";
 import {contactName,normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited,writeGuard} from "./security.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
 import {notifyOwner} from "./notify.js";
 import {takeVerifyPass,issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
-import {ensureOnce} from "./ensure-cache.js";
+import {ensureOnce,ensureCodes} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_BYTES=15*1024*1024; // 15MB total screenshots
 const MIN_BYTES=128; // a real screenshot is never a header stub
@@ -151,6 +152,8 @@ export async function onRequest({request,env}){
       const q=new URL(request.url).searchParams;
       const phone=normalizePhone(q.get("phone")||"");
       if(!phone)return json({error:"bad phone"},400);
+      if(await rateLimited(env,request,"task-read",1200,3600))
+        return json({error:"too many requests, try again later"},429);
       const premiumOnNumber=await isPremium(env.DB,phone);
       const prof=await env.DB.prepare("SELECT c.name,c.city,c.gender,p.method,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first();
       const profile={name:prof?.name||null,phone,city:prof?.city||null,gender:prof?.gender||null,
@@ -175,11 +178,11 @@ export async function onRequest({request,env}){
       const presented=String(request.headers.get("x-proof-code")||"").trim().toUpperCase();
       let proofOk=false;
       if(premiumOnNumber&&presented){try{
-        try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+        await ensureCodes(env.DB);
         proofOk=!!await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND code=? AND COALESCE(revoked,0)=0").bind(phone,presented).first();
       }catch(e){}}
       if(premiumOnNumber&&(mine||proofOk)){
-        try{await env.DB.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+        await ensureCodes(env.DB);
         const row=await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND COALESCE(revoked,0)=0 LIMIT 1").bind(phone).first().catch(()=>null);
         proofCode=row?.code||null;
       }
@@ -230,7 +233,9 @@ export async function onRequest({request,env}){
     const declared=Number(request.headers.get("content-length")||0);
     if(declared>MAX_BYTES+512*1024)
       return json({error:"Screenshots too big (max 15MB total). Upload clear screenshots only."},413);
-    let form;try{form=await request.formData();}catch{return json({error:"upload your screenshot proof"},400);}
+    const got=await formCapped(request,MAX_BYTES+512*1024);
+    if(got.tooLarge)return json({error:"Screenshots too big (max 15MB total). Upload clear screenshots only."},413);
+    const form=got.form;if(!form)return json({error:"upload your screenshot proof"},400);
     const phone=normalizePhone(form.get("phone"));
     if(!phone)return json({error:"Enter your WhatsApp number first."},400);
     const kind=String(form.get("kind")||"");
@@ -277,9 +282,13 @@ export async function onRequest({request,env}){
       throw e;
     }
     const cleanup=async()=>{
-      if(key&&env.PROOFS)await env.PROOFS.delete(key).catch(()=>{});
-      await env.DB.prepare("DELETE FROM task_chunks WHERE sub_id=?").bind(id).run().catch(()=>{});
-      await env.DB.prepare("DELETE FROM task_submissions WHERE id=?").bind(id).run().catch(()=>{});
+      // Also when the member was removed while the upload was running: the
+      // private pictures go away, and if that fails Admin shows it.
+      const del=await deleteProof(env,{id,storage,r2_key:key,status:"removed"});
+      if(del.ok)await env.DB.prepare("DELETE FROM task_submissions WHERE id=?").bind(id).run().catch(()=>{});
+      else await env.DB.prepare(
+        "INSERT INTO task_submissions (id,phone,kind,status,mime,size,storage,r2_key,decided_at,proof_delete_error) VALUES (?,?,?,'removed',?,?,?,?,datetime('now'),?) ON CONFLICT(id) DO UPDATE SET status='removed',proof_delete_error=excluded.proof_delete_error")
+        .bind(id,"",kind,mime,bytes.length,storage,key,del.error).run().catch(()=>{});
     };
     try{
       if(storage==="r2"){

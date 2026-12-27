@@ -846,3 +846,20 @@ Where an older note above says something else, THIS section counts.
 - **A profile picture no longer gives the phone key of a verified number.** The key comes from registering, or once, within 7 days after the owner verifies the number, on the first phone that opens the profile with it.
 - **Notes, tests and job files are not served** on the site, and an empty call to send-push sends nothing.
 - Tests: owner-review, and the changed ones in admin, audit, notifications-auto, pin-instant, profile, reviews, security, sponsored, task, verified.
+
+## Second part of the owner's review: server and Admin (2026-12-27)
+Where an older note above says something else, THIS section counts.
+- **A message reaches a phone once.** `notify_deliveries` holds who got it; a repeat goes only to the phones that still miss it. When there are more phones than one run can serve, the rest goes out at once in the next run (the 15-minute job goes on while the answer says `more`). No phone at all = finished. A phone is taken off after refusing on 3 different days, and only when others took the same message. Only the known push addresses are used.
+- **Waiting while hidden or paused.** `canAnnounce` is the one rule: no public ad words while the Sponsored section is hidden or closed, nothing public in maintenance. The advertiser is always told.
+- **Changed drop days** never make an announcement for a drop that was only in the past of the new days. A list the owner puts in is not counted as new people.
+- **Money.** A Paystack payment on any later day is the same payment as a tick, unless it was given back. Refunds lower the line they came in by and are no sale. Every Verify and Approve says what happened to the money.
+- **Verify asks first** when the number is not saved on the site.
+- **The owner can edit** a saved name, state and gender in Members (Edit). The number stays.
+- **Lists** show true totals and "Show more"; exports hold every Premium member.
+- **Locks.** A running lock keeps its end time. Someone changing phones on one connection sends one alert. A phone that holds the owner key keeps its own 3 trials when strangers have closed the rest.
+- **Log out** ends the session on the server and takes the owner key off this phone. The automatic lock does not. Work that began before a lock stops.
+- **One working proof code per member**, kept by the database itself (`ensureCodes`, the one place that sets that table up).
+- **Limits.** Bodies are read only up to their limit, also when the size is not stated. 1,200 profile reads and 3,000 ad pictures an hour for one connection.
+- **A member removed during an upload** leaves no private picture.
+- **Sponsored switches** stand together on the Sponsored tab: "Show the section on the page" and "Take new ads".
+- Tests: server-rules, and the changed ones in admin, audit, workflows.

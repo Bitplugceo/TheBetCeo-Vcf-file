@@ -6,6 +6,8 @@
 // retried with backoff by retryFailedEvents() on later ticks, so a push
 // outage / unconfigured keys / dead worker never silently loses an event.
 // Audiences: all / premium / owner / one phone.
+import {getSettings} from "./settings.js";
+import {sponsoredSettings} from "./sponsored.js";
 import {sendBroadcastPush,sendUserPushDetailed,sendOwnerPushDetailed} from "./send-push.js";
 import {ensureOnce} from "./ensure-cache.js";
 export const NOTIFY_TITLE=""; // body-only push (Diana 2026-12-26)
@@ -83,7 +85,7 @@ async function claimForSend(env,key,audience,title,body,url){
   // touched — dedupe stays forever.
   await env.DB.prepare(
     `UPDATE notify_events SET audience=?,title=?,body=?,url=?
-     WHERE event_key=? AND status IN ('failed','sending')`)
+     WHERE event_key=? AND status='failed'`) // never under a message that is going out
     .bind(audience,cleanTitle,cleanBody,cleanUrl,stored).run().catch(()=>{});
   return{claimed:false,stored};
 }
@@ -96,19 +98,28 @@ async function finishSend(env,stored,attempts,result){
   // so they cannot force retries forever). Retries reuse the same
   // notification tag, so a re-send replaces rather than stacks.
   const failed=!result||result.error||result.configured===false||
-    (result.sent||0)===0||(result.failed||0)>0;
+    ((result.sent||0)===0&&!result.already&&(result.subscriptions||0)>0)||(result.failed||0)>0||(result.left||0)>0;
   try{
+    // Not a fault, only too many phones for one run: go on at once with the
+    // rest, and do not use up a try.
+    if(result&&!result.error&&(result.left||0)>0&&(result.sent||0)>0){
+      const upd=await env.DB.prepare(
+        "UPDATE notify_events SET sent=sent+?,status='failed',attempts=0,next_retry_at=? WHERE event_key=? AND attempts=? AND status='sending'")
+        .bind(result.sent,sqlTime(new Date()),stored,attempts).run();
+      if(!(upd.meta?.changes))return{failed:false,superseded:true};
+      return{failed:false,more:true};
+    }
     // Round-2 118: only the worker that owns this attempt may finish it.
     if(!failed||attempts>=MAX_ATTEMPTS){
       const upd=await env.DB.prepare(
-        "UPDATE notify_events SET sent=?,status='done',next_retry_at=NULL WHERE event_key=? AND attempts=? AND status='sending'")
+        "UPDATE notify_events SET sent=sent+?,status='done',next_retry_at=NULL WHERE event_key=? AND attempts=? AND status='sending'")
         .bind(result?.sent||0,stored,attempts).run();
       if(!(upd.meta?.changes))return{failed:false,superseded:true};
       return{failed:!!failed,exhausted:!!failed};
     }
     const retryAt=sqlTime(new Date(Date.now()+backoffMs(attempts)));
     const upd=await env.DB.prepare(
-      "UPDATE notify_events SET sent=?,status='failed',next_retry_at=? WHERE event_key=? AND attempts=? AND status='sending'")
+      "UPDATE notify_events SET sent=sent+?,status='failed',next_retry_at=? WHERE event_key=? AND attempts=? AND status='sending'")
       .bind(result?.sent||0,retryAt,stored,attempts).run();
     if(!(upd.meta?.changes))return{failed:false,superseded:true};
     return{failed:true,retryAt};
@@ -117,8 +128,8 @@ async function finishSend(env,stored,attempts,result){
 // Issue 136: urgent events expire fast instead of landing a day late.
 function ttlForKey(key,audience){
   const k=String(key||"");
-  if(/^(slot-free|slot-countdown-1h|drop-reminder|ad-expiry-1h)/.test(k))return 3600;
-  if(/^(drop-live|premium-drop-digest|ad-live|slots-full|slot-countdown-24h|ad-expiry-24h)/.test(k))return 7200;
+  if(/^(slot-free|slot-countdown-1h|drop-reminder|ad-expiry-1h)(:|$)/.test(k))return 3600;
+  if(/^(drop-live|premium-drop-digest|ad-live|slots-full|slot-countdown-24h|ad-expiry-24h)(:|$)/.test(k))return 7200;
   return audience==="owner"||String(audience).startsWith("phone:")?86400:7200;
 }
 async function runNotify(env,{key,audience,body,url,title,send}){
@@ -130,28 +141,28 @@ async function runNotify(env,{key,audience,body,url,title,send}){
     const claim=await claimForSend(env,key,audience,title,body,url);
     if(!claim.claimed)return{sent:0,deduped:true};
     let result;
-    try{result=await send(ttlForKey(key,audience));}
+    try{result=await send(ttlForKey(key,audience),claim.stored);}
     catch(e){result={sent:0,subscriptions:0,configured:true,error:String(e).slice(0,120)};}
     const fin=await finishSend(env,claim.stored,claim.attempts,result);
     return{...result,deduped:false,
-      ...(fin.superseded?{superseded:true}:{}),
+      ...(fin.superseded?{superseded:true}:{}),...(fin.more?{more:true}:{}),...(fin.exhausted?{exhausted:true}:{}),
       ...(fin.failed?{failed:true,failedCount:result.failed||0,retryAt:fin.retryAt||null}:{})};
   }catch(e){return{sent:0,error:String(e).slice(0,120)};}
 }
 // Deduped broadcast. key=null means intentional one-off (admin broadcast).
 export async function notifyBroadcast(env,{key,audience="all",body,url="/",title,ttlSeconds}={}){
   return runNotify(env,{key,audience,body,url,title,
-    send:ttl=>sendBroadcastPush(env,{audience,title:title||NOTIFY_TITLE,body,url,
+    send:(ttl,eventKey)=>sendBroadcastPush(env,{audience,title:title||NOTIFY_TITLE,body,url,eventKey,
       tag:key||undefined,ttlSeconds:ttlSeconds??ttl})});
 }
 export async function notifyPhone(env,{key,phone,body,url="/profile",ttlSeconds}={}){
   return runNotify(env,{key,audience:"phone:"+phone,title:NOTIFY_TITLE,body,url,
-    send:ttl=>sendUserPushDetailed(env,phone,{title:NOTIFY_TITLE,body,url,
+    send:(ttl,eventKey)=>sendUserPushDetailed(env,phone,{title:NOTIFY_TITLE,body,url,eventKey,
       tag:key||undefined,ttlSeconds:ttlSeconds??ttl})});
 }
 export async function notifyOwner(env,{key,body,url="/owner",ttlSeconds}={}){
   return runNotify(env,{key,audience:"owner",title:NOTIFY_TITLE,body,url,
-    send:ttl=>sendOwnerPushDetailed(env,{title:NOTIFY_TITLE,body,url,ttlSeconds:ttlSeconds??ttl})});
+    send:(ttl,eventKey)=>sendOwnerPushDetailed(env,{title:NOTIFY_TITLE,body,url,eventKey,tag:key||undefined,ttlSeconds:ttlSeconds??ttl})});
 }
 // Issue 124: resend due failed events from their stored audience/body/url.
 // Called by the 24/7 tick; each event is re-claimed atomically first.
@@ -169,9 +180,15 @@ export async function retryFailedEvents(env,limit=20){
          OR (status='sending' AND (last_attempt_at IS NULL OR last_attempt_at<=?)))
      ORDER BY created_at ASC LIMIT ?`)
     .bind(MAX_ATTEMPTS,now,staleBefore,limit).all();
+  // Public ad words wait while the section is hidden or closed, and every
+  // public message waits while the site is paused.
+  const pub=(results||[]).some(e=>!/^(owner|system|phone:)/.test(e.audience||"all"));
+  const can=pub?await canAnnounce(env):{};
   for(const ev of results||[]){
     const aud=ev.audience||"all";
     if(aud==="system")continue;
+    if(!/^(owner|phone:)/.test(aud)&&!/^admin-broadcast:/.test(ev.event_key)&&
+       (/^(ad-live|slots-full|slot-)/.test(ev.event_key)?!can.sponsored:!can.site))continue;
     // Old news is not sent: "1 hour left" must not arrive hours later.
     const age=(Date.now()-new Date(String(ev.created_at).replace(" ","T")+"Z").getTime())/1000;
     const life=ttlForKey(ev.event_key,aud);
@@ -188,9 +205,26 @@ export async function retryFailedEvents(env,limit=20){
   }
   return out;
 }
+// One rule for every public message: no ad words while the Sponsored section
+// is hidden or closed, nothing public while the site is paused. Settings that
+// can not be read count as "wait".
+export async function canAnnounce(env){
+  try{
+    const [s,cfg]=await Promise.all([getSettings(env.DB),sponsoredSettings(env.DB)]);
+    const site=!s.maintenance;
+    return {site,sponsored:site&&s.sponsoredOpen!==false&&cfg.sectionVisible!==false};
+  }catch(e){return {site:false,sponsored:false};}
+}
+// Old records go away: ticks after 7 days, everything finished after 90.
+export async function cleanNotifyRecords(env){
+  await ensureNotifyTables(env.DB);
+  await env.DB.prepare("DELETE FROM notify_events WHERE (event_key LIKE 'tick:%' AND created_at<datetime('now','-7 days')) OR (status='done' AND created_at<datetime('now','-90 days'))").run();
+  await env.DB.prepare("DELETE FROM notify_deliveries WHERE at<datetime('now','-3 days')").run().catch(()=>{});
+}
 // ---- Sponsored slot events (shared by admin actions + expiry sweep) ----
 export async function notifyNewAdLive(env,ad,{liveCount,maxSlots}={}){
   const out={};
+  if(!(await canAnnounce(env)).sponsored)return {skipped:"hidden"};
   out.newAd=await notifyBroadcast(env,{key:`ad-live:${ad.id}:${ad.ends_at||""}`,audience:"all",
     body:`New Sponsored ⭐ just posted 🔥\n“${ad.business}” is at the very top — open the app and check it out!`,url:"/#sponsored"});
   if(maxSlots&&liveCount>=maxSlots)
@@ -200,6 +234,7 @@ export async function notifyNewAdLive(env,ad,{liveCount,maxSlots}={}){
 }
 export async function notifySlotFree(env,{key,slotsLeft,maxSlots}={}){
   if(!(slotsLeft>0))return {sent:0,skipped:true};
+  if(!(await canAnnounce(env)).sponsored)return {sent:0,skipped:true};
   return notifyBroadcast(env,{key,audience:"all",
     body:`Sponsored ⭐ slot is FREE 🔥\n${slotsLeft}/${maxSlots} left hurry — verified members, secure your slot for a week before it is taken!`,url:"/#sponsored"});
 }
