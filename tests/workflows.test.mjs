@@ -231,7 +231,7 @@ const EXPECTED_TEST_FILES=[
   "page-rules.test.mjs","page-size.test.mjs","pin-instant.test.mjs","profile.test.mjs",
   "refresh-on-open.test.mjs",
   "reviews.test.mjs","security.test.mjs","server-rules.test.mjs","sponsored.test.mjs",
-  "task.test.mjs","verified.test.mjs","workflows.test.mjs"];
+  "task.test.mjs","two-at-once.test.mjs","verified.test.mjs","workflows.test.mjs"];
 const testFiles=readdirSync(new URL(".",import.meta.url))
   .filter(f=>f.endsWith(".test.mjs")).sort();
 assert.deepStrictEqual(testFiles,EXPECTED_TEST_FILES,

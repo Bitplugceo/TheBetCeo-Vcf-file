@@ -108,7 +108,9 @@ export function mockDB(){
       const st=db.prepare(sql);
       if(isReader(sql)){
         const results=st.all(...args.map(conv)).map(outRow);
-        return {success:true,results,meta:meta(0,0)};
+        // A write that gives rows back (RETURNING) also counts its changes, as on the live database.
+        const wrote=/^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql)?results.length:0;
+        return {success:true,results,meta:meta(wrote,0)};
       }
       const r=st.run(...args.map(conv));
       return {success:true,results:[],meta:meta(r.changes,r.lastInsertRowid)};
@@ -142,6 +144,16 @@ export function mockDB(){
     async exec(sql){db.exec(sql);return {count:1,duration:0};},
     _db:db,
   };
+}
+
+// The same database, but slow: every command waits a little before and after.
+// Two requests at once then really mix, as with the live database.
+export function slowDB(low=1,high=6){
+  const fast=mockDB(),wait=()=>new Promise(r=>setTimeout(r,low+Math.random()*(high-low)));
+  const slow=f=>async(...a)=>{await wait();try{return await f(...a);}finally{await wait();}};
+  const wrap=st=>({bind:(...a)=>wrap(st.bind(...a)),run:slow(()=>st.run()),all:slow(()=>st.all()),
+    first:slow(c=>st.first(c)),_execRun:st._execRun});
+  return {prepare:sql=>wrap(fast.prepare(sql)),batch:slow(l=>fast.batch(l)),exec:slow(q=>fast.exec(q)),_db:fast._db};
 }
 
 // ---- Fake DOM (just enough to execute the real page scripts) ----

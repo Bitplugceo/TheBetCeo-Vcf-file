@@ -880,3 +880,7 @@ Where an older note above says something else, THIS section counts.
 - **/Owner and /Admin** in any spelling go to the real address; the install page belongs to /owner alone.
 - **Removed:** the old Admin window on top of the site (Admin is its own page), its Close button, and notes on the phone nobody read.
 - Tests: page-rules, and the changed ones in audit, pin-instant, profile, sponsored, workflows.
+
+## Two people at the same moment (2026-12-27)
+- `tests/two-at-once.test.mjs` runs Save, wrong PINs, Verify, first gender, Paystack, Extend and the last ad place twice at once on a slow database (`slowDB` in the helpers). A new action that changes something gets its case there.
+- **Extend** counts from the end that stands in the row at that moment, so two extensions at once both count. The same tap sent twice still counts once.

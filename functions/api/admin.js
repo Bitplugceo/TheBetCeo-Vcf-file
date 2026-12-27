@@ -1290,19 +1290,20 @@ export async function onRequest({request,env}){
           const once=await env.DB.prepare("INSERT OR IGNORE INTO admin_requests (id) VALUES (?)").bind(requestId).run();
           if(!once.meta?.changes)return json({ok:true,id:ad.id,status:ad.status,endsAt:ad.ends_at,alreadyDone:true,revenueRecorded:false});
         }
-        const base=ad.status==="live"&&ad.ends_at&&new Date(ad.ends_at.replace(" ","T")+"Z")>new Date()
-          ?new Date(ad.ends_at.replace(" ","T")+"Z"):new Date();
-        const ends=new Date(base.getTime()+extra*86400000).toISOString().slice(0,19).replace("T"," ");
         // Issue 76: one guarded statement — status, paid and the slot
         // cap are checked as the row flips, so a concurrent remove /
-        // approve cannot be overwritten.
+        // approve cannot be overwritten. The new end is counted from the
+        // end that stands in the row at that moment: two extensions at
+        // once both count.
         const claimed=await env.DB.prepare(
           `UPDATE sponsored_ads SET status='live',
-             starts_at=COALESCE(starts_at,datetime('now')),ends_at=?,expired_notified=0,
+             starts_at=COALESCE(starts_at,datetime('now')),
+             ends_at=datetime(MAX(COALESCE(datetime(ends_at),datetime('now')),datetime('now')),?),expired_notified=0,
              paid=CASE WHEN ? THEN 1 ELSE paid END
            WHERE id=? AND status='live' AND (paid=1 OR ?)
-           RETURNING id`).bind(ends,pay.collected?1:0,ad.id,allowUnpaid?1:0).first();
+           RETURNING ends_at`).bind("+"+extra+" days",pay.collected?1:0,ad.id,allowUnpaid?1:0).first();
         if(!claimed)return json({error:"This ad is no longer live. Refresh the list."},409);
+        const ends=claimed.ends_at;
         let rev={recorded:false};
         if(pay.collected)rev.recorded=await recordRevenue(env.DB,
           {ref:requestId?`sponsored-extend:${ad.id}:${requestId}`:`sponsored-extend:${ad.id}:${ends}`,kind:"sponsored",
