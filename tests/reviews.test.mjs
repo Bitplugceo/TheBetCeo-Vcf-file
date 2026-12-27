@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,makeDocument,makeElement,makeStorage,flush,readPage} from "./helpers.test.mjs";
+import {mockDB,makeDocument,makeElement,makeStorage,flush,readPage,logIn} from "./helpers.test.mjs";
 import {onRequest as reviews} from "../functions/api/reviews.js";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
@@ -8,11 +8,10 @@ const req=(body,headers={},ip="1.1.1.1")=>new Request("https://x/api",{method:"P
  headers:{"content-type":"application/json","cf-connecting-ip":ip,...headers},body:JSON.stringify(body)});
 let r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
 assert.strictEqual(r.status,201);
-await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT)").run();
-await env.DB.prepare("INSERT INTO premium_codes (code,used_by) VALUES ('TBC-ADAPROOF99','+2348031234567')").run();
-// Proven phone: name auto-filled from saved contact, marked verified.
+const adaKey=await logIn(env,"+2348031234567");
+// Logged in with this number: name auto-filled from saved contact, marked verified.
 r=await reviews({request:req({rating:5,category:"idea",message:"Add state groups please",
-  phone:"08031234567",proofCode:"TBC-ADAPROOF99"}),env});
+  phone:"08031234567",deviceToken:adaKey}),env});
 assert.strictEqual(r.status,201);
 assert.strictEqual((await r.json()).verified,true);
 // Unproven claim: stored clearly unverified, contact name not borrowed.
@@ -89,7 +88,7 @@ assert.match(panel,/data-tab="reviews"/);assert.match(panel,/Reply WhatsApp/);
   const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
     .map(m=>m[1]).find(s=>s.includes("review-send"));
   assert.ok(script,"review form script exists");
-  new Function("document","localStorage","fetch",script)(doc,storage,
+  new Function("document","localStorage","window","fetch",script)(doc,storage,{__tbcProofFields:p=>p?{deviceToken:"k"}:{}},
     async(url,opts)=>{calls.push({url:String(url),body:JSON.parse(opts.body)});
       return new Response(JSON.stringify({ok:true}),
         {status:201,headers:{"content-type":"application/json"}});});
@@ -108,7 +107,7 @@ assert.match(panel,/data-tab="reviews"/);assert.match(panel,/Reply WhatsApp/);
   await doc.getElementById("review-send").click();await flush();
   assert.strictEqual(calls.length,1,"rated review submitted once");
   assert.deepStrictEqual(calls[0].body,{rating:4,category:"idea",
-    message:"Great site, more states please",name:"Ada",phone:"+2348031234567"});
+    message:"Great site, more states please",name:"Ada",phone:"+2348031234567",deviceToken:"k"});
   assert.match(doc.getElementById("review-status").textContent,/Thank you/);
   assert.strictEqual(doc.getElementById("review-message").value,"","message cleared");
   assert.strictEqual(storage.data["bitplug-my-name"],"Ada","name remembered");

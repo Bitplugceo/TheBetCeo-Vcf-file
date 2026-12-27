@@ -12,8 +12,12 @@ Free: the all-available file at the scheduled drop (New / Download again /
 Whole file tabs, so a failed download never loses contacts). Free members
 wait for the drop and cannot download a specific state or Male/Female.
 
-Premium (one-time, forever — no subscription, no account; the buyer's
-WhatsApp number is their identity):
+Login: a WhatsApp number and a 4-digit PIN, once per browser or phone.
+Creating the account also saves the number. A second number can be added
+without its own account. Forgotten PIN: Admin → Members → Reset PIN, then
+send the new PIN to that number on WhatsApp.
+
+Premium (one-time, forever — no subscription; it belongs to the account):
 
 - Download anytime, without waiting for the drop
 - Specific-state downloads and Male / Female gender filters

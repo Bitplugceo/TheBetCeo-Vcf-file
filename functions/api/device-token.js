@@ -1,11 +1,6 @@
-// Secure device token (Diana, 2026-12-26): picture upload is AUTOMATIC —
-// no proof-code prompt ever, for owner or users. The server issues a
-// 32-byte random device token automatically at every moment ownership is
-// already proven on that device (registration, task upload, code/Paystack
-// activation, manual premium request, admin login for the owner, or
-// presenting an existing proof/claim/photo token). The phone stores it
-// silently (localStorage + cookie); only its SHA-256 hash is kept in D1.
-// Knowing a number alone never mints a token for an existing account.
+// The key of a logged-in phone (owner 2026-12-27). ONLY the login gives one:
+// /api/account with number + PIN, and the Admin login for the owner. The phone
+// keeps it (localStorage + HttpOnly cookie); D1 keeps only its SHA-256 hash.
 import {sha256} from "./security.js";
 import {ensureOnce} from "./ensure-cache.js";
 const deviceEnsured=new WeakMap();
@@ -47,51 +42,41 @@ export async function hasAnyDeviceToken(db,phone,tokens){
     if(await hasDeviceToken(db,phone,t))return t;
   return "";
 }
+// A database fault is an error here, never "not logged in": otherwise a
+// short hiccup would put people out of their account.
 export async function hasDeviceToken(db,phone,token){
   const t=String(token||"").trim();
   if(!phone||!/^[0-9a-f]{64}$/.test(t))return false;
-  try{
-    await ensureDeviceTokens(db);
-    const row=await db.prepare(
-      "SELECT token_hash FROM device_tokens WHERE phone=? AND token_hash=?")
-      .bind(phone,await sha256(t)).first();
-    if(!row)return false;
-    // D1 emergency: touch last_seen at most hourly, not on every poll.
-    await db.prepare("UPDATE device_tokens SET last_seen_at=datetime('now') WHERE token_hash=? AND last_seen_at<datetime('now','-1 hour')")
-      .bind(row.token_hash).run().catch(()=>{});
-    return true;
-  }catch(e){return false;}
-}
-// One phone per Verify: when Diana verifies a number in Admin she opens
-// ONE place, for 7 days. The first phone that opens the site with that
-// number takes it and gets its own key. Every later phone needs a new
-// Verify. Typing a number never works without an open place.
-const passEnsured=new WeakMap();
-const ensurePass=db=>ensureOnce(passEnsured,db,()=>db.prepare(
-  "CREATE TABLE IF NOT EXISTS verify_pass (phone TEXT PRIMARY KEY, expires_at TEXT NOT NULL, used_at TEXT)").run());
-export async function openVerifyPass(db,phone,owner){
-  if(!phone||phone===owner)return false;
-  await ensurePass(db);
-  await db.prepare("INSERT INTO verify_pass (phone,expires_at,used_at) VALUES (?,datetime('now','+7 days'),NULL) ON CONFLICT(phone) DO UPDATE SET expires_at=excluded.expires_at,used_at=NULL")
-    .bind(phone).run();
+  await ensureDeviceTokens(db);
+  const row=await db.prepare(
+    "SELECT token_hash FROM device_tokens WHERE phone=? AND token_hash=?")
+    .bind(phone,await sha256(t)).first();
+  if(!row)return false;
+  // D1 emergency: touch last_seen at most hourly, not on every poll.
+  await db.prepare("UPDATE device_tokens SET last_seen_at=datetime('now') WHERE token_hash=? AND last_seen_at<datetime('now','-1 hour')")
+    .bind(row.token_hash).run().catch(()=>{});
   return true;
 }
-export async function takeVerifyPass(db,phone){
-  if(!phone)return null;
-  try{
-    await ensurePass(db);
-    const got=await db.prepare("UPDATE verify_pass SET used_at=datetime('now') WHERE phone=? AND used_at IS NULL AND expires_at>datetime('now') AND EXISTS(SELECT 1 FROM premium p WHERE p.phone=verify_pass.phone) RETURNING phone")
-      .bind(phone).first();
-    if(!got)return null;
-    try{return await issueDeviceToken(db,phone);}
-    catch(e){await db.prepare("UPDATE verify_pass SET used_at=NULL WHERE phone=?").bind(phone).run().catch(()=>{});return null;}
-  }catch(e){return null;}
+// Every key this request carries: header, form or JSON, cookies.
+export const presentedTokens=(request,src={})=>[...new Set([request.headers.get("x-device-token"),src?.deviceToken,
+  ...deviceTokensFromCookie(request)].map(t=>String(t||"").trim()).filter(t=>/^[0-9a-f]{64}$/.test(t)))];
+// The one question every private place asks: is this phone logged in as this
+// number? A typed number alone is never enough.
+export async function loggedIn(db,request,phone,src={}){
+  return !!phone&&!!(await hasAnyDeviceToken(db,phone,presentedTokens(request,src)));
 }
+export async function phoneOfToken(db,tokens){
+  await ensureDeviceTokens(db);
+  for(const t of tokens){
+    const r=await db.prepare("SELECT phone FROM device_tokens WHERE token_hash=?").bind(await sha256(t)).first();
+    if(r)return r.phone;
+  }
+  return "";
+}
+export const NEED_LOGIN={error:"login first",needLogin:true,message:"Log in with your number and PIN first. If you do not see the login, close the app and open it again."};
 export async function revokeDeviceTokens(db,phone){
-  try{await ensurePass(db);await db.prepare("DELETE FROM verify_pass WHERE phone=?").bind(phone).run();}catch(e){}
-  try{await ensureDeviceTokens(db);
-    await db.prepare("DELETE FROM device_tokens WHERE phone=?").bind(phone).run();
-  }catch(e){}
+  await ensureDeviceTokens(db);
+  await db.prepare("DELETE FROM device_tokens WHERE phone=?").bind(phone).run();
 }
 // Cookie mirror so the token survives a localStorage partition wipe on
 // the same origin/app. HttpOnly: page JS never needs to read it back —
@@ -109,7 +94,4 @@ export function deviceTokensFromCookie(request){
     if(m)out.push(m[1]);
   }
   return out;
-}
-export function deviceTokenFromCookie(request){
-  return deviceTokensFromCookie(request)[0]||"";
 }

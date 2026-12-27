@@ -11,7 +11,7 @@
 // once per ban transition, never per attempt while banned.
 import {sendOwnerPush} from "./send-push.js";
 import {getSettings} from "./settings.js";
-import {ensureOnce,ensureCodes} from "./ensure-cache.js";
+import {ensureOnce} from "./ensure-cache.js";
 const enc=new TextEncoder();
 export const sha256=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(String(s))))].map(x=>x.toString(16).padStart(2,"0")).join("");
 const OWNER_EMAIL="ridwantunde636@gmail.com";
@@ -379,34 +379,6 @@ export async function rateLimited(env,request,kind,limit,windowSec){
     .bind(kind,key,nowS,nowS,windowStartS,windowStartS,nowS,windowStartS,nowS)
     .first();
   return (row?.fails||0)>limit;
-}
-
-// Owner-device proof for a phone: activation/proof code issued to that
-// phone, earn-by-task claim token, or profile-photo token. Knowing the
-// number alone is never proof. Revoked codes (deactivate/remove) fail.
-export async function hasPhoneProof(env,phone,body={}){
-  // Strict (round2 66/102/103): bound to this phone + live Premium row;
-  // shared env code never proves ownership; task claim approved only for
-  // current episode; revoked codes dead. Mirrors contacts.strictPhoneProof
-  // (kept here to avoid a circular import).
-  if(!phone||!body||typeof body!=="object")return false;
-  const prem=await env.DB.prepare("SELECT activated_at FROM premium WHERE phone=?").bind(phone).first().catch(()=>null);
-  if(!prem)return false;
-  const code=String(body.code||body.proofCode||body.proof||"").trim().toUpperCase();
-  if(code){try{
-    await ensureCodes(env.DB);
-    const row=await env.DB.prepare("SELECT used_by,revoked FROM premium_codes WHERE code=?").bind(code).first();
-    if(row&&row.used_by===phone&&!row.revoked)return true;
-  }catch(e){}}
-  if(typeof body.claim==="string"&&body.claim){try{
-    const row=await env.DB.prepare("SELECT claim_hash FROM task_submissions WHERE phone=? AND status='approved' AND (decided_at IS NULL OR decided_at>=datetime(?,'-1 day')) ORDER BY id DESC LIMIT 1").bind(phone,prem.activated_at).first();
-    if(row?.claim_hash&&await sha256(body.claim)===row.claim_hash)return true;
-  }catch(e){}}
-  if(typeof body.photoToken==="string"&&body.photoToken){try{
-    const row=await env.DB.prepare("SELECT token_hash FROM profile_photos WHERE phone=? AND updated_at>=datetime(?,'-1 day')").bind(phone,prem.activated_at).first();
-    if(row?.token_hash&&await sha256(body.photoToken)===row.token_hash)return true;
-  }catch(e){}}
-  return false;
 }
 
 // Shared maintenance/settings guard for public writes (Issue 107), so

@@ -2,11 +2,12 @@
 // Premium (verified phone in premium table): anytime, all-states/whole, priority+verified in list.
 export const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
 const OWNER="+2347069260719";
-import {rateLimited,writeGuard,sha256,securityStatus,recordFail,isSignedAdminSessionToken} from "./security.js";
+import {rateLimited,writeGuard,sha256,isSignedAdminSessionToken} from "./security.js";
 import {getSettings,dropTimesFrom,releasedAt} from "./settings.js";
 import {maybeNotifyTick} from "./notify-cron.js";
-import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
-import {ensureOnce,cacheGet,cacheSet,ensureCodes} from "./ensure-cache.js";
+import {loggedIn,NEED_LOGIN} from "./device-token.js";
+import {startLogin} from "./account.js";
+import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // Clean a display name (Issue 61): C0/C1 controls, bidi overrides/isolates
@@ -102,6 +103,7 @@ async function ensureTablesOnce(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS download_watermark (
     phone TEXT NOT NULL, filter TEXT NOT NULL, cutoff TEXT, total INTEGER NOT NULL,
     PRIMARY KEY (phone,filter))`).run();
+  await startLogin(db); // before anybody asks who is verified
 }
 export async function isPremium(db,phone){ if(!phone) return false; const r=await db.prepare("SELECT phone FROM premium WHERE phone=?").bind(phone).first(); return !!r; }
 // One card per real number: 0706..., 234706... and +234706... are the
@@ -113,66 +115,12 @@ export function dedupeContacts(rows){
     seen.add(k);out.push({...c,phone:k});}
   return out;
 }
-// Seen is only read/written for a number whose device token (header,
-// cookie or body) proves this device belongs to that number — typing
-// somebody else's number can never hide contacts from them.
-export async function seenIdentity(env,request,phone,body={}){
-  if(!phone)return false;
-  const toks=[request.headers.get("x-device-token"),body.deviceToken,
-    ...deviceTokensFromCookie(request)];
-  return !!(await hasAnyDeviceToken(env.DB,phone,toks));
-}
 async function loadSeen(env,phone){
   const {results}=await env.DB.prepare(
     "SELECT contact_phone FROM download_seen WHERE phone=?").bind(phone).all();
   return new Set(results.map(r=>phoneKey(r.contact_phone)));
 }
 const newCountMemo=new Map(); // 30s isolate memo, download list stays fresh
-// Strict ownership proof (Issue 66), implemented here because security.js
-// hasPhoneProof still accepts the shared env PREMIUM_CODE for ANY phone and
-// any-status task claims. A proof here must be bound to THIS phone and to a
-// live credential: a non-revoked proof code redeemed by this phone, an
-// APPROVED task claim, or the profile-photo token — each only while the
-// phone is currently Premium, so deactivation/removal kills the proof and
-// a pending/rejected claim never proves anything. The shared env code is
-// activation-only and is deliberately NOT accepted here.
-export function proofPresented(body={}){
-  return [body.code,body.proofCode,body.proof,body.claim,body.photoToken]
-    .some(v=>typeof v==="string"&&v.trim()!=="");
-}
-export async function strictPhoneProof(env,phone,body={}){
-  if(!phone||!isPlainObject(body))return false;
-  const prem=await env.DB.prepare("SELECT activated_at FROM premium WHERE phone=?").bind(phone).first();
-  if(!prem)return false;
-  const code=String(body.code||body.proofCode||body.proof||"").trim().toUpperCase();
-  if(code){
-    try{
-      await ensureCodes(env.DB);
-      const row=await env.DB.prepare("SELECT used_by,revoked FROM premium_codes WHERE code=?").bind(code).first();
-      if(row&&row.used_by===phone&&!row.revoked)return true;
-    }catch(e){}
-  }
-  if(typeof body.claim==="string"&&body.claim){
-    try{
-      // Approved only, and decided for the current Premium episode (a
-      // claim from before a deactivate/re-activate cycle is dead; the
-      // 1-day grace covers approve-then-activate ordering/timestamps).
-      const row=await env.DB.prepare(
-        "SELECT claim_hash FROM task_submissions WHERE phone=? AND status='approved' AND (decided_at IS NULL OR decided_at>=datetime(?,'-1 day')) ORDER BY id DESC LIMIT 1")
-        .bind(phone,prem.activated_at).first();
-      if(row?.claim_hash&&await sha256(body.claim)===row.claim_hash)return true;
-    }catch(e){}
-  }
-  if(typeof body.photoToken==="string"&&body.photoToken){
-    try{
-      const row=await env.DB.prepare(
-        "SELECT token_hash FROM profile_photos WHERE phone=? AND updated_at>=datetime(?,'-1 day')")
-        .bind(phone,prem.activated_at).first();
-      if(row?.token_hash&&await sha256(body.photoToken)===row.token_hash)return true;
-    }catch(e){}
-  }
-  return false;
-}
 // Rows-served download budget (Issue 59): pagination and shared carrier IPs
 // must not die on a per-request cap, but bulk scraping is still bounded.
 // 150,000 contact rows/hour/IP ≈ 3 whole 50k files or ~69 downloads of the
@@ -434,7 +382,7 @@ export async function onRequest(ctx){
       // STRICT (Diana 2026-12-27): Premium only with this number's
       // device identity token — typing a Premium number grants nothing.
       const [premiumRow,identity0,siteSettings]=await Promise.all([
-        isPremium(env.DB,phone),seenIdentity(env,request,phone),getSettings(env.DB)]);
+        isPremium(env.DB,phone),loggedIn(env.DB,request,phone),getSettings(env.DB)]);
       // Diana unlocked Admin on this device = owner identity proof,
       // even with no/pruned device token. Only for OWNER number.
       let identity=identity0;
@@ -455,16 +403,12 @@ export async function onRequest(ctx){
         }
       }
       const premium=premiumRow&&identity;
-      // Premium number on a device with no identity token (owner app
-      // partition that never unlocked Admin, or a pruned token): say
-      // exactly that — never a generic "check your connection".
-      const identityRequired=premiumRow&&!identity;
-      const identityMsg=phone===OWNER
-        ?"Owner identity not recognised on this device yet — open ⭐ Admin, unlock once, then come back and download again."
-        :"Premium is active on this number, but this device is not recognised yet — open your profile page once on this phone, then download again.";
+      // Not logged in with this number: said clearly, and nothing about
+      // whether the typed number is verified.
+      const needLogin=!!phone&&!identity;
       const {last,next}=dropTimesFrom(siteSettings);
       const released=releasedAt(last), cutoff=premium?null:sqlTime(released);
-      const meta={premium,identityRequired,nextDrop:next.toISOString(),lastDrop:released.toISOString(),
+      const meta={premium,needLogin,nextDrop:next.toISOString(),lastDrop:released.toISOString(),
 waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance}};
       const gender=(url.searchParams.get("gender")||"all").toLowerCase();
       if(!["all","male","female"].includes(gender)) return json({error:"bad gender"},400);
@@ -472,10 +416,11 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
       // Premium: anytime + specific state + gender filter.
       // Same rule for list, count AND by-state (Issue 89): filtered
       // counts are part of the Premium value, not a free leak.
-      if(action==="list"&&identityRequired&&(premiumOnly||amount||state!=="all"||states.length||gender!=="all"))
-        return json({error:"identity required",message:identityMsg,...meta},403);
+      // LOCKED (owner 2026-12-27): only a logged-in person gets a file.
+      if((action==="list"||action==="directory")&&!identity)
+        return json({...meta,...NEED_LOGIN,...(phone===OWNER?{message:"Open ⭐ Admin and type your PIN once on this phone, then download again."}:{})},401);
       if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||amount||action==="directory"))
-        return json({error:identityRequired?"identity required":"premium batch",message:identityRequired?identityMsg:"Free is everybody together at the "+dropWords(siteSettings)+" drop. Premium ₦"+Number(siteSettings.premiumPriceNgn||1000).toLocaleString("en-NG")+" one-time: Premium-only file, multiple states, Male/Female filter, verified directory, download anytime, anyday.",...meta},403);
+        return json({error:"premium batch",message:"Free is everybody together at the "+dropWords(siteSettings)+" drop. Premium ₦"+Number(siteSettings.premiumPriceNgn||1000).toLocaleString("en-NG")+" one-time: Premium-only file, multiple states, Male/Female filter, verified directory, download anytime, anyday.",...meta},403);
       // LOCKED (owner 2026-12-27): no gender or state saved for this number
       // -> the profile page asks for it first, then the file opens.
       if(action==="list"&&phone&&phone!==OWNER){
@@ -502,7 +447,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
       // free: only released contacts (created_at<=cutoff)
       const gfilter=gender==="all"?"":" AND contacts.gender='"+gender+"'";
       const vis=cutoff?"contacts.created_at<=?":"1=1";
-      if(action==="count"&&mode==="new"&&await seenIdentity(env,request,phone)){
+      if(action==="count"&&mode==="new"&&await loggedIn(env.DB,request,phone)){
         // Unseen count WITHOUT scanning every contact per user (the
         // remaining launch burn: old code SELECTed all phones + all
         // seen on every page load). Total comes from the 300s edge
@@ -589,7 +534,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const rows=[found.find(c=>c.phone===OWNER)||await ownerContact(env),
           ...found.filter(c=>c.phone!==OWNER)];
         const total=rows.length;
-        const serverSeen=(mode==="new"||amount>0)&&await seenIdentity(env,request,phone);
+        const serverSeen=(mode==="new"||amount>0)&&await loggedIn(env.DB,request,phone);
         const seen=serverSeen?await loadSeen(env,phone):new Set();
         // Full-file watermark: contacts released up to its cutoff are
         // already downloaded — no 2,166 seen rows written per user
@@ -667,8 +612,8 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         if(!phone) return json({error:"bad phone"},400);
         if(await rateLimited(env,request,"mark-seen",600,3600))
           return json({error:"too many requests, try again later"},429);
-        if(!(await seenIdentity(env,request,phone,body)))
-          return json({error:"device not recognised for this number"},403);
+        if(!(await loggedIn(env.DB,request,phone,body)))
+          return json(NEED_LOGIN,401);
         if(body.action==="reset-seen"){
           await env.DB.prepare("DELETE FROM download_seen WHERE phone=?").bind(phone).run();
           await env.DB.prepare("DELETE FROM download_watermark WHERE phone=?").bind(phone).run().catch(()=>{});
@@ -730,6 +675,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const gender=String(body.gender||"").toLowerCase();
         if(!phone) return json({error:"bad phone"},400);
         if(!["male","female"].includes(gender)) return json({error:"bad gender"},400);
+        if(!adminProof&&!(await loggedIn(env.DB,request,phone,body)))return json(NEED_LOGIN,401);
         // Maintenance pauses this write too (Issues 88/107).
         const paused=await writeGuard(env,"registration");
         if(paused)return json({error:paused},403);
@@ -749,18 +695,8 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const cur=await env.DB.prepare("SELECT gender FROM contacts WHERE phone=?").bind(phone).first();
         if(!cur) return json({error:"number not registered yet — save your contact first"},404);
         if(cur.gender===gender)return json({ok:true,gender}); // idempotent
-        // CHANGING a saved gender needs owner proof (Issue 88), strictly
-        // bound to this phone (Issue 66), or Diana's secret.
-        if(!adminProof){
-          if(proofPresented(body)){
-            const st=await securityStatus(env,request,"activation",body.deviceId);
-            if(st.locked)return json({error:"Banned for 24 hours after 2 wrong security proofs. Message the owner on WhatsApp.",locked:true,lockedUntil:st.until},429);
-            if(!(await strictPhoneProof(env,phone,body))){
-              const f=await recordFail(env,request,"activation",body.deviceId,phone);
-              return json({error:"proof required",message:"Your gender is already saved. Message TheBetCeo on WhatsApp to change it.",triesLeft:f.triesLeft,locked:f.locked},403);
-            }
-          }else return json({error:"proof required",message:"Your gender is already saved. Message TheBetCeo on WhatsApp to change it."},403);
-        }
+        // A saved gender is changed only by TheBetCeo (Admin, Edit).
+        if(!adminProof)return json({error:"already saved",message:"Your gender is already saved. Message TheBetCeo on WhatsApp to change it."},403);
         // Guard on the value we read: a concurrent change wins, we 409
         // instead of silently overwriting it (Issue 62).
         const upd=await env.DB.prepare(
@@ -769,11 +705,10 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         if(!upd)return json({error:"gender was just changed — reload and try again"},409);
         return json({ok:true,gender});
       }
-      // Registration, plus proven correction of a squatted/wrong listing
-      // (Issue 55): action:"correct" (or re-registering the same number)
-      // with strict ownership proof or Diana's secret replaces
-      // name/state/gender and marks the row proven. Without proof a
-      // duplicate still 409s and changes nothing.
+      // Saving a number. It gives no key and no login: a person may save more
+      // than one number, and each one gets its own account only when somebody
+      // creates it with a PIN (/api/account). action "correct" with the
+      // owner's secret replaces name/state/gender.
       const correcting=body.action==="correct"||body.action==="update-contact";
       if(body.action!==undefined&&body.action!==null&&body.action!==""&&!correcting)
         return json({error:"bad action",actions:["check-number","set-gender","correct","mark-seen","reset-seen"]},400);
@@ -788,13 +723,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
       const gender=String(body.gender||"").toLowerCase();
       if(!["male","female"].includes(gender)) return json({error:"bad gender"},400);
       const name=phone===OWNER?"TheBetCeo":contactName(baseName,phone,false);
-      // Ban check before any proof is evaluated (same rule as hide/show):
-      // a banned guesser cannot use a correct guess to slip past the ban.
-      if(proofPresented(body)&&!adminProof){
-        const st=await securityStatus(env,request,"activation",body.deviceId);
-        if(st.locked)return json({error:"Banned for 24 hours after 2 wrong security proofs. Message the owner on WhatsApp.",locked:true,lockedUntil:st.until},429);
-      }
-      const proven=adminProof||(proofPresented(body)&&await strictPhoneProof(env,phone,body));
+      const proven=adminProof;
       if(!correcting){
         // Atomic insert (Issue 62): one concurrent registration wins.
         const ins=await env.DB.prepare(
@@ -803,19 +732,11 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         if(ins){
           // Diana 2026-12-26: NO push per new joiner (spam). Premium
           // gets one new-contacts count on drop days (notify-cron).
-          // Automatic picture/profile on this phone forever: secure
-          // device token issued now, stored silently (Diana 2026-12-26).
-          const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
-          return json({ok:true,proven:!!proven,deviceToken},201,
-            deviceToken?{"set-cookie":deviceCookie(deviceToken)}:{});
+          return json({ok:true,proven},201);
         }
         // Duplicate: fall through to proven correction below.
       }
       if(!proven){
-        if(proofPresented(body)&&!adminProof){
-          const f=await recordFail(env,request,"activation",body.deviceId,phone);
-          return json({error:"exists",message:"That proof does not match this number. Message TheBetCeo on WhatsApp to correct your listing.",triesLeft:f.triesLeft,locked:f.locked},403);
-        }
         const exists=await env.DB.prepare("SELECT phone FROM contacts WHERE phone=?").bind(phone).first();
         if(!exists)return json({error:"number not registered yet — save your contact first"},404);
         return json({error:"exists",exists:true,alreadyAdded:true,phone,
@@ -825,9 +746,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         "UPDATE contacts SET name=?,city=?,gender=?,proven=1 WHERE phone=? RETURNING phone")
         .bind(name,city,gender,phone).first();
       if(!upd)return json({error:"number not registered yet — save your contact first"},404);
-      const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
-      return json({ok:true,corrected:true,proven:true,deviceToken},200,
-        deviceToken?{"set-cookie":deviceCookie(deviceToken)}:{});
+      return json({ok:true,corrected:true,proven:true});
     }
     return json({error:"method not allowed"},405);
   }catch(e){console.error(e);return json({error:"server error"},500);}

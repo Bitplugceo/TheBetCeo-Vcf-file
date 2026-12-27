@@ -12,7 +12,8 @@
 // fetch timeout. This file also owns the shared Paystack ledger tables so
 // verify/webhook record every outcome in one place (89/90).
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
-import {ensureSponsoredTables,sponsoredSettings,hasOwnershipProof,credsFrom} from "./sponsored.js";
+import {ensureSponsoredTables,sponsoredSettings} from "./sponsored.js";
+import {loggedIn,NEED_LOGIN} from "./device-token.js";
 import {getSettings} from "./settings.js";
 import {rateLimited,writeGuard,sha256,ensureSecurity} from "./security.js";
 import {notifyOwner} from "./notify.js";
@@ -144,6 +145,7 @@ export async function onRequest({request,env}){
   const sponsored=body.purpose==="sponsored";
   const phone=normalizePhone(body.phone);
   if(!phone)return json({error:"Enter your WhatsApp number first"},400);
+  if(!(await loggedIn(env.DB,request,phone,body)))return json(NEED_LOGIN,401);
   if(await rateLimited(env,request,"paystack-init",10,3600))
     return json({error:"too many payment attempts, try again later"},429);
   const paused=await writeGuard(env,sponsored?"sponsored":"premium");
@@ -155,8 +157,6 @@ export async function onRequest({request,env}){
     if(!(await isPremium(env.DB,phone)))return json({error:"verified only",verified:false,message:"Only verified members can post Sponsored ads ⭐ Get verified first, then come back."},403);
     if(!(await sponsoredSettings(env.DB)).sectionVisible)
       return json({error:"Sponsored ads are paused right now ⏸️"},403);
-    if(!(await hasOwnershipProof(env.DB,phone,credsFrom(request,body))))
-      return json({error:"proof required",message:"Open your profile page on this phone first so we know this number is yours, then pay."},403);
     const ad=await env.DB.prepare("SELECT id,price_ngn,paid,payment_method FROM sponsored_ads WHERE phone=? AND status='pending' ORDER BY id DESC LIMIT 1").bind(phone).first();
     if(!ad)return json({error:"Apply for Sponsored ⭐ first, then pay."},404);
     // Issue 82: never sell the same ad twice.

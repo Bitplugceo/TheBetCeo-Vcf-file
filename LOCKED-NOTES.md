@@ -896,3 +896,17 @@ Where an older note above says something else, THIS section counts.
 - **The number box of the complaint form is empty**, only its example shows. A complaint or a problem needs a number, or nobody can reply.
 - **The site does not say how to have a number removed** (owner). LOCKED: do not write it again.
 - Tests: audit, admin, page-rules, profile, reviews.
+
+## The login (2026-12-27, owner's request)
+Where an older note above says something else, THIS section counts.
+- **One login: WhatsApp number + 4-digit PIN** (`functions/api/account.js`, table `login_accounts`, the `#login` screen in index.html). The first thing on the site after the install question; once per browser or phone. The server decides: every private answer needs the key of exactly that number (`loggedIn`), else 401 with `needLogin:true`, and only that answer opens the login screen again, never a failed request. The owner's page /owner has no login screen; the Admin PIN is the owner's login.
+- **Creating the account saves the number** (name, state, gender) in the same step: both or neither.
+- **Nothing else gives a key any more.** Gone: keys from registering, from a picture, a proof code, a task claim, a paid reference, the 7 days after Verify, and the sign-in box, view-only links and "Change account" of the profile page. LOCKED: do not bring one back, or a typed number opens somebody's account again.
+- **PIN: exactly 4 digits for members**, 6 for the Admin. It is sent only when all 4 stand there, never on a typing pause. 3 wrong ones lock the number for 15 minutes, 3 more for 1 hour, then 24 hours each time. The try is counted before the PIN is looked at. A phone that is logged in already is not touched by a lock. Easy PINs are refused (four equal, a counting row, the end of the own number). Stored only as a salted hash.
+- **Everybody started again once** (`startLogin`, `once_only` = `login-start`): all keys and all Premium members except the owner were taken out when the login came, also in the Home Screen app. Who was verified stands in `premium_before_login`. It can never run a second time.
+- **Verified belongs to the account and stays for ever.** Verify, Approve and task approval need an account (409 `noLogin`); a waiting receipt or proof simply keeps waiting until the person has one. Admin → Members shows "Has a login", "No login yet", "PIN locked", "Was verified before ⭐" and the name that stood there before, with filters for them.
+- **Forgot PIN:** the person writes to the owner on WhatsApp; Members → Reset PIN gives a new one, shown once, with a button to send it. Every phone of that number is out. The same button takes a number back from a stranger.
+- **A second number** is added with name, state and gender filled in already. It gets no account and no key, and the phone stays logged in as before.
+- **Log out** on the profile page ends the key on the server first and takes private messages off this phone. The list of downloaded people stays on the phone.
+- An emptied phone store (iPhone does it after a week) comes back by the server's own cookie, without a PIN.
+- Tests: login, two-at-once (create, guesses, start), and the changed ones in admin, audit, notifications-auto, owner-review, page-rules, page-size, profile, reviews, server-rules, sponsored, task, verified, workflows.

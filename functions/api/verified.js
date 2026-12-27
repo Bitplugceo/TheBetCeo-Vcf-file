@@ -3,8 +3,6 @@
 // notification to their own subscribed phone + a message the page can show
 // live / on next open. Never activate silently again.
 import {notifyOwner,notifyPhone} from "./notify.js";
-import {openVerifyPass} from "./device-token.js";
-const OWNER_PHONE="+2347069260719";
 
 export const VERIFIED_TITLE=""; // body-only push (Diana 2026-12-26)
 export const VERIFIED_BODY="You have been verified ✅\nPremium ⭐ is now active forever. Download anytime, any state, Male/Female.";
@@ -68,9 +66,6 @@ export async function activatePremiumAndNotify(env,phone,method){
   catch(e){try{await env.DB.prepare(
     "UPDATE premium_requests SET status='approved' WHERE phone=? AND status='pending'")
     .bind(phone).run();}catch(e2){}}
-  // Diana verified this person herself: their phone works at once.
-  if(["owner-admin","owner-approved","manual-proof","task-earned"].includes(method))
-    try{await openVerifyPass(env.DB,phone,OWNER_PHONE);}catch(e){console.error("verify pass failed",e);}
   let pushSent=0;
   if(newly){
     try{pushSent=await notifyUserEvent(env,phone,EVENT_BODY[method]||VERIFIED_BODY,"/profile",`verified:${phone}:${activatedAt||""}`);}catch(e){}

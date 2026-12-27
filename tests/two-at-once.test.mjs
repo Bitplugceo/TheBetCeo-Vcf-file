@@ -2,13 +2,15 @@
 // Each case runs a few times, because the order differs every time.
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
-import {slowDB} from "./helpers.test.mjs";
+import {slowDB,logIn} from "./helpers.test.mjs";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as contacts,ensureTables} from "../functions/api/contacts.js";
 import {onRequest as webhook} from "../functions/api/paystack-webhook.js";
 import {ensureSponsoredTables} from "../functions/api/sponsored.js";
 import {ensureRevenueTables} from "../functions/api/revenue.js";
 import {ensurePaystackTables} from "../functions/api/paystack-init.js";
+import {issueDeviceToken} from "../functions/api/device-token.js";
+import {onRequest as account,startLogin} from "../functions/api/account.js";
 
 const PIN="246810",A="+2348031234567",B="+2348039876543",KEY="made-up-key";
 const env=()=>({DB:slowDB(),ADMIN_KEY:PIN,SEND_SECRET:"made-up",PAYSTACK_SECRET_KEY:KEY});
@@ -19,6 +21,7 @@ const open=async e=>({"x-admin-token":(await (await login(e)).json()).token});
 const one=(e,sql,...a)=>e.DB._db.prepare(sql).get(...a);
 const both=(...f)=>Promise.all(f.map(x=>x()));
 const save=(e,phone,name,gender="male")=>post(contacts,e,{name,phone,city:"Lagos",gender});
+const join=(e,phone,name)=>logIn(e,phone,{name,gender:"male"});
 const TIMES=4;
 
 for(let round=0;round<TIMES;round++){
@@ -44,8 +47,31 @@ for(let round=0;round<TIMES;round++){
     assert.ok(looked<=3,"looked at "+looked);
     assert.strictEqual((await login(e)).status,429,"locked");
   }
+  { // Two people create the account of one number: one gets it, the other is asked for the PIN.
+    const e=env();await ensureTables(e.DB);
+    const make=pin=>()=>post(account,e,{action:"create",phone:A,pin,name:"P"+pin,city:"Lagos",gender:"male"});
+    const r=await both(make("7391"),make("5208")),win=r.findIndex(x=>x.status===200);
+    assert.deepStrictEqual(r.map(x=>x.status).sort(),[200,409]);
+    assert.strictEqual(one(e,"SELECT name n FROM contacts WHERE phone=?",A).n,["P7391.TBC","P5208.TBC"][win],"name and PIN of the same person");
+    assert.strictEqual((await post(account,e,{action:"login",phone:A,pin:["7391","5208"][win]})).status,200);
+  }
+  { // PIN guesses sent together: 3 are looked at, no more, also not the right one.
+    const e=env();await logIn(e,A);
+    const r=await both(...["1111","2222","3333","4444","5555","6666","7391"].map((pin,i)=>()=>post(account,e,{action:"login",phone:A,pin},{},"8.8.8."+i)));
+    assert.ok(r.filter(x=>x.status===403||x.status===200).length<=3,r.map(x=>x.status).join());
+    if(!r.some(x=>x.status===200))assert.strictEqual((await post(account,e,{action:"login",phone:A,pin:"7391"})).status,429,"locked");
+  }
+  { // The first visitors after the login came: everybody is put out once, never twice.
+    const e=env();e.DB._db.exec("CREATE TABLE premium (phone TEXT PRIMARY KEY, method TEXT, activated_at TEXT)");
+    e.DB._db.prepare("INSERT INTO premium VALUES (?,'paystack','2026-12-01 00:00:00')").run(A);
+    const r=await both(()=>startLogin(e.DB),()=>startLogin(e.DB),()=>startLogin(e.DB));assert.strictEqual(r.length,3);
+    assert.strictEqual(one(e,"SELECT COUNT(*) n FROM premium").n,0);
+    assert.strictEqual(one(e,"SELECT method m FROM premium_before_login WHERE phone=?",A).m,"paystack","kept in the list from before");
+    e.DB._db.prepare("INSERT INTO premium VALUES (?,'owner-admin','2026-12-28 00:00:00')").run(A);
+    await startLogin(e.DB);assert.strictEqual(one(e,"SELECT COUNT(*) n FROM premium").n,1,"later members stay");
+  }
   { // Verify tapped on two phones: one Premium, one payment, one sale.
-    const e=env();await save(e,A,"Ada");const h=await open(e);
+    const e=env();await join(e,A,"Ada");const h=await open(e);
     const r=await both(()=>post(admin,e,{action:"activate",phone:A,paymentCollected:true},h),()=>post(admin,e,{action:"activate",phone:A,paymentCollected:true},h));
     for(const x of r)assert.strictEqual(x.status,200);
     assert.strictEqual(one(e,"SELECT COUNT(*) n FROM premium WHERE phone=?",A).n,1);
@@ -55,7 +81,8 @@ for(let round=0;round<TIMES;round++){
   { // First gender from two phones: one wins, and the answer is honest.
     const e=env();await ensureTables(e.DB);
     e.DB._db.prepare("INSERT INTO contacts (name,phone,city) VALUES ('Ada.TBC',?,'Unknown')").run(A);
-    const r=await both(()=>post(contacts,e,{action:"set-gender",phone:A,gender:"male",city:"Oyo"}),()=>post(contacts,e,{action:"set-gender",phone:A,gender:"female",city:"Kano"}));
+    const deviceToken=await issueDeviceToken(e.DB,A);
+    const r=await both(()=>post(contacts,e,{action:"set-gender",phone:A,gender:"male",city:"Oyo",deviceToken}),()=>post(contacts,e,{action:"set-gender",phone:A,gender:"female",city:"Kano",deviceToken}));
     assert.strictEqual(r.filter(x=>x.status===200).length,1);
     const won=await r.find(x=>x.status===200).json();
     assert.strictEqual(one(e,"SELECT gender g FROM contacts WHERE phone=?",A).g,won.gender);
@@ -72,7 +99,7 @@ for(let round=0;round<TIMES;round++){
     assert.strictEqual(one(e,"SELECT COUNT(*) n FROM premium WHERE phone=?",A).n,1);
   }
   { // Extend: the same tap sent twice gives one week, two taps give two.
-    const e=env();await save(e,A,"Ada");const h=await open(e);await post(admin,e,{action:"activate",phone:A},h);await ensureSponsoredTables(e.DB);
+    const e=env();await join(e,A,"Ada");const h=await open(e);await post(admin,e,{action:"activate",phone:A},h);await ensureSponsoredTables(e.DB);
     const id=Number(e.DB._db.prepare("INSERT INTO sponsored_ads (phone,business,ad_text,days,price_ngn,status,paid,ends_at) VALUES (?,'Shop','Good',7,2000,'live',1,datetime('now','+1 days'))").run(A).lastInsertRowid);
     const days=()=>Math.round(one(e,"SELECT (julianday(ends_at)-julianday('now')) d FROM sponsored_ads WHERE id=?",id).d);
     const extend=requestId=>()=>post(admin,e,{action:"sponsored-extend",id,days:7,requestId},h);
@@ -82,7 +109,7 @@ for(let round=0;round<TIMES;round++){
     assert.strictEqual(days(),8+7*two.filter(x=>x.status===200).length,"every tap that said yes counts, no more and no less");
   }
   { // The last ad place: two approvals, one ad gets it.
-    const e=env();await save(e,A,"Ada");await save(e,B,"Bola");const h=await open(e);
+    const e=env();await join(e,A,"Ada");await join(e,B,"Bola");const h=await open(e);
     for(const p of [A,B])await post(admin,e,{action:"activate",phone:p},h);await ensureSponsoredTables(e.DB);
     await post(admin,e,{action:"sponsored-settings",priceNgn:2000,days:7,maxSlots:1},h);
     const ids=[A,B].map(p=>Number(e.DB._db.prepare("INSERT INTO sponsored_ads (phone,business,ad_text,days,price_ngn) VALUES (?,'Shop','Good',7,2000)").run(p).lastInsertRowid));

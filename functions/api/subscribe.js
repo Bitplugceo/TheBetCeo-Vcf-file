@@ -1,7 +1,7 @@
-// POST {endpoint, keys:{p256dh,auth}, phone?, proofCode?/claim?/photoToken?}
+// POST {endpoint, keys:{p256dh,auth}, phone?}
 //   -> store push subscription in D1. Issue 132: a phone tag (which enrols
 //   the device in that number's private/premium pushes) is only stored
-//   with an ownership proof for that number; without proof the device is
+//   for a phone logged in with that number; otherwise the device is
 //   subscribed anonymously for public broadcasts. Owner number can only
 //   be tagged from authenticated admin, never here.
 // POST {endpoint, keys, untag:true} -> clear this device's phone tag
@@ -9,10 +9,9 @@
 // DELETE {endpoint} -> remove subscription entirely. (Diana: there is no
 // notification OFF UI; DELETE/untag stay server-side only for stale-client
 // cleanup, and auto re-subscribe on open must always keep working.)
-import {deviceTokensFromCookie,hasAnyDeviceToken} from "./device-token.js";
+import {loggedIn} from "./device-token.js";
 import {normalizePhone} from "./contacts.js";
 import {rateLimited} from "./security.js";
-import {hasOwnershipProof} from "./sponsored.js";
 import {canonicalEndpoint,pushHostOk} from "./send-push.js";
 import {ensureOnce} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
@@ -131,7 +130,7 @@ export async function onRequest({request,env}){
     if(oldEndpoint){
       const row=await env.DB.prepare("SELECT p256dh,auth,phone FROM push_subscriptions WHERE endpoint=?").bind(oldEndpoint).first();
       const keysMatch=!!row&&row.auth===String(body.oldKeys?.auth||"")&&row.p256dh===String(body.oldKeys?.p256dh||"");
-      const mine=!!row?.phone&&!!(await hasAnyDeviceToken(env.DB,row.phone,[request.headers.get("x-device-token"),body.deviceToken,...deviceTokensFromCookie(request)]));
+      const mine=await loggedIn(env.DB,request,row?.phone,body);
       if(!keysMatch&&!mine)oldEndpoint="";
     }
     const deleteOld=async()=>{if(oldEndpoint)
@@ -149,11 +148,7 @@ export async function onRequest({request,env}){
         existed:!!(upd.meta?.changes)},201);
     }
     if(claimed&&claimed!==OWNER){
-      tagged=await hasOwnershipProof(env.DB,claimed,{freeOk:true,
-        deviceTokens:[request.headers.get("x-device-token"),body.deviceToken,...deviceTokensFromCookie(request)],
-        proofCode:request.headers.get("x-proof-code")||body.proofCode||body.proof||"",
-        claim:request.headers.get("x-task-claim")||body.claim||"",
-        photoToken:request.headers.get("x-photo-token")||body.photoToken||""});
+      tagged=await loggedIn(env.DB,request,claimed,body);
     }
     if(tagged){
       // Proven number change overwrites the old tag (issue 133).

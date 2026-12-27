@@ -1,7 +1,7 @@
 // Server rules of 27 December 2026 (second part): one message per phone,
 // waiting while hidden or paused, money lines, limits, Admin lists, codes.
 import assert from "node:assert/strict";
-import {mockDB,makePush,ownerPhone,readPage,validJpegBytes} from "./helpers.test.mjs";
+import {mockDB,makePush,ownerPhone,readPage,validJpegBytes,logIn} from "./helpers.test.mjs";
 import {onRequest as admin,ensureProofCode} from "../functions/api/admin.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
 import {onRequest as subscribe} from "../functions/api/subscribe.js";
@@ -137,7 +137,7 @@ const newEnv=()=>({DB:mockDB(),ADMIN_KEY:PIN,SEND_SECRET:"made-up-secret",...pus
 // ---- money: paid later by Paystack, refunds, amounts ----
 {
   const env=newEnv();await ensureTables(env.DB);
-  env.DB._db.prepare("INSERT INTO contacts (name,phone,city) VALUES ('Ada.TBC','+2348031234567','Lagos')").run();
+  await logIn(env,"+2348031234567");
   const H=await open(env);
   let r=await post(admin,env,{action:"activate",phone:"08031234567"},H);assert.strictEqual((await r.json()).name,"Ada.TBC");
   env.DB._db.prepare("UPDATE premium SET activated_at=datetime('now','-9 days')").run();
@@ -153,11 +153,13 @@ const newEnv=()=>({DB:mockDB(),ADMIN_KEY:PIN,SEND_SECRET:"made-up-secret",...pus
   const pay=v=>paymentFrom({paymentCollected:true,amountNgn:v},1000);
   assert.strictEqual(pay("₦1,000").amountNgn,1000);assert.strictEqual(pay("1000").amountNgn,1000);
   assert.ok(pay("1,00").error);assert.ok(pay("10,00").error);
-  // A number that is not saved is asked first.
+  // Nobody is verified without an account, saved or not, and there is no way round it.
   r=await post(admin,env,{action:"activate",phone:"08035550001"},H);
-  assert.strictEqual(r.status,409);assert.strictEqual((await r.json()).notSaved,true);
+  assert.strictEqual(r.status,409);assert.strictEqual((await r.json()).noLogin,true);
   assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM premium WHERE phone='+2348035550001'").get().n,0);
-  r=await post(admin,env,{action:"activate",phone:"08035550001",confirm:true},H);assert.strictEqual(r.status,200);
+  r=await post(admin,env,{action:"activate",phone:"08035550001",confirm:true},H);assert.strictEqual(r.status,409);
+  await logIn(env,"+2348035550001");
+  r=await post(admin,env,{action:"activate",phone:"08035550001"},H);assert.strictEqual(r.status,200);
   // The owner corrects a name, state and gender.
   r=await post(admin,env,{action:"edit-contact",phone:"08031234567",name:"Ada Obi ⭐️",city:"Oyo",gender:"female"},H);
   assert.deepStrictEqual((await r.json()).contact,{name:"Ada Obi.TBC",phone:"+2348031234567",city:"Oyo",gender:"female"});
@@ -223,11 +225,12 @@ const newEnv=()=>({DB:mockDB(),ADMIN_KEY:PIN,SEND_SECRET:"made-up-secret",...pus
 }
 // ---- removed while uploading: no private picture stays ----
 {
-  const kept=new Map();
+  const kept=new Map();let key;
   const env={...newEnv(),PROOFS:{put:async(k,v)=>{kept.set(k,v);
       env.DB._db.prepare("UPDATE task_submissions SET status='removed'").run();},
     delete:async k=>{kept.delete(k);},get:async k=>kept.get(k)||null}};
-  const f=new FormData();f.set("phone","08031234567");f.set("kind","group");
+  key=await logIn(env,"+2348031234567");
+  const f=new FormData();f.set("phone","08031234567");f.set("kind","group");f.set("deviceToken",key);
   const pic=new Uint8Array(9000);const j=validJpegBytes();pic.set(j.slice(0,-2),0);pic.fill(0x33,j.length-2,8998);pic[8998]=0xff;pic[8999]=0xd9;
   f.append("proof",new Blob([pic],{type:"image/jpeg"}),"a.jpg");
   const r=await task({request:new Request("https://x/api/task",{method:"POST",headers:{"cf-connecting-ip":"5.5.5.5"},body:f}),env});

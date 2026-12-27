@@ -18,7 +18,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/api/icon?size=192">
   <link rel="manifest" href="manifest.json" id="app-manifest">
   <script>(function(){try{var q=new URLSearchParams(location.search);var preview=false;try{preview=q.get("preview")==="unverified"&&sessionStorage.getItem("tbc-admin-preview")==="1";}catch(e){}window.__tbcPreviewUnverified=preview;var standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);var stored=false;try{stored=localStorage.getItem("tbc-owner-mode")==="1"||/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie||"");}catch(e){}var owner=!preview&&(q.get("owner")==="1"||location.pathname==="/owner"||location.pathname==="/admin"||false);window.__tbcOwner=owner;if(owner){try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}try{document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax;Secure";}catch(e){}document.documentElement.classList.add("owner-mode");document.documentElement.classList.add("verified-member");var m=document.getElementById("app-manifest");if(m)m.href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";try{if(location.pathname!=="/owner"&&location.pathname!=="/admin"){history.replaceState(null,"","/owner"+location.search+location.hash);}}catch(e){}}}catch(e){window.__tbcOwner=false;}})();</script>
-  <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};try{var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);[["bitplug-setup-done","tbc-setup-done"],["bitplug-registered","tbc-registered"]].forEach(function(x){if(cookie(x[1])==="1")localStorage.setItem(x[0],"1");else if(localStorage.getItem(x[0])==="1")window.__tbcSetCookie(x[1],"1");});try{localStorage.removeItem("bitplug-premium");document.cookie="tbc-premium=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));}catch(e){}})();</script>
+  <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};if(!window.__tbcOwner&&!window.__tbcPreviewUnverified){var lg=null;try{lg=localStorage.getItem("tbc-login");}catch(e){}lg=lg||cookie("tbc-login");if(lg){window.__tbcSetCookie("tbc-login",lg);window.__tbcSetCookie("tbc-my-phone",lg);try{localStorage.setItem("tbc-login",lg);localStorage.setItem("bitplug-my-phone",lg);}catch(e){}}else document.documentElement.classList.add("need-login");}try{var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);[["bitplug-setup-done","tbc-setup-done"],["bitplug-registered","tbc-registered"]].forEach(function(x){if(cookie(x[1])==="1")localStorage.setItem(x[0],"1");else if(localStorage.getItem(x[0])==="1")window.__tbcSetCookie(x[1],"1");});try{localStorage.removeItem("bitplug-premium");document.cookie="tbc-premium=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));}catch(e){}})();</script>
   <script>(function(){var STEPS=[0.85,0.925,1,1.075,1.15,1.25];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.85||v>1.25)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-font-scale",String(v));document.documentElement.dataset.fontScale=String(v);window.__tbcPageSize=v;window.__tbcFontScale=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-font-scale"));}catch(e){}apply(chosen===null?1:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-font-scale",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-font-scale",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=2;i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
   <script>
   // Shared helpers: site settings (Admin Settings = source of truth),
@@ -55,6 +55,8 @@
     var stop=function(){clearTimeout(t);};
     return fetch(url,opts).then(function(r){
       var wrapped=false;
+      // The one place that hears "you are not logged in", for every request.
+      if(r&&r.status===401&&r.clone)try{r.clone().json().then(function(j){if(j&&j.needLogin&&window.__tbcNeedLogin)window.__tbcNeedLogin();},function(){});}catch(e){}
       if(r)["json","text","blob","arrayBuffer"].forEach(function(k){var f=r[k];if(typeof f!=="function")return;
         try{r[k]=function(){return Promise.resolve(f.call(r)).then(function(v){stop();return v;},function(e){stop();throw e;});};wrapped=true;}catch(e){}});
       if(!wrapped)stop();
@@ -462,6 +464,202 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
 <noscript><style>#tbc-splash{display:none!important}</style></noscript>
 <script>(function(){try{if(sessionStorage.getItem("tbc-splash-shown")==="1"){var s0=document.getElementById("tbc-splash");if(s0)s0.remove();return;}sessionStorage.setItem("tbc-splash-shown","1");}catch(e){}var start=Date.now(),done=false,ready=false;function hide(){if(done)return;done=true;var s=document.getElementById("tbc-splash");if(s)s.remove();}function maybe(){if(!ready||done)return;var wait=2000-(Date.now()-start);if(wait>0)setTimeout(maybe,wait);else hide();}function onReady(){ready=true;maybe();}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",onReady,{once:true});else onReady();setTimeout(onReady,4000);})();</script>
 
+<!-- LOCKED (owner 2026-12-27): THE LOGIN. Nobody uses the site without an
+     account: WhatsApp number + 4-digit PIN, once per browser or phone. New and
+     old members start at the same box. Only the install sheet stands above it. -->
+<style>
+#login{display:none}
+html.need-login body{overflow:hidden}
+html.need-login #login{position:fixed;inset:0;z-index:89;display:flex;flex-direction:column;overflow-y:auto;background:linear-gradient(160deg,#04231f,#063f3a 45%,#0a7a5c);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-overflow-scrolling:touch}
+#login button,#login input,#login select{font-family:inherit}
+#login .top{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;text-align:center;padding:calc(26px + env(safe-area-inset-top)) 26px 22px}
+#login .top img{width:72px;height:72px;border-radius:19px;box-shadow:0 12px 34px rgba(0,0,0,.3)}
+#login .top b{font-size:24px;line-height:1.2}#login .top span{font-size:15px;line-height:1.45;opacity:.92}
+#login .low{background:#fff;color:#111b21;border-radius:28px 28px 0 0;padding:24px 22px calc(26px + env(safe-area-inset-bottom));width:100%;max-width:560px;margin:0 auto}
+#login h2{font-size:22px;line-height:1.25;margin:0;color:#111b21;outline:none}
+#login .say{color:#4c5c57;font-size:15px;line-height:1.5;margin:5px 0 0}
+#login label{display:block;font-weight:800;font-size:15px;margin:15px 0 6px;color:#111b21;text-align:left}
+#login input.box,#login select{width:100%;min-height:50px;border:2px solid #d7e3de;border-radius:13px;padding:12px 13px;font-size:17px;background:#fff;color:#111b21;margin:0}
+#login .two{display:flex;gap:10px}#login .two>div{flex:1;min-width:0}
+#login .go{display:block;width:100%;margin-top:18px;border:0;border-radius:14px;padding:15px;min-height:52px;background:linear-gradient(135deg,#0b7a43,#075e54);color:#fff;font-weight:900;font-size:17px;text-align:center;text-decoration:none}
+#login .go:disabled{opacity:.6}
+#login .lk{display:block;width:100%;background:none;border:0;color:#075e54;font-weight:800;font-size:15px;text-align:center;padding:11px 6px;margin-top:4px;text-decoration:none}
+#login .lk.dim{color:#4c5c57;margin-top:0}
+#login .pin{position:relative;display:flex;gap:13px;justify-content:center;margin:20px auto 6px;width:max-content}
+#login .pin input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:17px;border:0;padding:0;margin:0}
+#login .pin i{width:60px;height:66px;border:2px solid #d7e3de;border-radius:15px;display:grid;place-items:center;font-style:normal;font-size:36px;color:#063f3a;background:#fff}
+#login .pin.sm{justify-content:flex-start;margin:0;gap:9px}#login .pin.sm i{width:52px;height:54px;font-size:28px}
+#login .pin i.on{border-color:#1fbf5f;background:#f0fbf4}#login .pin input:focus~i.cur{border-color:#d4af37;box-shadow:0 0 0 3px rgba(212,175,55,.25)}
+#login .bad{background:#fdecec;color:#8c1d18;border-radius:12px;padding:12px;font-weight:700;font-size:15px;line-height:1.45;margin:14px 0 0;text-align:center}
+body.dark #login .low{background:#12241f}
+body.dark #login h2,body.dark #login label{color:#eef7f2}body.dark #login .say,body.dark #login .lk.dim{color:#c7ddd2}
+body.dark #login .lk{color:#7ee2ae}
+body.dark #login input.box,body.dark #login select,body.dark #login .pin i{background:#0b1714;color:#eef7f2;border-color:#34564b}
+body.dark #login .pin i.on{border-color:#1fbf5f;background:#12302a}
+body.dark #login .bad{background:#3a1715;color:#ffb4ad}
+</style>
+<div id="login" role="dialog" aria-modal="true" aria-labelledby="login-title">
+  <div class="top"><img id="login-logo" src="/api/icon?size=192" alt="" width="72" height="72"><b id="login-head">TheBetCeo 📲</b><span id="login-sub"></span></div>
+  <div class="low">
+    <form id="login-number" novalidate>
+      <h2 id="login-title" tabindex="-1">Log in or join</h2>
+      <p class="say">It is the same place. Just type your number.</p>
+      <label for="login-phone">Your WhatsApp number</label>
+      <input class="box" id="login-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="e.g. 08031234567">
+      <button class="go" type="submit" id="login-next">Continue</button>
+    </form>
+    <form id="login-enter" novalidate hidden>
+      <h2>Enter your 4-digit PIN</h2>
+      <p class="say" id="login-say">You stay logged in on this phone.</p>
+      <div class="pin"><input id="login-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" aria-label="Your 4-digit PIN"><i></i><i></i><i></i><i></i></div>
+    </form>
+    <form id="login-create" novalidate hidden>
+      <label for="login-name" style="margin-top:0">Your name</label>
+      <input class="box" id="login-name" maxlength="40" autocomplete="name" placeholder="The name people will save">
+      <div class="two"><div><label for="login-state">State</label><select id="login-state"><option value="">Choose</option></select></div>
+      <div><label for="login-gender">Gender</label><select id="login-gender"><option value="">Choose</option><option value="female">Female</option><option value="male">Male</option></select></div></div>
+      <label for="login-new">Choose a 4-digit PIN</label>
+      <div class="pin sm"><input id="login-new" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password"><i></i><i></i><i></i><i></i></div>
+      <label for="login-again">Type it again</label>
+      <div class="pin sm"><input id="login-again" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password"><i></i><i></i><i></i><i></i></div>
+      <p class="say" style="font-size:14px;margin-top:12px">Your name, number, state and gender go into the contact file other people save.</p>
+      <button class="go" type="submit" id="login-make">Create my account</button>
+    </form>
+    <p class="bad" id="login-bad" role="alert" hidden></p>
+    <a class="go" id="login-admin" href="/admin-panel.html" hidden>Open Admin ⭐</a>
+    <a class="lk" id="login-forgot" target="_blank" rel="noopener" href="#" hidden>Forgot PIN? Message TheBetCeo on WhatsApp</a>
+    <button type="button" class="lk dim" id="login-other" hidden>Use another number</button>
+  </div>
+</div>
+<script>
+(function login(){
+  var $=function(id){return document.getElementById(id);},root=document.documentElement;
+  var STATES=window.__tbcStates=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
+  var WELCOME="Get more WhatsApp status views. Free contacts from all 36 states and FCT.";
+  var phone="",busy=false;
+  function norm(raw){var d=String(raw||"").replace(/\D/g,"");
+    if(d.indexOf("00")===0)d=d.slice(2);
+    if(d.indexOf("2340")===0)d="234"+d.slice(4);
+    else if(d.indexOf("234")!==0){if(d.length===11&&d[0]==="0")d="234"+d.slice(1);else if(d.length===10)d="234"+d;}
+    return /^234[789][01]\d{8}$/.test(d)?"+"+d:"";}
+  function nice(ph){var l="0"+ph.slice(4);return l.slice(0,4)+" "+l.slice(4,7)+" "+l.slice(7);}
+  function bad(t){$("login-bad").textContent=t||"";$("login-bad").hidden=!t;
+    if(t)try{$("login-bad").scrollIntoView({block:"nearest"});}catch(e){}}
+  function boxes(input){var n=input.value.length;[].forEach.call(input.parentNode.querySelectorAll("i"),function(b,i){
+    b.textContent=i<n?"•":"";b.className=i<n?"on":i===n?"cur":"";});}
+  function empty(){["login-pin","login-new","login-again"].forEach(function(id){$(id).value="";boxes($(id));});}
+  function show(step){
+    bad("");empty();$("login-admin").hidden=true;
+    $("login-number").hidden=step!=="number";$("login-enter").hidden=step!=="enter";$("login-create").hidden=step!=="create";
+    $("login-other").hidden=step==="number";$("login-forgot").hidden=step!=="enter";$("login-logo").hidden=step==="create";
+    $("login-head").textContent=step==="enter"?"Welcome back 👋":step==="create"?"Create your account ⭐":"TheBetCeo 📲";
+    $("login-sub").textContent=step==="enter"?nice(phone):step==="create"?nice(phone)+" · one time only":WELCOME;
+    if(step==="enter"){
+      var owner=$("header-owner"),wa=(owner&&owner.href||"").split("?")[0];
+      $("login-forgot").href=wa+"?text="+encodeURIComponent("Hello TheBetCeo 📲, I forgot my PIN. My number is 0"+phone.slice(4));}
+    var first=step==="enter"?"login-pin":step==="create"?"login-name":"";
+    if(first)try{$(first).focus();}catch(e){}
+    $("login").scrollTop=0;
+  }
+  // One question to the server. Its own words are shown when it says no.
+  async function ask(body){
+    var r=await (window.__tbcFetch||fetch)("/api/account",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+    var j=await r.json().catch(function(){return {};});
+    j.ok=r.ok&&j.ok===true;j.status=r.status;return j;
+  }
+  async function run(btn,work){
+    if(busy)return;busy=true;bad("");
+    var words=btn?btn.textContent:"";if(btn){btn.disabled=true;btn.textContent="One moment…";}
+    try{await work();}
+    catch(e){bad("No connection. Check your network and try again.");}
+    finally{busy=false;if(btn){btn.disabled=false;btn.textContent=words;}}
+  }
+  function keep(k,v,cookie){try{localStorage.setItem(k,v);}catch(e){}if(cookie)window.__tbcSetCookie(cookie,v);}
+  // Logged in: this phone knows its number, and the page starts fresh with it.
+  function enter(j){
+    keep("bitplug-my-phone",j.phone,"tbc-my-phone");
+    if(j.deviceToken)keep("tbc-device-token-"+j.phone,j.deviceToken);
+    keep("tbc-me",JSON.stringify(Object.assign({phone:j.phone},j.me)));
+    try{sessionStorage.setItem("tbc-just-in",j.created?"created":"1");}catch(e){}
+    keep("tbc-login",j.phone,"tbc-login");
+    var q=new URLSearchParams(location.search);
+    if(q.get("next")==="profile")location.replace("/profile"+(q.get("complete")==="1"?"?complete=1":""));
+    else location.reload();
+  }
+  function no(j){
+    if(j.owner)$("login-admin").hidden=false;
+    bad(j.message||(j.status>=500||!j.status?"The site is busy. Wait a little and try again.":"That did not work. Try again."));
+  }
+  $("login-number").addEventListener("submit",function(e){
+    e.preventDefault();$("login-admin").hidden=true;
+    var ph=norm($("login-phone").value);
+    if(!ph){bad("Check your number, e.g. 08031234567.");return;}
+    run($("login-next"),async function(){
+      var j=await ask({action:"check",phone:ph});
+      if(!j.ok)return no(j);
+      phone=ph;show(j.hasLogin?"enter":"create");
+    });
+  });
+  // LOCKED: the PIN goes out only when all 4 numbers stand there, never on a
+  // typing pause: every wrong one costs a trial.
+  $("login-enter").addEventListener("submit",function(e){
+    e.preventDefault();
+    if(busy)return;
+    var pin=$("login-pin").value;if(pin.length!==4){bad("Your PIN is 4 numbers.");return;}
+    var say=$("login-say"),words=say.textContent;say.textContent="Checking your PIN…";
+    run(null,async function(){
+      var j;try{j=await ask({action:"login",phone:phone,pin:pin});}finally{say.textContent=words;}
+      if(j.ok)return enter(j);
+      if(j.hasLogin===false)return show("create");
+      empty();no(j);
+    });
+  });
+  $("login-create").addEventListener("submit",function(e){
+    e.preventDefault();
+    var name=$("login-name").value.trim(),state=$("login-state").value,gender=$("login-gender").value,pin=$("login-new").value;
+    if(!name)return bad("Write your name.");
+    if(!state)return bad("Choose your state.");
+    if(!gender)return bad("Choose Female or Male.");
+    if(pin.length!==4)return bad("Choose a PIN of 4 numbers.");
+    if($("login-again").value!==pin){$("login-again").value="";boxes($("login-again"));return bad("The two PINs are not the same. Type it again.");}
+    run($("login-make"),async function(){
+      var j=await ask({action:"create",phone:phone,pin:pin,name:name,city:state,gender:gender});
+      if(j.ok)return enter(j);
+      if(j.hasLogin)show("enter");
+      no(j);
+    });
+  });
+  ["login-pin","login-new","login-again"].forEach(function(id){var el=$(id);
+    el.addEventListener("input",function(){
+      var v=el.value.replace(/\D/g,"").slice(0,4);if(v!==el.value)el.value=v;boxes(el);
+      if(v.length<4)return;
+      if(id==="login-pin")$("login-enter").requestSubmit?$("login-enter").requestSubmit():$("login-enter").dispatchEvent(new Event("submit",{cancelable:true}));
+      else if(id==="login-new")$("login-again").focus();
+    });boxes(el);});
+  $("login-other").addEventListener("click",function(){phone="";$("login-phone").value="";show("number");try{$("login-phone").focus();}catch(e){}});
+  $("login-create").addEventListener("input",function(){bad("");});
+  STATES.forEach(function(s){$("login-state").add(new Option(s,s));});
+  function open(words){
+    var ph="";try{ph=norm(localStorage.getItem("bitplug-my-phone")||"");}catch(e){}
+    if(ph&&!$("login-phone").value)$("login-phone").value="0"+ph.slice(4);
+    root.classList.add("need-login");$("login").classList.add("show");show("number");if(words)bad(words);
+  }
+  // The server says this phone is not logged in (new PIN from the owner,
+  // number removed). Only its clear answer counts, never a failed request.
+  window.__tbcNeedLogin=function(){
+    if(window.__tbcOwner||window.__tbcPreviewUnverified||root.classList.contains("need-login"))return;
+    try{localStorage.removeItem("tbc-login");localStorage.removeItem("tbc-me");}catch(e){}
+    try{document.cookie="tbc-login=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}
+    open("Log in again to continue.");
+  };
+  if(!root.classList.contains("need-login"))return;
+  open("");
+  // The store of this phone may be empty while the server's own cookie is
+  // still there (iPhone clears the store after a week): no PIN is needed then.
+  ask({action:"me"}).then(function(j){if(j.ok&&j.loggedIn&&j.phone&&!busy)enter(j);}).catch(function(){});
+})();
+</script>
+
   <a class="skip" href="#add">Skip to Save my contact</a>
   <header>
     <div class="brand"><img loading="lazy" decoding="async" src="/api/icon?size=192" alt="Contact Gain logo" width="42" height="42"><div><div class="logo">TheBetCeo 📲</div><small>WHATSAPP CONTACT GAIN</small></div></div>
@@ -500,8 +698,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     <details id="sponsored-apply-box" style="margin-top:14px;background:#fff;border:2px solid #d4af37;border-radius:18px;padding:16px">
       <summary style="font-weight:900;cursor:pointer">📣 Put my business at the top — apply</summary>
       <p class="helper">1) Verified member ✅ 2) Apply here with your business, ad text and picture. 3) Pay <b id="sponsored-price-2">₦2,000</b>, tap I have paid — TheBetCeo approves and your ad stays at the very top for <b id="sponsored-days">a week</b>, then it leaves by itself.</p>
-      <label for="sponsored-phone">Your verified WhatsApp number</label>
-      <input id="sponsored-phone" type="tel" inputmode="tel" placeholder="e.g. 07069260719" autocomplete="tel">
+      <input id="sponsored-phone" type="hidden">
       <label for="sponsored-business">Business name</label>
       <input id="sponsored-business" type="text" maxlength="60" placeholder="e.g. Ada Fashion Store">
       <label for="sponsored-text">Your ad (what you sell)</label>
@@ -552,7 +749,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       <div class="drop-bar"><span id="drop-bar-fill"></span></div>
     </div>
     <div class="proof-strip" aria-label="Why TheBetCeo is different">
-      <div class="proof"><b>No account</b>No password, no sign-up wall</div>
+      <div class="proof"><b>One account</b>Your number and a 4-digit PIN</div>
       <div class="proof"><b>4 fields only</b>Name, number, state, gender — done</div>
       <div class="proof"><b>Real pictures</b>Full phone guides, iPhone + Android</div>
     </div>
@@ -575,14 +772,21 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
 
   <section id="add">
     <div class="stack">
+      <div class="card" id="my-contact" hidden>
+        <div class="kicker">SAVED</div>
+        <h2>✅ Your contact is saved</h2>
+        <p class="copy" id="my-contact-line"></p>
+        <p class="helper">People save you back with this. You do not need to add it again.</p>
+        <div class="actions"><button type="button" class="btn ghost" id="add-another">Add another number ➕</button></div>
+      </div>
       <form class="card" id="form" novalidate>
         <div class="kicker">ADD</div>
-        <h2>Your contact</h2>
-        <p class="viral">SAVE YOUR CONTACT FIRST<br>if you don't save yours, nobody can save you back ⚠️</p>
+        <h2>Add another number</h2>
+        <p class="copy">For your second WhatsApp number. Your name, state and gender are filled in already.</p>
         <label for="name">Your name</label>
         <input id="name" name="name" placeholder="e.g. TheBetCeo" maxlength="40" autocomplete="name" required aria-describedby="name-error"><p class="field-error" id="name-error" role="alert" hidden></p>
         <p class="helper">The name people will save you as. We add “.TBC” so contact-gain contacts are easy to recognise. Premium ⭐ members are saved as “Ade ⭐️” instead.</p>
-        <label for="phone">Your WhatsApp number</label>
+        <label for="phone">The other WhatsApp number</label>
         <input id="phone" name="phone" type="tel" inputmode="tel" placeholder="e.g. 07069260719" autocomplete="tel" required aria-describedby="phone-error"><p class="field-error" id="phone-error" role="alert" hidden></p>
         <p class="helper">Use your active WhatsApp number. Only save a number you are happy for other members to download and save.</p>
         <label for="city">Your state</label>
@@ -651,9 +855,8 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li id="premium-free-drop">New contacts: Mon, Wed &amp; Fri 8pm</li><li>Everybody together in one file</li><li>Drop reminder</li></ul></div>
         <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>New-contacts count</b> on drop days (Mon, Wed &amp; Fri) — no spam for every joiner</li><li><b>Premium-only file</b> — only verified Premium members</li><li><b>Multiple states together</b> + Male/Female/All + Whole file anytime</li><li><b>Exact amount</b> — type any amount of new contacts, or all</li><li><b>Verified directory search</b> ⭐</li><li><b>Download history + no duplicates</b> — New never repeats people</li><li><b>Priority listing ⭐️</b> — your name first in the file, saved as “Ade ⭐️”</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
       </div>
-      <p class="copy" id="premium-status">Enter your WhatsApp number, then pay by bank transfer or Paystack.</p>
-      <label for="premium-phone" id="premium-phone-label">Your WhatsApp number</label>
-      <input id="premium-phone" type="tel" inputmode="tel" placeholder="e.g. 07069260719" autocomplete="tel">
+      <p class="copy" id="premium-status">Pay by bank transfer or Paystack. Premium goes to the number you are logged in with.</p>
+      <input id="premium-phone" type="hidden">
       <div id="premium-bank" style="background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#fff;border-radius:18px;padding:18px;margin-top:14px">
         <div style="font-size:calc(13px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));letter-spacing:.12em;opacity:.85">PAY ₦1,000 ONE-TIME — BANK TRANSFER</div>
         <div style="font-size:calc(28px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900;letter-spacing:.04em;margin:8px 0" id="opay-account">6112434689</div>
@@ -677,7 +880,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
             <span id="earn-caption" style="display:block;background:#fff;border-radius:12px;padding:10px;margin:6px 0">Get more WhatsApp status views 🔥 Save contacts free here 👉 https://thebetceo-vcf-file.pages.dev — download, save everybody, watch your views grow 📈</span>
             <button type="button" class="btn ghost" id="earn-copy" style="width:100%">Copy the link text</button></li>
           <li>Take <b>screenshots</b> showing the link shared in at least <b>2 group chats</b> (one screenshot per group is best).</li>
-          <li>Upload the screenshot(s) below with your WhatsApp number. <b>TheBetCeo reviews every proof.</b><br>
+          <li>Upload the screenshot(s) below. <b>TheBetCeo reviews every proof.</b><br>
           <span style="color:#c81e1e;font-weight:800">⚠️ Do it well: your screenshots must clearly show the link shared in at least 2 different group chats. If it is not clear, or only 1 group shows, it will be rejected ❌</span></li>
           <li>Approved = <b>Premium ⭐ forever</b>. People then save you as “Ade ⭐️” — nothing else to do. Come back and tap <b>Check my task / profile</b> to see it big.</li>
         </ol>
@@ -868,21 +1071,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     var nm=localStorage.getItem("bitplug-my-name")||"";
     if(nm&&!document.getElementById("review-name").value)document.getElementById("review-name").value=nm;
   }catch(e){}
-  // Stored ownership proof for THIS number (only fields actually held):
-  // lets the server label the review verified + auto-fill the name.
-  function proofFields(raw){
-    var d=String(raw||"").replace(/\D/g,"");
-    if(d.indexOf("00")===0)d=d.slice(2);
-    if(d.indexOf("2340")===0)d="234"+d.slice(4);
-    else if(d.indexOf("234")!==0){if(d.length===11&&d[0]==="0")d="234"+d.slice(1);else if(d.length===10)d="234"+d;}
-    var out={};if(!/^234[789][01]\d{8}$/.test(d))return out;
-    var ph="+"+d;
-    try{var p=localStorage.getItem("tbc-proof-code-"+ph);if(p)out.proofCode=p;
-      var c=localStorage.getItem("tbc-task-claim-"+ph);if(c)out.claim=c;
-      var t=localStorage.getItem("tbc-photo-token-"+ph);if(t)out.photoToken=t;
-      var d=localStorage.getItem("tbc-device-token-"+ph);if(d)out.deviceToken=d;}catch(e){}
-    return out;
-  }
   document.getElementById("review-send").addEventListener("click",async function(){
     var st=document.getElementById("review-status");
     // A problem without a number can not be answered on WhatsApp.
@@ -897,7 +1085,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         body:JSON.stringify(Object.assign({rating:rating,category:document.getElementById("review-category").value,
           message:msg,name:document.getElementById("review-name").value.trim(),
           phone:document.getElementById("review-phone").value.trim()},
-          proofFields(document.getElementById("review-phone").value.trim())))});
+          window.__tbcProofFields(document.getElementById("review-phone").value.trim())))}); // logged in with this number: the review is marked as really theirs
       var j=await r.json().catch(function(){return{};});
       if(r.ok){try{var rn=document.getElementById("review-name").value.trim();if(rn)localStorage.setItem("bitplug-my-name",rn);}catch(e){}
         st.textContent="Thank you 🙏 TheBetCeo has received it ✅";
@@ -936,7 +1124,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       <div class="setup-top"><div class="kicker">THEBETCEO 📲 SETUP</div><button type="button" class="setup-x" id="setup-close" aria-label="Close setup">×</button></div>
       <div class="setup-progress" aria-hidden="true"><span id="setup-bar"></span></div>
       <p class="helper" id="setup-count">Step 1 of 4</p>
-      <div class="setup-dots" id="setup-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="setup-dots" id="setup-dots" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="setup-icon" id="setup-icon">👤</div>
       <h3 id="setup-title">Save your contact</h3>
       <p class="setup-copy" id="setup-copy"></p>
@@ -1063,7 +1251,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     const OWNER = "+2347069260719";
     const BATCH = 50;
     const featured = ["Lagos", "Oyo", "FCT"];
-    const states = ["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
+    const states = window.__tbcStates || ["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
 
     document.addEventListener("gesturestart", (e) => e.preventDefault());
     document.addEventListener("touchmove", (e) => { if (e.touches.length > 1 && !e.target.closest(".viewer")) e.preventDefault(); }, { passive: false });
@@ -1081,7 +1269,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
 
     // Safe storage (Safari private mode throws on localStorage)
     // Three small things are also kept in a cookie, for a phone that blocks or empties the store.
-    const COOKIE_TOO = {"bitplug-my-phone":"tbc-my-phone","bitplug-setup-done":"tbc-setup-done","bitplug-registered":"tbc-registered"};
+    const COOKIE_TOO = {"bitplug-my-phone":"tbc-my-phone","bitplug-setup-done":"tbc-setup-done","bitplug-registered":"tbc-registered","tbc-login":"tbc-login"};
     const store = {
       get: (k) => { let v=null; try { v=localStorage.getItem(k); } catch (e) {}
         return v===null&&COOKIE_TOO[k]&&window.__tbcCookie ? window.__tbcCookie(COOKIE_TOO[k]) : v; },
@@ -1122,6 +1310,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         ["setup-wizard","setup-close"],
         ["notify-prompt","notify-prompt-later"],
         ["install-sheet","install-close"],
+        ["login",""], // Escape does nothing: there is no way around it
         ["filebox","file-close"]
       ];
       let lastFocused=null, activeId=null;
@@ -1132,8 +1321,8 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       function setInert(modal){
         try{
           [...document.body.children].forEach(el=>{
-            if(el===modal||el.tagName==="SCRIPT"||el.tagName==="STYLE")return;
-            if(modal){ el.setAttribute("inert",""); try{el.inert=true;}catch(e){} }
+            if(el.tagName==="SCRIPT"||el.tagName==="STYLE")return;
+            if(modal&&el!==modal){ el.setAttribute("inert",""); try{el.inert=true;}catch(e){} }
             else{ el.removeAttribute("inert"); try{el.inert=false;}catch(e){} }
           });
         }catch(e){}
@@ -1144,7 +1333,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
           if(!activeId&&document.activeElement&&!modal.contains(document.activeElement))lastFocused=document.activeElement;
           activeId=modal.id;
           setInert(modal);
-          const f=focusables(modal);
+          const f=modal.id==="login"?[$("login-title")]:focusables(modal); // no keyboard before a tap
           if(f.length){ try{f[0].focus();}catch(e){} }
         }else if(!modal&&activeId){
           activeId=null;
@@ -1257,17 +1446,11 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
 
     // /owner is always the owner.
     const myPhone = () => window.__tbcOwner ? OWNER : normalizePhone(store.get("bitplug-my-phone") || "");
-    // Stored ownership proof for a number (proof code / task claim / photo
-    // token), only fields actually held. Server requires one of these to
-    // tag push, apply/claim Sponsored, or label a review verified.
+    // The key this phone got at the login for that number. The server looks
+    // at nothing else (/api/account).
     const proofFields = (raw) => {
-      const ph = normalizePhone(raw || ""); const out = {};
-      if (!ph) return out;
-      const p = store.get("tbc-proof-code-" + ph); if (p) out.proofCode = p;
-      const c = store.get("tbc-task-claim-" + ph); if (c) out.claim = c;
-      const t = store.get("tbc-photo-token-" + ph); if (t) out.photoToken = t;
-      const d = store.get("tbc-device-token-" + ph); if (d) out.deviceToken = d;
-      return out;
+      const ph = normalizePhone(raw || ""), d = ph && store.get("tbc-device-token-" + ph);
+      return d ? { deviceToken: d } : {};
     };
     window.__tbcProofFields = proofFields;
     let serverPremium=false; const isPremiumLocal = () => !window.__tbcPreviewUnverified && (serverPremium || !!window.__tbcOwner); window.__tbcIsPremiumLocal=isPremiumLocal;
@@ -1575,9 +1758,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     async function openFile() {
       const btn = $("dl-btn");
       if(btn.disabled)return;
-      // A phone with no number yet is also somebody from the owner's list:
-      // number, gender and state first, then back here (owner 2026-12-27).
-      if(tab!=="again"&&!myPhone()&&!window.__tbcPreviewUnverified){location.href="/profile?complete=1";return;}
       // Snapshot at tap time: changing tab/pickers during the load can no
       // longer mislabel or mis-filter the file (Issue 8).
       const snap = { tab, state: pick.value, gender: ($("pick-gender")||{}).value || "all", tools: premiumToolState() };
@@ -1721,8 +1901,31 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     $("filebox").addEventListener("click", (e) => { if (e.target === $("filebox")) $("filebox").classList.remove("show"); });
     $("overlay").addEventListener("click",(e)=>{if(e.target===$("overlay"))$("note-close").click();}); $("note-close").addEventListener("click", () => { $("overlay").classList.remove("show"); $("overlay").removeAttribute("inert"); try{$("overlay").inert=false;}catch(e){} if(noticeLine.length){ notice(...noticeLine.shift()); return; } if(pendingScroll){ const t=$(pendingScroll); pendingScroll=null; if(t) t.scrollIntoView({behavior:"smooth"}); } });
 
-    // Another number on this phone: the card of the one before goes away.
-    function emptyCard() { const pc = $("profile-card"); if (pc) { pc.textContent = ""; delete pc.dataset.populated; pc.hidden = true; } }
+    // ---------- my own contact: saved when the account was made ----------
+    // LOCKED (owner 2026-12-27): no second saving. The form is for ANOTHER
+    // number, with name, state and gender already filled in.
+    const plainName = (n) => cleanName(n || "").replace(/\s*⭐️?$/u, "").replace(/\.TBC$/i, "").trim();
+    function me() { try { const m = JSON.parse(store.get("tbc-me") || "null"); return m && m.phone === myPhone() ? m : null; } catch (e) { return null; } }
+    function fillAnother() {
+      const m = me(); if (!m) return;
+      $("name").value = plainName(m.name);
+      if (states.includes(m.city)) city.value = m.city;
+      if (m.gender === "male" || m.gender === "female") $("gender").value = m.gender;
+    }
+    function showMyContact() {
+      const m = me(), on = !!m && !window.__tbcOwner && !window.__tbcPreviewUnverified;
+      $("my-contact").hidden = !on;
+      if (!on) return;
+      $("my-contact-line").textContent = [plainName(m.name), "0" + m.phone.slice(4), m.city, m.gender === "female" ? "Female" : m.gender === "male" ? "Male" : ""].filter(Boolean).join(" · ");
+      if (!$("form").dataset.open) { $("form").hidden = true; fillAnother(); }
+    }
+    // The server's own copy of my name, state and gender, when it differs.
+    window.__tbcKnowMe = (pr) => {
+      if (!pr || !pr.registered || pr.phone !== myPhone()) return;
+      const now = JSON.stringify({ phone: pr.phone, name: plainName(pr.name), city: pr.city || "", gender: pr.gender || "" });
+      if (store.get("tbc-me") !== now) { store.set("tbc-me", now); showMyContact(); }
+    };
+    $("add-another").addEventListener("click", () => { const f = $("form"); f.dataset.open = "1"; f.hidden = false; fillAnother(); updateSaveBtnVisibility(); f.scrollIntoView({ behavior: "smooth", block: "start" }); });
 
     // ---------- add contact ----------
     const form = $("form");
@@ -1743,6 +1946,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     }
     window.__tbcUpdateSaveBtn = updateSaveBtnVisibility;
     [nameEl, phoneEl, city, $("gender")].forEach((el) => { if(!el)return; el.addEventListener("input",updateSaveBtnVisibility); el.addEventListener("change",updateSaveBtnVisibility); });
+    showMyContact();
     updateSaveBtnVisibility();
     phoneEl.addEventListener("blur", () => { if (phoneEl.value.trim() && !normalizePhone(phoneEl.value)) { const er=$("phone-error"); if(er){er.textContent="Check your number, e.g. 08031234567.";er.hidden=false;} phoneEl.setAttribute("aria-invalid","true"); } });
     phoneEl.addEventListener("input", () => { const st = $("save-status"); if (st) { st.hidden = true; st.textContent = ""; } });
@@ -1755,7 +1959,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       const msg = "✅ This number has already been added. You don't need to add it again — no duplicate was created.";
       const st = $("save-status");
       if (st) { st.textContent = msg + " Want to add a different number? Change the number above and tap Save my contact."; st.hidden = false; }
-      if (window.__markSetupDone) window.__markSetupDone();
       notice("✅ Already added", msg, "Next: download your contacts below 👍 Want to add a different number instead? Close this, change the number above and save that one.");
     }
 
@@ -1777,27 +1980,16 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         if (!$("gender").value) { fieldError($("gender"),"Select Female or Male."); return; }
         const row = { name: base, phone, city: city.value, gender: $("gender").value };
         try {
-          const reg = await api("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(row) });
-          // Secure device token auto-issued: picture/profile automatic
-          // on this phone forever, no proof prompt (Diana 2026-12-26).
-          if (reg && reg.deviceToken) store.set("tbc-device-token-" + phone, reg.deviceToken);
+          await api("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(row) });
         } catch (e) {
           if (e.status === 409) { alreadyAdded(); return; }
           if (e.status === 400 && e.body && e.body.error === "bad phone") { fieldError(phoneEl, e.serverMessage); return; }
           throw e;
         }
-        // Another person's number: nothing of the person before may stay on
-        // the page (Premium card, filters, pay box). /owner stays the owner's.
-        const before = myPhone(), mine = !window.__tbcOwner || phone === OWNER;
-        if (mine) { store.set("bitplug-my-phone", phone); store.set("bitplug-my-name", base); moveOldKeys(); renderHistory();
-          const pay = $("premium-phone"); if (pay) pay.value = phone;
-          if (before && before !== phone) { serverPremium = false; resetPremiumPickers(false);
-            emptyCard();
-            if (window.__applyPremiumView) window.__applyPremiumView(false); } }
-        store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone(); if(mine&&window.__tagPushPhone)window.__tagPushPhone(phone);
+        // One more number in the list. This phone stays logged in as before.
         const keep = city.value;
         form.reset();
-        city.value = keep;
+        city.value = keep; fillAnother();
         const st = $("save-status"); if (st) { st.hidden = false; st.textContent = "Saved ✅ " + base + " is in the " + keep + " batch."; }
         notice("Saved successfully", "The number is in that state’s batch.", "Next: download your contacts below 👍"); pendingScroll="download";
         window.__tbcInvalidateCounts();
@@ -1921,18 +2113,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       }
       return n;
     }
-    // Tag this phone's push subscription with the user's number (existing
-    // subscription only, never prompts) so event pushes reach the right person.
-    window.__tagPushPhone=async function(ph){
-      try{
-        if(!ph||!("serviceWorker" in navigator)||!("PushManager" in window))return;
-        if(!("Notification" in window)||Notification.permission!=="granted")return;
-        const reg=await swReady(8000);
-        const sub=await reg.pushManager.getSubscription();if(!sub)return;
-        await (globalThis.__tbcFetch||fetch)("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},
-          body:JSON.stringify({...sub.toJSON(),phone:ph,...proofFields(ph)})});
-      }catch(e){}
-    };
     // ---------- notifications: auto-on for the installed app ----------
     // LOCKED (Diana): NO notification toggle/button anywhere on main or
     // profile. Installed app asks ONCE on first open, never again once
@@ -2023,7 +2203,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         if(store.get("bitplug-notify")){ store.set(NOTIFY_PROMPTED_KEY,"1"); return; } // already asked before
         if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
         if(Notification.permission==="granted"){ store.set(NOTIFY_PROMPTED_KEY,"1"); return; } // on: never prompt
-        const busy=["setup-wizard","overlay","filebox","viewer","install-sheet","iphone-install"]
+        const busy=["login","setup-wizard","overlay","filebox","viewer","install-sheet","iphone-install"]
           .some(id=>{const el=$(id);return el&&el.classList.contains("show");});
         if(busy){ notifyWaiting=tries>=60; if(tries<60){ const t=setTimeout(()=>maybeAutoNotifyPrompt(tries+1),3000); if(t&&t.unref)t.unref(); } return; }
         const sheet=$("notify-prompt"); if(sheet)sheet.classList.add("show");
@@ -2058,7 +2238,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
 
     // ---------- first-launch setup wizard ----------
     const SETUP_STEPS = [
-      { icon:"👤", title:"Save your contact", copy:"First, save your name, WhatsApp number, state and gender. If you don't save yours, nobody can save you back.", action:"Go to Your contact", go:"add" },
       { icon:"⬇️", title:"Download contacts", copy:"Download New contacts — everything you missed since your last download, not just today.", action:"Go to Download", go:"download" },
       { icon:"📱", title:"Save them to your phone", copy:"Downloading alone does nothing. Follow the real picture guide for your phone and save everybody to Contacts.", action:"Open picture guide", go:"save-guide", guide:true },
       { icon:"📣", title:"Follow the WhatsApp Channel", copy:"The channel announces new drops and shows what to do. Contacts stay here on the site.", action:"Follow WhatsApp Channel", channel:true }
@@ -2122,7 +2301,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       if (installStandalone() || forced) {
         const attempt = () => {
           if (setupSuppressed()) { hideSetupUI(); return; }
-          const busy = ["overlay","filebox","viewer","install-sheet","iphone-install","notify-prompt"]
+          const busy = ["login","overlay","filebox","viewer","install-sheet","iphone-install","notify-prompt"]
             .some(id => { const el = $(id); return el && el.classList.contains("show"); });
           if (busy) { const t = setTimeout(attempt, 3000); if (t && t.unref) t.unref(); return; }
           openSetup();
@@ -2240,6 +2419,10 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       hideInstall(true);
       installFallbackGuide();
     });
+    // Just logged in: the install sheet was seen a moment ago, not again now.
+    let justIn = ""; try { justIn = sessionStorage.getItem("tbc-just-in") || ""; if (!document.documentElement.classList.contains("need-login")) sessionStorage.removeItem("tbc-just-in"); } catch (e) {}
+    if (justIn) installDismissedThisPage = true;
+    if (justIn === "created") { notice("Account created ✅", "Your contact is saved. People can save you back now.", "Next: download your contacts 👇"); pendingScroll = "download"; }
     maybeStartSetup();
     const installTimer = setTimeout(() => { maybeShowInstall(0); }, 250);
     if (installTimer && installTimer.unref) installTimer.unref();
@@ -2333,7 +2516,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       let checkSeq=0;
       async function check(){
         const phone=normalizePhone(phoneEl.value);
-        if(!phone){setStatus("Enter your correct WhatsApp number first.");return null;}
+        if(!phone){setStatus("Log in first.");return null;}
         const seq=++checkSeq;
         try{
           const dt=store.get("tbc-device-token-"+phone); const r=await (globalThis.__tbcFetch||fetch)("/api/premium?phone="+encodeURIComponent(phone),{headers:dt?{"x-device-token":dt}:{}});
@@ -2341,8 +2524,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
           const j=await r.json();
           if(seq!==checkSeq||normalizePhone(phoneEl.value)!==phone) return null; // stale response (Issue 9)
           if(typeof j.premium!=="boolean")throw new Error("no answer");
-          if(j.deviceToken)store.set("tbc-device-token-"+phone,j.deviceToken);
-          if(j.premium){if(myPhone()!==phone)emptyCard();store.set("bitplug-my-phone",phone);} // only a proven number becomes this phone's number
           applyPremiumFlag(!!j.premium,phone); applyPremiumView(!!j.premium);
           if(j.premium){setStatus("");setKeepStatus("Premium ⭐ active forever",false);}
           else setStatus("Not Premium yet. Pay "+window.__tbcPrice()+" once by bank transfer or Paystack.");if(j.premium&&window.__verifiedPollNow)window.__verifiedPollNow();
@@ -2355,9 +2536,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
             setKeepStatus("Premium ⭐ active — we could not refresh your profile. Check your connection and try again.",true);
           return null;}
       }
-      phoneEl.addEventListener("change",()=>{const ph=normalizePhone(phoneEl.value);if(ph&&!store.get("bitplug-my-phone"))store.set("bitplug-my-phone",ph);});
-      const formPhone=$("phone");
-      if(formPhone) formPhone.addEventListener("change",()=>{const ph=normalizePhone(formPhone.value);if(ph){if(!store.get("bitplug-my-phone"))store.set("bitplug-my-phone",ph);phoneEl.value=ph;}});
       const pg=$("pick-gender"); if(pg) pg.addEventListener("change",()=>{ if(pg.value!=="all"&&!isPremiumLocal()){ const gn=$("pick-gender-note"); if(gn)gn.textContent="⭐ Male/Female filter is Premium "+window.__tbcPrice()+" one-time. Free is everybody together, so this is back to All."; pg.value="all"; } showCount(); }); if(myPhone()) check();
     })();
 
@@ -2384,10 +2562,9 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
           const r=await (globalThis.__tbcFetch||fetch)("/api/paystack-verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({reference:ref,claimToken:ct})});
           const j=await r.json().catch(()=>({}));
           if(r.ok&&j.premium){ try{localStorage.removeItem("tbc-paystack-claim-"+ref);localStorage.removeItem("tbc-paystack-claim-at-"+ref);}catch(e){}
-            if(j.phone)store.set("bitplug-my-phone",j.phone);
+            if(j.phone&&j.phone!==myPhone()){if(st)st.textContent="Payment received ✅ Premium ⭐ is active on 0"+j.phone.slice(4)+".";cleanUrl();return;}
             if(st)st.textContent="";if(window.__showVerified)window.__showVerified(j.phone||myPhone(),"paystack-"+Date.now(),true);
-            if(j.code){try{localStorage.setItem("tbc-proof-code-"+(j.phone||myPhone()),j.code);}catch(e){}}
-            if(j.deviceToken){try{localStorage.setItem("tbc-device-token-"+(j.phone||myPhone()),j.deviceToken);}catch(e){}} applyPremiumFlag(true,j.phone||myPhone()); if(window.__applyPremiumView)window.__applyPremiumView(true); showCount(); cleanUrl(); return; } }
+            applyPremiumFlag(true,j.phone||myPhone()); if(window.__applyPremiumView)window.__applyPremiumView(true); showCount(); cleanUrl(); return; } }
         if(st)st.textContent="Payment received — Premium ⭐ is activating by itself. Keep this page open a few seconds.";
       } }catch(e){} })();
     window.__tbcForegroundData = () => { window.__tbcInvalidateCounts(); showCount(); renderBatches(); updateStats(); };
@@ -2445,7 +2622,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         if(dl&&dl.textContent!=="Loading…"){
           setT("dl-reason",premiumNow?"Premium ⭐ — download anytime, anyday.":"Free download is open. New contacts drop "+window.__tbcDropShort()+".");
         }
-        count.textContent = "Next new contacts in " + (dd?dd+"d ":"") + hh+"h "+String(mm).padStart(2,"0")+"m "+String(ss).padStart(2,"0")+"s — save your contact before then so nobody misses you.";
+        count.textContent = "Next new contacts in " + (dd?dd+"d ":"") + hh+"h "+String(mm).padStart(2,"0")+"m "+String(ss).padStart(2,"0")+"s — new people join every day 🤝";
         if(fill && prev) fill.style.width = Math.min(100, Math.max(0,(now-prev)/(next-prev)*100)) + "%";
       }
       tickDrop();
@@ -2593,16 +2770,15 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         else if(!d.startsWith('234')){if(d.length===11&&d[0]==='0')d='234'+d.slice(1);else if(d.length===10)d='234'+d;}
         var phone=/^234[789][01]\d{8}$/.test(d)?'+'+d:'';
         var st=document.getElementById('paystack-status');
-        if(!phone){st.textContent='Enter your correct WhatsApp number above first, then tap Pay.';document.getElementById('premium-phone').focus();return;}
-        try{if(!localStorage.getItem('bitplug-my-phone'))localStorage.setItem('bitplug-my-phone',phone);}catch(e){}
+        if(!phone){st.textContent='Log in first, then tap Pay.';return;}
         psBtn.disabled=true;var label=psBtn.textContent;psBtn.textContent='Opening…';
         st.textContent='Opening secure Paystack payment…';
         try{
-          var r=await (globalThis.__tbcFetch||fetch)('/api/paystack-init',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({phone:phone})});
+          var r=await (globalThis.__tbcFetch||fetch)('/api/paystack-init',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({phone:phone},window.__tbcProofFields(phone)))});
           var j=await r.json().catch(function(){return{};});
           var go=r.ok&&window.__tbcPayUrl(j.authorization_url);
           if(go){
-            // Claim token: only this browser can collect phone+proof code
+            // Claim token: only this browser can collect the phone
             // from paystack-verify after the redirect back. Key by reference.
             if(j.reference&&j.claimToken){try{localStorage.setItem('tbc-paystack-claim-'+j.reference,j.claimToken);localStorage.setItem('tbc-paystack-claim-at-'+j.reference,String(Date.now()));}catch(e){}}
             location.href=go;return;}
@@ -2649,10 +2825,10 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     if(file.type&&!/^image\//.test(file.type))return Promise.resolve({error:"The receipt must be a picture — take a screenshot of the transfer and choose that."});
     if(file.size>5*1024*1024)return Promise.resolve({error:"Receipt picture too big (max 5MB). Screenshot it again and retry."});
     var fd=new FormData();fd.append("action","request");fd.append("phone",ph);fd.append("proof",file);
+    var key=window.__tbcProofFields(ph).deviceToken;if(key)fd.append("deviceToken",key);
     return (globalThis.__tbcFetch||fetch)("/api/premium",{method:"POST",body:fd}).then(async function(r){
         var j=await r.json().catch(function(){return {};});
-        if(!r.ok)return {error:j.error||j.message||("Request failed ("+r.status+"). Check connection and try again.")};
-        if(j.deviceToken){try{localStorage.setItem("tbc-device-token-"+ph,j.deviceToken);}catch(e){}}
+        if(!r.ok)return {error:j.message||j.error||("Request failed ("+r.status+"). Check connection and try again.")};
         if(j.pending){try{localStorage.setItem("tbc-pending-approval-"+ph,"1");}catch(e){}if(window.__verifiedPollNow)window.__verifiedPollNow();}
         return j;
       }).catch(function(){return null;});}
@@ -2662,11 +2838,10 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     btn.disabled=!has||!!closed||submitted||sending;btn.setAttribute("aria-disabled",btn.disabled?"true":"false");
     var rs=document.getElementById("premium-request-reason");if(rs)rs.textContent=closed?"Premium sales are paused for a short time — try again soon.":submitted?"Receipt sent ✅ Waiting for TheBetCeo to approve.":has?"Receipt ready ✅ Tap I have paid — request approval.":"Upload your transfer receipt screenshot above first — then this button turns on.";}}
   if(receipt)receipt.addEventListener("change",function(){submitted=false;syncReceiptBtn();});
-  var ppEl=document.getElementById("premium-phone");if(ppEl)ppEl.addEventListener("input",function(){submitted=false;syncReceiptBtn();});
   document.addEventListener("tbc-settings",syncReceiptBtn); syncReceiptBtn();
   if(btn)btn.addEventListener("click",async function(){
     var st=document.getElementById("premium-status");
-    if(!phone()){st.textContent="Enter your WhatsApp number above first.";document.getElementById("premium-phone").focus();return;}
+    if(!phone()){st.textContent="Log in first.";return;}
     if(sending||submitted)return; sending=true; btn.disabled=true;
     var j; try{j=await send();}finally{sending=false;}
     if(j&&(j.pending||j.premium))submitted=true; // sent: never re-enable for a double submit; new receipt/number resets
@@ -2684,7 +2859,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     if(v.startsWith("2340"))v="234"+v.slice(4);
     if(v.startsWith("234"))v="+"+v; else if(v.startsWith("0"))v="+234"+v.slice(1); else if(v.length===10)v="+234"+v;
     return /^\+234[789][01]\d{8}$/.test(v)?v:null;}
-  function claimKey(ph){return "tbc-task-claim-"+ph;}
+  function keyHeader(ph){var k=window.__tbcProofFields?window.__tbcProofFields(ph).deviceToken:"";return k?{"x-device-token":k}:{};}
   // ---- Verified message: immediate, live, and once on next open ----
   var lastPremium=null,lastStatus=null,polling=false,taggedPhone="";
   function seenKey(ph){return "tbc-verified-seen-"+ph;}
@@ -2739,12 +2914,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     polling=true; lastPollAt=Date.now();
     try{
       tagPushPhone(ph);
-      var claim="";try{claim=localStorage.getItem(claimKey(ph))||"";}catch(e){}
-      var hdrs={};if(claim)hdrs["x-task-claim"]=claim;
-      try{var pc=localStorage.getItem("tbc-proof-code-"+ph);if(pc)hdrs["x-proof-code"]=pc;
-        var pt=localStorage.getItem("tbc-photo-token-"+ph);if(pt)hdrs["x-photo-token"]=pt;
-        var dt=localStorage.getItem("tbc-device-token-"+ph);if(dt)hdrs["x-device-token"]=dt;}catch(e){}
-      var r=await (globalThis.__tbcFetch||fetch)("/api/task?phone="+encodeURIComponent(ph),{headers:hdrs});
+      var r=await (globalThis.__tbcFetch||fetch)("/api/task?phone="+encodeURIComponent(ph),{headers:keyHeader(ph)});
       var j=await r.json().catch(function(){return{};});
       if(ownPhone()!==ph){polling=false;return;} // stale number (Issue 9)
       if(!r.ok){
@@ -2753,11 +2923,12 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         polling=false;return;}
       if(typeof j.premium!=="boolean"){polling=false;return;} // no clear answer: keep what the page has
       lastStatus=j.status;
+      if(window.__tbcKnowMe)window.__tbcKnowMe(j.profile);
       if(j.premium){
         try{localStorage.removeItem("tbc-pending-approval-"+ph);}catch(e){}
         var wasPremium=lastPremium;
         lastPremium=true;
-        try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-my-phone",ph); if(window.__applyPremiumFlag)window.__applyPremiumFlag(true,ph);
+        if(window.__applyPremiumFlag)window.__applyPremiumFlag(true,ph);
         showProfile(j);
         var since=(j.profile&&j.profile.since)||j.status||"verified";
         if(wasPremium===false)showVerified(ph,since,false); // live moment only
@@ -2775,8 +2946,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
   function showProfile(j){
     var card=$("profile-card"),pr=j.profile||{};if(!card)return;
     var verified=!!j.premium;
-    if(verified&&j.proofCode&&pr.phone){try{localStorage.setItem("tbc-proof-code-"+pr.phone,j.proofCode);}catch(e){}}
-    if(j.deviceToken&&pr.phone){try{localStorage.setItem("tbc-device-token-"+pr.phone,j.deviceToken);}catch(e){}}
     var task=j.status==="pending"?"⏳ Task proof waiting — TheBetCeo is reviewing it":"";
     if(j.status==="rejected")task="❌ Task not approved — share the link to at least 2 group chats again and upload clear screenshots showing it in both groups";
     var blueBadge='<svg class="blue-badge" viewBox="0 0 24 24" role="img" aria-label="Verified account" style="width:.72em;height:.72em;vertical-align:-.08em;margin-left:.18em;border-radius:50%"><circle cx="12" cy="12" r="10" fill="#1d9bf0"/><path fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M7.5 12.4l3 3 6-6.4"/></svg> ';
@@ -2793,14 +2962,13 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
   var earnCheckSeq=0;
   async function check(){
     var ph=phone(),st=$("earn-status"),btn=$("earn-check");
-    if(!ph){if(st)st.textContent="Enter your WhatsApp number above first.";var pp2=$("premium-phone");if(pp2)pp2.focus();return;}
+    if(!ph){if(st)st.textContent="Log in first.";return;}
     if(btn&&btn.disabled)return;
     var words=btn?btn.textContent:"";
     if(btn){btn.disabled=true;btn.textContent="Checking…";}
     var seq=++earnCheckSeq;
     try{
-      var claim="";try{claim=localStorage.getItem(claimKey(ph))||"";}catch(e){}
-      var r=await (globalThis.__tbcFetch||fetch)("/api/task?phone="+encodeURIComponent(ph),{headers:(function(){var h=claim?{"x-task-claim":claim}:{};try{var dv=localStorage.getItem("tbc-device-token-"+ph);if(dv)h["x-device-token"]=dv;}catch(e){}return h;})()});
+      var r=await (globalThis.__tbcFetch||fetch)("/api/task?phone="+encodeURIComponent(ph),{headers:keyHeader(ph)});
       var j=await r.json().catch(function(){return{};});
       if(seq!==earnCheckSeq||phone()!==ph)return; // stale response (Issue 9)
       if(!r.ok||typeof j.premium!=="boolean"){st.textContent=j.message||j.error||"Could not check. Try again.";return;}
@@ -2827,7 +2995,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     if(taskSending||taskSubmitted)return;
     var ph=phone(),st=$("earn-status"),files=Array.prototype.slice.call($("earn-file").files||[]);
     if(window.__tbcMaintenance||(window.__tbcSiteSettings&&window.__tbcSiteSettings.taskOpen===false)){st.textContent="Earn-by-task is paused for a short time. Try again soon.";return;}
-    if(!ph){st.textContent="Enter your WhatsApp number above first.";$("premium-phone").focus();return;}
+    if(!ph){st.textContent="Log in first.";return;}
     if(!files.length){st.textContent="Choose your screenshot proof first — screenshots clearly showing the link in at least 2 group chats.";return;}
     if(files.length>4){st.textContent="Too many screenshots (max 4). One clear screenshot per group is enough.";return;}
     var total=files.reduce(function(a,x){return a+x.size;},0);
@@ -2835,13 +3003,12 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     if(files.some(function(x){return x.type&&x.type.indexOf("image/")!==0;})){st.textContent="Screenshots only — no screen recording. Upload screenshot pictures clearly showing the link in at least 2 group chats, or it will be rejected.";return;}
     var fd=new FormData();fd.append("phone",ph);fd.append("kind","group");
     files.forEach(function(f){fd.append("proof",f);});
+    var key=window.__tbcProofFields(ph).deviceToken;if(key)fd.append("deviceToken",key);
     taskSending=true;$("earn-upload").disabled=true;st.textContent="Uploading proof… ⏳";
     try{
       var r=await (globalThis.__tbcFetch||fetch)("/api/task",{method:"POST",body:fd});
       var j=await r.json().catch(function(){return{};});
-      if(r.ok&&j.claim){try{localStorage.setItem(claimKey(ph),j.claim);}catch(e){}}
-      if(r.ok&&j.deviceToken){try{localStorage.setItem("tbc-device-token-"+ph,j.deviceToken);}catch(e){}}
-      st.textContent=r.ok?"Proof received ⏳ Keep this page open or turn on notifications — the moment TheBetCeo verifies you, you will get the message here: You have been verified ✅":(j.error||"Upload failed, try again.");
+      st.textContent=r.ok?"Proof received ⏳ Keep this page open or turn on notifications — the moment TheBetCeo verifies you, you will get the message here: You have been verified ✅":(j.message||j.error||"Upload failed, try again.");
       if(r.ok){taskSubmitted=true;lastPremium=false;try{localStorage.setItem("tbc-pending-approval-"+ph,"1");}catch(e){}tagPushPhone(ph);await check();}
     }catch(e){st.textContent="Upload failed — check connection and try again.";}
     finally{taskSending=false;$("earn-upload").disabled=taskSubmitted;} // success stays disabled (no double submit); error re-enables
@@ -2857,7 +3024,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     pollVerified();
   },15000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")pollVerified();});
-  var pp=$("premium-phone");if(pp)pp.addEventListener("change",function(){lastPremium=null;pollVerified();});
 })();
 </script>
 
@@ -2866,14 +3032,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
   var $=function(id){return document.getElementById(id);};
   function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
   function myPhone(){try{return localStorage.getItem("bitplug-my-phone")||"";}catch(e){return "";}}
-  function proofFields(ph){
-    if(window.__tbcProofFields)return window.__tbcProofFields(ph);
-    var out={};try{var p=localStorage.getItem("tbc-proof-code-"+ph);if(p)out.proofCode=p;
-      var c=localStorage.getItem("tbc-task-claim-"+ph);if(c)out.claim=c;
-      var t=localStorage.getItem("tbc-photo-token-"+ph);if(t)out.photoToken=t;
-      var d=localStorage.getItem("tbc-device-token-"+ph);if(d)out.deviceToken=d;}catch(e){}
-    return out;
-  }
+  function proofFields(ph){return window.__tbcProofFields?window.__tbcProofFields(ph):{};}
   function phoneVal(){var v=($("sponsored-phone").value||"").replace(/\D/g,"");
     if(v.indexOf("00")===0)v=v.slice(2);
     if(v.indexOf("2340")===0)v="234"+v.slice(4);else if(v.indexOf("234")!==0){if(v.length===11&&v[0]==="0")v="234"+v.slice(1);else if(v.length===10)v="234"+v;}
@@ -2968,7 +3127,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
   var loadSeq=0;
   function load(){
     var ph=myPhone(), seq=++loadSeq;
-    (globalThis.__tbcFetch||fetch)("/api/sponsored"+(ph?"?phone="+encodeURIComponent(ph):""),{headers:(function(){var h={};try{var pc=ph&&localStorage.getItem("tbc-proof-code-"+ph);if(pc)h["x-proof-code"]=pc;var cl=ph&&localStorage.getItem("tbc-task-claim-"+ph);if(cl)h["x-task-claim"]=cl;var pt=ph&&localStorage.getItem("tbc-photo-token-"+ph);if(pt)h["x-photo-token"]=pt;var dv=ph&&localStorage.getItem("tbc-device-token-"+ph);if(dv)h["x-device-token"]=dv;}catch(e){}return h;})()})
+    (globalThis.__tbcFetch||fetch)("/api/sponsored"+(ph?"?phone="+encodeURIComponent(ph):""),{headers:(function(){var k=proofFields(ph).deviceToken;return k?{"x-device-token":k}:{};})()})
       .then(function(r){ if(!r.ok)throw new Error("sponsored "+r.status); return r.json(); })
       .then(function(j){ if(seq===loadSeq)render(j); })
       .catch(function(){/* keep prior sponsored state on error (Issue 10) */});
@@ -3010,7 +3169,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
   if($("sponsored-apply"))$("sponsored-apply").addEventListener("click",async function(){
     if(sponsoredClosed()){status("Sponsored is paused for a short time. Try again soon.");return;}
     var ph=phoneVal();
-    if(!ph){status("Enter your WhatsApp number first.");$("sponsored-phone").focus();return;}
+    if(!ph){status("Log in first.");return;}
     var biz=$("sponsored-business").value.trim(),txt=$("sponsored-text").value.trim(),f=$("sponsored-picture").files[0];
     if(biz.length<2){status("Write your business name.");return;}
     if(txt.length<5){status("Write a short ad — what you sell.");return;}
@@ -3023,27 +3182,27 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       var pf=proofFields(ph);Object.keys(pf).forEach(function(k){fd.append(k,pf[k]);});
       var r=await (globalThis.__tbcFetch||fetch)("/api/sponsored",{method:"POST",body:fd});
       var j=await r.json().catch(function(){return{};});
-      if(r.ok){applyOk=true;try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-my-phone",ph);status(j.message||"Application received ✅ Now pay and tap I have paid.");}
+      if(r.ok){applyOk=true;status(j.message||"Application received ✅ Now pay and tap I have paid.");}
       else{status(j.message||j.error||"Application failed, try again.");correctVerifiedFalse(j);}
     }catch(e){status("Application failed — check connection and try again.");}
     finally{$("sponsored-apply").disabled=applyOk;load();} // sent stays disabled; error re-enables
   });
   if($("sponsored-paid"))$("sponsored-paid").addEventListener("click",async function(){
     if(sponsoredClosed()){status("Sponsored is paused for a short time. Try again soon.");return;}
-    var ph=phoneVal();if(!ph){status("Enter your WhatsApp number first.");return;}
+    var ph=phoneVal();if(!ph){status("Log in first.");return;}
     var btn=$("sponsored-paid");if(btn.disabled)return;btn.disabled=true;var paidOk=false;
     try{
       var r=await (globalThis.__tbcFetch||fetch)("/api/sponsored",{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify(Object.assign({action:"paid-claim",phone:ph},proofFields(ph)))});
       var j=await r.json().catch(function(){return{};});
-      paidOk=!!r.ok;status(r.ok?(j.message||"Payment claim received ✅"):(j.error||"Apply first, then pay."));
+      paidOk=!!r.ok;status(r.ok?(j.message||"Payment claim received ✅"):(j.message||j.error||"Apply first, then pay."));
       if(!r.ok)correctVerifiedFalse(j);
     }catch(e){status("Failed — check connection and try again.");}
     finally{btn.disabled=paidOk;load();} // claim sent stays disabled; error re-enables
   });
   if($("sponsored-paystack"))$("sponsored-paystack").addEventListener("click",async function(){
     if(sponsoredClosed()){status("Sponsored is paused for a short time. Try again soon.");return;}
-    var ph=phoneVal();if(!ph){status("Enter your WhatsApp number first.");return;}
+    var ph=phoneVal();if(!ph){status("Log in first.");return;}
     var btn=$("sponsored-paystack");if(btn.disabled)return;btn.disabled=true;
     status("Opening Paystack… ⏳");
     try{

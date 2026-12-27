@@ -1,7 +1,7 @@
 // The owner's review of 2026-12-27: owner first, names, numbers, profile
 // before download, PIN of 6 digits, ads, refunds, share text.
 import assert from "node:assert/strict";
-import {mockDB,readPage,ownerPhone,siteDomain} from "./helpers.test.mjs";
+import {mockDB,readPage,ownerPhone,siteDomain,logIn} from "./helpers.test.mjs";
 import {onRequest as contacts,looksReal,contactName} from "../functions/api/contacts.js";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as sendPush} from "../functions/api/send-push.js";
@@ -30,8 +30,8 @@ for(const p of ["+2348000000000","+2348011111111","+2348012345678","+23470987654
 // ---- owner first, whatever is asked; inside the amount; never twice ----
 {
   const env={DB:mockDB()};
-  const add=async(name,phone,city,gender)=>{const r=await post(contacts,env,{name,phone,city,gender});assert.strictEqual(r.status,201);return (await r.json()).deviceToken;};
-  const key=await add("Ade","08031234567","Lagos","male");
+  const add=async(name,phone,city,gender)=>{const r=await post(contacts,env,{name,phone,city,gender});assert.strictEqual(r.status,201);};
+  const key=await logIn(env,"+2348031234567",{name:"Ade",gender:"male"});
   for(let i=0;i<12;i++)await add("Kano"+i,"0703555"+String(1200+i*7),"Kano","female");
   env.DB._db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031234567','test')").run();
   const list=async q=>(await (await get(env,"action=list&phone=08031234567&"+q,{"x-device-token":key})).json()).contacts;
@@ -69,19 +69,21 @@ for(const n of ["Ade","Ade.TBC","Ade ✅.TBC","Ade ⭐✅.TBC","⭐️ Ade ⭐�
   const env={DB:mockDB()},ph="+2348035550005";
   await get(env,"action=count");await saveSettings(env.DB,{launchAt:"2026-12-01T00:00:00.000Z"});
   const set=(g,c)=>env.DB._db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Imp',?,?,?) ON CONFLICT(phone) DO UPDATE SET city=excluded.city,gender=excluded.gender").run(ph,c,g);
+  const key=await logIn(env,ph,{name:"Imp"}),K={"x-device-token":key};
   for(const [g,c] of [[null,"Lagos"],["female","Unknown"],[null,"Unknown"],["x","Lagos"]]){
     set(g,c);
-    const r=await get(env,"action=list&state=all&phone="+encodeURIComponent(ph)),j=await r.json();
+    const r=await get(env,"action=list&state=all&phone="+encodeURIComponent(ph),K),j=await r.json();
     assert.strictEqual(r.status,403,g+"/"+c);assert.strictEqual(j.needProfile,true);assert.strictEqual(j.contacts,undefined);
     assert.strictEqual((await get(env,"action=count&phone="+encodeURIComponent(ph))).status,200,"counts still show");
   }
   set(null,"Unknown");
-  let r=await post(contacts,env,{action:"set-gender",phone:ph,gender:"female",city:"Atlantis"});assert.strictEqual(r.status,400);
-  r=await post(contacts,env,{action:"set-gender",phone:ph,gender:"female",city:"Oyo"});assert.strictEqual(r.status,200);
+  let r=await post(contacts,env,{action:"set-gender",phone:ph,gender:"female",city:"Atlantis"},K);assert.strictEqual(r.status,400);
+  r=await post(contacts,env,{action:"set-gender",phone:ph,gender:"female",city:"Oyo"});assert.strictEqual(r.status,401,"a stranger answers for nobody");
+  r=await post(contacts,env,{action:"set-gender",phone:ph,gender:"female",city:"Oyo"},K);assert.strictEqual(r.status,200);
   assert.deepStrictEqual({...env.DB._db.prepare("SELECT gender,city FROM contacts WHERE phone=?").get(ph)},{gender:"female",city:"Oyo"},"saved in the database");
-  await post(contacts,env,{action:"set-gender",phone:ph,gender:"female",city:"Kano"});
-  assert.strictEqual(env.DB._db.prepare("SELECT city FROM contacts WHERE phone=?").get(ph).city,"Oyo","a saved state is not changed by a stranger");
-  assert.strictEqual((await get(env,"action=list&state=all&phone="+encodeURIComponent(ph))).status,200,"now the file opens");
+  await post(contacts,env,{action:"set-gender",phone:ph,gender:"female",city:"Kano"},K);
+  assert.strictEqual(env.DB._db.prepare("SELECT city FROM contacts WHERE phone=?").get(ph).city,"Oyo","a saved state stays");
+  assert.strictEqual((await get(env,"action=list&state=all&phone="+encodeURIComponent(ph),K)).status,200,"now the file opens");
 }
 
 // ---- Admin PIN: 6 digits, chosen in Admin, Cloudflare change wins ----

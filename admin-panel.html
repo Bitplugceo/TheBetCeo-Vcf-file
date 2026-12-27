@@ -158,7 +158,7 @@ button:disabled{opacity:.55;cursor:wait}
 <section data-tab="members">
   <div class="card">
     <h2>⭐ Activate Premium</h2>
-    <p class="sub">Buyer paid by OPay transfer? Enter their WhatsApp number — Premium starts immediately.</p>
+    <p class="sub">Buyer paid by OPay transfer? Enter their WhatsApp number — Premium starts immediately. They need an account first (number + PIN).</p>
     <label for="buyer-phone">Buyer WhatsApp number</label>
     <input id="buyer-phone" type="tel" inputmode="tel" placeholder="0803 123 4567">
     <label style="display:flex;gap:8px;align-items:center;font-weight:700;margin-top:10px">
@@ -188,7 +188,8 @@ button:disabled{opacity:.55;cursor:wait}
       <div><label for="member-search">Search</label><input id="member-search" type="search" placeholder="Name, number or state"></div>
       <div><label for="member-filter">Filter</label><select id="member-filter">
         <option value="all">All</option><option value="premium">Premium ⭐</option>
-        <option value="free">Free</option></select></div>
+        <option value="free">Free</option><option value="login">Has a login ✅</option>
+        <option value="before">Was verified before ⭐</option></select></div>
       <button class="small" id="member-search-btn" type="button">Search</button></div>
     <div id="member-results" style="margin-top:8px"></div>
     <button class="ghost" id="export-members" type="button">⬇️ Export members shown (CSV)</button>
@@ -380,15 +381,8 @@ function moneyNote(answer,pay){
   if(answer&&(answer.revenueSkipped||answer.alreadyRecorded||answer.alreadyDone))return " · this payment was counted before, so it is not counted twice";
   return " · ⚠️ the money was NOT counted. Look at Overview";
 }
-// A number that is not saved on the site is asked first.
-async function activateNumber(phone,pay){
-  try{return await api({action:"activate",phone,...pay});}
-  catch(e){
-    if(!(e.body&&e.body.notSaved))throw e;
-    if(!confirm(phone+" is NOT saved on the site. Is the number correct?\n\nVerify it anyway?"))return null;
-    return api({action:"activate",phone,...pay,confirm:true});
-  }
-}
+// Only a number with an account can be verified; the server says so.
+const activateNumber=(phone,pay)=>api({action:"activate",phone,...pay});
 async function api(body){
   // Timeout so a hung request cannot leave the panel acting on stale data;
   // a 401 with a token means the session expired: relock immediately.
@@ -585,11 +579,6 @@ function renderList(j,paySnap){
   if(sponsoredObserver){try{sponsoredObserver.disconnect();}catch(e){}sponsoredObserver=null;}
   const all=(k,rows)=>j.totals&&typeof j.totals[k]==="number"?j.totals[k]:rows.length;
   const premium=Array.isArray(j.premium)?j.premium:[];
-  // Authenticated admin on Diana's phone: store HER proof code on this
-  // device so her profile picture upload works in the owner app (separate
-  // storage partition has no proof; audit hardening broke first upload).
-  try{const own=premium.find(x=>x&&x.phone==="+2347069260719"&&x.proof_code);
-    if(own)localStorage.setItem("tbc-proof-code-+2347069260719",String(own.proof_code).trim().toUpperCase());}catch(e){}
   if(typeof j.pendingCount==="number")lastPendingTotal=j.pendingCount;
   const pend=Array.isArray(j.pending)?j.pending:[];
   const tasks=Array.isArray(j.taskQueue)?j.taskQueue:[];
@@ -878,11 +867,11 @@ async function doLogin(auto){
   try{
     const j=await api({action:"login",code,deviceId});
     token=j.token; try{localStorage.setItem("tbc-admin-device","1");}catch(e){}
-    // Diana's device token + proof stored silently: her profile picture
-    // upload is automatic, never a proof prompt (2026-12-26).
+    // The owner's key for the site itself, stored silently.
     try{if(j.ownerPhone&&j.deviceToken)localStorage.setItem("tbc-device-token-"+j.ownerPhone,j.deviceToken);
-      if(j.ownerPhone&&j.ownerProof)localStorage.setItem("tbc-proof-code-"+j.ownerPhone,String(j.ownerProof).trim().toUpperCase());
-      if(j.ownerPhone){if(!localStorage.getItem("bitplug-my-phone"))localStorage.setItem("bitplug-my-phone",j.ownerPhone);localStorage.removeItem("bitplug-premium");}}catch(e){}
+      if(j.ownerPhone){if(!localStorage.getItem("bitplug-my-phone"))localStorage.setItem("bitplug-my-phone",j.ownerPhone);
+        if(!localStorage.getItem("tbc-login"))localStorage.setItem("tbc-login",j.ownerPhone); // the Admin PIN is the owner's login on the site too
+        localStorage.removeItem("bitplug-premium");}}catch(e){}
     $("owner-code").value="";showPanel();
   }catch(e){
     let text=e.message||String(e);
@@ -991,7 +980,8 @@ $("logout").onclick=guard($("logout"),async()=>{
   const own="tbc-device-token-+2347069260719";let key="";
   try{key=localStorage.getItem(own)||"";}catch(e){}
   try{await api({action:"logout",deviceToken:key});}catch(e){}
-  try{localStorage.removeItem(own);localStorage.removeItem("tbc-proof-code-+2347069260719");localStorage.removeItem("tbc-admin-device");}catch(e){}
+  try{localStorage.removeItem(own);localStorage.removeItem("tbc-proof-code-+2347069260719");localStorage.removeItem("tbc-admin-device");
+    if(localStorage.getItem("tbc-login")==="+2347069260719"){localStorage.removeItem("tbc-login");document.cookie="tbc-login=; max-age=0; path=/; SameSite=Lax; Secure";}}catch(e){}
   lockPanel("Logged out — enter your PIN to open admin again.");
   const app=(window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true;
   if(!app){try{top.location.href="/";}catch(e){location.href="/";}return;}
@@ -1183,6 +1173,16 @@ function openEdit(row,m){
     await searchMembers();
   });
 }
+// A forgotten PIN: the new one is shown once, to be sent to that person.
+function showNewPin(row,m,pin){
+  const open=row.nextElementSibling;if(open&&open.classList.contains("edit-box"))open.remove();
+  const text="Hello "+String(m.name||"").replace(/(\s*\.TBC|\s*⭐️?)+$/u,"")+", your new TheBetCeo 📲 PIN is "+pin+". Do not give it to anybody.";
+  const box=document.createElement("div");box.className="row edit-box";
+  box.innerHTML=`<div style="width:100%"><b style="font-size:26px;letter-spacing:.2em">${esc(pin)}</b>
+    <p class="sub">New PIN for ${esc(m.phone)}. The old one and every phone that was logged in are out. Send it only to the real owner of this number.</p>
+    <a class="small" style="display:block;text-align:center;text-decoration:none;border-radius:11px;padding:12px;background:#0a7a5c;color:#fff;font-weight:800" target="_blank" rel="noopener" href="https://wa.me/${esc(String(m.phone).replace(/\D/g,""))}?text=${encodeURIComponent(text)}">Send it on WhatsApp 💬</a></div>`;
+  row.after(box);
+}
 async function searchMembers(){
   const gen=++memberGen;
   const j=await api({action:"members",query:$("member-search").value,filter:$("member-filter").value});
@@ -1190,19 +1190,25 @@ async function searchMembers(){
   lastMembers=Array.isArray(j.members)?j.members:[];
   $("member-results").innerHTML=lastMembers.length?lastMembers.map(m=>
     `<div class="row"><div><b>${esc(m.name)}${m.method?" ⭐":""}</b>
-     <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"} · joined ${esc(String(m.created_at||"").slice(0,10))}</small></div>
+     <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"} · joined ${esc(String(m.created_at||"").slice(0,10))}</small>
+     <small>${m.has_login?"Has a login ✅":"No login yet — can be verified after they create it"}${m.pin_locked?" · PIN locked 🔒":""}${m.was_verified&&!m.method?" · Was verified before ⭐":""}${m.has_login&&m.old_name?" · Was saved as “"+esc(m.old_name)+"”":""}</small></div>
      <span style="display:flex;flex-direction:column;gap:6px">${m.method?`<button class="small ghost" data-member-remove="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}">Remove Premium</button>`:
-     `<button class="small" data-member-activate="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}">Verify ⭐</button>`}
+     `<button class="small" data-member-activate="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}"${m.has_login?"":" disabled"}>Verify ⭐</button>`}
+     ${m.has_login?`<button class="small ghost" data-member-pin="${esc(m.phone)}">Reset PIN</button>`:""}
      <button class="small ghost" data-member-edit="${esc(m.phone)}">Edit ✏️</button></span></div>`).join("")
     :'<p class="sub">No member found.</p>';
   if(j.truncated)$("member-results").insertAdjacentHTML("beforeend",'<p class="sub">'+lastMembers.length+" of "+(Number(j.total)||0)+' shown. Write more of the name or number to find the others.</p>');
   document.querySelectorAll("[data-member-edit]").forEach(b=>b.onclick=()=>openEdit(b.closest(".row"),lastMembers.find(m=>m.phone===b.dataset.memberEdit)));
+  document.querySelectorAll("[data-member-pin]").forEach(b=>b.onclick=guard(b,async()=>{
+    const m=lastMembers.find(x=>x.phone===b.dataset.memberPin);if(!m)return;
+    if(!confirm("Give "+m.name+" "+m.phone+" a new PIN? The old one stops working and every phone is logged out."))return;
+    const j=await api({action:"reset-pin",phone:m.phone});
+    showNewPin(b.closest(".row"),m,j.pin);}));
   document.querySelectorAll("[data-member-activate]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!priceKnown)throw new Error("The Premium price is not loaded yet. Tap Refresh first, then Verify.");
     const pay=askPay(currentPremiumPrice,b.dataset.who||"this Premium");
     if(pay===null)return; // cancelled/invalid: nothing approved
     const r=await activateNumber(b.dataset.memberActivate,pay);
-    if(!r)return;
     alert("Verified ✅ "+r.phone+moneyNote(r,pay));await searchMembers();await refreshAfterAction();}));
   document.querySelectorAll("[data-member-remove]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Remove Premium from "+(b.dataset.who||b.dataset.memberRemove)+"?"))return;

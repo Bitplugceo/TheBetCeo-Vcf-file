@@ -13,13 +13,13 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/api/icon?size=32">
   <link rel="icon" type="image/png" sizes="192x192" href="/api/icon?size=192">
 <link rel="manifest" href="manifest.json">
-<script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};try{var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);try{localStorage.removeItem("bitplug-premium");document.cookie="tbc-premium=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}}catch(e){}})();</script>
+<script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};var lg=null;try{lg=localStorage.getItem("tbc-login");}catch(e){}lg=lg||cookie("tbc-login");if(!lg){location.replace("/?next=profile"+(/[?&]complete=1(&|$)/.test(location.search)?"&complete=1":""));window.__tbcLeaving=true;}else{window.__tbcSetCookie("tbc-login",lg);window.__tbcSetCookie("tbc-my-phone",lg);try{localStorage.setItem("tbc-login",lg);localStorage.setItem("bitplug-my-phone",lg);}catch(e){}}try{var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);try{localStorage.removeItem("bitplug-premium");document.cookie="tbc-premium=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}}catch(e){}})();</script>
 <script>(function(){var STEPS=[0.85,0.925,1,1.075,1.15,1.25];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.85||v>1.25)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-font-scale",String(v));document.documentElement.dataset.fontScale=String(v);window.__tbcPageSize=v;window.__tbcFontScale=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-font-scale"));}catch(e){}apply(chosen===null?1:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-font-scale",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-font-scale",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=2;i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 /* LOCKED design: verified = premium/task sections gone forever, no flash */
-html.verified-member #task-link,html.verified-member #signin-form,html.verified-member #profile-status{display:none!important}
+html.verified-member #task-link,html.verified-member #profile-status{display:none!important}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#fff;color:#10201c;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
 header{position:sticky;top:0;z-index:60;background:linear-gradient(100deg,#043f38,#075e54 55%,#0a7a63);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:calc(52px + env(safe-area-inset-top)) 6vw 24px;box-shadow:0 10px 30px rgba(4,63,56,.25)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:calc(19px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))}
@@ -128,13 +128,6 @@ img,video{max-width:100%}
     <div class="status" id="profile-status">⏳ Loading…</div>
     <button type="button" class="btn ghost" id="profile-retry" hidden>Try again</button>
 
-    <div id="signin-form">
-      <label for="profile-phone">Your WhatsApp number</label>
-      <input id="profile-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07069260719">
-      <button type="button" class="btn" id="profile-check">Show my profile 👤</button>
-      <a class="btn" id="join-link" href="/#add" hidden>Save my contact first 📲</a>
-    </div>
-    <button type="button" class="photo-btn" id="change-account" hidden>Change account</button>
     <a class="btn ghost" id="task-link" href="/#premium" hidden>Premium ⭐ / Earn free by task 🎁</a>
     <div class="settings" id="settings">
       <div id="gender-settings" hidden>
@@ -190,6 +183,7 @@ img,video{max-width:100%}
       <p class="note" id="gender-status"></p>
       </div>
     </div>
+    <button type="button" class="photo-btn" id="log-out">Log out</button>
     </div>
     <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
   </section>
@@ -210,17 +204,17 @@ img,video{max-width:100%}
     }
     return /^234[789][01]\d{8}$/.test(d)?"+"+d:"";
   }
-  function ownPhone(){try{return normalizePhone(localStorage.getItem("bitplug-my-phone")||"");}catch(e){return "";}}
-  function queryPhone(){try{return normalizePhone(new URLSearchParams(location.search).get("phone")||"");}catch(e){return "";}}
+  if(window.__tbcLeaving)return; // not logged in: the page is on its way to the login
+  // LOCKED (owner 2026-12-27): this page shows the person who is logged in,
+  // nobody else. No number box and no links with a number: the login is one
+  // place, on the main page.
+  function stored(k){try{return localStorage.getItem(k)||"";}catch(e){return "";}}
+  var me=normalizePhone(stored("tbc-login")||window.__tbcCookie("tbc-login")||"");
   // Sent here by the Download button: when nothing is missing any more, the
   // page goes back to the download by itself.
   var forDownload=new URLSearchParams(location.search).get("complete")==="1";
   function backToDownload(){forDownload=false;location.href="/#download";}
   var lastData=null;
-  // A ?phone= link is VIEW-ONLY unless it is already the visitor's own saved
-  // number: it never writes own phone / premium flag / cookie / push tag.
-  var currentPhone=queryPhone()||ownPhone();
-  var viewOnly=!!queryPhone()&&queryPhone()!==ownPhone();
   var lastPremium=null,lastStatus=null,polling=false,verifiedShown=false;
   // Admin Settings is the source of truth for price + drop (round2-37):
   // defaults below are only the fallback if /api/settings cannot load.
@@ -247,8 +241,6 @@ img,video{max-width:100%}
       if(ps&&!ps.hidden&&/^Free account\. Pay /.test(ps.textContent))ps.textContent=freeStatusText();
     }).catch(function(){/* keep fallback wording */});
   }
-  var loadGen=0,accountGen=0,genderSaveSeq=0,queuedLoad=null,changeMode=false,phoneDirty=false;
-  function storedPhone(){return currentPhone||ownPhone();}
   function markVerifiedSeen(ph){
     try{localStorage.setItem("tbc-verified-seen-"+ph,"seen");}catch(e){}
   }
@@ -256,24 +248,21 @@ img,video{max-width:100%}
     // ONLY own saved number, once ever, live transition only (caller checks
     // the persisted last-known state). "Seen" is written only once the
     // banner is actually on screen, never before display.
-    if(!ph||viewOnly||ph!==ownPhone()||verifiedShown)return;
+    if(!ph||verifiedShown)return;
     try{if(localStorage.getItem("tbc-verified-seen-"+ph))return;}catch(e){}
     verifiedShown=true;
     $("verified-banner").hidden=false;
     requestAnimationFrame(function(){if(!$("verified-banner").hidden)markVerifiedSeen(ph);});
   }
   $("verified-close").addEventListener("click",function(){
-    $("verified-banner").hidden=true;markVerifiedSeen(ownPhone());});
+    $("verified-banner").hidden=true;markVerifiedSeen(me);});
 
   function render(j,ph){
     var pr=j.profile||{};
     var signedIn=!!pr.registered;
-    lastData=viewOnly?null:j;
-    $("signin-form").hidden=signedIn;
-    $("change-account").hidden=!signedIn;
+    lastData=j;
     var name=pr.name||"Your account";
-    if(viewOnly||!$("avatar").querySelector("img"))$("avatar").textContent=(name.replace(/\.TBC$/i,"").trim()[0]||"👤").toUpperCase();
-    $("photo-btn").hidden=viewOnly;
+    if(!$("avatar").querySelector("img"))$("avatar").textContent=(name.replace(/\.TBC$/i,"").trim()[0]||"👤").toUpperCase();
     // Blue verified badge AFTER the name, like Twitter.
     $("name-row").innerHTML='<span class="name">'+esc(name)+'</span>'+(pr.verified?BLUE_BADGE:"");
     $("profile-sub").textContent=ph+(pr.city?" · "+pr.city:"")+(pr.gender?" · "+pr.gender:"");
@@ -300,14 +289,14 @@ img,video{max-width:100%}
     try{localStorage.removeItem("tbc-gender-saved-"+ph);}catch(e){}
     if($("gender-field"))$("gender-field").hidden=genderSaved;
     if($("state-field"))$("state-field").hidden=stateSaved;
-    var gwrap=$("gender-settings"),missing=signedIn&&!(genderSaved&&stateSaved)&&!viewOnly;if(gwrap)gwrap.hidden=!missing;
+    var gwrap=$("gender-settings"),missing=signedIn&&!(genderSaved&&stateSaved);if(gwrap)gwrap.hidden=!missing;
     if(missing&&gwrap&&!gwrap.dataset.shown&&forDownload){gwrap.dataset.shown="1";
       setTimeout(function(){try{gwrap.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}},300);}
     var st=$("profile-status");
-    $("share-box").hidden=viewOnly;$("join-link").hidden=signedIn||viewOnly;
+    $("share-box").hidden=false;
     // Earn/Premium entry follows the SERVER result only (show/hide, never
     // remove): a stale local flag must not hide it from a free/revoked user.
-    var tl=$("task-link");if(tl)tl.hidden=!!j.premium||viewOnly;document.documentElement.classList.toggle("verified-member",!!j.premium&&!viewOnly);
+    var tl=$("task-link");if(tl)tl.hidden=!!j.premium;document.documentElement.classList.toggle("verified-member",!!j.premium);
     if(j.premium){
       st.hidden=true;st.textContent=""; // no verified section for verified members
     }else if(j.status==="pending"){st.hidden=false;
@@ -318,10 +307,8 @@ img,video{max-width:100%}
       st.textContent="❌ Task not approved yet — share the link again and upload clear screenshots from the Premium section.";
     }else{st.hidden=false;
       st.className="status wait";
-      st.textContent=signedIn||viewOnly?freeStatusText():"This number is not saved on TheBetCeo yet. Save your contact first, then you can download.";
+      st.textContent=signedIn?freeStatusText():"Your number is not in the contact list any more. Message TheBetCeo on WhatsApp.";
     }
-    // LOCKED (Diana): no proof code shown, no proof prompt ever — the
-    // secure device token is issued/stored automatically and silently.
     $("profile-retry").hidden=true;
   }
 
@@ -338,13 +325,7 @@ img,video{max-width:100%}
     if(sub){var cur=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
       if(!cur||cur.length!==key.length||cur.some(function(v,i){return v!==key[i];})){await sub.unsubscribe();sub=null;}}
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-    var body=Object.assign({},sub.toJSON(),{refresh:true}); if(ph){body.phone=ph;
-      // Ownership proof so the server may tag this device with the number.
-      var np=normalizePhone(ph);
-      try{var pc=localStorage.getItem("tbc-proof-code-"+np);if(pc)body.proofCode=pc;
-        var tc=localStorage.getItem("tbc-task-claim-"+np);if(tc)body.claim=tc;
-        var pt=localStorage.getItem("tbc-photo-token-"+np);if(pt)body.photoToken=pt;
-        var dt=localStorage.getItem("tbc-device-token-"+np);if(dt)body.deviceToken=dt;}catch(e){}}
+    var body=Object.assign({},sub.toJSON(),{refresh:true},ph?{phone:ph,deviceToken:stored("tbc-device-token-"+ph)}:{});
     var r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
     if(!r.ok)throw new Error("server "+r.status);
     try{localStorage.setItem(NOTIFY_PROMPTED_KEY,"1");}catch(e){}
@@ -352,7 +333,6 @@ img,video{max-width:100%}
   }
   var taggedPushFor="";
   async function tagPush(ph){
-    if(ph&&ph!==ownPhone())return; // never tag a viewed/shared number
     if(ph&&taggedPushFor===ph)return; // once per session, not every 15s poll
     try{
       if(!("serviceWorker" in navigator)||!("PushManager" in window))return;
@@ -362,164 +342,77 @@ img,video{max-width:100%}
     }catch(e){}
   }
   
-  tagPush(ownPhone()||""); // silent subscribe if already granted
-  function clearAccountDom(){
-    // Switching accounts clears EVERY trace of the previous account.
-    $("avatar").textContent="👤";
-    $("photo-btn").textContent="📷 Add / change picture";$("photo-btn").hidden=false;
-    $("photo-status").hidden=true;$("photo-status").textContent="";
-    $("name-row").innerHTML='<span class="name">Enter your WhatsApp number</span>';
-    $("profile-sub").textContent="Then tap Show my profile";
-    $("profile-pills").innerHTML="";$("profile-info").innerHTML="";
-    var st=$("profile-status");st.hidden=false;st.className="status wait";
-    st.textContent=forDownload?"Type your WhatsApp number first. Then your download opens.":"Use the same WhatsApp number you registered / paid / uploaded proof with.";
-    $("profile-retry").hidden=true;
-    $("share-box").hidden=true;$("join-link").hidden=true;
-    $("task-link").hidden=true;document.documentElement.classList.remove("verified-member");
-    var gw=$("gender-settings");if(gw)gw.hidden=true;
-    $("settings-gender").value="";$("gender-status").textContent="";
-    $("gender-save").disabled=false;genderSaveSeq++;
-    $("verified-banner").hidden=true;verifiedShown=false;
-    lastPremium=null;lastStatus=null;
-    photoLoadedFor="";taggedPushFor="";
-  }
+  tagPush(me); // silent subscribe if already granted
   function loadError(ph){
     // Errors are always visible and stale data is marked, never left
     // looking current. Cached copy is dropped so it cannot re-render.
     try{localStorage.removeItem("tbc-profile-cache-"+ph);}catch(e){}
     var st=$("profile-status");st.hidden=false;st.className="status bad";
     st.textContent="⚠️ Could not load your profile — what is shown may be out of date. Check your connection and tap Try again.";
-    $("profile-retry").hidden=!currentPhone;
+    $("profile-retry").hidden=false;
     // What still stands on the card is the last known, and says so.
     if($("profile-info").innerHTML&&$("profile-pills").innerHTML.indexOf("Last known")<0)
       $("profile-pills").innerHTML='<span class="pill grey">Last known</span>'+$("profile-pills").innerHTML;
     $("share-box").hidden=true;
-    document.documentElement.classList.remove("verified-member");if(!changeMode){$("signin-form").hidden=false;$("change-account").hidden=!currentPhone;}
   }
-  // load(ph, explicit): explicit = user typed/tapped this number (sign-in).
-  // Poll/visibility loads never touch a focused/dirty/change-mode input,
-  // never fall back to an old number, and a newer request always wins:
-  // an in-flight older load is discarded and the latest is queued.
-  function load(ph,explicit){
-    if(!explicit&&(changeMode||phoneDirty||document.visibilityState==="hidden"))return;
-    ph=normalizePhone(ph||"")||(!explicit?currentPhone:"");
-    if(!ph){
-      if(explicit){var st=$("profile-status");st.hidden=false;st.className="status bad";
-        st.textContent="Enter a valid WhatsApp number first.";$("profile-phone").focus();}
-      return;
-    }
-    var gen=++loadGen;
-    if(polling){queuedLoad={ph:ph,explicit:!!explicit,gen:gen};return;}
-    runLoad(ph,!!explicit,gen);
-  }
-  async function runLoad(ph,explicit,gen){
-    polling=true;
-    var isOwn=!viewOnly||explicit;
+  // One request at a time.
+  async function load(){
+    if(polling||document.visibilityState==="hidden")return;
+    polling=true;var ph=me;
     try{
-      var claim="",proofHdr="",photoHdr="",deviceHdr="";
-      try{claim=isOwn?(localStorage.getItem("tbc-task-claim-"+ph)||""):"";
-        proofHdr=isOwn?(localStorage.getItem("tbc-proof-code-"+ph)||""):"";
-        photoHdr=isOwn?(localStorage.getItem("tbc-photo-token-"+ph)||""):"";
-        deviceHdr=isOwn?(localStorage.getItem("tbc-device-token-"+ph)||""):"";}catch(e){}
-      var loadHdrs={};if(claim)loadHdrs["x-task-claim"]=claim;if(proofHdr)loadHdrs["x-proof-code"]=proofHdr;
-      if(photoHdr)loadHdrs["x-photo-token"]=photoHdr;if(deviceHdr)loadHdrs["x-device-token"]=deviceHdr;
-      var r=await fetch("/api/task?phone="+encodeURIComponent(ph),{headers:loadHdrs});
+      var r=await fetch("/api/task?phone="+encodeURIComponent(ph),{headers:keyHeader()});
       var j=await r.json().catch(function(){return{};});
-      if(gen!==loadGen)return; // a newer request superseded this one
+      if(needLogin(r,j))return;
       if(!r.ok||typeof j.premium!=="boolean")throw new Error(j.error||"Could not load profile"); // only a clear yes or no counts
-      if(explicit){ // user claimed this number: it becomes their own
-        if(ph!==currentPhone)accountGen++;
-        viewOnly=false;currentPhone=ph;changeMode=false;phoneDirty=false;
-        try{history.replaceState(null,"",location.pathname);}catch(e){}
-      }
       lastStatus=j.status;lastPremium=!!j.premium;
-      if(!phoneDirty&&!changeMode)$("profile-phone").value=ph;
-      // Cache: short-lived, timestamped, and NEVER containing the proof code.
-      try{var safe=Object.assign({},j);delete safe.proofCode;
-        localStorage.setItem("tbc-profile-cache-"+ph,JSON.stringify({at:Date.now(),data:safe}));}catch(e){}
+      try{localStorage.setItem("tbc-profile-cache-"+ph,JSON.stringify({at:Date.now(),data:j}));}catch(e){}
       render(j,ph);
-      // Came to download, typed the number, and nothing is missing.
-      if(forDownload&&explicit&&(j.profile||{}).registered&&$("gender-settings").hidden)setTimeout(backToDownload,0);
-      if(isOwn&&!viewOnly){
-        try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}
-        try{localStorage.removeItem("bitplug-premium");}catch(e){}
-        if(window.__tbcSetCookie){window.__tbcSetCookie("tbc-my-phone",ph);}
-        if(j.proofCode){try{localStorage.setItem("tbc-proof-code-"+ph,j.proofCode);}catch(e){}}
-        if(j.deviceToken){try{localStorage.setItem("tbc-device-token-"+ph,j.deviceToken);}catch(e){}}
-        // Verified banner: persisted last-known per own number, so a manual
-        // check after approval still celebrates exactly once, and a cached
-        // free profile cannot fake a live transition.
-        var prev=null;try{prev=localStorage.getItem("tbc-last-premium-"+ph);}catch(e){}
-        try{localStorage.setItem("tbc-last-premium-"+ph,j.premium?"1":"0");}catch(e){}
-        if(j.premium&&prev==="0")showVerified(ph,(j.profile&&j.profile.since)||"verified");
-        loadPhoto(ph);
-        var ag=accountGen;
-        setTimeout(function(){if(ag===accountGen&&ph===currentPhone)tagPush(ph);},3000);
-      }
-    }catch(e){
-      if(gen===loadGen)loadError(ph);
-    }finally{
-      polling=false;
-      if(queuedLoad){var q=queuedLoad;queuedLoad=null;
-        // A queued explicit load the member has since edited away from is
-        // dropped, never claiming the old number over their correction.
-        var editedAway=q.explicit&&phoneDirty&&normalizePhone($("profile-phone").value)!==q.ph;
-        if(!editedAway&&q.gen===loadGen)runLoad(q.ph,q.explicit,q.gen);}
-    }
+      // Came to download and nothing is missing.
+      if(forDownload&&(j.profile||{}).registered&&$("gender-settings").hidden)setTimeout(backToDownload,0);
+      // Verified banner: persisted last-known, so it celebrates exactly once,
+      // and a cached free profile cannot fake a live transition.
+      var prev=stored("tbc-last-premium-"+ph);
+      try{localStorage.setItem("tbc-last-premium-"+ph,j.premium?"1":"0");}catch(e){}
+      if(j.premium&&prev==="0")showVerified(ph);
+      loadPhoto(ph);
+      setTimeout(function(){tagPush(ph);},3000);
+    }catch(e){loadError(ph);}
+    finally{polling=false;}
   }
-  $("profile-check").addEventListener("click",function(){
-    var ph=normalizePhone($("profile-phone").value);
-    if(!ph){var st=$("profile-status");st.hidden=false;st.className="status bad";
-      st.textContent="Enter a valid WhatsApp number first.";$("profile-phone").focus();return;}
-    if(ph!==currentPhone){accountGen++;clearAccountDom();}
-    load(ph,true);
-  });
-
-  $("profile-retry").addEventListener("click",function(){load(currentPhone,!viewOnly);});
-  $("change-account").addEventListener("click",function(){
-    // The number before is no longer this phone's number, also after a reload.
-    // Its key stays until the login exists: a verified member needs it to come back.
-    try{localStorage.removeItem("bitplug-my-phone");localStorage.removeItem("bitplug-my-name");}catch(e){}
-    try{document.cookie="tbc-my-phone=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}
-    loadGen++;queuedLoad=null;accountGen++;
-    viewOnly=false;currentPhone="";changeMode=true;phoneDirty=false;
-    try{history.replaceState(null,"",location.pathname);}catch(e){}
-    clearAccountDom();
-    $("signin-form").hidden=false;$("change-account").hidden=true;
-    $("profile-phone").value="";$("profile-phone").focus();
-  });
-  // Typing stops the refresh only while another number stands in the box.
-  function dirtyNow(){var v=$("profile-phone").value.trim();return v!==currentPhone&&(!normalizePhone(v)||normalizePhone(v)!==currentPhone);}
-  $("profile-phone").addEventListener("input",function(){phoneDirty=dirtyNow();});
-  $("profile-phone").addEventListener("blur",function(){phoneDirty=!!$("profile-phone").value.trim()&&dirtyNow();});
-  $("profile-phone").addEventListener("change",function(){
-    var ph=normalizePhone($("profile-phone").value);
-    if(ph&&ph!==currentPhone){accountGen++;clearAccountDom();load(ph,true);}
-  });
-
-  // ---- Profile picture: resized on phone (512px square JPEG), private ----
-  function photoToken(ph){try{return localStorage.getItem("tbc-photo-token-"+ph)||"";}catch(e){return "";}}
-  // ONE credential builder for view AND upload: token, proof code and task
-  // claim travel together both ways (claim users could view, not change).
-  function photoHeaders(ph){
-    var proof="",claim="",device="";
-    try{proof=localStorage.getItem("tbc-proof-code-"+ph)||"";
-      claim=localStorage.getItem("tbc-task-claim-"+ph)||"";
-      device=localStorage.getItem("tbc-device-token-"+ph)||"";}catch(e){}
-    return {"x-photo-token":photoToken(ph),"x-proof-code":proof,
-      "x-task-claim":claim,"x-device-token":device};
+  function keyHeader(){var k=stored("tbc-device-token-"+me);return k?{"x-device-token":k}:{};}
+  // Everything of the login leaves this phone. What was downloaded stays:
+  // the contact book still has these people.
+  function forget(){
+    try{["tbc-login","tbc-me","bitplug-my-phone","bitplug-my-name","tbc-device-token-"+me,"tbc-profile-cache-"+me,"tbc-profile-cache-main-"+me,"tbc-photo-data-"+me].forEach(function(k){localStorage.removeItem(k);});}catch(e){}
+    ["tbc-login","tbc-my-phone"].forEach(function(n){try{document.cookie=n+"=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}});
   }
-  function storePhotoCreds(ph,j){
+  // Only the server's clear "log in" counts, never a failed request.
+  function needLogin(r,j){
+    if(r.status!==401||!j||!j.needLogin)return false;
+    var ph=me;forget();try{localStorage.setItem("bitplug-my-phone",ph);}catch(e){}
+    location.replace("/?next=profile"+(forDownload?"&complete=1":""));return true;
+  }
+  $("log-out").addEventListener("click",async function(){
+    var btn=$("log-out");if(btn.disabled)return;
+    if(!confirm("Log out on this phone? You need your PIN to come back."))return;
+    btn.disabled=true;btn.textContent="Logging out…";
+    // This phone gets no more private messages for this number.
     try{
-      if(j&&j.token)localStorage.setItem("tbc-photo-token-"+ph,j.token);
-      if(j&&j.deviceToken)localStorage.setItem("tbc-device-token-"+ph,j.deviceToken);
+      if("serviceWorker" in navigator){var reg=await navigator.serviceWorker.getRegistration(),sub=reg&&reg.pushManager&&await reg.pushManager.getSubscription();
+        if(sub)await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(Object.assign({},sub.toJSON(),{untag:true,deviceToken:stored("tbc-device-token-"+me)}))});}
     }catch(e){}
-  }
+    try{
+      var r=await fetch("/api/account",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"logout",phone:me,deviceToken:stored("tbc-device-token-"+me)})});
+      if(!r.ok)throw new Error("logout");
+    }catch(e){btn.disabled=false;btn.textContent="Log out";
+      var st=$("photo-status");st.hidden=false;st.textContent="Could not log out. Check your connection and try again.";return;}
+    forget();location.replace("/");
+  });
+  $("profile-retry").addEventListener("click",function(){load();});
+  // ---- Profile picture: resized on phone (512px square JPEG), private ----
   function showPhoto(src,ph){
-    if(viewOnly||ph!==currentPhone)return;
-    var ag=accountGen;
     var img=new Image();img.alt="Your profile picture";
-    img.onload=function(){if(ag!==accountGen||ph!==currentPhone)return;
+    img.onload=function(){
       $("avatar").innerHTML="";$("avatar").appendChild(img);$("photo-btn").textContent="📷 Change picture";
       // Permanent local backup: picture survives reloads/app storage even if
       // the server copy cannot be fetched. Only replaced when user changes it.
@@ -528,31 +421,22 @@ img,video{max-width:100%}
   }
   var photoLoadedFor="";
   async function loadPhoto(ph){
-    if(viewOnly||ph!==currentPhone)return;
     if(photoLoadedFor===ph)return; // once per session; local backup shows after
     photoLoadedFor=ph;
-    var ag=accountGen;
     try{var local=localStorage.getItem("tbc-photo-data-"+ph);if(local)showPhoto(local,ph);}catch(e){}
-    var headers=photoHeaders(ph);
-    if(!headers["x-photo-token"]&&!headers["x-proof-code"]&&!headers["x-task-claim"]&&!headers["x-device-token"])return;
     try{
-      var r=await fetch("/api/profile-photo?phone="+encodeURIComponent(ph),{headers:headers});
-      if(!r.ok||ag!==accountGen||ph!==currentPhone)return;
+      var r=await fetch("/api/profile-photo?phone="+encodeURIComponent(ph),{headers:keyHeader()});
+      if(!r.ok)return;
       var blob=await r.blob();if(!blob.size||!/^image\//.test(blob.type))return;
       var reader=new FileReader();
-      reader.onload=function(){if(ag===accountGen&&ph===currentPhone)showPhoto(String(reader.result),ph);};
+      reader.onload=function(){showPhoto(String(reader.result),ph);};
       reader.readAsDataURL(blob);
     }catch(e){}
   }
-  $("photo-btn").addEventListener("click",function(){
-    var ph=viewOnly?"":currentPhone;
-    if(!ph){$("photo-status").hidden=false;$("photo-status").textContent="Enter your WhatsApp number first, then add your picture.";$("profile-phone").focus();return;}
-    $("photo-file").click();
-  });
+  $("photo-btn").addEventListener("click",function(){$("photo-file").click();});
   $("photo-file").addEventListener("change",async function(){
     var f=this.files[0];this.value="";if(!f)return;
-    var ph=viewOnly?"":currentPhone,ag=accountGen;
-    if(!ph)return;
+    var ph=me;
     $("photo-status").hidden=false;$("photo-status").textContent="Resizing your picture… ⏳";
     var stage="read";
     try{
@@ -586,31 +470,19 @@ img,video{max-width:100%}
       var blob=await new Promise(function(res){c.toBlob(res,"image/jpeg",0.82);});
       if(!blob)throw new Error("resize");
       stage="upload";
-      if(ag!==accountGen||ph!==currentPhone)return;
       var fd=new FormData();fd.append("phone",ph);fd.append("photo",blob,"profile.jpg");
-      // Claim/proof/token as form fields too (headers already sent via
-      // photoHeaders) so a task-earned first upload is never proof-less.
-      var hdrs=photoHeaders(ph);
-      if(hdrs["x-task-claim"])fd.append("claim",hdrs["x-task-claim"]);
-      if(hdrs["x-proof-code"])fd.append("proofCode",hdrs["x-proof-code"]);
-      if(hdrs["x-photo-token"])fd.append("photoToken",hdrs["x-photo-token"]);
-      if(hdrs["x-device-token"])fd.append("deviceToken",hdrs["x-device-token"]);
-      var r=await fetch("/api/profile-photo",{method:"POST",headers:photoHeaders(ph),body:fd});
+      fd.append("deviceToken",stored("tbc-device-token-"+ph));
+      var r=await fetch("/api/profile-photo",{method:"POST",headers:keyHeader(),body:fd});
       var j=await r.json().catch(function(){return{};});
-      // LOCKED (Diana): AUTOMATIC — no proof-code prompt ever. The secure
-      // device token (auto-issued at registration/task/code/Paystack/
-      // admin login, stored silently + HttpOnly cookie) proves this
-      // phone; a proven upload returns fresh tokens stored below.
+      if(needLogin(r,j))return;
       if(!r.ok)throw new Error(j.message||j.error||"upload");
-      storePhotoCreds(ph,j);
-      if(ag!==accountGen||ph!==currentPhone)return;
-      var rd=new FileReader();rd.onload=function(){if(ag===accountGen&&ph===currentPhone)showPhoto(String(rd.result),ph);};rd.readAsDataURL(blob);
+      var rd=new FileReader();rd.onload=function(){showPhoto(String(rd.result),ph);};rd.readAsDataURL(blob);
       $("photo-btn").textContent="📷 Change picture";
       $("photo-status").hidden=false;$("photo-status").textContent="Picture saved permanently ✅ It stays until you change it.";
-    }catch(e){if(ag===accountGen&&ph===currentPhone){$("photo-status").hidden=false;
+    }catch(e){$("photo-status").hidden=false;
       $("photo-status").textContent=stage==="upload"
         ?("Picture upload failed: "+(e&&e.message&&e.message!=="upload"?e.message:"check your connection and try again."))
-        :e&&e.message==="too-big"?"That picture is too big (max 15MB). Choose a smaller one.":"Could not read that picture — try a JPG or PNG photo.";}}
+        :e&&e.message==="too-big"?"That picture is too big (max 15MB). Choose a smaller one.":"Could not read that picture — try a JPG or PNG photo.";}
   });
   // LOCKED (owner 2026-12-27): same words as every share on the site, on the
   // clipboard AND in the phone's own "where to share" choice, in one tap.
@@ -633,58 +505,42 @@ img,video{max-width:100%}
   $("gender-save").addEventListener("click",async function(){
     var btn=$("gender-save");
     if(btn.disabled)return; // double-tap guard (round2-39)
-    var ph=viewOnly?"":currentPhone,ag=accountGen,seq=++genderSaveSeq;
+    var ph=me;
     var g=$("settings-gender").value,st=$("gender-status"),needState=!!$("state-field")&&!$("state-field").hidden,sv=$("settings-state")?$("settings-state").value:"";
-    if(!ph){st.textContent="Enter your WhatsApp number first.";$("profile-phone").focus();return;}
     if(g!=="male"&&g!=="female"){st.textContent="Select Female or Male first.";return;}
     if(needState&&!sv){st.textContent="Select your state first.";return;}
     btn.disabled=true;
     st.textContent="Saving… ⏳";
     try{
-      var r=await fetch("/api/contacts",{method:"POST",headers:{"content-type":"application/json"},
+      var r=await fetch("/api/contacts",{method:"POST",headers:Object.assign({"content-type":"application/json"},keyHeader()),
         body:JSON.stringify(Object.assign({action:"set-gender",phone:ph,gender:g},needState?{city:sv}:{}))});
       var j=await r.json().catch(function(){return{};});
+      if(needLogin(r,j))return;
       if(!r.ok){var se=new Error("save");se.words=j.message||(r.status<500&&j.error)||"";throw se;}
-      // Account switched mid-save: never touch the new account's settings.
-      if(ag!==accountGen||ph!==currentPhone)return;
       // Saved: both questions leave the page at once, and the card shows them.
       var gw=$("gender-settings");if(gw)gw.hidden=true;
       if(lastData&&lastData.profile){lastData.profile.gender=j.gender||g;if(needState)lastData.profile.city=j.city||sv;
-        try{localStorage.setItem("tbc-profile-cache-"+ph,JSON.stringify({at:Date.now(),data:Object.assign({},lastData,{proofCode:undefined})}));}catch(e){}
+        try{localStorage.setItem("tbc-profile-cache-"+ph,JSON.stringify({at:Date.now(),data:lastData}));}catch(e){}
         render(lastData,ph);}
       if(forDownload){backToDownload();return;}
       load();
     }catch(e){
-      if(ag===accountGen&&ph===currentPhone)
-        st.textContent=e&&e.words?"Could not save: "+e.words:"Could not save. Check your connection and try again.";
-    }finally{
-      if(seq===genderSaveSeq)btn.disabled=false;
-    }
+      st.textContent=e&&e.words?"Could not save: "+e.words:"Could not save. Check your connection and try again.";
+    }finally{btn.disabled=false;}
   });
   loadSiteSettings();
-  var initial=currentPhone;
-  if(initial&&!viewOnly){
-    // Cached copy only if fresh (<5 min), timestamped, proof-free; it is
-    // replaced by the live load below and cleared on any load error.
-    try{var c=JSON.parse(localStorage.getItem("tbc-profile-cache-"+initial)||"null");
-      if(c&&c.data&&c.data.profile&&Date.now()-(c.at||0)<300000)render(c.data,initial);
-      else if(c)localStorage.removeItem("tbc-profile-cache-"+initial);}catch(e){}
-  }
-  if(initial){$("profile-phone").value=initial;$("signin-form").hidden=true;$("change-account").hidden=false;}
-  else clearAccountDom();
-  load();
-  // Free/pending: check every 15s. Premium: slower 60s check too, so a
-  // revocation while the page stays open is noticed without reopening.
+  // Cached copy only if fresh (<5 min); the live load below replaces it, and
+  // any load error clears it.
+  try{var c=JSON.parse(stored("tbc-profile-cache-"+me)||"null");
+    if(c&&c.data&&c.data.profile&&Date.now()-(c.at||0)<300000)render(c.data,me);
+    else if(c)localStorage.removeItem("tbc-profile-cache-"+me);}catch(e){}
   var lastProfileLoad=Date.now();
-  // Wrapper must forward (ph, explicit): a bare origLoad() turned every
-  // explicit sign-in — "Show my profile", the input/change handlers — into
-  // a non-explicit poll, which bails out while phoneDirty is true (the user
-  // just typed their number), so sign-in never fetched and the page never
-  // logged in. (LOCKED NOTE: forward arguments here, do not drop them.)
-  var origLoad=load; load=function(){lastProfileLoad=Date.now();return origLoad.apply(this,arguments);};
+  load();
+  // Free/pending: check every 15s. Premium: slower check too, so a
+  // revocation while the page stays open is noticed without reopening.
   setInterval(function(){if(document.visibilityState!=="visible")return;
     if(lastPremium!==true)load();
-    else if(Date.now()-lastProfileLoad>=300000)load();},15000); // D1 survival: visible-only, premium 5min
+    else if(Date.now()-lastProfileLoad>=300000){lastProfileLoad=Date.now();load();}},15000); // D1 survival: visible-only, premium 5min
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")load();});
 })();
 </script>

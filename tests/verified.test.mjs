@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,ownerPhone,makeDocument,makeStorage,flush,readPage,makePush,scriptContaining}
+import {mockDB,ownerPhone,makeDocument,makeStorage,flush,readPage,makePush,scriptContaining,logIn}
   from "./helpers.test.mjs";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as premium} from "../functions/api/premium.js";
@@ -15,8 +15,7 @@ const req=(body,headers={})=>new Request("https://x/api",{method:"POST",
 const ada=await push.receiver(),bob=await push.receiver(),cara=await push.receiver();
 const deviceByPhone={};
 for(const [name,phone] of [["Ada","08031234567"],["Bob","08039876543"],["Cara","08035550101"]]){
-  const r=await contacts({request:req({name,phone,city:"Lagos",gender:"female"}),env});
-  assert.strictEqual(r.status,201);deviceByPhone[phone]=(await r.json()).deviceToken;
+  deviceByPhone[phone]=await logIn(env,"+234"+phone.slice(1),{name});
 }
 await push.seedSub(env,"https://push.example/ada",ada,"+2348031234567");
 await push.seedSub(env,"https://push.example/bob",bob,"+2348039876543");
@@ -31,7 +30,7 @@ try{
   const fd=new FormData();fd.append("phone","08031234567");fd.append("kind","group");
   fd.append("proof",new File([mp4],"proof.png",{type:"image/png"}));
   let r=await task({request:new Request("https://x/api/task",
-    {method:"POST",headers:{"cf-connecting-ip":"2.2.2.2"},body:fd}),env});
+    {method:"POST",headers:{"cf-connecting-ip":"2.2.2.2","x-device-token":deviceByPhone["08031234567"]},body:fd}),env});
   assert.strictEqual(r.status,201);
   r=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"diana"}),env});
   const token=(await r.json()).token;assert.ok(token);
@@ -88,7 +87,7 @@ try{
   assert.match(j.message,/You have been verified ✅/);assert.ok(j.since);
   // Dead subscriptions pruned on 410/404; transient 500 kept (160)
   const dave=await push.receiver();
-  await contacts({request:req({name:"Dave",phone:"08035550202",city:"Oyo",gender:"male"}),env});
+  await logIn(env,"+2348035550202",{name:"Dave"});
   await push.seedSub(env,"https://push.example/dave-gone",dave,"+2348035550202");
   statusByUrl["https://push.example/dave-gone"]=410;
   r=await admin({request:req({action:"activate",phone:"08035550202"},
@@ -98,7 +97,7 @@ try{
     "SELECT COUNT(*) n FROM push_subscriptions WHERE endpoint='https://push.example/dave-gone'")
     .get().n,0,"410 subscription pruned");
   const erin=await push.receiver();
-  await contacts({request:req({name:"Erin",phone:"08035550303",city:"Oyo",gender:"female"}),env});
+  await logIn(env,"+2348035550303",{name:"Erin"});
   await push.seedSub(env,"https://push.example/erin-404",erin,"+2348035550303");
   statusByUrl["https://push.example/erin-404"]=404;
   r=await admin({request:req({action:"activate",phone:"08035550303"},
@@ -108,7 +107,7 @@ try{
     "SELECT COUNT(*) n FROM push_subscriptions WHERE endpoint='https://push.example/erin-404'")
     .get().n,0,"404 subscription pruned");
   const fred=await push.receiver();
-  await contacts({request:req({name:"Fred",phone:"08035550404",city:"Oyo",gender:"male"}),env});
+  await logIn(env,"+2348035550404",{name:"Fred"});
   await push.seedSub(env,"https://push.example/fred-500",fred,"+2348035550404");
   statusByUrl["https://push.example/fred-500"]=500;
   r=await admin({request:req({action:"activate",phone:"08035550404"},
@@ -206,7 +205,7 @@ async function runEarn({storage,premiumNow}){
   for(const [name,phone,city,gender] of people){
     const r=await contacts({request:req2({name,phone,city,gender}),env:env2});
     assert.strictEqual(r.status,201);
-    if(phone==="08035550001")premDevice=(await r.json()).deviceToken;
+    if(phone==="08035550001")premDevice=await logIn(env2,"+2348035550001",{name,city,gender});
   }
   await env2.DB.prepare(
     "UPDATE contacts SET gender=NULL WHERE phone='+2348035550005'").run();
@@ -225,14 +224,18 @@ async function runEarn({storage,premiumNow}){
   assert.deepStrictEqual(await list("state=Lagos&gender=male"),
     ["+2348035550002"],"state+gender exact set");
   // set-gender persists and moves her into the female set
-  let r=await contacts({request:req2({action:"set-gender",
-    phone:"08035550005",gender:"female"}),env:env2});
+  const typed={action:"set-gender",phone:"08035550005",gender:"female"};
+  let r=await contacts({request:req2(typed),env:env2});
+  assert.strictEqual(r.status,401,"a typed number changes nothing");
+  await logIn(env2,"+2348035550005",{name:"NoGender"});
+  const noKey=await logIn(env2,"+2348035550005",{action:"login"});
+  await env2.DB.prepare("UPDATE contacts SET gender=NULL WHERE phone='+2348035550005'").run();
+  r=await contacts({request:req2({...typed,deviceToken:noKey}),env:env2});
   assert.strictEqual(r.status,200);
   assert.deepStrictEqual(await list("gender=female"),
     ["+2348035550001","+2348035550003","+2348035550005"],
     "set-gender persisted into filter");
-  r=await contacts({request:req2({action:"set-gender",
-    phone:"08035559999",gender:"male"}),env:env2});
-  assert.strictEqual(r.status,404,"unregistered cannot set gender");
+  r=await contacts({request:req2({...typed,deviceToken:noKey,gender:"male"}),env:env2});
+  assert.strictEqual(r.status,403,"once saved, only the owner changes it");
 }
 console.log("verified.test.mjs all pass");

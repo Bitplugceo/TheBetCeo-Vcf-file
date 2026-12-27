@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,makeDocument,makeStorage,flush,readPage,ownerPhone,siteDomain,ownerLocal,validJpegBytes,validPngBytes,validWebpBytes} from "./helpers.test.mjs";
+import {mockDB,makeDocument,makeStorage,flush,readPage,ownerPhone,siteDomain,ownerLocal,validJpegBytes,validPngBytes,validWebpBytes,logIn} from "./helpers.test.mjs";
 import {onRequest as photo,MAX_PHOTO_BYTES} from "../functions/api/profile-photo.js";
 import {onRequest as contacts,contactName} from "../functions/api/contacts.js";
 import {onRequest as admin} from "../functions/api/admin.js";
@@ -11,7 +11,6 @@ const jpegA=validJpegBytes(0x11);
 const jpegB=validJpegBytes(0x44);
 const png=validPngBytes();
 const webp=validWebpBytes();
-const PROOF="TBC-PROOF1234";
 const up=(phone,bytes,type="image/jpeg",headers={})=>{const fd=new FormData();
  fd.append("phone",phone);fd.append("photo",new File([bytes],"p.jpg",{type}));
  return photo({request:new Request("https://x/api/profile-photo",{method:"POST",
@@ -20,103 +19,48 @@ const readPhoto=(phone,headers={})=>photo({request:new Request(
   "https://x/api/profile-photo?phone="+phone,{headers}),env});
 const bytesOf=async r=>[...new Uint8Array(await r.arrayBuffer())];
 
-// Register Ada + premium proof code (first upload needs ownership proof)
 const req=(body,ip="4.4.4.4")=>new Request("https://x/api",{method:"POST",
  headers:{"content-type":"application/json","cf-connecting-ip":ip},body:JSON.stringify(body)});
-let r=await contacts({request:req({name:"Ada",phone:"08031234567",city:"Lagos",gender:"female"}),env});
-assert.strictEqual(r.status,201);
-const regDevice=(await r.clone().json()).deviceToken;
-assert.match(regDevice,/^[0-9a-f]{64}$/,"registration auto-issues secure device token");
-assert.match(r.headers.get("set-cookie")||"",/tbc-device-token=[0-9a-f]{64}.*HttpOnly/,
-  "device token cookie mirror is HttpOnly");
+let r;
+// ---- Pictures: only the phone that is logged in with the number ----
+const regDevice=await logIn(env,"+2348031234567");
+const bobDevice=await logIn(env,"+2348039876543",{name:"Bob",city:"Oyo",gender:"male"});
 await env.DB.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031234567','paystack')").run();
-await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT)").run();
-await env.DB.prepare("INSERT INTO premium_codes (code,used_by) VALUES (?,?)")
-  .bind(PROOF,"+2348031234567").run();
-
-// fake image rejected; unproven first upload rejected (no squatting)
-r=await up("08031234567",new TextEncoder().encode("not a photo"),"image/jpeg",
-  {"x-proof-code":PROOF});
-assert.strictEqual(r.status,415);
-// AUTOMATIC (Diana LOCKED): registered number uploads with NO proof,
-// NO Admin unlock — but unproven gets device token ONLY, never the
-// photo ownership token.
-r=await up("08031234567",jpegA);
-assert.strictEqual(r.status,201,"automatic first upload, no proof prompt");
-const unprovenJ=await r.json();
-assert.strictEqual(unprovenJ.token,null,"unproven upload never receives photo token");
-assert.strictEqual(unprovenJ.deviceToken,null,"a number that already has a phone key gives no key to another phone");
-// Unregistered number still registers first.
-r=await up("08039999999",jpegA);
-assert.strictEqual(r.status,403,"unregistered number cannot upload");
-// Registration device token uploads proven — fresh photo token too.
-r=await up("08031234567",jpegA,"image/jpeg",{"x-device-token":regDevice});
-assert.strictEqual(r.status,200,"device token change automatic");
-const autoJ=await r.json();
-assert.match(autoJ.deviceToken,/^[0-9a-f]{64}$/,"fresh device token returned silently");
-assert.match(autoJ.token,/^[0-9a-f]{48}$/,"proven upload returns photo token");
-// Wrong device token = unproven automatic change: previous picture
-// backed up, still no photo token handed out.
-r=await up("08031234567",jpegB,"image/jpeg",{"x-device-token":"f".repeat(64)});
-assert.strictEqual(r.status,200,"automatic change even without credential");
-assert.strictEqual((await r.json()).token,null,"wrong-token change gets no photo token");
-assert.ok(env.DB._db.prepare(
-  "SELECT phone FROM profile_photos_backup WHERE phone='+2348031234567'").get(),
-  "previous picture backed up before unproven change");
-// first upload with proof issues a strong private token (150)
-r=await up("08031234567",jpegA,"image/jpeg",{"x-proof-code":PROOF});
-assert.strictEqual(r.status,200);
-const {token}=await r.json();
-assert.match(token,/^[0-9a-f]{48}$/,"token is 24 random bytes hex, not guessable");
-const stored=env.DB._db.prepare(
-  "SELECT token_hash,mime FROM profile_photos WHERE phone='+2348031234567'").get();
-assert.notStrictEqual(stored.token_hash,token,"token never stored in plaintext");
-const digest=[...new Uint8Array(await crypto.subtle.digest(
-  "SHA-256",new TextEncoder().encode(token)))]
-  .map(b=>b.toString(16).padStart(2,"0")).join("");
-assert.strictEqual(stored.token_hash,digest,"stored hash is sha256(token)");
-// private: no token / wrong token cannot read or change; bytes unchanged
-r=await readPhoto("08031234567");assert.strictEqual(r.status,401);
-r=await readPhoto("08031234567",{"x-photo-token":"wrong"});assert.strictEqual(r.status,401);
-// owner token reads EXACT bytes A
-r=await readPhoto("08031234567",{"x-photo-token":token});
+const AS={"x-device-token":regDevice};
+// Saving a number gives no key: the login is the only way in.
+r=await contacts({request:req({name:"Eve",phone:"08031230001",city:"Lagos",gender:"female"}),env});
+assert.strictEqual(r.status,201);assert.ok(!(await r.clone().json()).deviceToken);assert.strictEqual(r.headers.get("set-cookie"),null);
+await env.DB.prepare("DELETE FROM contacts WHERE phone='+2348031230001'").run();
+for(const h of [{},{"x-device-token":"f".repeat(64)},{"x-device-token":bobDevice},{"x-proof-code":"TBC-PROOF1234"},{"x-photo-token":"x"}]){
+  r=await up("08031234567",jpegA,"image/jpeg",h);assert.strictEqual(r.status,401);assert.strictEqual((await r.json()).needLogin,true);
+  r=await readPhoto("08031234567",h);assert.strictEqual(r.status,401,"nobody else reads it");
+}
+assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM profile_photos").get().n,0);
+r=await up("08031234567",new TextEncoder().encode("not a photo"),"image/jpeg",AS);
+assert.strictEqual(r.status,415,"fake image rejected");
+r=await up("08031234567",jpegA,"image/jpeg",AS);
+assert.ok([200,201].includes(r.status),"first picture, no question asked");
+{const j=await r.json();assert.ok(!j.token&&!j.deviceToken,"an upload gives no key");}
+r=await readPhoto("08031234567",AS);
 assert.strictEqual(r.status,200);assert.strictEqual(r.headers.get("content-type"),"image/jpeg");
 assert.match(r.headers.get("cache-control"),/private/);
 assert.deepStrictEqual(await bytesOf(r),[...jpegA],"photo bytes roundtrip exact");
-// replacement with distinct bytes B: read back B, not A
-r=await up("08031234567",jpegB,"image/jpeg",{"x-photo-token":token});
-assert.strictEqual(r.status,200);
-const tokenB=(await r.clone().json()).token;
-assert.match(tokenB,/^[0-9a-f]{48}$/);assert.notStrictEqual(tokenB,token,"photo token rotates");
-r=await readPhoto("08031234567",{"x-photo-token":tokenB});
-assert.deepStrictEqual(await bytesOf(r),[...jpegB],"replaced photo bytes exact");
+for(const [bytes,type] of [[jpegB,"image/jpeg"],[png,"image/png"],[webp,"image/webp"],[jpegB,"image/jpeg"]]){
+  r=await up("08031234567",bytes,type,AS);assert.strictEqual(r.status,200);
+  r=await readPhoto("08031234567",AS);
+  assert.strictEqual(r.headers.get("content-type"),type);assert.deepStrictEqual(await bytesOf(r),[...bytes],"replaced: "+type);
+}
+assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM profile_photos").get().n,1,"one picture for one person");
 // oversize rejected and previous photo retained
 const big=new Uint8Array(MAX_PHOTO_BYTES+1);big.set([0xff,0xd8,0xff,0xe0]);
-r=await up("08031234567",big,"image/jpeg",{"x-photo-token":tokenB});
+r=await up("08031234567",big,"image/jpeg",AS);
 assert.strictEqual(r.status,413,"oversize photo rejected");
-r=await readPhoto("08031234567",{"x-photo-token":tokenB});
+r=await readPhoto("08031234567",AS);
 assert.deepStrictEqual(await bytesOf(r),[...jpegB],"oversize attempt kept old photo");
-// PNG and WebP accepted with correct type + exact bytes
-r=await up("08031234567",png,"image/png",{"x-photo-token":tokenB});
-assert.strictEqual(r.status,200);
-const tokenP=(await r.clone().json()).token;
-r=await readPhoto("08031234567",{"x-photo-token":tokenP});
-assert.strictEqual(r.headers.get("content-type"),"image/png");
-assert.deepStrictEqual(await bytesOf(r),[...png]);
-r=await up("08031234567",webp,"image/webp",{"x-photo-token":tokenP});
-assert.strictEqual(r.status,200);
-const tokenW=(await r.clone().json()).token;
-r=await readPhoto("08031234567",{"x-photo-token":tokenW});
-assert.strictEqual(r.headers.get("content-type"),"image/webp");
-assert.deepStrictEqual(await bytesOf(r),[...webp]);
-// another user's token cannot read Ada's photo
-await env.DB.prepare("INSERT INTO premium_codes (code,used_by) VALUES ('TBC-BOBPROOF99','+2348039876543')").run();
-r=await up("08039876543",jpegA,"image/jpeg",{"x-proof-code":"TBC-BOBPROOF99"});
-assert.strictEqual(r.status,201);
-const bobToken=(await r.json()).token;
-assert.notStrictEqual(bobToken,tokenW,"tokens differ per user");
-r=await readPhoto("08031234567",{"x-photo-token":bobToken});
-assert.strictEqual(r.status,401,"another user's token cannot read the photo");
+// Bob has his own picture and never sees Ada's.
+r=await up("08039876543",jpegA,"image/jpeg",{"x-device-token":bobDevice});assert.ok(r.ok);
+r=await readPhoto("08031234567",{"x-device-token":bobDevice});assert.strictEqual(r.status,401);
+await env.DB.prepare("DELETE FROM contacts WHERE phone='+2348039876543'").run();
 
 // Verified badge AFTER name in downloaded list
 r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=08031234567",{headers:{"x-device-token":regDevice}}),env});
@@ -135,7 +79,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
 // verified directory, amount/history UI ----
 {
   const db=env.DB._db;
-  db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Bola','+2348031111111','Oyo','female')").run();
+  const bolaKey=await logIn(env,"+2348031112345",{name:"Bola",city:"Oyo"});
   db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Chidi','+2348032222222','FCT','male')").run();
   db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348032222222','task')").run();
   const get=async q=>(await contacts({request:new Request("https://x/api/contacts?"+q,{headers:{"x-device-token":regDevice}}),env})).json();
@@ -152,10 +96,12 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   assert.deepStrictEqual(j.members.map(m=>m.phone),["+2348032222222"],"verified directory search finds premium member");
   j=await get("action=directory&phone=08031234567&q=Bola");
   assert.deepStrictEqual(j.members,[],"directory excludes non-premium");
-  for(const q of ["action=list&phone=08031111111&premiumOnly=1",
-                  "action=list&phone=08031111111&states=Oyo,FCT",
-                  "action=directory&phone=08031111111&q=Ada"]){
-    const rr=await getR(q);assert.strictEqual(rr.status,403,"free user blocked: "+q);}
+  for(const q of ["action=list&phone=08031112345&premiumOnly=1",
+                  "action=list&phone=08031112345&states=Oyo,FCT",
+                  "action=directory&phone=08031112345&q=Ada"]){
+    const rr=await contacts({request:new Request("https://x/api/contacts?"+q,{headers:{"x-device-token":bolaKey}}),env});
+    assert.strictEqual(rr.status,403,"free user blocked: "+q);
+    assert.strictEqual((await getR(q)).status,401,"Ada's login does not open Bola's: "+q);}
   const rr=await getR("action=list&phone=08031234567&states=Lagos,Atlantis");
   assert.strictEqual(rr.status,400,"bad multi-state rejected");
   const page=readPage("index.html");
@@ -163,7 +109,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
     'id="multi-states"','id="directory-q"','id="download-history"','tbc-download-history',
     "Premium-only file","Multiple states together","Download anytime, anyday","no duplicates"])
     assert.ok(page.includes(needle),"premium upgrade UI: "+needle);
-  db.prepare("DELETE FROM contacts WHERE phone IN ('+2348031111111','+2348032222222')").run();
+  db.prepare("DELETE FROM contacts WHERE phone IN ('+2348031112345','+2348032222222')").run();
   db.prepare("DELETE FROM premium WHERE phone='+2348032222222'").run();
 }
 
@@ -190,9 +136,9 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
     "variants collapse to one seen row");
   // stranger (no/wrong token) cannot mark or reset Ada's seen
   rr=await post({action:"mark-seen",phone:"08031234567",phones:["+2347033334444"]},{});
-  assert.strictEqual(rr.status,403,"no token cannot mark another number seen");
+  assert.strictEqual(rr.status,401,"no token cannot mark another number seen");
   rr=await post({action:"reset-seen",phone:"08031234567"},{"x-device-token":"f".repeat(64)});
-  assert.strictEqual(rr.status,403,"wrong token cannot reset seen");
+  assert.strictEqual(rr.status,401,"wrong token cannot reset seen");
   // New: D1 excluded, variant duplicate gone, typed amount exact
   let j=await get("action=list&mode=new&amount=2&phone=08031234567");
   assert.strictEqual(j.serverSeen,true);
@@ -220,7 +166,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
     rr=await contacts({request:new Request("https://x/api/contacts?"+q,{headers:hdr}),env});
     assert.strictEqual(rr.status,400,"bad amount rejected: "+q);}
   rr=await contacts({request:new Request(
-    "https://x/api/contacts?action=list&mode=new&amount=2&phone=08031111111"),env});
+    "https://x/api/contacts?action=list&mode=new&amount=2&phone=08039876543",{headers:{"x-device-token":bobDevice}}),env});
   assert.strictEqual(rr.status,403,"typed amount is Premium");
   // filters + Premium-only: zero duplicates, seen still excluded
   j=await get("action=list&mode=new&amount=2&states=Lagos&gender=female&phone=08031234567");
@@ -318,14 +264,14 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
 {
   const profile=readPage("profile.html");
   const doc=makeDocument(profile);
-  const storage=makeStorage({"bitplug-my-phone":"+2348031234567"});
+  const storage=makeStorage({"tbc-login":"+2348031234567","tbc-device-token-+2348031234567":"a".repeat(64),"bitplug-my-phone":"+2348031234567"});
   const calls=[];
   let premiumNow=false;
   const fetchStub=async(url,opts={})=>{
-    calls.push({url:String(url),body:opts.body?JSON.parse(opts.body):null});
+    calls.push({url:String(url),body:opts.body?JSON.parse(opts.body):null,key:opts.headers?.["x-device-token"]});
     if(String(url).startsWith("/api/task"))
       return new Response(JSON.stringify({premium:premiumNow,
-        status:premiumNow?"approved":"none",proofCode:premiumNow?PROOF:null,
+        status:premiumNow?"approved":"none",
         profile:{name:"Ada.TBC",phone:"+2348031234567",city:"Lagos",
           gender:calls.some(c=>c.body?.action==="set-gender")?"female":null,premium:premiumNow,verified:premiumNow,
           method:premiumNow?"paystack":null,since:premiumNow?"2026-12-26":null,
@@ -349,8 +295,10 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
     class{readAsDataURL(){}});
   await flush();
   // Free render: visible elements exact
-  assert.strictEqual(doc.getElementById("signin-form").hidden,true);
-  assert.strictEqual(doc.getElementById("change-account").hidden,false);
+  for(const gone of ["signin-form","profile-phone","profile-check","change-account"])
+    assert.strictEqual(doc.getElementById(gone),null,"the login is one place, on the main page: "+gone);
+  assert.ok(doc.getElementById("log-out"));
+  assert.ok(calls.filter(c=>c.url.startsWith("/api/task")).every(c=>c.key==="a".repeat(64)),"asked with the login");
   assert.match(doc.getElementById("name-row").innerHTML,/Ada\.TBC/);
   assert.doesNotMatch(doc.getElementById("name-row").innerHTML,/blue-badge/,
     "free user has no verified badge");
@@ -369,12 +317,12 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
     {action:"set-gender",phone:"+2348031234567",gender:"female"});
   assert.strictEqual(storage.data["tbc-gender-saved-+2348031234567"],undefined,"only the server says it is saved");
   assert.strictEqual(doc.getElementById("gender-settings").hidden,true,"the questions leave at once");
-  await doc.getElementById("profile-check").click();await flush();
+  await doc.getElementById("profile-retry").click();await flush();
   assert.strictEqual(doc.getElementById("gender-settings").hidden,true,"answered: never asked again");
   assert.strictEqual(doc.getElementById("share-box").hidden,false,"share is there for everybody (owner 2026-12-27)");
   // Becomes premium: poll/check re-renders verified state
   premiumNow=true;
-  await doc.getElementById("profile-check").click();await flush();
+  await doc.getElementById("profile-retry").click();await flush();
   assert.match(doc.getElementById("name-row").innerHTML,
     /Ada\.TBC<\/span><svg class="blue-badge"/,"badge AFTER name when verified");
   assert.match(doc.getElementById("profile-pills").innerHTML,/Premium forever/);
@@ -396,7 +344,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   assert.doesNotMatch(profile,/Activated by Diana|Diana verifies/);
   assert.match(profile,/\[hidden\]\{display:none!important\}/);
   assert.match(profile,/tbc-photo-data-/);
-  assert.match(profile,/x-proof-code/);
+  assert.doesNotMatch(profile,/x-proof-code|x-photo-token/,"no other key than the login");
   assert.doesNotMatch(profile,/Enter your proof code/,
     "LOCKED: no proof-code prompt ever for picture upload");
   assert.match(profile,/tbc-device-token-/,"device token stored silently");
@@ -464,9 +412,9 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   assert.ok(html.indexOf('["overlay","note-close"]')<html.indexOf('["install-sheet","install-close"]'),
     "notice modal priority above install sheet (Close never inert)");
   assert.match(html,/tbc-my-phone/,"phone persists in cookie across app partitions");
-  assert.match(profile,/html\.verified-member #task-link,html\.verified-member #signin-form/,
+  assert.match(profile,/html\.verified-member #task-link,html\.verified-member #profile-status/,
     "profile premium/task entry hidden pre-paint for verified");
-  assert.match(profile,/tbc-my-phone/,"profile restores phone cookie");
+  assert.match(profile,/__tbcCookie\("tbc-login"\)/,"profile restores the login from the cookie");
 }
 // STRICT identity: stranger typing Premium number = free, blocked.
 {
@@ -476,26 +424,23 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   const idToken=await issueDeviceToken(env.DB,ph);
   let rr=await premiumApi({request:new Request("https://x/api/premium?phone="+encodeURIComponent(ph)),env});
   let jj=await rr.json();
-  assert.strictEqual(jj.premium,false,"no token: Premium not shown/granted");
-  assert.strictEqual(jj.identityRequired,true);
+  assert.strictEqual(rr.status,401);assert.strictEqual(jj.needLogin,true);
+  assert.ok(!("premium" in jj),"no login: not even told whether the number is Premium");
   rr=await premiumApi({request:new Request("https://x/api/premium?phone="+encodeURIComponent(ph),
     {headers:{"x-device-token":"f".repeat(64)}}),env});
-  assert.strictEqual((await rr.json()).premium,false,"wrong token blocked");
+  assert.strictEqual(rr.status,401,"wrong token blocked");
   rr=await premiumApi({request:new Request("https://x/api/premium?phone="+encodeURIComponent(ph),
     {headers:{"x-device-token":idToken}}),env});
   assert.strictEqual((await rr.json()).premium,true,"identity token device gets Premium");
   rr=await contacts({request:new Request(
     "https://x/api/contacts?action=list&state=Lagos&phone="+encodeURIComponent(ph)),env});
-  assert.strictEqual(rr.status,403,"stranger filtered download blocked");
-  assert.strictEqual((await rr.json()).premium,false);
+  assert.strictEqual(rr.status,401,"stranger filtered download blocked");
   rr=await contacts({request:new Request(
     "https://x/api/contacts?action=list&state=Lagos&phone="+encodeURIComponent(ph),
     {headers:{"x-device-token":idToken}}),env});
   assert.strictEqual(rr.status,200,"identity device filtered download ok");
   rr=await taskApi({request:new Request("https://x/api/task?phone="+encodeURIComponent(ph)),env});
-  jj=await rr.json();
-  assert.strictEqual(jj.premium,false,"task/profile stranger sees free");
-  assert.strictEqual(jj.profile.premium,false);
+  assert.strictEqual(rr.status,401);assert.strictEqual((await rr.json()).profile,undefined,"a stranger sees nothing of the profile");
 }
 
 // Identity any-token + queue clear (Diana 2026-12-27 test run):
@@ -503,9 +448,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
 // separate name; activation clears pending task + receipt queues.
 {
   const ph="+2348039998888";
-  let rr=await contacts({request:req({name:"Testy",phone:"08039998888",city:"Lagos",gender:"male"},"5.5.5.5"),env});
-  assert.strictEqual(rr.status,201);
-  const tok=(await rr.clone().json()).deviceToken;
+  let rr;const tok=await logIn(env,ph,{name:"Testy",gender:"male"});
   await env.DB.prepare("INSERT OR IGNORE INTO premium (phone,method) VALUES (?,?)").bind(ph,"owner-approved").run();
   // stale/wrong header + valid user cookie -> premium-only amount=2 works
   rr=await contacts({request:new Request(
@@ -521,7 +464,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   assert.match(ownerDeviceCookie(ownerTok),/^tbc-owner-device-token=/,"owner cookie separate name");
   rr=await premiumApi({request:new Request("https://x/api/premium?phone="+encodeURIComponent(ph),
     {headers:{cookie:"tbc-owner-device-token="+ownerTok}}),env});
-  assert.strictEqual((await rr.json()).premium,false,"owner token does not grant another number");
+  assert.strictEqual(rr.status,401,"owner token does not grant another number");
   // both cookies present: user identity still recognised
   rr=await premiumApi({request:new Request("https://x/api/premium?phone="+encodeURIComponent(ph),
     {headers:{cookie:"tbc-device-token="+tok+"; tbc-owner-device-token="+ownerTok}}),env});
@@ -551,9 +494,9 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   assert.ok(jj.contacts.length>=1&&jj.contacts.length<=2,"owner file has up to 2 premium contacts");
   rr=await contacts({request:new Request(
     "https://x/api/contacts?action=list&mode=new&premiumOnly=1&amount=2&phone="+encodeURIComponent(own)),env});
-  assert.strictEqual(rr.status,403,"owner number alone grants nothing");
-  jj=await rr.json(); assert.strictEqual(jj.identityRequired,true);
-  assert.match(jj.message,/unlock once/,"clear owner identity message, not check-connection");
+  assert.strictEqual(rr.status,401,"owner number alone grants nothing");
+  jj=await rr.json();
+  assert.match(jj.message,/type your PIN once/,"clear owner message, not check-connection");
   const page=readPage("index.html");
   assert.ok(page.includes("serverMessage"),"download error shows server message, not generic connection error");
   assert.ok(page.includes("__verifiedPollNow"),"identity refresh before premium download");
@@ -575,16 +518,15 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   const post=(body,ip="9.9.9.9")=>contacts({request:new Request("https://x/api/contacts",
     {method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":ip},
      body:JSON.stringify(body)}),env:envC});
-  let rc=await post({name:"Cache Ada",phone:"08031110001",city:"Lagos",gender:"female"});
-  const tokC=(await rc.json()).deviceToken;
-  await post({name:"Cache Bob",phone:"08031110002",city:"Oyo",gender:"male"});
+  const tokC=await logIn(envC,"+2348031110001",{name:"Cache Ada"});
+  const tokD=await logIn(envC,"+2348031110002",{name:"Cache Bob",city:"Oyo",gender:"male"});
   raw._db.prepare("UPDATE contacts SET created_at='2026-12-20 00:00:00'").run(); // released at a past drop
   const getC=(qs,headers={})=>contacts({request:new Request(
     "https://x/api/contacts?"+qs,{headers:{"cf-connecting-ip":"9.9.9.9",...headers}}),env:envC});
-  let jc=await (await getC("action=list&phone=08031110001")).json();
+  let jc=await (await getC("action=list&phone=08031110001",{"x-device-token":tokC})).json();
   assert.strictEqual(jc.contacts.length,3,"first download lists the owner and both");
   assert.strictEqual(listScans,1,"first download scans contacts once");
-  jc=await (await getC("action=list&phone=08031110002")).json();
+  jc=await (await getC("action=list&phone=08031110002",{"x-device-token":tokD})).json();
   assert.strictEqual(jc.contacts.length,3,"second user same file from cache");
   assert.strictEqual(listScans,1,"second download served from payload cache, zero contacts scan");
   // Seen still exact after cache: mark one seen, New excludes it.
@@ -616,11 +558,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
         async json(){return JSON.parse(v.body);}};},
     async put(k,body,opts){storeR.set(k,{body,customMetadata:opts?.customMetadata||{}});}};
   const envR={DB:wrappedR,CONTACTS_R2:fakeR2};
-  const postR=(body)=>contacts({request:new Request("https://x/api/contacts",
-    {method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"6.6.6.6"},
-     body:JSON.stringify(body)}),env:envR});
-  let rr2=await postR({name:"R2 Ada",phone:"08031110011",city:"Lagos",gender:"female"});
-  const tokR=(await rr2.json()).deviceToken;
+  let rr2;const tokR=await logIn(envR,"+2348031110011",{name:"R2 Ada"});
   rawR._db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031110011','test')").run();
   // Pre-fill R2 exactly as the refresh path writes it (hashed filter key).
   const cacheIdR=["Lagos","","all",0,""].join("|");
@@ -658,8 +596,8 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   raw2._db.prepare("INSERT INTO admin_sessions (token_hash,expires_at) VALUES (?,datetime('now','+1 hour'))").run(hash);
   const url="https://x/api/contacts?action=list&premiumOnly=1&amount=2&phone="+encodeURIComponent(ownerPhone());
   let ro=await contacts({request:new Request(url,{headers:{"cf-connecting-ip":"8.8.8.8"}}),env:envO});
-  assert.strictEqual(ro.status,403,"owner number alone still grants nothing");
-  assert.match((await ro.json()).message,/Owner identity not recognised/,
+  assert.strictEqual(ro.status,401,"owner number alone still grants nothing");
+  assert.match((await ro.json()).message,/type your PIN once/,
     "exact server message, never generic connection error");
   ro=await contacts({request:new Request(url,{headers:{"cf-connecting-ip":"8.8.8.8",
     cookie:"tbc-admin-session="+sess}}),env:envO});
@@ -677,8 +615,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   const postW=(body)=>contacts({request:new Request("https://x/api/contacts",
     {method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"7.7.7.7"},
      body:JSON.stringify(body)}),env:envW});
-  let rw=await postW({name:"Wm Ada",phone:"08032220001",city:"Lagos",gender:"female"});
-  const tokW=(await rw.json()).deviceToken;
+  let rw;const tokW=await logIn(envW,"+2348032220001",{name:"Wm Ada"});
   await postW({name:"Wm Bob",phone:"08032220002",city:"Oyo",gender:"male"});
   raw3._db.prepare("UPDATE contacts SET created_at='2026-12-20 00:00:00'").run();
   rw=await postW({action:"mark-seen",phone:"08032220001",
@@ -696,57 +633,46 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   assert.strictEqual(jw.noNewContacts,true);
 }
 
-// ---- Sign-in by TYPING a fresh number must fetch the profile ----
-// Regression: the load() wrapper used to drop its arguments, so an
-// explicit "Show my profile" (and the input/change handlers) became a
-// non-explicit poll that bails out while phoneDirty is true (the user
-// just typed). Result: the page never logged in. This types a brand
-// new number into an empty session and asserts /api/task is fetched
-// for THAT number — it fails if the wrapper drops (ph, explicit).
+// ---- The profile page without a login, and logging out ----
 {
   const profile=readPage("profile.html");
-  const doc=makeDocument(profile);
-  const storage=makeStorage({}); // no saved number: a true fresh sign-in
-  const calls=[];
-  const fetchStub=async(url,opts={})=>{
-    calls.push(String(url));
-    if(String(url).startsWith("/api/task"))
-      return new Response(JSON.stringify({premium:false,status:"none",proofCode:null,
-        profile:{name:"Test Member.TBC",phone:"+2348011111111",city:"Lagos",gender:"female",
-          premium:false,verified:false,method:null,since:null,registered:true}}),
-        {status:200,headers:{"content-type":"application/json"}});
-    return new Response(JSON.stringify({ok:true}),
-      {status:200,headers:{"content-type":"application/json"}});
+  const scripts=[...profile.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+  const main=[...scripts].sort((x,y)=>y.length-x.length)[0],first=scripts.find(t=>t.includes("__tbcLeaving"));
+  // The very first script sends a phone without login to the main page.
+  for(const [search,want] of [["","/?next=profile"],["?complete=1","/?next=profile&complete=1"],["?complete=12","/?next=profile"]]){
+    const went=[];const window={};
+    new Function("document","localStorage","location","window",first)({cookie:"",documentElement:{classList:{add(){}}}},makeStorage(),{search,replace:u=>went.push(u)},window);
+    assert.deepStrictEqual(went,[want]);assert.ok(window.__tbcLeaving);
+  }
+  const run=(answer,seed={})=>{
+    const doc=makeDocument(profile),storage=makeStorage({"tbc-login":"+2348031234567","bitplug-my-phone":"+2348031234567",
+      "tbc-device-token-+2348031234567":"a".repeat(64),"bitplug-seen":"[1]","tbc-profile-cache-+2348031234567":"x",...seed});
+    const calls=[],went=[];
+    new Function("document","localStorage","location","history","window","navigator","fetch","setInterval","setTimeout","requestAnimationFrame","Image","FileReader","confirm",main)(
+      doc,storage,{search:"",pathname:"/profile",replace:u=>went.push(u)},{replaceState(){}},{__tbcSetCookie(){},__tbcCookie:()=>null,addEventListener(){}},
+      {},async(u,o={})=>{calls.push([String(u),o.body?JSON.parse(o.body):null]);return answer(String(u));},()=>1,()=>1,f=>f(),class{},class{},()=>true);
+    return {doc,storage,calls,went};
   };
-  const script=[...profile.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-    .map(m=>m[1]).sort((x,y)=>y.length-x.length)[0];
-  new Function("document","localStorage","location","history","window",
-    "navigator","fetch","setInterval","setTimeout","requestAnimationFrame",
-    "Image","FileReader",script)(
-    doc,storage,{search:"",pathname:"/profile"},
-    {replaceState(){}},
-    {__tbcSetCookie(){},addEventListener(){},prompt(){}},
-    {share:async()=>{},clipboard:{writeText:async()=>{}}},
-    fetchStub,()=>1,()=>1,fn=>fn(),
-    class{set src(v){this._src=v;if(this.onload)this.onload();}},
-    class{readAsDataURL(){}});
-  await flush();
-  // Nothing fetched yet: empty session has no number to load.
-  assert.ok(!calls.some(u=>u.startsWith("/api/task")),
-    "fresh session with no saved number does not auto-fetch a profile");
-  // User types their number, then taps Show my profile.
-  const input=doc.getElementById("profile-phone");
-  input.value="+2348011111111";
-  await input.dispatch("input"); // marks phoneDirty=true, as a real keystroke does
-  await doc.getElementById("profile-check").click();
-  await flush();
-  const signInCall=calls.find(u=>u.startsWith("/api/task")
-    &&u.includes(encodeURIComponent("+2348011111111")));
-  assert.ok(signInCall,
-    "Show my profile must fetch /api/task for the typed number (sign-in not dropped)");
-  // The profile actually rendered (logged in), not stuck on the hint.
-  assert.match(doc.getElementById("name-row").innerHTML,/Test Member\.TBC/,
-    "typed sign-in renders the member's profile");
+  const json=(b,status=200)=>new Response(JSON.stringify(b),{status});
+  // The server says "log in": the login leaves the phone, what was downloaded stays.
+  let w=run(u=>u.startsWith("/api/task")?json({error:"login first",needLogin:true},401):json({}));await flush();
+  assert.deepStrictEqual(w.went,["/?next=profile"]);
+  assert.strictEqual(w.storage.getItem("tbc-login"),null);assert.strictEqual(w.storage.getItem("tbc-device-token-+2348031234567"),null);
+  assert.strictEqual(w.storage.getItem("bitplug-seen"),"[1]");
+  assert.strictEqual(w.storage.getItem("bitplug-my-phone"),"+2348031234567","the number stays typed in the login box");
+  // A failed request is no reason to log anybody out.
+  for(const bad of [()=>json({error:"x"},500),()=>json({},401),()=>{throw new Error("offline");}]){
+    w=run(bad);await flush();assert.deepStrictEqual(w.went,[]);assert.strictEqual(w.storage.getItem("tbc-login"),"+2348031234567");}
+  // Log out: the server first, then the phone.
+  const me=()=>json({premium:false,status:"none",profile:{name:"Ada.TBC",city:"Lagos",gender:"female",registered:true}});
+  w=run(me);await flush();await w.doc.getElementById("log-out").click();await flush();
+  assert.deepStrictEqual(w.calls.find(c=>c[0]==="/api/account")[1],{action:"logout",phone:"+2348031234567",deviceToken:"a".repeat(64)});
+  assert.deepStrictEqual(w.went,["/"]);
+  for(const k of ["tbc-login","bitplug-my-phone","tbc-device-token-+2348031234567"])assert.strictEqual(w.storage.getItem(k),null,k);
+  w=run(u=>u==="/api/account"?json({},500):me());await flush();await w.doc.getElementById("log-out").click();await flush();
+  assert.deepStrictEqual(w.went,[],"not logged out on the server: says so and stays");
+  assert.match(w.doc.getElementById("photo-status").textContent,/Could not log out/);
+  assert.strictEqual(w.storage.getItem("tbc-login"),"+2348031234567");
 }
 
 console.log("profile.test.mjs all pass");

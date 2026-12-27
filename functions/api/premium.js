@@ -11,7 +11,8 @@ import {activatePremiumAndNotify,VERIFIED_MESSAGE} from "./verified.js";
 import {getSettings} from "./settings.js";
 import {notifyOwner} from "./notify.js";
 import {recordRevenue,paymentFrom} from "./revenue.js";
-import {takeVerifyPass,issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
+import {loggedIn,NEED_LOGIN} from "./device-token.js";
+import {hasLogin} from "./account.js";
 import {validateImageBytes} from "./profile-photo.js";
 import {ensureOnce,cacheGet,cacheSet,ensureCodes} from "./ensure-cache.js";
 const json=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...h}});
@@ -62,17 +63,10 @@ export async function onRequest({request,env}){
       }
       const phone=normalizePhone(q.get("phone")||"");
       if(!phone) return json({error:"bad phone"},400);
+      // Only the logged-in person hears whether a number is verified.
+      if(!(await loggedIn(env.DB,request,phone)))return json(NEED_LOGIN,401);
       const r=await env.DB.prepare("SELECT activated_at FROM premium WHERE phone=?").bind(phone).first();
-      // STRICT (Diana 2026-12-27): knowing/typing a Premium number is
-      // NOT login. Premium is shown/granted only to a device holding
-      // that number's identity token. No token = free view, no leak.
-      const toks=[request.headers.get("x-device-token"),...deviceTokensFromCookie(request)];
-      let identity=!!r&&!!(await hasAnyDeviceToken(env.DB,phone,toks)),newKey=null;
-      if(r&&!identity&&!(await rateLimited(env,request,"verify-pass",30,3600))){
-        newKey=await takeVerifyPass(env.DB,phone);identity=!!newKey;}
-      return json({premium:identity,verified:identity,identityRequired:!!r&&!identity,
-        since:identity?r?.activated_at||null:null,
-        message:identity?VERIFIED_MESSAGE:null,...(newKey?{deviceToken:newKey}:{})},200,newKey?{"set-cookie":deviceCookie(newKey)}:{});
+      return json({premium:!!r,verified:!!r,since:r?.activated_at||null,message:r?VERIFIED_MESSAGE:null});
     }
     if(request.method!=="POST") return json({error:"method not allowed"},405);
     let body,proofFile=null;
@@ -80,7 +74,7 @@ export async function onRequest({request,env}){
       const got=await formCapped(request,6*1024*1024);
       if(got.tooLarge)return json({error:"Receipt picture too big (max 5MB). Screenshot it again and retry."},413);
       const form=got.form;if(!form)return json({error:"bad form"},400);
-      body={action:form.get("action"),phone:form.get("phone")};
+      body={action:form.get("action"),phone:form.get("phone"),deviceToken:form.get("deviceToken")};
       const f=form.get("proof");if(f&&typeof f!=="string"&&f.size)proofFile=f;
     }else{const got=await parseJsonCapped(request,65536);if(got.error)return json({error:got.error},got.status);body=got.body;}
     // Issue 63: null/array/string/number bodies are 400, never a 500.
@@ -94,6 +88,7 @@ export async function onRequest({request,env}){
     if(!phone) return json({error:"bad phone"},400);
     if(body.action==="request"){ // manual payment proof submission -> pending queue for owner
       const paused=await writeGuard(env,"premium");if(paused)return json({error:paused},403);
+      if(!(await loggedIn(env.DB,request,phone,body)))return json(NEED_LOGIN,401);
       if(await rateLimited(env,request,"premium-request",10,3600)) return json({error:"too many requests, try again later"},429);
       if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
       // Diana 2026-12-26: nobody requests verification without paying
@@ -119,9 +114,7 @@ export async function onRequest({request,env}){
         // Best-effort (Issue 86): queueing must not fail on notify.
         try{await notifyOwner(env,{key:`premium-request:${queued.id}`,
           body:"New Premium ⭐ payment waiting ⏳\nReceipt uploaded — check it and approve in Admin.",url:"/owner"});}catch(e){}
-        // No device token here: typing a number must never mint a
-        // credential that can read that number's private picture.
-        return json({ok:true,pending:true,deviceToken:null});
+        return json({ok:true,pending:true});
       }
       if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
       const contact=await env.DB.prepare("SELECT phone FROM contacts WHERE phone=?").bind(phone).first();
@@ -133,7 +126,7 @@ export async function onRequest({request,env}){
         .bind(proofMime,proofBlob,phone).first();
       if(upd){try{await notifyOwner(env,{key:`premium-request:${upd.id}:proof:${Date.now()}`,
         body:"Premium ⭐ receipt updated ⏳\nCheck the new proof and approve in Admin.",url:"/owner"});}catch(e){}}
-      return json({ok:true,pending:true,deviceToken:null});
+      return json({ok:true,pending:true});
     }
     // Direct admin activation only. Any code redemption attempt (old
     // key, env code, no action) is refused and grants nothing.
@@ -141,6 +134,7 @@ export async function onRequest({request,env}){
       return json({error:"activation keys removed",
         message:"No activation key needed — pay by bank transfer and upload your receipt, pay with Paystack, or earn Premium by task. TheBetCeo verifies you directly."},410);
     if(!admin) return json({error:"unauthorized"},401);
+    if(!(await hasLogin(env.DB,phone)))return json({error:"no login yet",noLogin:true},409);
     const note=await activatePremiumAndNotify(env,phone,"manual-proof");
     // Revenue only on a genuinely NEW activation (Issue 87): repeat
     // Activate with the collected tick must not duplicate money.
@@ -148,9 +142,6 @@ export async function onRequest({request,env}){
     if(note.newlyVerified){const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
       if(pay.collected)await recordRevenue(env.DB,{ref:`premium-manual:${phone}:${Date.now()}`,kind:"premium",method:"manual-proof",phone,amountNgn:pay.amountNgn});}
     await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now') WHERE phone=? AND status='pending'").bind(phone).run();
-    const deviceToken=null; // direct admin verify: no credential minted for a typed number
-    const r=json({ok:true,premium:true,deviceToken,...note});
-    if(deviceToken)r.headers.set("set-cookie",deviceCookie(deviceToken));
-    return r;
+    return json({ok:true,premium:true,...note});
   }catch(e){return json({error:"server error"},500);}
 }

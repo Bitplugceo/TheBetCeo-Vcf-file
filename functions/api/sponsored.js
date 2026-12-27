@@ -1,20 +1,17 @@
 // /api/sponsored — Sponsored ⭐ ads at the very top of the page.
 // Only VERIFIED (Premium) members already saved on the site can apply,
-// and only with an ownership proof for their own number (issue 110):
-// premium proof code, task claim token, or profile-photo token, sent as
-// headers x-proof-code / x-task-claim / x-photo-token (or form/JSON
-// fields proofCode / claim / photoToken). Default ₦2,000 for a week,
+// and only when logged in with that number (/api/account). Default ₦2,000 for a week,
 // top 5 only; Diana approves/rejects/extends/removes in admin and can
 // hide the whole section (hidden = no ads, no examples, no pictures).
 // Live ads auto-expire; advertiser + slot-free pushes on expiry.
 import {formCapped,parseJsonCapped} from "./paystack-init.js";
-import {hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
+import {loggedIn,NEED_LOGIN} from "./device-token.js";
 import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
-import {rateLimited,sha256} from "./security.js";
+import {rateLimited} from "./security.js";
 import {notifySlotFree,notifyOwner,notifyPhone} from "./notify.js";
 import {getSettings} from "./settings.js";
 import {storedBytes,validateImageBytes} from "./profile-photo.js";
-import {ensureOnce,cacheGet,cacheSet,cacheDelete,ensureCodes} from "./ensure-cache.js";
+import {ensureOnce,cacheGet,cacheSet,cacheDelete} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_AD_IMAGE=600*1024;
 const ensureSponsoredTablesCache=new WeakMap();
@@ -81,47 +78,6 @@ export async function sponsoredSettings(db){
   cacheSet(sponsoredSettingsCache,db,{at:Date.now(),value});
   return {...value};
 }
-// Ownership proof for a phone number (issues 110/113). Any one of:
-// premium proof code, earn-by-task claim token, profile-photo token.
-export async function hasOwnershipProof(db,phone,creds={}){
-  // The phone's own key (header, form or cookie) is the first proof.
-  if(await hasAnyDeviceToken(db,phone,creds.deviceTokens||[creds.deviceToken]))return true;
-  // Older proofs count only for the Premium the member has NOW. A free
-  // member may still use the picture proof where freeOk is set (own push).
-  const prem=await db.prepare("SELECT activated_at FROM premium WHERE phone=?").bind(phone).first().catch(()=>null);
-  const since=prem?.activated_at||null;
-  // Round-2 104: proof codes are issued uppercase — trim+uppercase like
-  // security.hasPhoneProof, so the same code works on every endpoint.
-  const proof=String(creds.proofCode||creds.proof||creds.code||"").trim().toUpperCase();
-  const claim=String(creds.claim||creds.taskClaim||"").trim();
-  const photoToken=String(creds.photoToken||"").trim();
-  if(proof){try{
-    // Round-2 103: revoked codes (deactivate/remove) prove nothing.
-    await ensureCodes(db);
-    if(await db.prepare("SELECT code FROM premium_codes WHERE used_by=? AND code=? AND COALESCE(revoked,0)=0").bind(phone,proof).first())return true;
-  }catch(e){}}
-  if(claim){try{
-    // Round-2 102: ONLY an approved task submission's claim is proof. A
-    // pending/rejected claim is minted for any typed number before Diana
-    // reviews anything and must not squat a photo, tag a device for
-    // private pushes, or post a verified review as the victim.
-    const s=await db.prepare(
-      "SELECT claim_hash FROM task_submissions WHERE phone=? AND status='approved' AND claim_hash=? AND ? IS NOT NULL AND (decided_at IS NULL OR decided_at>=datetime(?,'-1 day')) LIMIT 1")
-      .bind(phone,await sha256(claim),since,since).first();
-    if(s)return true;
-  }catch(e){}}
-  if(photoToken){try{
-    const p=(since||creds.freeOk)?await db.prepare("SELECT token_hash FROM profile_photos WHERE phone=? AND (? IS NULL OR updated_at>=datetime(?,'-1 day'))").bind(phone,since,since).first():null;
-    if(p?.token_hash&&await sha256(photoToken)===p.token_hash)return true;
-  }catch(e){}}
-  return false;
-}
-export const credsFrom=(request,src={})=>({
-  deviceTokens:[request.headers.get("x-device-token"),src.deviceToken,...deviceTokensFromCookie(request)],
-  proofCode:request.headers.get("x-proof-code")||src.proofCode||src.proof||src.code||"",
-  claim:request.headers.get("x-task-claim")||src.claim||src.taskClaim||"",
-  photoToken:request.headers.get("x-photo-token")||src.photoToken||"",
-});
 // Auto-expire: live ads past ends_at leave the top section by themselves,
 // and the advertiser gets one push. Called on every public/admin read.
 // Issue 115: ALL expiries are swept first, then ONE slot-free broadcast
@@ -262,7 +218,7 @@ export async function onRequest({request,env}){
       // Round-2 105: "mine" (status/paid/price/queue) is private — only
       // the number's owner, proven by header credential, can read it.
       // Knowing a number from the contact file returns mine:null.
-      if(phone&&await hasOwnershipProof(env.DB,phone,credsFrom(request))){
+      if(phone&&await loggedIn(env.DB,request,phone)){
         const row=await env.DB.prepare(
           "SELECT id,status,paid,payment_method,business,price_ngn,days,ends_at,created_at FROM sponsored_ads WHERE phone=? ORDER BY id DESC LIMIT 1")
           .bind(phone).first();
@@ -314,12 +270,9 @@ export async function onRequest({request,env}){
         return json({error:"Sponsored ads are paused right now ⏸️"},403);
       const phone=normalizePhone(body.phone);
       if(!phone)return json({error:"Enter your WhatsApp number first."},400);
+      if(!(await loggedIn(env.DB,request,phone,body)))return json(NEED_LOGIN,401);
       if(!(await isPremium(env.DB,phone)))return json({error:"verified only",verified:false,
         message:"Only verified members can post Sponsored ads ⭐ Get verified first (Premium ₦1,000 once, or earn it free by task), then come back."},403);
-      // Issue 113: only the number's owner can claim it paid.
-      if(!(await hasOwnershipProof(env.DB,phone,credsFrom(request,body))))
-        return json({error:"proof required",
-          message:"Open your profile page on this phone first so we know this number is yours, then tap I have paid again."},403);
       const ad=await env.DB.prepare(
         "SELECT id,paid,payment_method FROM sponsored_ads WHERE phone=? AND status='pending' ORDER BY id DESC LIMIT 1").bind(phone).first();
       if(!ad)return json({error:"Apply for Sponsored ⭐ first, then pay."},404);
@@ -343,18 +296,12 @@ export async function onRequest({request,env}){
     const form=got.form;if(!form)return json({error:"fill the Sponsored form"},400);
     const phone=normalizePhone(form.get("phone"));
     if(!phone)return json({error:"Enter your WhatsApp number first."},400);
+    if(!(await loggedIn(env.DB,request,phone,{deviceToken:form.get("deviceToken")})))return json(NEED_LOGIN,401);
     const contact=await env.DB.prepare("SELECT name FROM contacts WHERE phone=?").bind(phone).first();
     if(!contact)return json({error:"not registered",
       message:"Save your contact on this page first — only verified members on TheBetCeo 📲 can buy Sponsored ⭐."},403);
     if(!(await isPremium(env.DB,phone)))return json({error:"verified only",verified:false,
       message:"Only verified members can post Sponsored ads ⭐ Get verified first (Premium ₦1,000 once, or earn it free by task), then come back and apply."},403);
-    // Issue 110: a downloadable number alone proves nothing — the
-    // applicant must hold that number's proof/claim/photo token.
-    const formCreds={proofCode:form.get("proofCode")||form.get("proof")||"",
-      claim:form.get("claim")||"",photoToken:form.get("photoToken")||"",deviceToken:form.get("deviceToken")||""};
-    if(!(await hasOwnershipProof(env.DB,phone,credsFrom(request,formCreds))))
-      return json({error:"proof required",verified:true,
-        message:"Open your profile page on this phone first so we know this number is yours, then apply again."},403);
     const business=clean(form.get("business"),60);
     const adText=clean(form.get("text"),180);
     if(business.length<2)return json({error:"Write your business name."},400);

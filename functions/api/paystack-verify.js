@@ -4,18 +4,15 @@
 // round-2 Issue 88): revenue once at the price, excess refund-owed (90),
 // premium request closed, event done, one push — whichever of verify /
 // webhook arrives second is a duplicate that changes nothing.
-// A bare reference returns status only — phone + proof code go only to
-// the checkout claim-token holder. A fulfilled-then-deactivated or
+// A bare reference returns status only — the phone goes only to the
+// checkout claim-token holder. A payment never logs a phone in. A fulfilled-then-deactivated or
 // refunded reference can never re-activate Premium (85), and recorded
 // init purpose/phone/amount beat metadata (86).
-import {ensureCodes} from "./ensure-cache.js";
 import {ensureTables,isPremium} from "./contacts.js";
-import {ensureProofCode} from "./admin.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
 import {ensurePaystackTables,parseJsonCapped,PAYSTACK_FETCH_TIMEOUT_MS} from "./paystack-init.js";
 import {fulfilPaystackPayment} from "./paystack-webhook.js";
 import {rateLimited,sha256} from "./security.js";
-import {issueDeviceToken,deviceCookie} from "./device-token.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}){
   if(request.method!=="POST")return json({error:"method not allowed"},405);
@@ -63,10 +60,8 @@ export async function onRequest({request,env}){
       refundOwed:!!result.refundOwed,
       message:result.message||"Sponsored ⭐ payment received ✅ TheBetCeo will check your ad."});
   }
-  // Premium: phone + proof code only for the claim holder. The token is a
-  // 24-byte secret held by the paying browser, so re-presenting it on a
-  // retry is safe (a lost response must not lose the code) — including
-  // on the duplicate path while Premium is still active.
+  // The phone only for the claim holder: a 24-byte secret held by the
+  // paying browser, safe to present again after a lost answer.
   const phone=result.phone;
   const init=await env.DB.prepare("SELECT claim_hash FROM paystack_inits WHERE reference=?")
     .bind(ref).first();
@@ -77,14 +72,9 @@ export async function onRequest({request,env}){
       .bind(ref).run().catch(()=>{});
   }
   if(claimed&&await isPremium(env.DB,phone)){
-    await ensureCodes(env.DB);
-    const code=await ensureProofCode(env.DB,phone);
-    const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
-    const resp=json({ok:true,premium:true,phone,code,deviceToken,duplicate:!!result.duplicate,
+    return json({ok:true,premium:true,phone,duplicate:!!result.duplicate,
       excessNgn:result.excessNgn||0,refundOwed:!!result.refundOwed,
       pendingCount:result.pendingCount??null,...(result.note||{})});
-    if(deviceToken)resp.headers.set("set-cookie",deviceCookie(deviceToken));
-    return resp;
   }
   return json({ok:true,premium:true,verified:true,duplicate:!!result.duplicate,
     excessNgn:result.excessNgn||0,message:VERIFIED_MESSAGE});

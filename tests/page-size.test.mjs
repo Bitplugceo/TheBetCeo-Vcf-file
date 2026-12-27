@@ -178,12 +178,12 @@ for(const [name,html] of [["index",index],["profile",profile]]){
     `${name}: no min-width forcing horizontal scroll on phones`);
 }
 // Mutation self-check (the audit's exact proof): a class-only small
-// font on a profile input is detected by the cascade resolver.
+// font on a profile control is detected by the cascade resolver.
 {
   const mutated=profile
     .replace("</style>",".tiny{font-size:12px}</style>")
-    .replace('id="profile-phone"','id="profile-phone" class="tiny"');
-  const control=parseControls(mutated).find(c=>c.id==="profile-phone");
+    .replace('id="settings-gender"','id="settings-gender" class="tiny"');
+  const control=parseControls(mutated).find(c=>c.id==="settings-gender");
   assert.ok(control&&control.classes.includes("tiny"));
   const {px,selector}=controlFontPx(mutated,control,390,1);
   assert.strictEqual(px,12,".tiny mutation resolves to 12px");

@@ -265,7 +265,7 @@ function runIndexNotify({standalone=true,permission="default",
 // ---- Profile: NO toggle button; silent subscribe only ----
 function profileNotifySlice(html){
   const start=html.indexOf('var NOTIFY_PROMPTED_KEY=');
-  const end=html.indexOf("function clearAccountDom",start);
+  const end=html.indexOf("function loadError",start);
   assert.ok(start>0&&end>start,"profile notify slice found");
   return html.slice(start,end);
 }
@@ -297,7 +297,7 @@ function runProfileNotify({permission="default",subscribed=false,seed={}}={}){
     register:async()=>reg,getRegistration:async()=>reg,
     ready:Promise.resolve(reg)}};
   new Function("$","window","navigator","Notification","localStorage",
-    "fetch","ownPhone","normalizePhone","document",
+    "fetch","me","stored","document",
     profileNotifySlice(profile))(
     id=>doc.getElementById(id),window,navigator,Notification,storage,
     async(url,opts={})=>{
@@ -305,7 +305,7 @@ function runProfileNotify({permission="default",subscribed=false,seed={}}={}){
       return new Response(JSON.stringify({ok:true}),
         {status:200,headers:{"content-type":"application/json"}});
     },
-    ()=>"+2348031234567",p=>p,doc);
+    "+2348031234567",k=>storage.getItem(k)||"",doc);
   return {doc,storage,calls};
 }
 {

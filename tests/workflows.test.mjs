@@ -226,7 +226,7 @@ const runOf=(doc,needle)=>{
 
 // ---- Suite guard (151) ----
 const EXPECTED_TEST_FILES=[
-  "admin.test.mjs","audit.test.mjs","dark-mode.test.mjs","helpers.test.mjs",
+  "admin.test.mjs","audit.test.mjs","dark-mode.test.mjs","helpers.test.mjs","login.test.mjs",
   "notifications-auto.test.mjs","notify.test.mjs","owner-link.test.mjs","owner-review.test.mjs",
   "page-rules.test.mjs","page-size.test.mjs","pin-instant.test.mjs","profile.test.mjs",
   "refresh-on-open.test.mjs",

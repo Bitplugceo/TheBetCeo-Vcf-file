@@ -13,7 +13,8 @@ import {notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
 import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 import {ensureReviewTables} from "./reviews.js";
 import {storedBytes} from "./profile-photo.js";
-import {issueDeviceToken,ownerDeviceCookie,revokeDeviceTokens,ensureDeviceTokens,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
+import {hasLogin,resetPin} from "./account.js";
+import {issueDeviceToken,ownerDeviceCookie,ensureDeviceTokens,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 import {parseJsonCapped} from "./paystack-init.js";
 import {looksReal,cleanNameBase,STATES} from "./contacts.js";
 import {ensureOnce,cacheGet,cacheSet,ensureCodes} from "./ensure-cache.js";
@@ -189,6 +190,12 @@ export async function ensureProofCode(db,phone){
   // Two actions at the same moment: the first one counts for both.
   await db.prepare("INSERT INTO premium_codes (code,used_by) VALUES (?,?) ON CONFLICT DO NOTHING").bind(code,phone).run();
   return (await now())?.code||code;
+}
+// LOCKED (owner 2026-12-27): only an account can be verified. Without a login
+// a stranger could type the number later, choose the PIN and be verified.
+async function noLoginYet(db,phone){
+  return phone===OWNER_NUMBER||await isPremium(db,phone)||await hasLogin(db,phone)?null
+    :json({error:"This number has no login yet. Ask them to open the site and create their account first, then verify them.",noLogin:true,phone},409);
 }
 async function authed(env,request){
   const token=request.headers.get("x-admin-token")||"";
@@ -651,24 +658,37 @@ export async function onRequest({request,env}){
       // Issue 71: escaped LIKE, local-format phone search, total +
       // truncated + offset paging instead of a silent 200 cap.
       const pats=searchPatterns(body.query);
-      const filter=["all","premium","free"].includes(body.filter)?body.filter:"all";
-      const where=filter==="premium"?"AND p.phone IS NOT NULL":filter==="free"?"AND p.phone IS NULL":"";
+      const FILTERS={premium:"AND p.phone IS NOT NULL",free:"AND p.phone IS NULL",
+        login:"AND a.phone IS NOT NULL AND p.phone IS NULL",before:"AND b.phone IS NOT NULL AND p.phone IS NULL"};
+      const where=Object.hasOwn(FILTERS,body.filter)?FILTERS[body.filter]:"";
+      const from="FROM contacts c LEFT JOIN premium p ON p.phone=c.phone LEFT JOIN login_accounts a ON a.phone=c.phone LEFT JOIN premium_before_login b ON b.phone=c.phone";
       const like=pats.map(()=>
         "(c.name LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\' OR c.city LIKE ? ESCAPE '\\')").join(" OR ");
       const binds=pats.flatMap(q=>[q,q,q]);
       const {limit,offset}=pageOf(body,200,500);
       const [totalRow,{results}]=await Promise.all([
         env.DB.prepare(
-          `SELECT COUNT(*) AS n FROM contacts c LEFT JOIN premium p ON p.phone=c.phone
+          `SELECT COUNT(*) AS n ${from}
            WHERE (${like}) ${where}`).bind(...binds).first(),
         env.DB.prepare(
-          `SELECT c.name,c.phone,c.city,c.gender,c.created_at,p.method,p.activated_at
-           FROM contacts c LEFT JOIN premium p ON p.phone=c.phone
+          `SELECT c.name,c.phone,c.city,c.gender,c.created_at,p.method,p.activated_at,
+             (a.phone IS NOT NULL) AS has_login,(b.phone IS NOT NULL) AS was_verified,
+             (a.locked_until>datetime('now')) AS pin_locked,
+             CASE WHEN a.old_name<>c.name THEN a.old_name END AS old_name
+           ${from}
            WHERE (${like}) ${where}
            ORDER BY c.id DESC LIMIT ? OFFSET ?`).bind(...binds,limit,offset).all()]);
       const total=totalRow?.n||0;
       return json({ok:true,members:results,total,limit,offset,
         truncated:offset+results.length<total});
+    }
+    if(body.action==="reset-pin"){
+      // Somebody forgot the PIN, or a stranger took the number. The owner
+      // gets a new PIN once and sends it to that number on WhatsApp; every
+      // phone that was logged in with it is out.
+      const phone=normalizePhone(body.phone);
+      const pin=phone&&phone!==OWNER_NUMBER?await resetPin(env.DB,phone):null;
+      return pin?json({ok:true,phone,pin}):json({error:"This number has no login yet."},404);
     }
     if(body.action==="edit-contact"){
       // The owner corrects a saved name, state or gender. The number stays.
@@ -789,10 +809,8 @@ export async function onRequest({request,env}){
         // bad amount is a 400 with no activation, never a silent ₦0.
         const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
         if(pay.error)return json({error:pay.error},400);
-        // A typing mistake must not make a member who does not exist.
+        const refused=await noLoginYet(env.DB,phone);if(refused)return refused;
         const saved=await env.DB.prepare("SELECT name FROM contacts WHERE phone=?").bind(phone).first();
-        if(!saved&&body.confirm!==true&&!(await isPremium(env.DB,phone)))
-          return json({error:"This number is not saved on the site. Verify it anyway?",needConfirm:true,notSaved:true,phone},409);
         const note=await activatePremiumAndNotify(env,phone,"owner-admin");
         const rev=await recordActivationRevenue(env.DB,phone,pay,"owner-admin");
         await ensureProofCode(env.DB,phone);
@@ -805,7 +823,6 @@ export async function onRequest({request,env}){
       await ensureSponsoredTables(env.DB);
       const adsOff=await env.DB.prepare("UPDATE sponsored_ads SET status='removed',decided_at=datetime('now') WHERE phone=? AND status IN ('live','pending') RETURNING id").bind(phone).all().catch(()=>({results:[]}));
       await revokeCodes(env.DB,phone); // old proof cannot reactivate (Issue 80)
-      await revokeDeviceTokens(env.DB,phone);
       await env.DB.prepare("UPDATE premium_requests SET status='rejected',decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'").bind(phone).run().catch(()=>{});
       return json({ok:true,phone,premium:false,adsRemoved:adsOff.results.length,applied:!!(del.meta&&del.meta.changes>0)});
     }
@@ -825,6 +842,7 @@ export async function onRequest({request,env}){
       if(body.action==="approve"){
         const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
         if(pay.error)return json({error:pay.error},400);
+        const refused=await noLoginYet(env.DB,phone);if(refused)return refused;
         note=await activatePremiumAndNotify(env,phone,"owner-approved");
         // Keyed to the activation (Issue 80): a ticked retry after a
         // mid-step failure completes the ledger exactly once, and a
@@ -910,6 +928,7 @@ export async function onRequest({request,env}){
         ?paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn)
         :{collected:false,amountNgn:0};
       if(pay.error)return json({error:pay.error},400);
+      if(body.action==="task-approve"){const refused=await noLoginYet(env.DB,peek.phone);if(refused)return refused;}
       if(peek.status!=="pending"){
         // Issue 80 completion retry: the decision committed but a later
         // step (activation/revenue/proof-delete) failed. Re-running the
@@ -1038,7 +1057,7 @@ export async function onRequest({request,env}){
          ('profile_photos','reviews','sponsored_ads','download_events','device_tokens',
           'paystack_inits','paystack_payments','push_subscriptions',
           'notify_events','revenue_events','task_submissions','download_seen',
-          'download_watermark','profile_photos_backup','user_accounts')`).all()).results;
+          'download_watermark','profile_photos_backup','login_accounts','premium_before_login')`).all()).results;
       const has=new Set(tableRows.map(r=>r.name));
       const countIn=async(table,col,vals)=>{
         if(!has.has(table)||!vals.length)return 0;let n=0;
@@ -1092,8 +1111,10 @@ export async function onRequest({request,env}){
           add("downloadWatermark",`DELETE FROM download_watermark WHERE phone IN (${ph})`);
         if(has.has("profile_photos_backup"))
           add("photoBackups",`DELETE FROM profile_photos_backup WHERE phone IN (${ph})`);
-        if(has.has("user_accounts"))
-          add("accounts",`DELETE FROM user_accounts WHERE phone IN (${ph})`);
+        if(has.has("login_accounts"))
+          add("accounts",`DELETE FROM login_accounts WHERE phone IN (${ph})`);
+        if(has.has("premium_before_login"))
+          add("beforeLogin",`DELETE FROM premium_before_login WHERE phone IN (${ph})`);
         if(has.has("paystack_inits"))
           add("paystackInits",`DELETE FROM paystack_inits WHERE phone IN (${ph})`);
         if(has.has("push_subscriptions"))

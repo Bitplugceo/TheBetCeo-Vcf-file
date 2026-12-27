@@ -60,18 +60,9 @@ assert.match(html,/if\(a\.tagged===true\)taggedPhone=ph/);
 assert.match(html,/<body>\n<script>try\{if\(localStorage\.getItem\("bitplug-theme"\)==="dark"\)/);
 // 80: nothing of the old Admin window or the unread notes is written.
 assert.doesNotMatch(html,/admin-overlay|store\.set\("bitplug-(setup-pending|app-installed)"|navigator\.getInstalledRelatedApps/);
-// 37: typing the same number again does not stop the refresh.
-{
-  const body=profile.slice(profile.indexOf("function dirtyNow()"),profile.indexOf('$("profile-phone").addEventListener("input"'));
-  const norm=v=>{const d=v.replace(/\D/g,"");return d.length===11?"+234"+d.slice(1):d.length===13?"+"+d:"";};
-  const dirty=(v,now)=>new Function("$","normalizePhone","currentPhone",body+"return dirtyNow();")(()=>({value:v}),norm,now);
-  const now="+2348"+"031234567";
-  assert.strictEqual(dirty(now,now),false);assert.strictEqual(dirty("08"+"031234567",now),false);
-  assert.strictEqual(dirty(now.slice(0,-1),now),true);assert.strictEqual(dirty("08"+"039999999",now),true);
-}
-// 73 + 74: a huge picture is refused before it is opened; Change account forgets the number.
+// 73 + 74: a huge picture is refused before it is opened; Log out forgets the number.
 assert.ok(profile.indexOf('"too-big"')<profile.indexOf("createImageBitmap(f"),"size first");
-assert.match(profile,/Last known/);assert.match(profile,/localStorage\.removeItem\("bitplug-my-phone"\)/);
+assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","bitplug-my-phone"[^\]]*"tbc-device-token-"\+me/);
 { // 79: odd owner addresses.
   const go=p=>middleware({request:new Request("https://site.example"+p),env:{ASSETS:{fetch:async()=>new Response(html)}},next:async()=>new Response("next")});
   let r=await go("/Owner");assert.strictEqual(r.status,302);assert.strictEqual(r.headers.get("location"),"https://site.example/owner");
@@ -107,8 +98,7 @@ assert.match(profile,/Last known/);assert.match(profile,/localStorage\.removeIte
   // The number box of the complaint form is empty, only its example stands there.
   assert.match(html,/id="review-phone"[^>]*placeholder="e\.g\. /);
   assert.doesNotMatch(html,/getElementById\("review-phone"\)\.value=ph/);
-  // No number on this phone, or something missing: the profile page at once.
-  assert.match(html,/if\(tab!=="again"&&!myPhone\(\)&&!window\.__tbcPreviewUnverified\)\{location\.href="\/profile\?complete=1";return;\}/);
+  // Gender or state missing: the profile page at once. (No number cannot happen: the login comes first.)
   assert.match(html,/needProfile\)\{location\.href="\/profile\?complete=1";return;\}/);
 }
 console.log("page-rules.test.mjs: all assertions passed");

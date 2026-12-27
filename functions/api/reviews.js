@@ -1,15 +1,13 @@
 // /api/reviews — review / feedback from end of main page.
-// Rating + category (issue/idea/opinion) + message. Issue 131: a claimed
-// phone/name is only presented as that person when an ownership proof
-// (x-proof-code / x-task-claim / x-photo-token header, or proofCode /
-// claim / photoToken field) verifies it; otherwise the review is stored
-// and pushed clearly labelled UNVERIFIED and the saved contact's name is
-// never auto-filled. Diana push-notified; spam rate-limited.
-import {deviceTokensFromCookie} from "./device-token.js";
+// Rating + category (issue/idea/opinion) + message. Issue 131: a phone/name
+// is presented as that person only when the phone is logged in with that
+// number; otherwise the review is stored and pushed clearly labelled
+// UNVERIFIED and the saved contact's name is never auto-filled. Diana
+// push-notified; spam rate-limited.
+import {loggedIn} from "./device-token.js";
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {notifyOwner} from "./notify.js";
-import {hasOwnershipProof} from "./sponsored.js";
 import {ensureOnce} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const ensureReviewTablesCache=new WeakMap();
@@ -58,11 +56,7 @@ export async function onRequest({request,env}){
       return json({error:"You have sent a few already — thank you 🙏 Try again later."},429);
     const phone=normalizePhone(body.phone||"")||null;
     let name=clean(body.name,80)||null;
-    const verified=!!phone&&await hasOwnershipProof(env.DB,phone,{
-      deviceTokens:[request.headers.get("x-device-token"),body.deviceToken,...deviceTokensFromCookie(request)],
-      proofCode:request.headers.get("x-proof-code")||body.proofCode||body.proof||"",
-      claim:request.headers.get("x-task-claim")||body.claim||"",
-      photoToken:request.headers.get("x-photo-token")||body.photoToken||""});
+    const verified=await loggedIn(env.DB,request,phone,body);
     // Round-2 125: strip .TBC/badge suffixes to a fixed point and never
     // store an empty verified name (a contact named ".TBC" is not nobody).
     const plainName=v=>{

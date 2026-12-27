@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,makeDocument,makeElement,makeStorage,flush,readPage,cssRules,winningDeclaration} from "./helpers.test.mjs";
+import {mockDB,makeDocument,makeElement,makeStorage,flush,readPage,cssRules,winningDeclaration,logIn} from "./helpers.test.mjs";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
 import {getSettings,dropTimesFrom} from "../functions/api/settings.js";
@@ -35,8 +35,8 @@ async function analyticsStable(envArg,headers){
 let adaDevice="";
 for(const [name,phone,city,gender] of [["Ada","08031234567","Lagos","female"],["Bob","08039876543","Oyo","male"],["Cee","08035554444","Lagos","female"]]){
   const r=await contacts({request:req({name,phone,city,gender}),env});assert.strictEqual(r.status,201);
-  if(name==="Ada")adaDevice=(await r.json()).deviceToken;
 }
+adaDevice=await logIn(env,"+2348031234567");
 await ensureSponsoredTables(env.DB);
 const db=env.DB._db;
 db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031234567','paystack')").run();
@@ -123,7 +123,7 @@ assert.strictEqual(r.status,200);
     "downloadsToday exact for the recorded event");
 }
 // Approve flows: unticked = ₦0 but premium really granted (142 reread)
-db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Dee2','+2348031113333','Lagos','female')").run();
+await logIn(env,"+2348031113333",{name:"Dee2"});
 db.prepare("INSERT INTO premium_requests (phone) VALUES ('+2348031113333')").run();
 r=await admin({request:req({action:"approve",phone:"08031113333"},H),env});assert.strictEqual(r.status,200);
 assert.ok(db.prepare("SELECT phone FROM premium WHERE phone='+2348031113333'").get(),
@@ -132,12 +132,12 @@ assert.strictEqual(db.prepare(
   "SELECT status FROM premium_requests WHERE phone='+2348031113333'").get().status,"approved");
 r=await contacts({request:new Request(
   "https://x/api/contacts?action=list&state=Lagos&phone=08031113333"),env});
-assert.strictEqual(r.status,403,"approved number without identity token still blocked (strict)");
+assert.strictEqual(r.status,401,"an approved number without its login gets nothing");
 r=await admin({request:req({action:"analytics"},H),env});a=(await r.json()).analytics;
 assert.strictEqual(a.revenue.lifetime.totalNgn,0); // approved on purpose, no payment ticked
 assert.strictEqual(a.counts.premium,4,"premium count reread includes new approval");
 // ticked + explicit amount: charged amount exact in ledger
-db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Efe','+2348031114444','Lagos','male')").run();
+await logIn(env,"+2348031114444",{name:"Efe",gender:"male"});
 db.prepare("INSERT INTO premium_requests (phone) VALUES ('+2348031114444')").run();
 r=await admin({request:req({action:"approve",phone:"08031114444",paymentCollected:true,amountNgn:1000},H),env});
 assert.strictEqual(r.status,200);
@@ -148,7 +148,7 @@ assert.deepStrictEqual({...ledger},
   {kind:"premium",method:"owner-approved",phone:"+2348031114444",amount_ngn:1000},
   "ledger records exact charged amount for the buyer");
 // ticked with NO amount: defaults to the settings price (₦1,500)
-db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Femi','+2348031115555','Oyo','male')").run();
+await logIn(env,"+2348031115555",{name:"Femi",city:"Oyo",gender:"male"});
 db.prepare("INSERT INTO premium_requests (phone) VALUES ('+2348031115555')").run();
 r=await admin({request:req({action:"approve",phone:"08031115555",paymentCollected:true},H),env});
 assert.strictEqual(r.status,200);

@@ -808,5 +808,16 @@ export async function makePush(){
       "inline style beats a plain tag rule");
   }
 }
+// A person with a login: creates the account with a PIN and gives the key the
+// phone gets. Nothing else gives a key (owner 2026-12-27).
+export const TEST_PIN="7391";
+export async function logIn(env,phone,{name="Ada",city="Lagos",gender="female",pin=TEST_PIN,action="create",ip="10.77.0.1"}={}){
+  const {onRequest}=await import("../functions/api/account.js");
+  const r=await onRequest({env,request:new Request("https://x/api/account",{method:"POST",
+    headers:{"content-type":"application/json","cf-connecting-ip":ip},body:JSON.stringify({action,phone,pin,name,city,gender})})});
+  const j=await r.json();
+  if(!j.deviceToken)throw new Error("no login for "+phone+": "+JSON.stringify(j));
+  return j.deviceToken;
+}
 if(process.argv[1]&&import.meta.url.endsWith(process.argv[1].split("/").pop()))
   console.log("helpers.test.mjs OK");

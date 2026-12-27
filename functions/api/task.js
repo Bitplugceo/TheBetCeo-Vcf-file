@@ -4,21 +4,20 @@
 // clearly show the link in at least 2 groups or it is rejected).
 // TheBetCeo reviews each
 // one in admin; approve = Premium forever + verified ✅ badge (automatic in
-// the vCard) + a proof code shown only to the uploader (claim token).
+// the vCard).
 // Proof screenshots are private: R2 bucket binding PROOFS if bound, else chunked
 // D1 blobs. Never public. Deleted after TheBetCeo decides.
 // Round-2 fixes: 92 proof is 'uploading' (invisible/undecidable) until its
 // bytes are fully stored, then flips to 'pending' — admin can never decide
 // a proof that is not there yet, and a decided proof never reappears;
-// 94 task status only for the claim holder, claim via
-// x-task-claim header; 101 content-length precheck before form parsing.
+// 94 task status only for the logged-in person; 101 content-length precheck before form parsing.
 import {formCapped} from "./paystack-init.js";
 import {contactName,normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited,writeGuard} from "./security.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
 import {notifyOwner} from "./notify.js";
-import {takeVerifyPass,issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
-import {ensureOnce,ensureCodes} from "./ensure-cache.js";
+import {loggedIn,NEED_LOGIN} from "./device-token.js";
+import {ensureOnce} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_BYTES=15*1024*1024; // 15MB total screenshots
 const MIN_BYTES=128; // a real screenshot is never a header stub
@@ -148,81 +147,25 @@ export async function onRequest({request,env}){
   if(!env.DB)return json({error:"database not bound yet"},503);
   try{
     await ensureTables(env.DB);await ensureTaskTables(env.DB);
-    if(request.method==="GET"){ // status check: phone + claim token from upload
+    if(request.method==="GET"){ // the logged-in person's own profile + task
       const q=new URL(request.url).searchParams;
       const phone=normalizePhone(q.get("phone")||"");
       if(!phone)return json({error:"bad phone"},400);
       if(await rateLimited(env,request,"task-read",1200,3600))
         return json({error:"too many requests, try again later"},429);
-      const premiumOnNumber=await isPremium(env.DB,phone);
-      const prof=await env.DB.prepare("SELECT c.name,c.city,c.gender,p.method,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first();
+      // LOCKED (owner 2026-12-27): the profile is for the person who is
+      // logged in with this number. A typed number shows nothing.
+      if(!(await loggedIn(env.DB,request,phone)))return json(NEED_LOGIN,401);
+      const [prof,sub]=await Promise.all([
+        env.DB.prepare("SELECT c.name,c.city,c.gender,p.phone AS prem,p.method,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first(),
+        env.DB.prepare("SELECT kind,status,created_at FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first()]);
+      const premium=prof?!!prof.prem:await isPremium(env.DB,phone);
       const profile={name:prof?.name||null,phone,city:prof?.city||null,gender:prof?.gender||null,
-        premium:false,verified:false,method:prof?.method||null,since:prof?.activated_at||null,registered:!!prof};
-      const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first();
-      // Claim via header (94: tokens in URLs leak via history/logs);
-      // query claim still accepted for the current page until it moves
-      // to the header — see fix notes interface list.
-      const claim=request.headers.get("x-task-claim")||q.get("claim")||"";
-      let mine=!!(sub&&claim&&sub.claim_hash&&await sha(claim)===sub.claim_hash);
-      if(!mine&&claim){
-        const {results:subs}=await env.DB.prepare(
-          "SELECT claim_hash FROM task_submissions WHERE phone=? AND claim_hash IS NOT NULL ORDER BY id DESC LIMIT 20")
-          .bind(phone).all().catch(()=>({results:[]}));
-        const h=await sha(claim);
-        mine=subs.some(s=>s.claim_hash===h);
-      }
-      let proofCode=null;
-      // Valid proof holder (manual/code/Paystack member who entered their
-      // code once) gets it echoed back so the device keeps it; a stranger
-      // who only knows the number still gets null.
-      const presented=String(request.headers.get("x-proof-code")||"").trim().toUpperCase();
-      let proofOk=false;
-      if(premiumOnNumber&&presented){try{
-        await ensureCodes(env.DB);
-        proofOk=!!await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND code=? AND COALESCE(revoked,0)=0").bind(phone,presented).first();
-      }catch(e){}}
-      if(premiumOnNumber&&(mine||proofOk)){
-        await ensureCodes(env.DB);
-        const row=await env.DB.prepare("SELECT code FROM premium_codes WHERE used_by=? AND COALESCE(revoked,0)=0 LIMIT 1").bind(phone).first().catch(()=>null);
-        proofCode=row?.code||null;
-      }
-      // Issue 94: task status/kind/timing ONLY for the claim holder.
-      // Being Premium no longer leaks it — a stranger who knows the
-      // number learns premium:true and status:"none", nothing about
-      // a pending/rejected earn-by-task attempt.
-      // Automatic device token exchange: a device already holding the
-      // task claim / proof code / photo token / device token gets a
-      // fresh secure device token stored silently — picture upload
-      // then works with no prompt ever (Diana 2026-12-26).
-      let deviceToken=null;
-      const presentedPhoto=String(request.headers.get("x-photo-token")||"");
-      const presentedDevices=[request.headers.get("x-device-token"),...deviceTokensFromCookie(request)];
-      let photoOk=false;
-      if(presentedPhoto){try{
-        const prow=await env.DB.prepare("SELECT token_hash FROM profile_photos WHERE phone=?").bind(phone).first();
-        photoOk=!!(prow&&await sha(presentedPhoto)===prow.token_hash);
-      }catch(e){}}
-      const validDevice=await hasAnyDeviceToken(env.DB,phone,presentedDevices);
-      if(!validDevice&&!mine&&!proofOk&&!photoOk&&premiumOnNumber&&
-         !(await rateLimited(env,request,"verify-pass",30,3600)))
-        deviceToken=await takeVerifyPass(env.DB,phone);
-      if(validDevice)deviceToken=validDevice; // already proven: no new row per poll
-      else if(mine||proofOk||photoOk)
-        deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
-      // STRICT: Premium only for identity-token device (or a valid
-      // ownership credential exchanged for one above). Stranger typing
-      // the number sees free, never Premium before login.
-      const premium=premiumOnNumber&&!!deviceToken;
-      profile.premium=premium;profile.verified=premium;
+        premium,verified:premium,method:prof?.method||null,since:prof?.activated_at||null,registered:!!prof};
       if(premium)profile.name=contactName(profile.name,phone,true).replace(/\s*⭐️?$/u,""); // the blue badge says it; the star is only for the saved file (owner 2026-12-27)
-      profile.method=premium?prof?.method||null:null;
-      profile.since=premium?prof?.activated_at||null:null;
-      const resp=json({premium,deviceToken,status:mine?sub.status:"none",
-        kind:mine?sub.kind:null,submittedAt:mine?sub.created_at:null,profile,
+      return json({premium,status:sub?.status||"none",kind:sub?.kind||null,submittedAt:sub?.created_at||null,profile,
         verified:premium,message:premium?VERIFIED_MESSAGE:null,
-        badge:premium?"✅ Verified — people save your name with ⭐️":null,proofCode});
-      if(deviceToken)resp.headers.set("set-cookie",deviceCookie(deviceToken));
-      return resp;
+        badge:premium?"✅ Verified — people save your name with ⭐️":null});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     const paused=await writeGuard(env,"task");if(paused)return json({error:paused},403);
@@ -240,6 +183,7 @@ export async function onRequest({request,env}){
     if(!phone)return json({error:"Enter your WhatsApp number first."},400);
     const kind=String(form.get("kind")||"");
     if(kind!=="group")return json({error:"Share the link to at least 2 WhatsApp group chats, then upload screenshots clearly showing it in both groups."},400);
+    if(!(await loggedIn(env.DB,request,phone,{deviceToken:form.get("deviceToken")})))return json(NEED_LOGIN,401);
     if(await isPremium(env.DB,phone))return json({ok:true,premium:true,message:"Premium ⭐ already active on your number."});
     await sweepStaleUploads(env);
     const pending=await env.DB.prepare(
@@ -324,14 +268,10 @@ export async function onRequest({request,env}){
       await cleanup();
       return json({error:"Upload failed, try again."},500);
     }
-    // Best-effort: the claim token must reach the uploader even if the
-    // owner notification fails.
+    // Best-effort: the proof is saved even if the owner notification fails.
     try{await notifyOwner(env,{key:`task-new:${id}`,
       body:"New earn-by-task proof 📸\nView the screenshots in Admin and approve or reject.",url:"/owner"});}catch(e){}
-    // No device token here: a pending claim for a typed number must
-    // never mint a credential that can read that number's private
-    // picture. Approval exchange (GET, approved claim) issues it.
-    return json({ok:true,status:"pending",claim,deviceToken:null,
+    return json({ok:true,status:"pending",
       message:"Proof received ⏳ TheBetCeo will review it. If approved, Premium ⭐ starts automatically — come back here and tap Check my task."},201);
   }catch(e){return json({error:"server error"},500);}
 }
