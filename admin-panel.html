@@ -71,6 +71,11 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
 [hidden]{display:none!important}
 #panel-error{background:#fdecec;color:#8c1d18;border:2px solid #e02424;border-radius:14px;padding:12px 14px;font-weight:800;margin:0 0 12px}
 button:disabled{opacity:.55;cursor:wait}
+  #preview-full{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;background:#fff}
+  #preview-full[hidden]{display:none}
+  #preview-full .pv-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;background:#7a5900;color:#fff}
+  #preview-full button{width:auto;margin:0;min-height:44px;padding:8px 20px;border:0;border-radius:999px;background:#fff;color:#4a3600;font-weight:800;cursor:pointer}
+  #preview-full iframe{flex:1;min-height:0;width:100%;border:0;background:#fff}
 </style>
 </head>
 <body>
@@ -110,7 +115,6 @@ button:disabled{opacity:.55;cursor:wait}
   <div class="card"><h2>👁 See the site as an unverified user</h2>
     <p class="sub">Show the full page exactly as people who are not verified see it — Premium ⭐, perform-task and verification sections included. Only you (admin) can open this preview; normal users never see it.</p>
     <button id="preview-toggle" class="gold" type="button">👁 Show user view</button>
-    <iframe id="preview-frame" title="Unverified user view preview" hidden style="width:100%;height:80vh;border:2px solid #d4af37;border-radius:16px;margin-top:12px;background:#fff"></iframe>
   </div>
   <div class="card"><h2>💰 Money made</h2><p class="sub" id="rev-note">Loading analytics…</p>
     <div class="kpis" id="rev-kpis"></div>
@@ -269,6 +273,9 @@ button:disabled{opacity:.55;cursor:wait}
 </main>
 </div>
 
+<div id="preview-full" role="dialog" aria-modal="true" aria-label="User view" hidden>
+  <div class="pv-bar"><b>👁 User view</b><button id="preview-close" type="button">✕ Cancel</button></div>
+</div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -351,9 +358,7 @@ function lockPanel(reason){
   // Dirty flags reset with the cleared inputs (round2-31), or both forms
   // stay blank and unrefreshable after re-login. Statuses cleared too.
   settingsDirty=false;sponsoredDirty=false;priceKnown=false;lastPendingTotal=null;
-  try{sessionStorage.removeItem("tbc-admin-preview");}catch(e){}
-  const pf=$("preview-frame");if(pf){pf.hidden=true;pf.src="about:blank";}
-  const pt=$("preview-toggle");if(pt)pt.textContent="👁 Show user view";
+  closePreview();
   listGen++;analyticsGen++;memberGen++;contactGen++;
   for(const id of ["settings-status","broadcast-status","owner-push-status",
     "remove-status","rev-note","sponsored-example-state","sponsored-open-state","pin-source"])
@@ -1016,16 +1021,24 @@ $("admin-refresh-top").onclick=guard($("admin-refresh-top"),async()=>{
 // 👁 Admin-only unverified-user preview: show/hide the full page.
 // The session flag is what unlocks preview mode in index.html; without
 // it ?preview=unverified does nothing for normal users.
+// It covers the whole screen; Cancel brings the Admin back at the same
+// place. The frame is new each time, so nothing of it stays behind.
+function closePreview(){
+  try{sessionStorage.removeItem("tbc-admin-preview");}catch(e){}
+  const box=$("preview-full");if(!box||box.hidden)return;
+  box.hidden=true;box.querySelector("iframe")?.remove();
+  document.documentElement.style.overflow="";$("preview-toggle").focus({preventScroll:true});
+}
 $("preview-toggle").onclick=()=>{
-  const fr=$("preview-frame"),btn=$("preview-toggle");
-  if(fr.hidden){
-    try{sessionStorage.setItem("tbc-admin-preview","1");}catch(e){}
-    fr.src="/?preview=unverified";fr.hidden=false;btn.textContent="🙈 Hide user view";
-  }else{
-    try{sessionStorage.removeItem("tbc-admin-preview");}catch(e){}
-    fr.hidden=true;fr.src="about:blank";btn.textContent="👁 Show user view";
-  }
+  const box=$("preview-full");if(!box.hidden)return;
+  try{sessionStorage.setItem("tbc-admin-preview","1");}catch(e){}
+  const fr=document.createElement("iframe");
+  fr.title="The site as an unverified user sees it";fr.src="/?preview=unverified";
+  box.appendChild(fr);box.hidden=false;
+  document.documentElement.style.overflow="hidden";$("preview-close").focus({preventScroll:true});
 };
+$("preview-close").onclick=closePreview;
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closePreview();});
 // ⚡ Instant approvals (Diana 2026-12-26): while Admin is open and
 // visible, check the cheap pending count every 10s; the moment it
 // changes, reload the queues by itself — no manual Refresh, and no

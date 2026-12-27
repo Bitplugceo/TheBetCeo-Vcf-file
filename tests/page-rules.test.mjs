@@ -112,8 +112,30 @@ assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","b
   assert.match(page,/id="earn-upload" disabled>/,"closed until the server says it is open");
   assert.match(page,/isReminderTime\(\) && window\.__serverPremium && window\.__serverPremium\(\)\)/);
   assert.ok(!/periodicSync\.register|<li>Drop reminder<\/li>|never miss a drop/.test(page));
-  assert.match(page,/<li>No drop notification: check the site by yourself<\/li>/);
+  assert.match(page,/Drop notification 🔔<\/span><b>❌<\/b><b>✅<\/b>[^\n]*Free: check the site by yourself\./);
   assert.match(page,/ownerApp:window\.__tbcOwner\?true:undefined/);
   assert.match(adm,/id="owner-alert-card" hidden/);assert.match(adm,/\n  ensureOwnerPush\(false\);/,"opening the Admin turns the alerts on");
+}
+{ // Free and Premium side by side: one short line for each thing, the full words one tap away.
+  const page=readPage("index.html"),table=page.slice(page.indexOf('<div id="premium-compare">'),page.indexOf('id="premium-status"'));
+  const rows=[...table.matchAll(/<details name="cmp"><summary class="cmp-row"><span>([^<]+)<\/span><b>([^<]+)<\/b><b>([^<]+)<\/b><\/summary><p>(.{15,}?)<\/p><\/details>/g)];
+  assert.strictEqual(rows.length,16);assert.strictEqual((table.match(/<details/g)||[]).length,16,"no line without its words");
+  for(const r of rows){assert.ok(r[1].length<=24,"short: "+r[1]);assert.notStrictEqual(r[3],"❌",r[1]);}
+  for(const w of ["New contacts","Your number goes out","Choose your file","See your views","Premium of the day","Your business","Drop notification","New-contacts count",
+    "Premium-only file","Exact amount","Member search","History, no repeats","First in the file","Post Sponsored ads","No install prompt"])
+    assert.ok(rows.some(r=>r[1].startsWith(w)),"nothing was dropped: "+w);
+}
+{ // The user view in the Admin covers the whole screen and has a Cancel button.
+  const adm=readPage("admin-panel.html");
+  assert.match(adm,/<div id="preview-full"[^>]*hidden>\s*<div class="pv-bar"><b>👁 User view<\/b><button id="preview-close" type="button">✕ Cancel<\/button>/);
+  assert.match(adm,/#preview-full\{position:fixed;inset:0;/);
+  const fn=adm.slice(adm.indexOf("function closePreview(){"),adm.indexOf('$("preview-close").onclick=closePreview;'));
+  const el=()=>({hidden:true,kids:[],focus(){},appendChild(k){this.kids.push(k);k.remove=()=>{this.kids=[];};},querySelector(){return this.kids[0]||null;}});
+  const els={"preview-full":el(),"preview-toggle":el(),"preview-close":el()},flag={},document={documentElement:{style:{}},createElement:()=>({})};
+  const close=new Function("$","document","sessionStorage",fn+";return closePreview;")(id=>els[id],document,{setItem:(k,v)=>{flag[k]=v;},removeItem:k=>{delete flag[k];}});
+  const box=els["preview-full"],open=()=>els["preview-toggle"].onclick();
+  open();open();assert.strictEqual(box.hidden,false);assert.strictEqual(box.kids.length,1,"two taps, one page");
+  assert.strictEqual(box.kids[0].src,"/?preview=unverified");assert.strictEqual(flag["tbc-admin-preview"],"1");assert.strictEqual(document.documentElement.style.overflow,"hidden");
+  close();assert.strictEqual(box.hidden,true);assert.strictEqual(box.kids.length,0);assert.deepStrictEqual(flag,{},"no preview left behind");assert.strictEqual(document.documentElement.style.overflow,"");
 }
 console.log("page-rules.test.mjs: all assertions passed");

@@ -933,3 +933,8 @@ Where an older note above says something else, THIS section counts.
 - **Task pictures are taken after the 10 minutes.** The steps say so: open the groups again, the post with its time and the phone's clock must show. When the phone says a picture was made before the 10 minutes were over, the page warns the person first (asked, not refused: some phones tell a wrong time).
 - The two profile rows that said "Premium" and "Verified badge" a second time made room for the views and the business line, so the page still stands on one screen.
 - Tests: member, server-rules, page-rules.
+
+## User view on the whole screen, short Free/Premium table (2026-12-27, owner)
+- Admin, Overview, "Show user view" opens the site over the whole screen with "✕ Cancel" always on top (no more small box with "Hide user view"). The page inside is made new each time and taken away on Cancel or log out.
+- Free and Premium stand in one table: 16 short lines with ✅, ❌ or two words. A tap on a line opens its full words, one at a time. A new Premium thing gets one line here, never a long sentence.
+- Tests: page-rules, profile.

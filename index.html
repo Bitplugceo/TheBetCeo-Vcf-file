@@ -202,6 +202,17 @@ html { scroll-behavior:smooth; }
     .stat span { display:block; color:var(--muted); font-size:calc(12px*var(--tbc-fluid,1)*var(--tbc-font-scale,1)); margin-top:5px; line-height:1.35; }
     .helper { color:var(--muted); font-size:calc(13px*var(--tbc-fluid,1)*var(--tbc-font-scale,1)); line-height:1.45; margin:6px 2px 0; }
     .faq-list { display:grid; gap:10px; max-width:760px; margin:0 auto; }
+    #premium-compare { margin:14px 0; }
+    #premium-compare>div { background:#fff; border:1px solid #d4af37; border-radius:16px; overflow:hidden; }
+    #premium-compare .cmp-row { display:grid; grid-template-columns:minmax(0,1fr) 74px 78px; align-items:center; min-height:38px; margin:0; padding-left:12px; font-size:14.5px; line-height:1.25; list-style:none; }
+    #premium-compare summary { cursor:pointer; font-weight:700; }
+    #premium-compare summary::-webkit-details-marker { display:none; }
+    #premium-compare .cmp-row b { align-self:stretch; display:grid; place-items:center; text-align:center; font-size:12.5px; }
+    #premium-compare .cmp-row b:last-child { background:rgba(212,175,55,.18); }
+    #premium-compare .cmp-head { font-size:12.5px; }
+    #premium-compare details { border-top:1px solid var(--line); }
+    body.dark #premium-compare details { border-color:#234239; }
+    #premium-compare details p { margin:0; padding:2px 12px 12px; font-size:14px; line-height:1.45; }
     details.faq { background:#fff; border:1px solid var(--line); border-radius:16px; padding:0 18px; }
     details.faq summary { cursor:pointer; font-weight:800; padding:16px 0; list-style:none; }
     details.faq summary::-webkit-details-marker { display:none; }
@@ -891,10 +902,26 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       <div class="kicker" id="premium-kicker">PREMIUM ⭐</div>
       <h2 id="premium-title">Premium — ₦1,000 one-time</h2>
       <p class="copy" id="premium-intro">Pay once, keep it forever. No monthly payment.</p>
-      <div id="premium-compare" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
-        <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li id="premium-free-drop">New contacts: Mon, Wed &amp; Fri 8pm</li><li>Everybody together in one file</li><li>No drop notification: check the site by yourself</li><li>Your number waits for the next drop</li></ul></div>
-        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>See your views 👀</b> — how many people downloaded your number</li><li><b>Premium of the day</b> — your name, picture and WhatsApp button at the top of the site when it is your turn</li><li><b>Your business 🛍</b> — write what you sell, and everybody can find you</li><li><b>Your number goes out at once</b> — no waiting for the next drop</li><li><b>Drop notification 🔔</b> — your phone rings when a new file drops. Premium only</li><li><b>New-contacts count</b> on drop days (Mon, Wed &amp; Fri) — no spam for every joiner</li><li><b>Premium-only file</b> — only verified Premium members</li><li><b>Multiple states together</b> + Male/Female/All + Whole file anytime</li><li><b>Exact amount</b> — type any amount of new contacts, or all</li><li><b>Verified directory search</b> ⭐</li><li><b>Download history + no duplicates</b> — New never repeats people</li><li><b>Priority listing ⭐️</b> — your name first in the file, saved as “Ade ⭐️”</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
-      </div>
+      <!-- One short line for each thing; a tap opens the full words. One open at a time, so it stays short. -->
+      <div id="premium-compare"><div>
+        <p class="cmp-row cmp-head"><span>Tap a line to read more</span><b>Free</b><b>Premium ⭐</b></p>
+        <details name="cmp"><summary class="cmp-row"><span>Save your contact</span><b>✅</b><b>✅</b></summary><p>Everybody saves their contact free.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>New contacts</span><b>Drop days</b><b>Anytime</b></summary><p><span id="premium-free-drop">Free: Mon, Wed &amp; Fri 8pm</span>. Download anytime, anyday with Premium, no waiting for the drop.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>Your number goes out</span><b>Next drop</b><b>At once</b></summary><p>Free: your number waits for the next drop. Premium: it is in the file at once.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>Choose your file</span><b>1 file</b><b>You pick</b></summary><p>Free: everybody together in one file. Premium: Multiple states together, Male, Female or All, or the whole file, anytime.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>See your views 👀</span><b>❌</b><b>✅</b></summary><p>How many people downloaded your number.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>Premium of the day</span><b>❌</b><b>✅</b></summary><p>Your name, picture and WhatsApp button stand at the top of the site when it is your turn.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>Your business 🛍</span><b>❌</b><b>✅</b></summary><p>Write what you sell, and everybody can find you.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>Drop notification 🔔</span><b>❌</b><b>✅</b></summary><p>Premium: your phone rings when a new file drops. Free: check the site by yourself.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>New-contacts count</span><b>❌</b><b>✅</b></summary><p>How many new contacts came, on drop days. No spam for every joiner.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>Premium-only file</span><b>❌</b><b>✅</b></summary><p>A file with only verified Premium members.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>Exact amount</span><b>❌</b><b>✅</b></summary><p>Type any amount of new contacts you want, or take all.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>Member search 🔎</span><b>❌</b><b>✅</b></summary><p>Search the verified directory.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>History, no repeats</span><b>❌</b><b>✅</b></summary><p>See your past downloads, and no duplicates: New never gives you the same person two times.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>First in the file</span><b>❌</b><b>✅</b></summary><p>Your name comes first in the file, saved as “Ade ⭐️”.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>Post Sponsored ads</span><b>❌</b><b>✅</b></summary><p>Your ad at the very top of the site.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>No install prompt</span><b>❌</b><b>✅</b></summary><p>The site does not ask you to install the app again.</p></details>
+      </div></div>
       <p class="copy" id="premium-status">Pay by bank transfer or Paystack. Premium goes to the number you are logged in with.</p>
       <input id="premium-phone" type="hidden">
       <div id="premium-bank" style="background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#fff;border-radius:18px;padding:18px;margin-top:14px">
@@ -2659,7 +2686,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         // Every other sentence about the drops.
         const drops=window.__tbcDropShort();
         setT("free-when","new contacts "+drops);
-        setT("premium-free-drop","New contacts: "+drops);
+        setT("premium-free-drop","Free: "+drops);
         setT("faq-when","New contacts drop "+window.__tbcDropLong()+" Nigeria time.");
         const dl=$id("dl-btn");
         const premiumNow=!!(window.__tbcIsPremiumLocal&&window.__tbcIsPremiumLocal());
@@ -3538,6 +3565,6 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   [0,300,700,1200,2000,3000,4500].forEach(function(ms){setTimeout(function(){if(!touched)part.scrollIntoView({behavior:"instant",block:"start"});},ms);});
 })();
 </script>
-<script>(function(){if(!window.__tbcPreviewUnverified)return;var b=document.createElement("div");b.textContent="👁 PREVIEW — this is what an unverified user sees (only you, the admin, can see this)";b.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#b8860b;color:#fff;font-weight:800;text-align:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom));font-size:14px";document.body.appendChild(b);})();</script>
+<script>(function(){if(!window.__tbcPreviewUnverified||window.parent!==window)return;/* inside Admin the bar on top says it */var b=document.createElement("div");b.textContent="👁 PREVIEW — this is what an unverified user sees (only you, the admin, can see this)";b.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#b8860b;color:#fff;font-weight:800;text-align:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom));font-size:14px";document.body.appendChild(b);})();</script>
 </body>
 </html>
