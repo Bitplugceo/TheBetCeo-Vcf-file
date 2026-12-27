@@ -417,7 +417,11 @@ export async function onRequest({request,env}){
       try{if(await isPremium(env.DB,OWNER))ownerProof=await ensureProofCode(env.DB,OWNER);}catch(e){}
       try{deviceToken=await issueDeviceToken(env.DB,OWNER);}catch(e){}
       const resp=json({ok:true,token,ownerPhone:OWNER,ownerProof,deviceToken});
-      if(deviceToken)resp.headers.set("set-cookie",ownerDeviceCookie(deviceToken));
+      // Admin-session cookie: owner download proof even if the device
+      // token was pruned/partitioned (generic download error fix).
+      const cookies=[`tbc-admin-session=${token}; Max-Age=43200; Path=/; SameSite=Lax; Secure; HttpOnly`];
+      if(deviceToken)cookies.push(ownerDeviceCookie(deviceToken));
+      resp.headers.set("set-cookie",cookies.join(", "));
       return resp;
     }
     if(body.action==="import-contacts"){ // owner bulk import (Diana's VCF): send-secret or admin session only

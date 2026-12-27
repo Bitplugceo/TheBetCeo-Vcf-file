@@ -363,8 +363,22 @@ export async function onRequest(ctx){
       // a cache hit reads no contacts rows, so it cannot amplify D1.
       // STRICT (Diana 2026-12-27): Premium only with this number's
       // device identity token — typing a Premium number grants nothing.
-      const [premiumRow,identity,siteSettings]=await Promise.all([
+      const [premiumRow,identity0,siteSettings]=await Promise.all([
         isPremium(env.DB,phone),seenIdentity(env,request,phone),getSettings(env.DB)]);
+      // Diana unlocked Admin on this device = owner identity proof,
+      // even with no/pruned device token. Only for OWNER number.
+      let identity=identity0;
+      if(!identity&&phone===OWNER){
+        const m=String(request.headers.get("cookie")||"")
+          .match(/(?:^|;\s*)tbc-admin-session=([0-9a-f]{64})(?:;|$)/);
+        if(m){try{
+          const sess=await env.DB.prepare(
+            "SELECT expires_at FROM admin_sessions WHERE token_hash=?")
+            .bind(await sha256(m[1])).first();
+          if(sess&&new Date(String(sess.expires_at).replace(" ","T")+"Z")>new Date())
+            identity=true;
+        }catch(e){}}
+      }
       const premium=premiumRow&&identity;
       // Premium number on a device with no identity token (owner app
       // partition that never unlocked Admin, or a pruned token): say

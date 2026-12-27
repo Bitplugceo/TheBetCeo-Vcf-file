@@ -1,4 +1,4 @@
-// TheBetCeo VCF service worker. v2026-12-26d round2-42-44
+// TheBetCeo VCF service worker. v2026-12-27a d1-survival owner-session
 // True Web Push: VAPID + D1 subscriptions + Mon/Wed/Fri 20:00 Africa/Lagos sender.
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

@@ -594,4 +594,30 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   assert.strictEqual(jc.count,1,"unseen count = total - seen intersection");
   delete globalThis.caches;
 }
+
+// Owner download via Admin session cookie (no device token): Diana
+// unlocked Admin on this device = identity proof for OWNER only.
+{
+  const raw2=mockDB();const envO={DB:raw2};
+  await contacts({request:new Request("https://x/api/contacts?action=count"),env:envO}); // ensure tables
+  raw2._db.prepare("INSERT INTO contacts (name,phone,city,gender,created_at) VALUES ('TheBetCeo',?,'Ogun','female','2026-12-20 00:00:00'),('Ada','+2348031110009','Lagos','female','2026-12-20 00:00:00')").run(ownerPhone());
+  raw2._db.prepare("CREATE TABLE IF NOT EXISTS premium (phone TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0, method TEXT, activated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  raw2._db.prepare("INSERT INTO premium (phone,method) VALUES (?,'owner')").run(ownerPhone());
+  raw2._db.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, expires_at TEXT NOT NULL)").run();
+  const sess="a".repeat(64);
+  const hash=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(sess)))]
+    .map(b=>b.toString(16).padStart(2,"0")).join("");
+  raw2._db.prepare("INSERT INTO admin_sessions (token_hash,expires_at) VALUES (?,datetime('now','+1 hour'))").run(hash);
+  const url="https://x/api/contacts?action=list&premiumOnly=1&amount=2&phone="+encodeURIComponent(ownerPhone());
+  let ro=await contacts({request:new Request(url,{headers:{"cf-connecting-ip":"8.8.8.8"}}),env:envO});
+  assert.strictEqual(ro.status,403,"owner number alone still grants nothing");
+  assert.match((await ro.json()).message,/Owner identity not recognised/,
+    "exact server message, never generic connection error");
+  ro=await contacts({request:new Request(url,{headers:{"cf-connecting-ip":"8.8.8.8",
+    cookie:"tbc-admin-session="+sess}}),env:envO});
+  assert.strictEqual(ro.status,200,"admin session cookie proves owner download");
+  const jo=await ro.json();
+  assert.strictEqual(jo.premium,true);
+  assert.ok(jo.contacts.length>=1,"premium-only file returned for owner");
+}
 console.log("profile.test.mjs all pass");

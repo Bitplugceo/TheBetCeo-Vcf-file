@@ -1291,7 +1291,14 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
 
     async function loadBatch(state, gender, tools, limit, mode, amount, offset) {
       const phoneAtStart = myPhone();
-      const j = await api("?action=list&state=" + encodeURIComponent(state) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools||premiumToolState()) + (limit?"&limit="+limit:"") + (mode?"&mode="+mode:"") + (amount?"&amount="+amount:"") + (offset?"&offset="+offset:""));
+      let j;
+      try{ j = await api("?action=list&state=" + encodeURIComponent(state) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools||premiumToolState()) + (limit?"&limit="+limit:"") + (mode?"&mode="+mode:"") + (amount?"&amount="+amount:"") + (offset?"&offset="+offset:""));
+      if (j.premium) applyPremiumFlag(true, phoneAtStart);
+      }catch(e){
+        if(e.status&&e.status<500)throw e;
+        await new Promise((r)=>setTimeout(r,1200));
+        j = await api("?action=list&state=" + encodeURIComponent(state) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools||premiumToolState()) + (limit?"&limit="+limit:"") + (mode?"&mode="+mode:"") + (amount?"&amount="+amount:"") + (offset?"&offset="+offset:""));
+      }
       if (j.premium) applyPremiumFlag(true, phoneAtStart);
       window.__tbcLastListMeta=j;
       return j.contacts || [];
@@ -1541,7 +1548,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         if(e.status===403) notice("Premium ⭐ download", e.serverMessage || ("Free is everybody together at the "+window.__tbcDropShort()+" drop. Premium "+window.__tbcPrice()+" one-time: specific state, Male/Female filter, anytime. If you just paid or did the task, keep this page open a few seconds — approval switches Premium on by itself, then tap Download again."));
         else if(e.status===429) notice("Too many downloads", e.serverMessage || "Too many downloads from this connection — wait a little, then try again.");
         else if(e.status>=500) notice("Server error", (e.serverMessage&&e.serverMessage!=="server error"?e.serverMessage:"The server hit an error loading contacts — wait a few seconds and tap Download again. Your seen contacts are safe, no duplicates."));
-        else notice("Couldn't load contacts", e.serverMessage || "Check your connection and try again.");
+        else notice("Couldn't load contacts", e.serverMessage || ("Exact error: "+(e.name||"Error")+" — "+(e.message||"no message")+(e.status?" (HTTP "+e.status+")":"")+". Close and reopen the app once to force the newest version, then tap Download again."));
       } finally {
         btn.disabled = false;
         btn.textContent = "Download this .vcf";
