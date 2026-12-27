@@ -71,6 +71,13 @@ section[data-tab]{display:none}section[data-tab].on{display:block}
 [hidden]{display:none!important}
 #panel-error{background:#fdecec;color:#8c1d18;border:2px solid #e02424;border-radius:14px;padding:12px 14px;font-weight:800;margin:0 0 12px}
 button:disabled{opacity:.55;cursor:wait}
+  #reject-box{position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(4,31,27,.72);overflow:auto}
+  #reject-box .rj{background:#fff;color:#10201c;border-radius:20px;padding:18px;width:100%;max-width:440px;margin:auto}
+  #reject-box h2{margin:0 0 4px}
+  #reject-box textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;border:2px solid #dfe9e4;border-radius:14px;padding:12px}
+  #reject-box .rj>button{width:100%;margin-top:8px}
+  #reject-quick{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+  #reject-quick button{width:auto;margin:0;padding:9px 12px;border:1px solid #cfe0d8;border-radius:999px;background:#eef6f2;color:#06493f;font-size:13px;font-weight:700;text-align:left}
   #preview-full{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;background:#fff}
   #preview-full[hidden]{display:none}
   #preview-full .pv-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;background:#7a5900;color:#fff}
@@ -273,6 +280,18 @@ button:disabled{opacity:.55;cursor:wait}
 </main>
 </div>
 
+<div id="reject-box" role="dialog" aria-modal="true" aria-labelledby="reject-title" hidden>
+  <form class="rj" id="reject-form">
+    <h2 id="reject-title">Reject</h2>
+    <p class="sub" id="reject-who"></p>
+    <label for="reject-text">Why? Only this person gets it.</label>
+    <div id="reject-quick"></div>
+    <textarea id="reject-text" rows="4" maxlength="200" placeholder="Type the reason here"></textarea>
+    <p class="sub" id="reject-say" role="status"></p>
+    <button type="submit" id="reject-send">Reject and send ❌</button>
+    <button type="button" class="ghost" id="reject-cancel">Cancel</button>
+  </form>
+</div>
 <div id="preview-full" role="dialog" aria-modal="true" aria-label="User view" hidden>
   <div class="pv-bar"><b>👁 User view</b><button id="preview-close" type="button">✕ Cancel</button></div>
 </div>
@@ -358,7 +377,7 @@ function lockPanel(reason){
   // Dirty flags reset with the cleared inputs (round2-31), or both forms
   // stay blank and unrefreshable after re-login. Statuses cleared too.
   settingsDirty=false;sponsoredDirty=false;priceKnown=false;lastPendingTotal=null;
-  closePreview();
+  closePreview();closeReject();
   listGen++;analyticsGen++;memberGen++;contactGen++;
   for(const id of ["settings-status","broadcast-status","owner-push-status",
     "remove-status","rev-note","sponsored-example-state","sponsored-open-state","pin-source"])
@@ -628,8 +647,7 @@ function renderList(j,paySnap){
     const r=await api({action:"approve",phone:b.dataset.approve,...pay});
     alert("Verified ✅ "+r.phone+moneyNote(r,pay)+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
   document.querySelectorAll("[data-reject]").forEach(b=>b.onclick=guard(b,async()=>{
-    if(!confirm("Reject the payment of "+(b.dataset.who||b.dataset.reject)+"?"))return;
-    await api({action:"reject",phone:b.dataset.reject});await refreshAfterAction();}));
+    openReject("payment",b.dataset.who||b.dataset.reject,{action:"reject",phone:b.dataset.reject});}));
   $("task-count").hidden=!nTasks; $("task-count").textContent=nTasks;
   $("task-list").innerHTML=tasks.length?tasks.map(t=>
     `<div class="row" style="align-items:flex-start"><div><b>${esc(t.name)||"Task proof"}</b>
@@ -678,8 +696,7 @@ function renderList(j,paySnap){
     const r=await api({action:"task-approve",id:+b.dataset.taskVerify,...pay});
     alert("Verified ✅ "+r.phone+moneyNote(r,pay)+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
   document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=guard(b,async()=>{
-    if(!confirm("Reject the task proof of "+(b.dataset.who||"this member")+"?"))return;
-    await api({action:"task-reject",id:+b.dataset.taskReject});await refreshAfterAction();}));
+    openReject("task",b.dataset.who||"this member",{action:"task-reject",id:+b.dataset.taskReject});}));
 
   const cfg=j.sponsoredCfg||{};
   if(!sponsoredDirty&&document.activeElement?.id?.indexOf("sponsored-")!==0){
@@ -1038,7 +1055,39 @@ $("preview-toggle").onclick=()=>{
   document.documentElement.style.overflow="hidden";$("preview-close").focus({preventScroll:true});
 };
 $("preview-close").onclick=closePreview;
-document.addEventListener("keydown",e=>{if(e.key==="Escape")closePreview();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){closePreview();closeReject();}});
+// ❌ Reject with a reason (owner 2026-12-27): the reason goes to that one
+// member alone, as a notification and on their own page. A tap on a ready
+// reason writes it into the box, where it can be changed.
+const QUICK={
+  task:["Your screenshot was too early. Leave the post for 10 minutes, then take the screenshot.","I see only 1 group. I need 2 different groups.","The link is not clear in your screenshot.","I can not see the time of the post or the clock of your phone."],
+  payment:["I have not received this money.","Your receipt is not clear.","The amount is not correct.","This receipt was used before."]};
+let rejecting=null;
+function closeReject(){rejecting=null;const b=$("reject-box");if(b)b.hidden=true;}
+function openReject(kind,who,send){
+  rejecting=send;
+  $("reject-title").textContent=kind==="task"?"Reject this task proof":"Reject this payment";
+  $("reject-who").textContent=who;$("reject-text").value="";$("reject-say").textContent="";
+  $("reject-quick").innerHTML=QUICK[kind].map(q=>`<button type="button">${esc(q)}</button>`).join("");
+  $("reject-quick").querySelectorAll("button").forEach(b=>b.onclick=()=>{$("reject-text").value=b.textContent;$("reject-say").textContent="";});
+  $("reject-box").hidden=false;
+}
+$("reject-cancel").onclick=closeReject;
+$("reject-form").addEventListener("submit",async e=>{
+  e.preventDefault();const send=rejecting,btn=$("reject-send"),reason=$("reject-text").value.trim();
+  if(!send||btn.disabled)return;
+  if(!reason){$("reject-say").textContent="Type the reason first, so they know what to do again.";return;}
+  btn.disabled=true;$("reject-say").textContent="Sending… ⏳";
+  try{
+    const r=await api({...send,reason});
+    closeReject();
+    alert(r.alreadyPremium?"This member is Premium already. The entry is closed and nothing was sent.":
+      r.pushSent?"Rejected ❌ The reason was sent to their phone 📲 They can do it again.":
+      "Rejected ❌ Their notifications are off, so they will read your reason on the site when they open it.");
+    await refreshAfterAction();
+  }catch(x){if(rejecting===send)$("reject-say").textContent=x&&x.message||"Could not send. Try again.";else throw x;}
+  finally{btn.disabled=false;}
+});
 // ⚡ Instant approvals (Diana 2026-12-26): while Admin is open and
 // visible, check the cheap pending count every 10s; the moment it
 // changes, reload the queues by itself — no manual Refresh, and no

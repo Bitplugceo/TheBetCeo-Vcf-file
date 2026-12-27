@@ -49,6 +49,7 @@ async function ensureTaskTablesOnce(db){
   // When the person said "I have posted it": the upload opens 10 minutes later.
   await db.prepare("CREATE TABLE IF NOT EXISTS task_starts (phone TEXT PRIMARY KEY, started_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   try{await db.prepare("ALTER TABLE task_submissions ADD COLUMN started_at TEXT").run();}catch(e){}
+  try{await db.prepare("ALTER TABLE task_submissions ADD COLUMN reason TEXT").run();}catch(e){} // why TheBetCeo rejected it, in the owner's words
   // D1 rows_read emergency: status poll every 15s by phone.
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_task_phone_id ON task_submissions(phone,id)").run();
 }
@@ -189,15 +190,18 @@ export async function onRequest({request,env}){
           return json({error:"too many requests, try again later"},429);
         return json(NEED_LOGIN,401);
       }
-      const [prof,sub,start]=await Promise.all([
+      const [prof,sub,start,pay]=await Promise.all([
         env.DB.prepare("SELECT c.name,c.city,c.gender,p.phone AS prem,p.method,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first(),
-        env.DB.prepare("SELECT kind,status,created_at FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first(),
-        startOf(env.DB,phone)]);
+        env.DB.prepare("SELECT kind,status,created_at,reason FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first(),
+        startOf(env.DB,phone),
+        env.DB.prepare("SELECT status,reason FROM premium_requests WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first().catch(()=>null)]);
       const premium=prof?!!prof.prem:await isPremium(env.DB,phone);
       const profile={name:prof?.name||null,phone,city:prof?.city||null,gender:prof?.gender||null,
         premium,verified:premium,method:prof?.method||null,since:prof?.activated_at||null,registered:!!prof};
       if(premium)profile.name=contactName(profile.name,phone,true).replace(/\s*⭐️?$/u,""); // the blue badge says it; the star is only for the saved file (owner 2026-12-27)
-      return json({premium,status:sub?.status||"none",kind:sub?.kind||null,submittedAt:sub?.created_at||null,uploadWait:start.left,uploadOpenFor:start.open,profile,
+      return json({premium,status:sub?.status||"none",kind:sub?.kind||null,submittedAt:sub?.created_at||null,
+        reason:!premium&&sub?.status==="rejected"&&sub.reason||null,payRejected:!premium&&pay?.status==="rejected"?{reason:pay.reason||null}:null,
+        uploadWait:start.left,uploadOpenFor:start.open,profile,
         verified:premium,message:premium?VERIFIED_MESSAGE:null,
         badge:premium?"✅ Verified — people save your name with ⭐️":null});
     }

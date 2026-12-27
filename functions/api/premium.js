@@ -37,6 +37,8 @@ async function ensurePremiumTablesOnce(db){
     }
     try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN proof_mime TEXT").run();}catch(e){}
     try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN proof_data BLOB").run();}catch(e){}
+    try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN reason TEXT").run();}catch(e){} // why the payment was not approved
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_requests_phone ON premium_requests(phone,id)").run();
     await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_requests_status ON premium_requests(status)").run();
     await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_codes_used ON premium_codes(used_by,revoked)").run();
     await db.prepare("CREATE TABLE IF NOT EXISTS task_submissions (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', mime TEXT, size INTEGER, storage TEXT, r2_key TEXT, claim_hash TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
@@ -89,7 +91,7 @@ export async function onRequest({request,env}){
     if(body.action==="request"){ // manual payment proof submission -> pending queue for owner
       const paused=await writeGuard(env,"premium");if(paused)return json({error:paused},403);
       if(!(await loggedIn(env.DB,request,phone,body)))return json(NEED_LOGIN,401);
-      if(await rateLimited(env,request,"premium-request",10,3600)) return json({error:"too many requests, try again later"},429);
+      if(await rateLimited(env,request,"premium-request",100,3600)) return json({error:"too many requests, try again later"},429);
       if(await isPremium(env.DB,phone)) return json({ok:true,premium:true,pending:false});
       // Diana 2026-12-26: nobody requests verification without paying
       // or doing the task. Manual transfer = upload the receipt

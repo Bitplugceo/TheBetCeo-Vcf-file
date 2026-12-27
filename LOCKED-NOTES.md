@@ -949,3 +949,11 @@ Measured for one new person (open, account, download, profile): 34 requests befo
 - **Limits for one connection in one hour** (many phones share one MTN or Airtel address): new accounts 3,000, number checks 6,000, task proofs 60. Still one waiting proof for each account.
 - **Owner alert** "More than 500 new accounts in one hour", once an hour at most.
 - Tests: lighter, owner-link, audit.
+
+## Reject with a reason, limits for each person, install prompt for everyone (2026-12-27, owner's request)
+- **Reject opens a box for the reason**, for a task proof and for a payment. It needs words (up to 200 letters; ready reasons can be tapped and changed). The reason is kept with that one entry (`task_submissions.reason`, `premium_requests.reason`) and goes to that one member alone: a notification, a red box at the task or payment, and the profile page. A new proof or receipt takes the old reason away. The Admin hears whether a phone got it. A Premium member never gets a rejection.
+- **The rule of the task:** the post stands in the 2 groups for 10 minutes BEFORE the screenshot. An example on the page shows it: post 8:44 and clock 8:55 is right, post 8:44 and clock 8:45 is too early.
+- **Downloads are counted for each person** (150,000 contacts an hour each), never for each connection: many phones share one address. This replaces the older limit by address.
+- **Payments and receipts: 100 an hour from one connection** (payment check 300). Every one still needs a login.
+- **Everybody on the website sees the install prompt, Premium members too.** Only the installed app and the owner's app do not. This replaces "Premium: no install prompt"; its line left the comparison (14 lines now). The Install button waits 2.4 seconds for Chrome's own box; without it the steps come in a box above the login (before, they lay behind it). Inside Facebook or Instagram it says to open Chrome or Safari first.
+- Tests: reject, page-rules.

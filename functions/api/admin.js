@@ -92,6 +92,7 @@ async function ensureAdminOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT)").run();
   try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN proof_mime TEXT").run();}catch(e){}
   try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN proof_data BLOB").run();}catch(e){}
+  try{await db.prepare("ALTER TABLE premium_requests ADD COLUMN reason TEXT").run();}catch(e){}
   await ensureCodes(db);
   // premium_codes now holds only internal ownership proof codes
     // (never shown/typed); activation keys were removed 2026-12-26.
@@ -437,6 +438,12 @@ async function proofStored(env,sub){
       .bind(sub.id).first();
     return (r?.n||0)>0&&(!sub.size||(r?.bytes||0)>=sub.size);
   }catch(e){return false;}
+}
+// What the owner types when something is rejected: one line for that one member.
+export const REASON_MAX=200;
+export function rejectReason(raw){
+  const text=String(raw??"").replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g," ").replace(/\s+/g," ").trim();
+  return [...text].length>REASON_MAX?{error:"Make the reason shorter: "+REASON_MAX+" letters or less."}:{text};
 }
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:"database not bound yet"},503);
@@ -842,6 +849,7 @@ export async function onRequest({request,env}){
         const left0=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
         return json({ok:true,phone,premium:true,alreadyPremium:true,pendingCount:left0?.n??0});
       }
+      const why=rejectReason(body.reason);if(why.error)return json({error:why.error},400);
       let rev={recorded:false};
       if(body.action==="approve"){
         const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
@@ -855,10 +863,10 @@ export async function onRequest({request,env}){
         await ensureProofCode(env.DB,phone);}
       const reqId=(await env.DB.prepare("SELECT id FROM premium_requests WHERE phone=? AND status='pending' ORDER BY id DESC LIMIT 1").bind(phone).first())?.id;
       if(body.action==="reject"&&!reqId)return json({error:"not waiting"},409); // already decided: no second message
-      await env.DB.prepare("UPDATE premium_requests SET status=?,decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'")
-        .bind(body.action==="approve"?"approved":"rejected",phone).run();
-      if(body.action==="reject")await notifyUserEvent(env,phone,
-        "Payment not approved yet ❌\nUpload a clear receipt screenshot on the site, or earn Premium free by task.","/#premium",reqId?`premium-reject:${reqId}`:undefined);
+      await env.DB.prepare("UPDATE premium_requests SET status=?,reason=?,decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'")
+        .bind(body.action==="approve"?"approved":"rejected",body.action==="reject"&&why.text||null,phone).run();
+      if(body.action==="reject")note={pushSent:await notifyUserEvent(env,phone,
+        "Payment not approved yet ❌\n"+(why.text?"Reason: "+why.text+"\n":"")+"Upload a clear receipt screenshot on the site, or earn Premium free by task.","/#premium",`premium-reject:${reqId}`)};
       const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
       return json({ok:true,phone,premium:body.action==="approve",pendingCount:left?.n??0,
         revenueRecorded:rev.recorded,
@@ -928,6 +936,7 @@ export async function onRequest({request,env}){
       // approve must 404, never resurrect Premium for a removed number.
       if(!peek||peek.status==="removed")return json({error:"not waiting"},404);
       const alreadyPremium=await isPremium(env.DB,peek.phone);
+      const why=rejectReason(body.reason);if(why.error)return json({error:why.error},400);
       const pay=body.action==="task-approve"
         ?paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn)
         :{collected:false,amountNgn:0};
@@ -970,8 +979,8 @@ export async function onRequest({request,env}){
       const approve=body.action==="task-approve"||alreadyPremium;
       // Atomic claim (Issue 96): only one concurrent decision wins.
       const sub=await env.DB.prepare(
-        "UPDATE task_submissions SET status=?,decided_at=datetime('now') WHERE id=? AND status='pending' RETURNING *")
-        .bind(approve?"approved":"rejected",peek.id).first();
+        "UPDATE task_submissions SET status=?,reason=?,decided_at=datetime('now') WHERE id=? AND status='pending' RETURNING *")
+        .bind(approve?"approved":"rejected",approve?null:why.text||null,peek.id).first();
       if(!sub)return json({error:"not waiting"},409);
       let note=null,rev={recorded:false};
       if(body.action==="task-approve"){
@@ -984,8 +993,9 @@ export async function onRequest({request,env}){
       // Private screenshots deleted once TheBetCeo has decided; failure is
       // recorded + returned, with admin retry (Issue 90).
       const del=await deleteProof(env,sub);
-      if(!approve)await notifyUserEvent(env,sub.phone,
-        "Task not approved yet ❌\nShare the link to at least 2 group chats again, leave it there for 10 minutes, then upload clear screenshots from both groups.","/#premium",`task-reject:${sub.id}`);
+      // LOCKED (owner 2026-12-27): only this one person hears it, with the reason.
+      if(!approve)note={pushSent:await notifyUserEvent(env,sub.phone,
+        "Task not approved yet ❌\n"+(why.text?"Reason: "+why.text+"\n":"")+"Do it again: post the link in 2 groups, leave it there for 10 minutes, then take new screenshots and upload them.","/#earn-premium",`task-reject:${sub.id}`)};
       const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
       return json({ok:true,phone:sub.phone,premium:approve||alreadyPremium,alreadyPremium,
         revenueRecorded:rev.recorded,

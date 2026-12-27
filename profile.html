@@ -344,7 +344,7 @@ img,video{max-width:100%}
       st.textContent="⏳ Proof received. TheBetCeo is checking it. The good news will show here.";
     }else if(j.status==="rejected"){st.hidden=false;
       st.className="status bad";
-      st.textContent="❌ Task not approved yet. Share the link again and upload clear screenshots.";
+      st.textContent="❌ Task not approved yet. "+(j.reason?"Reason: "+j.reason:"Share the link again and upload clear screenshots.");
     }else{st.hidden=false;
       st.className="status wait";
       st.textContent=signedIn?freeStatusText():"Your number is not in the contact list any more. Message TheBetCeo on WhatsApp.";

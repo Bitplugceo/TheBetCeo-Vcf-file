@@ -22,7 +22,7 @@ export async function onRequest({request,env}){
   const body=parsed.body||{};
   const ref=String(body.reference||"").trim();
   if(!/^[A-Za-z0-9._-]{4,100}$/.test(ref))return json({error:"bad reference"},400);
-  if(await rateLimited(env,request,"paystack-verify",20,3600))
+  if(await rateLimited(env,request,"paystack-verify",300,3600))
     return json({error:"too many checks, try again later"},429);
   let r,j;
   try{

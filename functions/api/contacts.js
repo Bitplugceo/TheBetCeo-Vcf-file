@@ -121,19 +121,19 @@ async function loadSeen(env,phone){
   return new Set(results.map(r=>phoneKey(r.contact_phone)));
 }
 const newCountMemo=new Map(); // 30s isolate memo, download list stays fresh
-// Rows-served download budget (Issue 59): pagination and shared carrier IPs
-// must not die on a per-request cap, but bulk scraping is still bounded.
-// 150,000 contact rows/hour/IP ≈ 3 whole 50k files or ~69 downloads of the
-// current ~2,170-contact file from one shared IP. Reservation is one atomic
-// upsert; a denied reservation does not inflate the counter.
+// Rows-served download budget (Issue 59). LOCKED (owner 2026-12-27): it
+// counts for each PERSON, not for each connection: many phones share one MTN
+// or Airtel address, and nobody may block another one. A file is only for who
+// is logged in, so the number is always known and proven here.
+// 150,000 contacts an hour for one person is about 69 whole files of now.
+// Reservation is one atomic upsert; a denied one does not raise the counter.
 const LIST_ROW_BUDGET=150000,LIST_WINDOW_SEC=3600;
 const budgetEnsured=new WeakMap();
-async function reserveListRows(env,request,rows){
+async function reserveListRows(env,phone,rows){
   if(rows<=0)return {ok:true,remaining:LIST_ROW_BUDGET,retryAfter:0};
   await ensureOnce(budgetEnsured,env.DB,()=>
     env.DB.prepare("CREATE TABLE IF NOT EXISTS download_budget (key_hash TEXT PRIMARY KEY, window_started_at TEXT NOT NULL, rows_served INTEGER NOT NULL DEFAULT 0, last_token TEXT)").run());
-  const ip=request.headers.get("cf-connecting-ip")||"unknown"; // 95: XFF spoofable
-  const key=await sha256("ip:"+ip);
+  const key=await sha256("phone:"+phone);
   const now=new Date(),nowS=sqlTime(now);
   const windowStartS=sqlTime(new Date(now.getTime()-LIST_WINDOW_SEC*1000));
   const token=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -571,9 +571,9 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         }
         const truncated=!exhausted;
         const nextOffset=truncated?offset+scanned:null;
-        const budget=await reserveListRows(env,request,results.length);
+        const budget=await reserveListRows(env,phone,results.length);
         if(!budget.ok)
-          return json({error:"too many downloads from this connection, try again later",
+          return json({error:"too many downloads, try again later",message:"You downloaded many times this hour. Wait a little, then download again.",
             retryAfter:budget.retryAfter,remainingRows:budget.remaining,...meta},
             429,{"retry-after":String(budget.retryAfter)});
         // One person alone (the owner) is no download, unless that is the file.

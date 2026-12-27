@@ -202,6 +202,13 @@ html { scroll-behavior:smooth; }
     .stat span { display:block; color:var(--muted); font-size:calc(12px*var(--tbc-fluid,1)*var(--tbc-font-scale,1)); margin-top:5px; line-height:1.35; }
     .helper { color:var(--muted); font-size:calc(13px*var(--tbc-fluid,1)*var(--tbc-font-scale,1)); line-height:1.45; margin:6px 2px 0; }
     .faq-list { display:grid; gap:10px; max-width:760px; margin:0 auto; }
+    .not-ok { background:#fdecec; border:2px solid #e2a3a3; color:#8f1414; border-radius:14px; padding:12px 14px; margin:0 0 12px; line-height:1.45; overflow-wrap:anywhere; }
+    .not-ok[hidden] { display:none; }
+    body.dark .not-ok { background:#2a1010; border-color:#7f1d1d; color:#ffb4b4; }
+    .ex { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0; line-height:1.4; font-size:14px; }
+    .ex>span { border-radius:12px; padding:10px; border:2px solid; }
+    .ex .good { background:#e9f9ef; border-color:#0a7a5c; color:#06493f; }
+    .ex .bad { background:#fdecec; border-color:#d9534f; color:#8f1414; }
     #premium-compare { margin:14px 0; }
     #premium-compare>div { background:#fff; border:1px solid #d4af37; border-radius:16px; overflow:hidden; }
     #premium-compare .cmp-row { display:grid; grid-template-columns:minmax(0,1fr) 74px 78px; align-items:center; min-height:38px; margin:0; padding-left:12px; font-size:14.5px; line-height:1.25; list-style:none; }
@@ -910,8 +917,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         <details name="cmp"><summary class="cmp-row"><span>History, no repeats</span><b>❌</b><b>✅</b></summary><p>See your past downloads, and no duplicates: New never gives you the same person two times.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>First in the file</span><b>❌</b><b>✅</b></summary><p>Your name comes first in the file, saved as “Ade ⭐️”.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>Post Sponsored ads</span><b>❌</b><b>✅</b></summary><p>Your ad at the very top of the site.</p></details>
-        <details name="cmp"><summary class="cmp-row"><span>No install prompt</span><b>❌</b><b>✅</b></summary><p>The site does not ask you to install the app again.</p></details>
       </div></div>
+      <div id="pay-rejected" class="not-ok" role="status" hidden></div>
       <p class="copy" id="premium-status">Pay by bank transfer or Paystack. Premium goes to the number you are logged in with.</p>
       <input id="premium-phone" type="hidden">
       <div id="premium-bank" style="background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#fff;border-radius:18px;padding:18px;margin-top:14px">
@@ -932,6 +939,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
 
       <div id="earn-premium" style="background:linear-gradient(160deg,#e9f9ef,#fff8e1);border:2px dashed #0a7a5c;border-radius:18px;padding:18px;margin-top:16px">
         <h3 style="margin:0 0 8px">🎁 No money? Earn Premium FREE by task</h3>
+        <div id="earn-rejected" class="not-ok" role="status" hidden></div>
         <ol style="margin:0;padding-left:20px;line-height:1.8">
           <li>Share the link to at least <b>2 WhatsApp group chats</b>:<br>
             <span id="earn-caption" style="display:block;background:#fff;border-radius:12px;padding:10px;margin:6px 0">Get more WhatsApp status views 🔥 Save contacts free here 👉 https://thebetceo-vcf-file.pages.dev — download, save everybody, watch your views grow 📈</span>
@@ -939,7 +947,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           <li>Right after you post it in the 2 groups, tap this button. <b>Leave the post there. Do not delete it.</b>
             <button type="button" class="btn" id="earn-posted" style="width:100%;margin:6px 0">I have posted it in 2 groups ✅</button>
             <span id="earn-wait" role="status" style="display:block;font-weight:800" hidden></span></li>
-          <li><b>Wait 10 minutes. Then open each group again and take the screenshot.</b> It must show your post with its time, and the clock at the top of your phone: <b>10 minutes or more between the two</b>. So TheBetCeo sees that the post stayed.</li>
+          <li><b>Wait 10 minutes. Then open each group again and take the screenshot.</b> It must show your post with its time, and the clock at the top of your phone: <b>10 minutes or more between the two</b>. So TheBetCeo sees that the post stayed.
+            <span class="ex"><span class="good">✅ Correct<br>Post: <b>8:44</b><br>Phone clock: <b>8:55</b><br>11 minutes</span><span class="bad">❌ Too early<br>Post: <b>8:44</b><br>Phone clock: <b>8:45</b><br>1 minute only</span></span></li>
           <li>Upload the screenshot(s) below. <b>TheBetCeo reviews every proof.</b><br>
           <span style="color:#c81e1e;font-weight:800">⚠️ Do it well: your screenshots must clearly show the link still standing in at least 2 different group chats, 10 minutes after you posted it. If it is not clear, only 1 group shows, or the screenshot was taken too early, it will be rejected ❌</span></li>
           <li>Approved = <b>Premium ⭐ forever</b>. People then save you as “Ade ⭐️” — nothing else to do. Come back and tap <b>Check my task / profile</b> to see it big.</li>
@@ -1262,7 +1271,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     <div class="sheet">
       <div class="kicker" id="note-kicker">DONE</div>
       <h3 id="note-title">Saved successfully</h3>
-      <p class="copy" id="note-copy"></p>
+      <p class="copy" id="note-copy" style="white-space:pre-line;overflow-wrap:anywhere"></p>
       <p class="copy" id="note-extra"></p>
       <button class="btn" id="note-close" type="button">Close</button>
     </div>
@@ -1519,7 +1528,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     let dropMeta = null;
     // Premium flag side-effects only for the number that is still current
     // when the response lands (Issue 9); revocation resets premium pickers
-    // (Issue 7) and confirmation hides the install sheet (Issue 3).
+    // (Issue 7).
     function applyPremiumFlag(premium, phoneAtStart) {
       if (!phoneAtStart || myPhone() !== phoneAtStart) return;
       const was = serverPremium; serverPremium=!!premium;
@@ -1527,8 +1536,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       if(window.__applyPremiumView&&premium)window.__applyPremiumView(true);
       if(window.__tbcEndPremiumCheck)window.__tbcEndPremiumCheck();
       try{localStorage.removeItem("bitplug-premium");}catch(e){}
-      if (premium) { const sh = $("install-sheet"); if (sh) sh.classList.remove("show"); }
-      else if (was && !window.__tbcOwner) resetPremiumPickers(true);
+      if (!premium && was && !window.__tbcOwner) resetPremiumPickers(true);
     }
     function resetPremiumPickers(notifyUser) {
       const pg = $("pick-gender");
@@ -1870,7 +1878,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       } catch (e) {
         if(e.body&&e.body.needProfile){location.href="/profile?complete=1";return;} // at once: gender and state first, then back here
         if(e.status===403) notice("Premium ⭐ download", e.serverMessage || ("Free is everybody together at the "+window.__tbcDropShort()+" drop. Premium "+window.__tbcPrice()+" one-time: specific state, Male/Female filter, anytime. If you just paid or did the task, keep this page open a few seconds — approval switches Premium on by itself, then tap Download again."));
-        else if(e.status===429) notice("Too many downloads", e.serverMessage || "Too many downloads from this connection — wait a little, then try again.");
+        else if(e.status===429) notice("Too many downloads", e.serverMessage || "You downloaded many times this hour. Wait a little, then try again.");
         else if(e.status>=500) notice("Server error", (e.serverMessage&&e.serverMessage!=="server error"?e.serverMessage:"The server hit an error loading contacts — wait a few seconds and tap Download again. Your seen contacts are safe, no duplicates."));
         else notice("Couldn't load contacts", e.serverMessage || ("Exact error: "+(e.name||"Error")+" — "+(e.message||"no message")+(e.status?" (HTTP "+e.status+")":"")+". Close and reopen the app once to force the newest version, then tap Download again."));
       } finally {
@@ -2433,7 +2441,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       tries = tries || 0;
       // Diana locked rule: EVERY website open, NEVER standalone. An old
       // "installed" flag must not suppress the website (app may be deleted).
-      if (installStandalone() || isPremiumLocal() || window.__tbcOwner) return; // never in the app; Premium/owner: no install prompt
+      // LOCKED (owner 2026-12-27): everybody sees it, Premium members too.
+      if (installStandalone() || window.__tbcOwner) return; // only the app itself and the owner's app do not ask
       if (installDismissedThisPage) return; // dismissed on this page only
       // Diana: install prompt is FIRST on website load, every website open.
       // Never stack over another modal/page: result notice, file page, picture viewer.
@@ -2444,7 +2453,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       const isAndroid = /Android/i.test(navigator.userAgent);
       const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       $("install-note").textContent = isAndroid
-        ? "Tap Install. If your phone does not show an install box, we will open the step-by-step guide."
+        ? "Tap Install, then Install again in the small box. If no box comes, we show you the steps."
         : isIOS
         ? "Tap Install and we will guide you step by step with pictures: Share → Add to Home Screen → Add."
         : "Tap Install. On a computer, Chrome/Edge will offer to install TheBetCeo 📲 as an app.";
@@ -2457,17 +2466,29 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       const ua = navigator.userAgent;
       const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       // Diana: iPhone Install immediately pops up her 3-picture guide, one step at a time.
+      // A page opened inside Facebook, Instagram … can not be installed there.
+      const inside = /FBAN|FBAV|FB_IAB|Instagram|TikTok|musical_ly|Snapchat|; wv\)/i.test(ua);
+      if (isIOS && inside) { notice("Open it in Safari first 📲", "1. Tap the ⋯ or the compass on this screen.\n2. Tap Open in Safari (or Open in browser).\n3. Tap Install there. We show you the rest with pictures."); return; }
       if (isIOS) { openIphoneInstallGuide(); return; }
       if (/Android/i.test(ua)) {
+        // In a box of its own: the guide on the page lies behind the login.
         setOS("android");
         const d = $("app-details"); if (d) d.open = true;
-        const t = $("app-guide"); if (t) t.scrollIntoView({ behavior: "smooth" });
+        notice("Install TheBetCeo 📲", (inside ? "1. Tap ⋮ on this screen, then Open in Chrome.\n2. In Chrome tap ⋮ at the top right.\n3. " : "1. Tap ⋮ at the top right of Chrome.\n2. ") +
+          "Tap Install app or Add to Home screen.\n" + (inside ? "4" : "3") + ". Tap Install.\n\nThen open TheBetCeo 📲 from your Home Screen.");
         return;
       }
       // Desktop / other browsers: truthful PC steps, never the iPhone guide.
       notice("Install on this computer 💻", "In Chrome or Edge, click the install icon in the address bar — or open the browser menu (⋮) and choose Install TheBetCeo 📲 / Save and share → Install page as app. Then open TheBetCeo 📲 from your desktop or taskbar.");
     }
     $("install-btn").addEventListener("click", async () => {
+      // Chrome brings its install box a moment after the page: wait for it.
+      const ib = $("install-btn"); if (ib.disabled) return;
+      if (!deferredInstallPrompt && "onbeforeinstallprompt" in window) {
+        ib.disabled = true; ib.textContent = "Opening…";
+        for (let i = 0; i < 12 && !deferredInstallPrompt; i++) await new Promise((r) => setTimeout(r, 200));
+        ib.disabled = false; ib.textContent = "Install";
+      }
       if (deferredInstallPrompt) {
         const promptEvent = deferredInstallPrompt;
         deferredInstallPrompt = null;
@@ -2520,8 +2541,6 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         }
         // Verified (server-confirmed only): REMOVE every premium/task/pay/
         // activate/check section. Keep ONLY profile + share + open profile.
-        // Premium never sees the install sheet (Issue 3).
-        { const sh=$("install-sheet"); if(sh)sh.classList.remove("show"); }
         // Removed nodes are kept so a later revocation can restore them.
         document.documentElement.classList.add("verified-member");
         if(keep&&card&&!removedNodes){
@@ -3027,6 +3046,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         lastPremium=false;
         if(window.__applyPremiumFlag)window.__applyPremiumFlag(false,ph);
         if(window.__applyPremiumView)window.__applyPremiumView(false); // revoked/stale: selling sections come back (pickers reset inside)
+        showRejected(j);
         if(j.status==="pending"||j.status==="rejected")showProfile(j);
       }
     }catch(e){}
@@ -3034,11 +3054,18 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   }
   window.__verifiedPollNow=pollVerified;
   function escHtml(x){return String(x==null?"":x).replace(/[<>&"]/g,function(c){return {"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c];});}
+  // Why TheBetCeo said no, in red, where the person does it again.
+  function showRejected(j){
+    var t=$("earn-rejected"),p=$("pay-rejected"),no=j.status==="rejected"&&!j.premium,pay=!j.premium&&j.payRejected;
+    if(t){t.hidden=!no;t.innerHTML=no?"<b>❌ TheBetCeo did not approve your proof.</b>"+(j.reason?"<br><b>Reason:</b> "+escHtml(j.reason):"")+"<br>Do it again: post in 2 groups, wait 10 minutes, then take new screenshots.":"";}
+    if(p){p.hidden=!pay;p.innerHTML=pay?"<b>❌ Your payment was not approved.</b>"+(pay.reason?"<br><b>Reason:</b> "+escHtml(pay.reason):"")+"<br>Upload a clear receipt again, or do the free task.":"";}
+  }
   function showProfile(j){
     var card=$("profile-card"),pr=j.profile||{};if(!card)return;
     var verified=!!j.premium;
     var task=j.status==="pending"?"⏳ Task proof waiting — TheBetCeo is reviewing it":"";
-    if(j.status==="rejected")task="❌ Task not approved — share the link to at least 2 group chats again, wait 10 minutes and upload clear screenshots showing it in both groups";
+    if(j.status==="rejected")task="❌ Task not approved. "+(j.reason?"Reason: "+escHtml(j.reason):"Do it again: 2 groups, wait 10 minutes, new screenshots.");
+    showRejected(j);
     var blueBadge='<svg class="blue-badge" viewBox="0 0 24 24" role="img" aria-label="Verified account" style="width:.72em;height:.72em;vertical-align:-.08em;margin-left:.18em;border-radius:50%"><circle cx="12" cy="12" r="10" fill="#1d9bf0"/><path fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M7.5 12.4l3 3 6-6.4"/></svg> ';
     card.innerHTML=
       '<div style="font-size:calc(20px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900;margin-top:6px">'+escHtml(pr.name||"Your account")+(pr.verified?blueBadge:"")+'</div>'+
@@ -3067,7 +3094,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       if(ph===ownPhone())lastPremium=!!j.premium; // typed other number never stops own polling (Issue 16)
       if(st)st.textContent=j.premium?"":
         j.status==="pending"?"⏳ Proof received — TheBetCeo is reviewing it.":
-        j.status==="rejected"?"❌ Not approved yet — share the link to at least 2 group chats again, wait 10 minutes and upload clear screenshots showing it in both groups.":
+        j.status==="rejected"?"❌ Not approved yet. "+(j.reason?"Reason: "+j.reason:"Share the link to 2 group chats again, wait 10 minutes and take new screenshots."):
         "No task proof yet — do the easy task above 🎁";
     }catch(e){
       if(st)st.textContent="Could not check — check your connection and tap Check again. Your proof is safe, do not re-upload.";

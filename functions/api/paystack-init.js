@@ -146,7 +146,7 @@ export async function onRequest({request,env}){
   const phone=normalizePhone(body.phone);
   if(!phone)return json({error:"Enter your WhatsApp number first"},400);
   if(!(await loggedIn(env.DB,request,phone,body)))return json(NEED_LOGIN,401);
-  if(await rateLimited(env,request,"paystack-init",10,3600))
+  if(await rateLimited(env,request,"paystack-init",100,3600))
     return json({error:"too many payment attempts, try again later"},429);
   const paused=await writeGuard(env,sponsored?"sponsored":"premium");
   if(paused)return json({error:paused},403);
