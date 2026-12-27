@@ -80,6 +80,7 @@ async function ensureTablesOnce(db){
   // Issue 55: a self-registration is unproven until the owner proves the
   // number (or Diana approves a correction). Existing rows default 0.
   try{await db.prepare("ALTER TABLE contacts ADD COLUMN proven INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
+  try{await db.prepare("ALTER TABLE contacts ADD COLUMN business TEXT").run();}catch(e){} // what a Premium member sells
   await db.prepare("CREATE TABLE IF NOT EXISTS premium (phone TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0, method TEXT, activated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   // D1 rows_read emergency (2026-12-26): covering indexes so count /
   // by-state / waiting / digest range scans touch index entries for the
@@ -217,9 +218,12 @@ async function aggPut(env,ctx,key,payload){
 // traffic). Count may lag <=5min after a join; the drop cutoff is in
 // the cache key so drop counts switch exactly on time, and
 // downloads use the 60s payload cache below.
+// LOCKED (owner 2026-12-27): a new number waits for the drop, a Premium ⭐
+// number does not: it is in the free file at once.
+const RELEASED="(contacts.created_at<=? OR EXISTS (SELECT 1 FROM premium pr WHERE pr.phone=contacts.phone))";
 async function computeCount(env,state,gender,premium,cutoff,states=[],premiumOnly=false){
   const conds=[],binds=[];
-  if(cutoff){conds.push("contacts.created_at<=?");binds.push(cutoff);}
+  if(cutoff){conds.push(RELEASED);binds.push(cutoff);}
   if(gender!=="all"){conds.push("contacts.gender=?");binds.push(gender);}
   if(states.length){conds.push("contacts.city IN ("+states.map(()=>"?").join(",")+")");binds.push(...states);}
   else if(state!=="all"){conds.push("contacts.city=?");binds.push(state);}
@@ -231,7 +235,7 @@ async function computeCount(env,state,gender,premium,cutoff,states=[],premiumOnl
   let waiting=0;
   if(cutoff&&!premium){
     const w=await env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM contacts WHERE contacts.created_at>?")
+      "SELECT COUNT(*) AS n FROM contacts WHERE contacts.created_at>? AND NOT EXISTS (SELECT 1 FROM premium pw WHERE pw.phone=contacts.phone)")
       .bind(cutoff).first();
     waiting=w?.n??0;
   }
@@ -423,15 +427,15 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const q=(url.searchParams.get("q")||"").trim().slice(0,40);
         const like="%"+q.replace(/[\\%_]/g,"\\$&")+"%";
         const {results}=await env.DB.prepare(
-          `SELECT contacts.name,contacts.phone,contacts.city,contacts.gender
+          `SELECT contacts.name,contacts.phone,contacts.city,contacts.gender,contacts.business
            FROM premium JOIN contacts ON contacts.phone=premium.phone
-           WHERE (?='' OR contacts.name LIKE ? ESCAPE '\\' OR contacts.phone LIKE ? ESCAPE '\\' OR contacts.city LIKE ? ESCAPE '\\')
-           ORDER BY contacts.id ASC LIMIT 50`).bind(q,like,like,like).all();
-        return json({members:results.map(c=>({name:contactName(c.name,c.phone,true),phone:c.phone,city:c.city,gender:c.gender})),...meta});
+           WHERE (?='' OR contacts.name LIKE ? ESCAPE '\\' OR contacts.phone LIKE ? ESCAPE '\\' OR contacts.city LIKE ? ESCAPE '\\' OR contacts.business LIKE ? ESCAPE '\\')
+           ORDER BY contacts.id ASC LIMIT 50`).bind(q,like,like,like,like).all();
+        return json({members:results.map(c=>({name:contactName(c.name,c.phone,true),phone:c.phone,city:c.city,gender:c.gender,business:c.business||""})),...meta});
       }
       // free: only released contacts (created_at<=cutoff)
       const gfilter=gender==="all"?"":" AND contacts.gender='"+gender+"'";
-      const vis=cutoff?"contacts.created_at<=?":"1=1";
+      const vis=cutoff?RELEASED:"1=1";
       if(action==="count"&&mode==="new"&&await loggedIn(env.DB,request,phone)){
         // Unseen count WITHOUT scanning every contact per user (the
         // remaining launch burn: old code SELECTed all phones + all
@@ -616,6 +620,10 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
             "INSERT INTO download_watermark (phone,filter,cutoff,total) VALUES (?,?,?,?) "+
             "ON CONFLICT(phone,filter) DO UPDATE SET cutoff=excluded.cutoff,total=excluded.total")
             .bind(phone,wmIn.filter,wmIn.cutoff.slice(0,30),wmIn.total).run().catch(()=>{});
+          // Premium numbers of after that drop were in the file too: they are
+          // kept one by one, or they would come again as new at the next drop.
+          if(phones.length)await env.DB.prepare("INSERT OR IGNORE INTO download_seen (phone,contact_phone) SELECT ?,contacts.phone FROM json_each(?) j JOIN contacts ON contacts.phone=j.value WHERE contacts.created_at>?")
+            .bind(phone,JSON.stringify(phones),wmIn.cutoff.slice(0,19).replace("T"," ")).run();
           for(const k of [...newCountMemo.keys()])if(k.startsWith(phone+"|"))newCountMemo.delete(k);
           return json({ok:true,marked:phones.length,watermark:true});
         }

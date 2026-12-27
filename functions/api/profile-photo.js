@@ -2,12 +2,14 @@
 // before upload; server re-checks type/size/magic. Stored in D1.
 // LOCKED: upload/change is automatic for a logged-in person, no proof
 // prompt. Only the phone logged in with the number (/api/account; the
-// owner: Admin login) can see or change its picture.
-// Never listed, never in the downloaded vCard.
+// owner: Admin login) can see or change its picture. One exception (owner
+// 2026-12-27): the Premium of the day is shown to everybody who is logged in,
+// that one day. Never in the downloaded vCard.
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {secretMatches} from "./send-push.js";
-import {loggedIn,NEED_LOGIN} from "./device-token.js";
+import {loggedIn,NEED_LOGIN,phoneOfToken,presentedTokens} from "./device-token.js";
+import {isToday} from "./member.js";
 import {ensureOnce} from "./ensure-cache.js";
 const OWNER="+2347069260719";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
@@ -142,13 +144,15 @@ export async function onRequest({request,env}){
     await ensureTables(env.DB);await ensure(env.DB);
     if(request.method==="GET"){
       const phone=normalizePhone(new URL(request.url).searchParams.get("phone")||"");
-      if(!(await loggedIn(env.DB,request,phone)))return json(NEED_LOGIN,401);
+      const mine=await loggedIn(env.DB,request,phone);
+      const today=!mine&&!!phone&&!!(await phoneOfToken(env.DB,presentedTokens(request)))&&await isToday(env,phone);
+      if(!mine&&!today)return json(NEED_LOGIN,401);
       const row=await env.DB.prepare("SELECT mime,data FROM profile_photos WHERE phone=?").bind(phone).first();
       if(!row)return json({error:"no picture"},404);
       const bytes=storedBytes(row.data);
       if(!bytes.length||!magic(bytes))return json({error:"picture unreadable"},410);
       return new Response(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),
-        {headers:{"content-type":magic(bytes),"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
+        {headers:{"content-type":magic(bytes),"cache-control":today?"private, max-age=3600":"private, no-store","x-content-type-options":"nosniff"}});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     if(await rateLimited(env,request,"profile-photo",20,3600))

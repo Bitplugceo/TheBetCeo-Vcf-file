@@ -924,3 +924,12 @@ Where an older note above says something else, THIS section counts.
 - **Every notification is called "Admin ⭐️".** The phone adds "from TheBetCeo" by itself; an empty title made it "TheBetCeo from TheBetCeo".
 - A login that comes at the same moment as a right PIN hears "try again", never "no account".
 - Tests: notify, task, verified, server-rules, two-at-once, page-rules.
+
+## What Premium gives more (2026-12-27, owner chose all four)
+- **My views.** A Premium member sees how many people downloaded a file with their number: this week and in all, on the home page and the profile. Every person counts one time, on the first file that held the number (`countViews` in `functions/api/member.js`: state, gender, drop time and "Premium only" must fit; a file cut by a typed amount and one's own downloads do not count). A free member is told only that the number is there; the server never sends it.
+- **Premium of the day.** One member each day from 8am Lagos, at the top of the home page with name, picture, state, business line and WhatsApp button, for everybody who is logged in. The one who waited longest is next, the owner never takes a turn, who loses Premium leaves at once. The member gets a message. The Admin can show the next one (Members tab). This is the only time anybody else can see a profile picture.
+- **Business line.** Premium writes what they sell (3 to 60 letters, no links, no phone numbers) on the profile page. Everybody who is logged in can search it under "Find a business"; only members who are Premium now are found. The Admin can change or remove it.
+- **A Premium number is in the free file at once.** Only new free numbers wait for the drop. It is remembered by name for who downloaded it, so it does not come a second time at the drop.
+- **Task pictures are taken after the 10 minutes.** The steps say so: open the groups again, the post with its time and the phone's clock must show. When the phone says a picture was made before the 10 minutes were over, the page warns the person first (asked, not refused: some phones tell a wrong time).
+- The two profile rows that said "Premium" and "Verified badge" a second time made room for the views and the business line, so the page still stands on one screen.
+- Tests: member, server-rules, page-rules.

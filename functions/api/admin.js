@@ -3,6 +3,7 @@
 // or a salted SHA-256 hash stored in D1 (set via bootstrap below, changeable in admin page).
 // Bootstrap/reset: POST {action:"setup",newCode} + header x-send-secret=SEND_SECRET.
 // After login returns a 12h session token; send it as header x-admin-token.
+import {businessLine,skipToday,spotlightView} from "./member.js";
 import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
 import {sha256 as sha256Hex,TRIALS,securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan,signedAdminSessionToken,isSignedAdminSessionToken} from "./security.js";
 import {ensureTaskTables,deleteProof,PROOF_MIME,unpackScreenshots} from "./task.js";
@@ -669,7 +670,7 @@ export async function onRequest({request,env}){
           `SELECT COUNT(*) AS n ${from}
            WHERE (${like}) ${where}`).bind(...binds).first(),
         env.DB.prepare(
-          `SELECT c.name,c.phone,c.city,c.gender,c.created_at,p.method,p.activated_at,
+          `SELECT c.name,c.phone,c.city,c.gender,c.business,c.created_at,p.method,p.activated_at,
              (a.phone IS NOT NULL) AS has_login,(b.phone IS NOT NULL) AS was_verified,
              (a.locked_until>datetime('now')) AS pin_locked,
              CASE WHEN a.old_name<>c.name THEN a.old_name END AS old_name
@@ -688,6 +689,11 @@ export async function onRequest({request,env}){
       const pin=phone&&phone!==OWNER_NUMBER?await resetPin(env.DB,phone):null;
       return pin?json({ok:true,phone,pin}):json({error:"This number has no login yet."},404);
     }
+    if(body.action==="spotlight"||body.action==="spotlight-next"){
+      // Premium of the day: who it is, and the next one in the line instead.
+      if(body.action==="spotlight-next")await skipToday(env);
+      return json({ok:true,spotlight:await spotlightView(env,"")});
+    }
     if(body.action==="edit-contact"){
       // The owner corrects a saved name, state or gender. The number stays.
       const phone=normalizePhone(body.phone);
@@ -700,9 +706,13 @@ export async function onRequest({request,env}){
       if(name===""||(name!==null&&phone===OWNER_NUMBER))return json({error:"Write a name."},400);
       if(city!==null&&!STATES.includes(city))return json({error:"Choose a state."},400);
       if(gender!==null&&!["male","female"].includes(gender))return json({error:"Choose Male or Female."},400);
+      if(body.business!==undefined){ // what a Premium member sells; empty takes it off
+        const line=businessLine(body.business);if(line.error)return json({error:line.error},400);
+        await env.DB.prepare("UPDATE contacts SET business=? WHERE phone=?").bind(line.text||null,phone).run();
+      }
       await env.DB.prepare("UPDATE contacts SET name=COALESCE(?,name),city=COALESCE(?,city),gender=COALESCE(?,gender) WHERE phone=?")
         .bind(name===null?null:contactName(name,phone,false),city,gender,phone).run();
-      return json({ok:true,contact:await env.DB.prepare("SELECT name,phone,city,gender FROM contacts WHERE phone=?").bind(phone).first()});
+      return json({ok:true,contact:await env.DB.prepare("SELECT name,phone,city,gender,business FROM contacts WHERE phone=?").bind(phone).first()});
     }
     if(body.action==="push-diagnostics"){
       // Table/columns ensured once by ensureAdmin (Issue 100).

@@ -677,6 +677,46 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   </div>
 
   <div id="site-announcement" hidden role="status" style="background:linear-gradient(90deg,#b8860b,#f5c542);color:#063f3a;font-weight:900;text-align:center;padding:10px 16px"></div>
+  <!-- Premium ⭐ (owner 2026-12-27): member of the day, my views, find a business. Shown when the server answers. -->
+  <section id="premium-top" hidden aria-label="Premium members">
+    <style>
+      #premium-top{padding:16px 6vw 4px}
+      #premium-top .pt{background:#fff;border:2px solid #d4af37;border-radius:18px;padding:14px;margin:0 0 12px;color:#10201c}
+      #premium-top .pt.gold{background:linear-gradient(160deg,#fff8e1,#e9f9ef)}
+      #premium-top .pt[hidden]{display:none}
+      #premium-top .row1{display:flex;gap:12px;align-items:center}
+      #premium-top .face{width:62px;height:62px;flex:none;border-radius:50%;border:3px solid #d4af37;background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#f5c542;display:grid;place-items:center;font-weight:900;font-size:26px;overflow:hidden}
+      #premium-top .face img{width:100%;height:100%;object-fit:cover;display:block}
+      #premium-top .who{min-width:0;flex:1;overflow-wrap:anywhere}
+      #premium-top .who b{display:block;font-size:1.15rem;line-height:1.25}
+      #premium-top .btn{display:block;width:100%;text-align:center;margin-top:10px}
+      #premium-top .helper{margin:8px 0 0}
+      #premium-top .num{font-size:1.9rem;font-weight:900;line-height:1.1;color:#0a7a5c}
+      #premium-top .biz{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #e2efe7}
+      #premium-top .biz .btn{width:auto;margin:0;white-space:nowrap;padding:9px 13px}
+      body.dark #premium-top .pt{background:#12241f;color:#eef7f2}
+      body.dark #premium-top .num{color:#7ee2ae}
+      body.dark #premium-top .biz{border-color:#234239}
+    </style>
+    <div class="pt gold" id="spot" hidden>
+      <div class="kicker">⭐ PREMIUM OF THE DAY</div>
+      <div class="row1"><div class="face" id="spot-face">⭐</div><div class="who"><b id="spot-name"></b><span id="spot-line"></span></div></div>
+      <a class="btn" id="spot-chat" target="_blank" rel="noopener">Chat on WhatsApp 💬</a>
+      <p class="helper" id="spot-note"></p>
+    </div>
+    <div class="pt" id="views" hidden>
+      <div class="kicker">👀 YOUR NUMBER</div>
+      <div class="num" id="views-week"></div>
+      <div id="views-text"></div>
+      <a class="btn ghost" id="views-btn" href="#premium" hidden>See my number with Premium ⭐</a>
+    </div>
+    <div class="pt" id="find-biz">
+      <label for="find-q" style="margin:0 0 6px">🛍 Find a business</label>
+      <div style="display:flex;gap:8px"><input id="find-q" type="search" maxlength="40" enterkeyhint="search" placeholder="e.g. shoes, hair, Lagos" style="flex:1;min-width:0"><button type="button" class="btn ghost" id="find-btn" style="width:auto;margin:0">Search</button></div>
+      <div id="find-results" aria-live="polite"></div>
+      <p class="helper" id="find-note"></p>
+    </div>
+  </section>
   <!-- Sponsored ⭐ — paid ads, very top, first thing everybody sees -->
   <section id="sponsored" hidden style="padding:18px 6vw 6px;background:linear-gradient(180deg,#fff8e1,#fff)">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
@@ -852,8 +892,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       <h2 id="premium-title">Premium — ₦1,000 one-time</h2>
       <p class="copy" id="premium-intro">Pay once, keep it forever. No monthly payment.</p>
       <div id="premium-compare" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
-        <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li id="premium-free-drop">New contacts: Mon, Wed &amp; Fri 8pm</li><li>Everybody together in one file</li><li>No drop notification: check the site by yourself</li></ul></div>
-        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>Drop notification 🔔</b> — your phone rings when a new file drops. Premium only</li><li><b>New-contacts count</b> on drop days (Mon, Wed &amp; Fri) — no spam for every joiner</li><li><b>Premium-only file</b> — only verified Premium members</li><li><b>Multiple states together</b> + Male/Female/All + Whole file anytime</li><li><b>Exact amount</b> — type any amount of new contacts, or all</li><li><b>Verified directory search</b> ⭐</li><li><b>Download history + no duplicates</b> — New never repeats people</li><li><b>Priority listing ⭐️</b> — your name first in the file, saved as “Ade ⭐️”</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
+        <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li id="premium-free-drop">New contacts: Mon, Wed &amp; Fri 8pm</li><li>Everybody together in one file</li><li>No drop notification: check the site by yourself</li><li>Your number waits for the next drop</li></ul></div>
+        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>See your views 👀</b> — how many people downloaded your number</li><li><b>Premium of the day</b> — your name, picture and WhatsApp button at the top of the site when it is your turn</li><li><b>Your business 🛍</b> — write what you sell, and everybody can find you</li><li><b>Your number goes out at once</b> — no waiting for the next drop</li><li><b>Drop notification 🔔</b> — your phone rings when a new file drops. Premium only</li><li><b>New-contacts count</b> on drop days (Mon, Wed &amp; Fri) — no spam for every joiner</li><li><b>Premium-only file</b> — only verified Premium members</li><li><b>Multiple states together</b> + Male/Female/All + Whole file anytime</li><li><b>Exact amount</b> — type any amount of new contacts, or all</li><li><b>Verified directory search</b> ⭐</li><li><b>Download history + no duplicates</b> — New never repeats people</li><li><b>Priority listing ⭐️</b> — your name first in the file, saved as “Ade ⭐️”</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
       </div>
       <p class="copy" id="premium-status">Pay by bank transfer or Paystack. Premium goes to the number you are logged in with.</p>
       <input id="premium-phone" type="hidden">
@@ -879,12 +919,12 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           <li>Share the link to at least <b>2 WhatsApp group chats</b>:<br>
             <span id="earn-caption" style="display:block;background:#fff;border-radius:12px;padding:10px;margin:6px 0">Get more WhatsApp status views 🔥 Save contacts free here 👉 https://thebetceo-vcf-file.pages.dev — download, save everybody, watch your views grow 📈</span>
             <button type="button" class="btn ghost" id="earn-copy" style="width:100%">Copy the link text</button></li>
-          <li>After you post it in the 2 groups, tap this button. <b>Leave the post there. Do not delete it.</b>
+          <li>Right after you post it in the 2 groups, tap this button. <b>Leave the post there. Do not delete it.</b>
             <button type="button" class="btn" id="earn-posted" style="width:100%;margin:6px 0">I have posted it in 2 groups ✅</button>
             <span id="earn-wait" role="status" style="display:block;font-weight:800" hidden></span></li>
-          <li><b>Wait 10 minutes</b>, then take <b>screenshots</b> showing the link and its time in at least <b>2 group chats</b> (one screenshot per group is best).</li>
+          <li><b>Wait 10 minutes. Then open each group again and take the screenshot.</b> It must show your post with its time, and the clock at the top of your phone: <b>10 minutes or more between the two</b>. So TheBetCeo sees that the post stayed.</li>
           <li>Upload the screenshot(s) below. <b>TheBetCeo reviews every proof.</b><br>
-          <span style="color:#c81e1e;font-weight:800">⚠️ Do it well: your screenshots must clearly show the link shared in at least 2 different group chats. If it is not clear, only 1 group shows, or the post is less than 10 minutes old, it will be rejected ❌</span></li>
+          <span style="color:#c81e1e;font-weight:800">⚠️ Do it well: your screenshots must clearly show the link still standing in at least 2 different group chats, 10 minutes after you posted it. If it is not clear, only 1 group shows, or the screenshot was taken too early, it will be rejected ❌</span></li>
           <li>Approved = <b>Premium ⭐ forever</b>. People then save you as “Ade ⭐️” — nothing else to do. Come back and tap <b>Check my task / profile</b> to see it big.</li>
         </ol>
         <label for="earn-file">Screenshot proof (pictures only, up to 4 screenshots)</label>
@@ -1112,7 +1152,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     <nav class="legal" aria-label="Legal and contact">
       <a href="https://whatsapp.com/channel/0029VbEiqzl0bIdfB6yzwA1E" target="_blank" rel="noopener">WhatsApp Channel</a><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="https://wa.me/2347069260719">Contact</a>
     </nav>
-    <details class="legal-box" id="privacy"><summary>Privacy</summary><p>When you save your contact, your name, WhatsApp number, state and gender go into the contact file other people download and save — Premium members can download a specific state and a Male/Female batch, so your gender decides which gender batch your number appears in. Only save a number you are happy to share. If you send a review, your rating, message, name and number go to TheBetCeo. Task proof screenshots are private to TheBetCeo and deleted after review. A Sponsored ad picture you upload is shown publicly at the top of this page while your ad is live. If you turn on notifications, your phone's push subscription is stored so drop, Sponsored and slot alerts can reach you. This page keeps your download choices on your own phone so “New contacts” can skip people you already downloaded.</p></details>
+    <details class="legal-box" id="privacy"><summary>Privacy</summary><p>When you save your contact, your name, WhatsApp number, state and gender go into the contact file other people download and save — Premium members can download a specific state and a Male/Female batch, so your gender decides which gender batch your number appears in. Only save a number you are happy to share. If you send a review, your rating, message, name and number go to TheBetCeo. Task proof screenshots are private to TheBetCeo and deleted after review. A Sponsored ad picture you upload is shown publicly at the top of this page while your ad is live. Premium ⭐ members take turns as Premium of the day: for one day, everybody who is logged in sees their name, profile picture, state, business line and WhatsApp button. A business line can be found by everybody who is logged in. If you turn on notifications, your phone's push subscription is stored so drop, Sponsored and slot alerts can reach you. This page keeps your download choices on your own phone so “New contacts” can skip people you already downloaded.</p></details>
     <details class="legal-box" id="terms"><summary>Terms</summary><p>Use the contacts respectfully for WhatsApp status views and genuine business networking. Do not use them for scams, harassment or bulk spam.</p></details>
     <div class="actions" aria-label="Text size"><span class="privacy">Text size:</span> <button type="button" class="link" id="size-down" aria-label="Smaller text" style="font-size:calc(15px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800">A−</button><span class="privacy" id="size-value">100%</span><button type="button" class="link" id="size-up" aria-label="Bigger text" style="font-size:calc(20px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800">A+</button></div>
     <div class="actions"><button type="button" class="link" id="reset-btn">Reset my downloads</button></div>
@@ -1455,7 +1495,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       const ph = normalizePhone(raw || ""), d = ph && store.get("tbc-device-token-" + ph);
       return d ? { deviceToken: d } : {};
     };
-    window.__tbcProofFields = proofFields;
+    window.__tbcProofFields = proofFields; window.__tbcMyPhone = myPhone;
     let serverPremium=false; const isPremiumLocal = () => !window.__tbcPreviewUnverified && (serverPremium || !!window.__tbcOwner); window.__tbcIsPremiumLocal=isPremiumLocal;
     let dropMeta = null;
     // Premium flag side-effects only for the number that is still current
@@ -1464,6 +1504,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     function applyPremiumFlag(premium, phoneAtStart) {
       if (!phoneAtStart || myPhone() !== phoneAtStart) return;
       const was = serverPremium; serverPremium=!!premium;
+      if(was!==serverPremium)try{document.dispatchEvent(new CustomEvent("tbc-premium-change"));}catch(e){}
       if(window.__applyPremiumView&&premium)window.__applyPremiumView(true);
       if(window.__tbcEndPremiumCheck)window.__tbcEndPremiumCheck();
       try{localStorage.removeItem("bitplug-premium");}catch(e){}
@@ -1893,7 +1934,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         const j=await api("?action=directory&q="+encodeURIComponent(q)+"&phone="+encodeURIComponent(myPhone()));
         const esc=(x)=>String(x==null?"":x).replace(/[<>&\"']/g,(c)=>({"<":"&lt;",">":"&gt;", "&":"&amp;",'\"':"&quot;","'":"&#39;"}[c]));
         box.innerHTML=(j.members&&j.members.length)?j.members.map((m)=>
-          "<div style=\"display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #e2efe7\"><span><b>"+esc(m.name)+"</b><br><small>"+esc(m.city||"")+(m.gender?" · "+esc(m.gender):"")+"</small></span>"+
+          "<div style=\"display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #e2efe7\"><span><b>"+esc(m.name)+"</b><br><small>"+esc(m.city||"")+(m.gender?" · "+esc(m.gender):"")+(m.business?"<br>🛍 "+esc(m.business):"")+"</small></span>"+
           "<a class=\"btn ghost\" style=\"white-space:nowrap\" target=\"_blank\" rel=\"noopener\" href=\"https://wa.me/"+String(m.phone).replace(/\D/g,"")+"\">WhatsApp</a></div>").join("")
           :"<p class=\"helper\">No verified member found. Try another name or state.</p>";
       }catch(e){box.innerHTML="<p class=\"helper\">"+(e.status===403?"Verified directory is Premium ⭐ only.":String(e.serverMessage||"").replace(/[<>&]/g,"")||"Search failed — check connection and try again.")+"</p>";}
@@ -2866,9 +2907,11 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   function keyHeader(ph){var k=window.__tbcProofFields?window.__tbcProofFields(ph).deviceToken:"";return k?{"x-device-token":k}:{};}
   // ---- Task: the upload opens 10 minutes after posting (the server holds the clock) ----
   var opensAt=null,waitMark=0,waitTimer=null,taskSending=false,taskSubmitted=false,taskPending=false;
+  // The moment the upload opens or opened, on this phone's own clock.
+  function openTime(j){return typeof j.uploadWait==="number"?Date.now()+(j.uploadWait-(+j.uploadOpenFor||0))*1000:null;}
   function setWait(j,mark){
     if(mark!==waitMark)return; // asked before "I have posted it" was tapped
-    opensAt=typeof j.uploadWait==="number"?Date.now()+j.uploadWait*1000:null;
+    opensAt=openTime(j);
     taskPending=j.status==="pending";
     if(taskPending)taskSubmitted=true;else if(j.status==="rejected"&&!taskSending)taskSubmitted=false;
     uploadState();
@@ -2880,7 +2923,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     po.disabled=closed||taskSubmitted||left!==null;
     po.textContent=left===null?"I have posted it in 2 groups ✅":"Posted ✅ Leave it in the groups";
     note.hidden=taskSubmitted||left===null;
-    if(left!==null)note.textContent=left?"⏳ "+Math.floor(left/60)+":"+String(left%60).padStart(2,"0")+" left. Do not delete your post.":"✅ 10 minutes done. Take your screenshots now and upload them below.";
+    if(left!==null)note.textContent=left?"⏳ "+Math.floor(left/60)+":"+String(left%60).padStart(2,"0")+" left. Do not delete your post, and do not take the screenshots yet.":"✅ 10 minutes done. NOW open the 2 groups and take the screenshots: your post, its time and your phone's clock must show. Then upload them below.";
     if(!closed&&!taskSending){ // paused: the closed words stay
       $("earn-upload").disabled=taskSubmitted||left===null||left>0;
       up.textContent=taskSubmitted?"Proof sent ✅ Waiting for TheBetCeo":left===0?"Upload proof — earn Premium 🎁":left?"Upload opens in "+Math.ceil(left/60)+(left>60?" minutes ⏳":" minute ⏳"):"Upload opens 10 minutes after you post ⏳";
@@ -3028,7 +3071,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       var r=await (globalThis.__tbcFetch||fetch)("/api/task",{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify(Object.assign({action:"start",phone:ph},window.__tbcProofFields?window.__tbcProofFields(ph):{}))});
       var j=await r.json().catch(function(){return{};});
-      if(r.ok&&typeof j.uploadWait==="number"){opensAt=Date.now()+j.uploadWait*1000;taskSubmitted=false;st.textContent="";}
+      if(r.ok&&typeof j.uploadWait==="number"){opensAt=openTime(j);taskSubmitted=false;st.textContent="";}
       else st.textContent=j.message||j.error||"Could not start. Tap the button again.";
     }catch(e){st.textContent="Could not start — check your connection and tap the button again.";}
     uploadState();
@@ -3044,6 +3087,12 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     var total=files.reduce(function(a,x){return a+x.size;},0);
     if(total>15*1024*1024){st.textContent="Screenshots too big (max 15MB total). Upload clear screenshots only.";return;}
     if(files.some(function(x){return x.type&&x.type.indexOf("image/")!==0;})){st.textContent="Screenshots only — no screen recording. Upload screenshot pictures clearly showing the link in at least 2 group chats, or it will be rejected.";return;}
+    // A picture made before the 10 minutes were over proves nothing. It is
+    // asked, not refused: a phone can tell the wrong time of a picture, and
+    // TheBetCeo sees the clock on it anyway.
+    if(opensAt!==null&&files.some(function(x){return x.lastModified>0&&x.lastModified<opensAt-60000;})&&
+      !confirm("This screenshot looks like it was taken BEFORE the 10 minutes were over. TheBetCeo will reject it.\n\nCancel: take new screenshots now.\nOK: I took it after the 10 minutes, send it.")){
+      st.textContent="Open the 2 groups now, take new screenshots of your post, then choose the new ones here.";return;}
     var fd=new FormData();fd.append("phone",ph);fd.append("kind","group");
     files.forEach(function(f){fd.append("proof",f);});
     var key=window.__tbcProofFields(ph).deviceToken;if(key)fd.append("deviceToken",key);
@@ -3052,7 +3101,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       var r=await (globalThis.__tbcFetch||fetch)("/api/task",{method:"POST",body:fd});
       var j=await r.json().catch(function(){return{};});
       st.textContent=r.ok?"Proof received ⏳ Keep this page open or turn on notifications — the moment TheBetCeo verifies you, you will get the message here: You have been verified ✅":(j.message||j.error||"Upload failed, try again.");
-      if(!r.ok&&"uploadWait" in j)opensAt=typeof j.uploadWait==="number"?Date.now()+j.uploadWait*1000:null;
+      if(!r.ok&&"uploadWait" in j)opensAt=openTime(j);
       if(r.ok){taskSubmitted=taskPending=true;opensAt=null;lastPremium=false;try{localStorage.setItem("tbc-pending-approval-"+ph,"1");}catch(e){}tagPushPhone(ph);await check();}
     }catch(e){st.textContent="Upload failed — check connection and try again.";}
     finally{taskSending=false;uploadState();} // success stays disabled (no double submit); error re-enables
@@ -3412,6 +3461,69 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   const again=()=>{ if(Date.now()-askedAt<15000)return; askedAt=Date.now(); loadSettings(); };
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible")again(); });
   document.addEventListener("tbc-foreground-refresh",again);
+})();
+</script>
+<script>
+// Premium ⭐ on the home page: member of the day, my views, find a business.
+// The server decides what a free member may hear; this only shows it.
+(function premiumTop(){
+  var $=function(id){return document.getElementById(id);},top=$("premium-top");if(!top)return;
+  if(document.documentElement.classList.contains("need-login"))return;
+  function get(k){try{return localStorage.getItem(k)||"";}catch(e){return "";}}
+  var ph=window.__tbcMyPhone?window.__tbcMyPhone():"";
+  if(!ph)return;
+  var ask=window.__tbcFetch||fetch,key="tbc-member-"+ph;
+  function head(){var k=get("tbc-device-token-"+ph);return k?{"x-device-token":k}:{};}
+  function chat(m){return "https://wa.me/"+String(m.phone).replace(/\D/g,"")+"?text="+encodeURIComponent("Hello "+String(m.name).replace(/\s*⭐️?$/u,"")+", I saw you on TheBetCeo 📲");}
+  function place(m){return m.city&&String(m.business||"").toLowerCase().indexOf(m.city.toLowerCase())<0?m.city:"";} // not "Lagos · Lagos"
+  function people(n){return Number(n).toLocaleString("en-NG")+(n===1?" person":" people");}
+  function show(j){
+    var free=!j.premium||!!window.__tbcPreviewUnverified,s=j.spotlight,v=j.views||{};
+    top.hidden=false;
+    $("spot").hidden=!s;
+    if(s){
+      $("spot-name").textContent=s.name;
+      $("spot-line").textContent=[s.business,place(s)].filter(Boolean).join(" · ");
+      $("spot-chat").href=chat(s);$("spot-chat").hidden=!!s.you;
+      $("spot-note").textContent=s.you?"This is you today 🎉 Everybody sees you here until 8am tomorrow."+(s.business?"":" Write what you sell on your profile page, so people buy from you."):
+        free?"Want to stand here? Every Premium ⭐ member gets a day.":"Every Premium ⭐ member gets a day. Your turn comes too.";
+      var face=$("spot-face");face.textContent=(String(s.name).trim()[0]||"⭐").toUpperCase();
+      if(s.photo){var img=new Image();img.alt="";img.onload=function(){face.textContent="";face.appendChild(img);};img.src="/api/profile-photo?phone="+encodeURIComponent(s.phone)+"&v="+encodeURIComponent(s.photo);}
+    }
+    $("views").hidden=false;$("views-btn").hidden=!free;
+    if(free){$("views-week").textContent="🔒 How many people?";$("views-text").textContent="People are downloading your number. Premium ⭐ members see how many.";}
+    else if(v.all){$("views-week").textContent=people(v.week);$("views-text").textContent="got your number this week. "+people(v.all)+" in all 🔥";}
+    else{$("views-week").textContent="Nobody yet";$("views-text").textContent="Your number is in the file now. Look here again after the next downloads.";}
+    $("find-note").textContent=free?"Only Premium ⭐ members can write what they sell here.":j.business?"People find you here with: "+j.business:"Write what you sell on your profile page, and people find you here.";
+  }
+  var old=null;try{old=JSON.parse(get(key)||"null");}catch(e){}
+  var fresh=old&&old.data&&Date.now()-old.at<600000&&Date.now()>=old.at;
+  if(old&&old.data&&Date.now()-old.at<7200000)show(old.data);
+  var loading=false;
+  function load(){
+    if(loading)return;loading=true;
+    ask("/api/member?phone="+encodeURIComponent(ph),{headers:head()}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+      if(!j||j.ok!==true||!j.views)return;
+      try{localStorage.setItem(key,JSON.stringify({at:Date.now(),data:j}));}catch(e){}
+      show(j);
+    }).catch(function(){}).then(function(){loading=false;});
+  }
+  if(!fresh)load();
+  // Premium came or went while the page is open: the locked part follows.
+  document.addEventListener("tbc-premium-change",function(){
+    var now=!!(window.__serverPremium&&window.__serverPremium()),kept=null;try{kept=JSON.parse(get(key)||"null");}catch(e){}
+    if(!(kept&&kept.data&&kept.data.premium===now))load();
+  });
+  var btn=$("find-btn"),box=$("find-results"),esc=function(x){return String(x==null?"":x).replace(/[<>&"']/g,function(c){return "&#"+c.charCodeAt(0)+";";});};
+  btn.addEventListener("click",function(){
+    if(btn.disabled)return;btn.disabled=true;box.innerHTML='<p class="helper">Searching…</p>';
+    ask("/api/member?phone="+encodeURIComponent(ph)+"&find="+encodeURIComponent($("find-q").value.trim()),{headers:head()}).then(function(r){return r.json().then(function(j){j.good=r.ok;return j;});}).then(function(j){
+      if(!j.good)throw new Error(j.message||"");
+      box.innerHTML=j.members.length?j.members.map(function(m){return '<div class="biz"><span class="who"><b>'+esc(m.name)+'</b><small>🛍 '+esc(m.business)+(place(m)?" · "+esc(place(m)):"")+'</small></span><a class="btn ghost" target="_blank" rel="noopener" href="'+esc(chat(m))+'">WhatsApp</a></div>';}).join("")
+        :'<p class="helper">Nobody sells that here yet. Try another word.</p>';
+    }).catch(function(e){box.innerHTML='<p class="helper">'+esc(e&&e.message&&!/fetch|JSON|load/i.test(e.message)?e.message:"Search did not work. Check your connection and try again.")+"</p>";}).then(function(){btn.disabled=false;});
+  });
+  $("find-q").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();btn.click();}});
 })();
 </script>
 <script>

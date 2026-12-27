@@ -153,7 +153,7 @@ export const WAIT_SECONDS=600;
 const WAITING_TEXT="Your proof is already waiting for review ⏳ TheBetCeo will check it — no need to upload again.";
 async function startOf(db,phone){ // {at,left}: left = seconds until the upload opens; null = not posted yet
   const r=await db.prepare("SELECT started_at AS at,CAST(strftime('%s','now') AS INTEGER)-CAST(strftime('%s',started_at) AS INTEGER) AS age FROM task_starts WHERE phone=?").bind(phone).first();
-  return r?{at:r.at,left:Math.min(WAIT_SECONDS,Math.max(0,WAIT_SECONDS-r.age))}:{at:null,left:null};
+  return r?{at:r.at,left:Math.min(WAIT_SECONDS,Math.max(0,WAIT_SECONDS-r.age)),open:Math.max(0,r.age-WAIT_SECONDS)}:{at:null,left:null,open:0};
 }
 async function startTask(env,request){
   if(+request.headers.get("content-length")>5000)return json({error:"request too large"},413);
@@ -170,7 +170,8 @@ async function startTask(env,request){
   // A second tap does not start the 10 minutes again; an old one (a day) does.
   await env.DB.prepare(`INSERT INTO task_starts (phone,started_at) VALUES (?,datetime('now'))
     ON CONFLICT(phone) DO UPDATE SET started_at=excluded.started_at WHERE task_starts.started_at<datetime('now','-1 day')`).bind(phone).run();
-  return json({ok:true,uploadWait:(await startOf(env.DB,phone)).left});
+  const now=await startOf(env.DB,phone);
+  return json({ok:true,uploadWait:now.left,uploadOpenFor:now.open});
 }
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:"database not bound yet"},503);
@@ -193,7 +194,7 @@ export async function onRequest({request,env}){
       const profile={name:prof?.name||null,phone,city:prof?.city||null,gender:prof?.gender||null,
         premium,verified:premium,method:prof?.method||null,since:prof?.activated_at||null,registered:!!prof};
       if(premium)profile.name=contactName(profile.name,phone,true).replace(/\s*⭐️?$/u,""); // the blue badge says it; the star is only for the saved file (owner 2026-12-27)
-      return json({premium,status:sub?.status||"none",kind:sub?.kind||null,submittedAt:sub?.created_at||null,uploadWait:start.left,profile,
+      return json({premium,status:sub?.status||"none",kind:sub?.kind||null,submittedAt:sub?.created_at||null,uploadWait:start.left,uploadOpenFor:start.open,profile,
         verified:premium,message:premium?VERIFIED_MESSAGE:null,
         badge:premium?"✅ Verified — people save your name with ⭐️":null});
     }

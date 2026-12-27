@@ -50,6 +50,7 @@ assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM task_submissions")
   age(9.5);x=await upload(pic());assert.match((await x.json()).message,/opens in 1 minute,/);
   assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM task_submissions").get().n,0);
   age(10);assert.strictEqual(await wait(),0,"open");
+  age(15);{const o=(await (await look(ADA,K)).json()).uploadOpenFor;assert.ok(o>=300&&o<=302,"open for 5 minutes: "+o);}age(10);
   x=await upload(pic());assert.strictEqual(x.status,201,"10 minutes: open");
   const row=env.DB._db.prepare("SELECT started_at s,(julianday(created_at)-julianday(started_at))*1440 m FROM task_submissions").get();
   assert.ok(row.s&&Math.round(row.m)===10,"the Admin sees how long it stood");
