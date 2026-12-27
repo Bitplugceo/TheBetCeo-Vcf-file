@@ -13,6 +13,7 @@ import {normalizePhone} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {hasOwnershipProof} from "./sponsored.js";
 import {canonicalEndpoint} from "./send-push.js";
+import {ensureOnce} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const OWNER="+2347069260719";
 // Issue 134: exact known push hosts only (no arbitrary googleapis paths).
@@ -22,10 +23,7 @@ const hostOk=h=>PUSH_HOSTS.has(h)||h.endsWith(".notify.windows.com");
 const subsMigratedFor=new WeakSet(); // per-DB, once per isolate
 const subsEnsured=new WeakMap();
 export function ensureSubs(db){
-  if(!subsEnsured.has(db))
-    subsEnsured.set(db,ensureSubsOnce(db).catch(e=>{
-      subsEnsured.delete(db);throw e;}));
-  return subsEnsured.get(db);
+  return ensureOnce(subsEnsured,db,ensureSubsOnce);
 }
 async function ensureSubsOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();

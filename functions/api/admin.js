@@ -14,6 +14,7 @@ import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 import {ensureReviewTables} from "./reviews.js";
 import {storedBytes} from "./profile-photo.js";
 import {issueDeviceToken,ownerDeviceCookie,revokeDeviceTokens,ensureDeviceTokens} from "./device-token.js";
+import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const enc=new TextEncoder();
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -60,18 +61,24 @@ const adminEnsured=new WeakMap();
 // other table is ensured by the panel actions that actually use it.
 const adminAuthEnsured=new WeakMap();
 function ensureAdminAuth(db){
-  if(!adminAuthEnsured.has(db))
-    adminAuthEnsured.set(db,(async()=>{
-      await db.prepare("CREATE TABLE IF NOT EXISTS admin_auth (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, hash TEXT NOT NULL)").run();
-      await db.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, expires_at TEXT NOT NULL)").run();
-    })().catch(e=>{adminAuthEnsured.delete(db);throw e;}));
-  return adminAuthEnsured.get(db);
+  return ensureOnce(adminAuthEnsured,db,async()=>{
+    await db.prepare("CREATE TABLE IF NOT EXISTS admin_auth (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, hash TEXT NOT NULL)").run();
+    await db.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, expires_at TEXT NOT NULL)").run();
+  });
 }
 function ensureAdmin(db){
-  if(!adminEnsured.has(db))
-    adminEnsured.set(db,ensureAdminOnce(db).catch(e=>{
-      adminEnsured.delete(db);throw e;}));
-  return adminEnsured.get(db);
+  return ensureOnce(adminEnsured,db,ensureAdminOnce);
+}
+// Panel schema: parallel + best-effort (2026-12-27 Members tab
+// "server error"). Tables already exist live; a DDL hiccup in one
+// chain must not kill the whole panel — the action's own queries
+// surface any real missing-table error. Auth runs BEFORE this, so
+// unauthenticated probes never trigger DDL at all.
+async function ensurePanelSchema(db){
+  const r=await Promise.allSettled([ensureTables(db),ensureAdmin(db),
+    ensureTaskTables(db),ensureSponsoredTables(db),ensureReviewTables(db)]);
+  for(const x of r)if(x.status==="rejected")
+    console.error("admin panel schema ensure failed (continuing)",x.reason);
 }
 async function ensureAdminOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS admin_auth (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, hash TEXT NOT NULL)").run();
@@ -151,10 +158,10 @@ async function authed(env,request){
 // the tick counts ₦0; all pre-ledger approvals reset to ₦0.
 const analyticsMemo=new WeakMap();
 async function analytics(env){
-  const hit=env.DB._db?null:analyticsMemo.get(env.DB); // mock DBs fresh
+  const hit=env.DB._db?null:cacheGet(analyticsMemo,env.DB); // mock DBs fresh
   if(hit&&Date.now()-hit.at<120000)return hit.value;
   const value=await analyticsFresh(env);
-  if(!env.DB._db)analyticsMemo.set(env.DB,{at:Date.now(),value});
+  if(!env.DB._db)cacheSet(analyticsMemo,env.DB,{at:Date.now(),value});
   return value;
 }
 async function analyticsFresh(env){
@@ -172,7 +179,7 @@ async function analyticsFresh(env){
   const year=new Date(Date.UTC(lagos.getUTCFullYear(),0,1)-3600000);
   const sqlT=d=>d.toISOString().slice(0,19).replace("T"," ");
   const periods={today:sqlT(today),week:sqlT(week),month:sqlT(month),year:sqlT(year),lifetime:"1970-01-01 00:00:00"};
-  await ensureRevenueTables(db);
+  try{await ensureRevenueTables(db);}catch(e){console.error("revenue ensure failed (continuing)",e);}
   // Round-2 Issue 100: grouped aggregates instead of a query per period
   // cell / chart day (was ~136 statements; now ~20). Revenue semantics
   // unchanged: collected-only ledger, code sales split out.
@@ -302,7 +309,7 @@ async function analyticsFresh(env){
 // a second success a no-op — exactly one row, whenever it lands.
 async function recordActivationRevenue(db,phone,pay,methodLabel){
   if(!pay.collected)return {recorded:false};
-  await ensureRevenueTables(db);
+  try{await ensureRevenueTables(db);}catch(e){console.error("revenue ensure failed (continuing)",e);}
   let row=null;
   try{row=await db.prepare("SELECT method,activated_at,activation_id FROM premium WHERE phone=?")
     .bind(phone).first();}
@@ -343,7 +350,7 @@ async function recordActivationRevenue(db,phone,pay,methodLabel){
 // Extend ticks are new money for a new period and always record.
 async function recordSponsoredApproveRevenue(db,ad,pay){
   if(!pay.collected)return {recorded:false};
-  await ensureRevenueTables(db);
+  try{await ensureRevenueTables(db);}catch(e){console.error("revenue ensure failed (continuing)",e);}
   if(ad.paid&&ad.payment_method==="paystack")
     return {recorded:false,skipped:"paystack",alreadyRecorded:true};
   const existing=await db.prepare(
@@ -383,11 +390,9 @@ export async function onRequest({request,env}){
   let body;try{body=await request.json();}catch{return json({error:"bad json"},400);}
   if(!plainObject(body))return json({error:"bad json"},400);
   try{
-    // Login/setup/unlock-link take the fast path (auth tables only);
-    // every panel action still ensures the full schema it uses.
-    if(!["login","setup","unlock-link"].includes(body.action)){
-      await ensureTables(env.DB);await ensureAdmin(env.DB);await ensureTaskTables(env.DB);await ensureSponsoredTables(env.DB);await ensureReviewTables(env.DB);
-    }
+    // Login/setup/unlock-link take the fast path (auth tables only).
+    // Panel actions authenticate FIRST, then ensure schema in
+    // parallel best-effort (ensurePanelSchema below).
     if(body.action==="setup"){
       await ensureAdminAuth(env.DB);
       if(!env.SEND_SECRET||request.headers.get("x-send-secret")!==env.SEND_SECRET)return json({error:"unauthorized"},401);
@@ -482,6 +487,7 @@ export async function onRequest({request,env}){
     if(body.action==="import-contacts"){ // owner bulk import (Diana's VCF): send-secret or admin session only
       const okSecret=env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET;
       if(!okSecret&&!(await authed(env,request)))return json({error:"unauthorized"},401);
+      await ensurePanelSchema(env.DB);
       // Issue 69: never silently slice. Report total sent vs processed
       // and flag truncation so the caller re-sends the rest in chunks.
       const sent=Array.isArray(body.contacts)?body.contacts:[];
@@ -541,6 +547,7 @@ export async function onRequest({request,env}){
     const ownerSecret=env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET;
     if(!(await authed(env,request))&&!(ownerSecret&&["remove-contacts","search-contacts"].includes(body.action)))
       return json({error:"login first"},401);
+    await ensurePanelSchema(env.DB);
 
     if(body.action==="analytics"){return json({ok:true,analytics:await analytics(env)});}
     if(body.action==="settings-get"){return json({ok:true,settings:await getSettings(env.DB),
@@ -565,14 +572,16 @@ export async function onRequest({request,env}){
         "(c.name LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\' OR c.city LIKE ? ESCAPE '\\')").join(" OR ");
       const binds=pats.flatMap(q=>[q,q,q]);
       const {limit,offset}=pageOf(body,200,500);
-      const total=(await env.DB.prepare(
-        `SELECT COUNT(*) AS n FROM contacts c LEFT JOIN premium p ON p.phone=c.phone
-         WHERE (${like}) ${where}`).bind(...binds).first())?.n||0;
-      const {results}=await env.DB.prepare(
-        `SELECT c.name,c.phone,c.city,c.gender,c.created_at,p.method,p.hidden,p.activated_at
-         FROM contacts c LEFT JOIN premium p ON p.phone=c.phone
-         WHERE (${like}) ${where}
-         ORDER BY c.id DESC LIMIT ? OFFSET ?`).bind(...binds,limit,offset).all();
+      const [totalRow,{results}]=await Promise.all([
+        env.DB.prepare(
+          `SELECT COUNT(*) AS n FROM contacts c LEFT JOIN premium p ON p.phone=c.phone
+           WHERE (${like}) ${where}`).bind(...binds).first(),
+        env.DB.prepare(
+          `SELECT c.name,c.phone,c.city,c.gender,c.created_at,p.method,p.hidden,p.activated_at
+           FROM contacts c LEFT JOIN premium p ON p.phone=c.phone
+           WHERE (${like}) ${where}
+           ORDER BY c.id DESC LIMIT ? OFFSET ?`).bind(...binds,limit,offset).all()]);
+      const total=totalRow?.n||0;
       return json({ok:true,members:results,total,limit,offset,
         truncated:offset+results.length<total});
     }
@@ -599,58 +608,60 @@ export async function onRequest({request,env}){
       // (earliest live code), never an arbitrary LIMIT 1 pick.
       const CAP=200;
       const count=async(sql,...b)=>(await env.DB.prepare(sql).bind(...b).first())?.n||0;
-      const totals={
-        premium:await count("SELECT COUNT(*) AS n FROM premium"),
-        pending:await count("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'"),
-        taskQueue:await count("SELECT COUNT(*) AS n FROM task_submissions WHERE status='pending'"),
-        sponsoredQueue:await count("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='pending'"),
-        sponsoredLive:await count("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'"),
-        reviews:await count("SELECT COUNT(*) AS n FROM reviews"),
-        newReviews:await count("SELECT COUNT(*) AS n FROM reviews WHERE status='new'"),
-      };
-      const {results}=await env.DB.prepare(
-        `SELECT p.phone,p.method,p.hidden,p.activated_at,c.name,c.city,c.gender,
+      // Parallel waves (2026-12-27): ~17 sequential D1 round-trips
+      // made the panel crawl and any hiccup killed it. Same queries,
+      // same order semantics (sweep still before sponsored lists).
+      const all=async(sql,...b)=>(await env.DB.prepare(sql).bind(...b).all()).results;
+      const [totPremium,totPending,totTask,totSponQ,totSponLive,totReviews,totNewReviews,
+        results,codes,contacts,pending,taskQueue]=await Promise.all([
+        count("SELECT COUNT(*) AS n FROM premium"),
+        count("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'"),
+        count("SELECT COUNT(*) AS n FROM task_submissions WHERE status='pending'"),
+        count("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='pending'"),
+        count("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'"),
+        count("SELECT COUNT(*) AS n FROM reviews"),
+        count("SELECT COUNT(*) AS n FROM reviews WHERE status='new'"),
+        all(`SELECT p.phone,p.method,p.hidden,p.activated_at,c.name,c.city,c.gender,
            (SELECT code FROM premium_codes WHERE used_by=p.phone AND COALESCE(revoked,0)=0
             ORDER BY created_at ASC,code ASC LIMIT 1) AS proof_code
          FROM premium p LEFT JOIN contacts c ON c.phone=p.phone
-         ORDER BY p.activated_at DESC LIMIT ?`).bind(CAP).all();
-      // Issue 70: revoked unused codes are not usable codes.
-      const codes=await count("SELECT COUNT(*) AS n FROM premium_codes WHERE used_by IS NULL AND COALESCE(revoked,0)=0");
-      const contacts=await count("SELECT COUNT(*) AS n FROM contacts");
-      const pending=(await env.DB.prepare(
-        `SELECT r.id,r.phone,r.created_at,c.name,c.city,c.gender,(r.proof_data IS NOT NULL) AS has_proof FROM premium_requests r
+         ORDER BY p.activated_at DESC LIMIT ?`,CAP),
+        // Issue 70: revoked unused codes are not usable codes.
+        count("SELECT COUNT(*) AS n FROM premium_codes WHERE used_by IS NULL AND COALESCE(revoked,0)=0"),
+        count("SELECT COUNT(*) AS n FROM contacts"),
+        all(`SELECT r.id,r.phone,r.created_at,c.name,c.city,c.gender,(r.proof_data IS NOT NULL) AS has_proof FROM premium_requests r
          LEFT JOIN contacts c ON c.phone=r.phone WHERE r.status='pending'
-         ORDER BY r.created_at ASC LIMIT ?`).bind(CAP).all()).results;
-      const taskQueue=(await env.DB.prepare(
-        `SELECT t.id,t.phone,t.kind,t.mime,t.size,t.proof_count,t.created_at,c.name,c.city,c.gender,
+         ORDER BY r.created_at ASC LIMIT ?`,CAP),
+        all(`SELECT t.id,t.phone,t.kind,t.mime,t.size,t.proof_count,t.created_at,c.name,c.city,c.gender,
            CASE WHEN t.storage='r2' AND t.r2_key IS NOT NULL THEN 1
                 WHEN EXISTS(SELECT 1 FROM task_chunks ch WHERE ch.sub_id=t.id) THEN 1
                 ELSE 0 END AS proof_stored
          FROM task_submissions t
          LEFT JOIN contacts c ON c.phone=t.phone WHERE t.status='pending'
-         ORDER BY t.created_at ASC LIMIT ?`).bind(CAP).all()).results;
+         ORDER BY t.created_at ASC LIMIT ?`,CAP)]);
+      const totals={premium:totPremium,pending:totPending,taskQueue:totTask,
+        sponsoredQueue:totSponQ,sponsoredLive:totSponLive,
+        reviews:totReviews,newReviews:totNewReviews};
       await sweepExpired(env);
-      const sponsoredQueue=(await env.DB.prepare(
-        `SELECT a.id,a.phone,a.business,a.ad_text,a.paid,a.payment_method,a.price_ngn,a.days,a.created_at,c.name,c.city,
+      const [sponsoredQueue,sponsoredLive,sponsoredCfg,reviews,security,proofDeleteFailed]=
+        await Promise.all([
+        all(`SELECT a.id,a.phone,a.business,a.ad_text,a.paid,a.payment_method,a.price_ngn,a.days,a.created_at,c.name,c.city,
            (a.image_data IS NOT NULL) AS has_image
          FROM sponsored_ads a LEFT JOIN contacts c ON c.phone=a.phone
-         WHERE a.status='pending' ORDER BY a.created_at ASC LIMIT ?`).bind(CAP).all()).results;
-      const sponsoredLive=(await env.DB.prepare(
-        `SELECT a.id,a.phone,a.business,a.ad_text,a.paid,a.payment_method,a.price_ngn,a.days,a.starts_at,a.ends_at,c.name,c.city,
+         WHERE a.status='pending' ORDER BY a.created_at ASC LIMIT ?`,CAP),
+        all(`SELECT a.id,a.phone,a.business,a.ad_text,a.paid,a.payment_method,a.price_ngn,a.days,a.starts_at,a.ends_at,c.name,c.city,
            (a.image_data IS NOT NULL) AS has_image
          FROM sponsored_ads a LEFT JOIN contacts c ON c.phone=a.phone
-         WHERE a.status='live' ORDER BY a.ends_at ASC LIMIT ?`).bind(CAP).all()).results;
-      const sponsoredCfg=await sponsoredSettings(env.DB);
-      const reviews=(await env.DB.prepare(
-        `SELECT r.id,r.rating,r.category,r.message,r.name,r.phone,r.status,r.created_at,c.city,
+         WHERE a.status='live' ORDER BY a.ends_at ASC LIMIT ?`,CAP),
+        sponsoredSettings(env.DB),
+        all(`SELECT r.id,r.rating,r.category,r.message,r.name,r.phone,r.status,r.created_at,c.city,
            EXISTS(SELECT 1 FROM premium p WHERE p.phone=r.phone) AS is_premium
          FROM reviews r LEFT JOIN contacts c ON c.phone=r.phone
-         ORDER BY (r.status='new') DESC, r.id DESC LIMIT ?`).bind(CAP).all()).results;
-      const security=await securityOverview(env.DB);
-      // Decided proofs whose private screenshots could not be deleted yet
-      // (Issue 90): visible here with a retry action, never silent.
-      const proofDeleteFailed=(await env.DB.prepare(
-        "SELECT id,phone,status,proof_delete_error,decided_at FROM task_submissions WHERE status NOT IN ('pending','uploading') AND COALESCE(proof_deleted,0)=0 AND proof_delete_error IS NOT NULL ORDER BY id DESC LIMIT 50").all()).results;
+         ORDER BY (r.status='new') DESC, r.id DESC LIMIT ?`,CAP),
+        securityOverview(env.DB),
+        // Decided proofs whose private screenshots could not be deleted yet
+        // (Issue 90): visible here with a retry action, never silent.
+        all("SELECT id,phone,status,proof_delete_error,decided_at FROM task_submissions WHERE status NOT IN ('pending','uploading') AND COALESCE(proof_deleted,0)=0 AND proof_delete_error IS NOT NULL ORDER BY id DESC LIMIT 50")]);
       const truncated={
         premium:results.length<totals.premium,pending:pending.length<totals.pending,
         taskQueue:taskQueue.length<totals.taskQueue,
@@ -1242,6 +1253,6 @@ export async function onRequest({request,env}){
     console.error("admin "+String(body.action||"?")+" failed",e);
     if(body.action==="login")
       return json({error:"Admin unlock hit a database hiccup — wait a few seconds and enter your PIN again. This error used no trial."},500);
-    return json({error:"server error"},500);
+    return json({error:"Admin hit a database hiccup — tap Refresh and try again."},500);
   }
 }

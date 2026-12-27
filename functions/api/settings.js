@@ -1,3 +1,4 @@
+import {ensureOnce,cacheGet,cacheSet,cacheDelete} from "./ensure-cache.js";
 // /api/settings — public site settings Diana controls from admin.
 // Stored key/value in D1 site_settings; defaults = current live behaviour.
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
@@ -17,20 +18,18 @@ export const SETTING_DEFAULTS={
 const BOOLS=["registrationOpen","premiumSalesOpen","taskOpen","sponsoredOpen","downloadsOpen","maintenance"];
 const settingsEnsured=new WeakMap();
 export function ensureSettings(db){
-  if(!settingsEnsured.has(db))
-    settingsEnsured.set(db,db.prepare("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)").run()
-      .catch(e=>{settingsEnsured.delete(db);throw e;}));
-  return settingsEnsured.get(db);
+  return ensureOnce(settingsEnsured,db,()=>
+    db.prepare("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)").run());
 }
 // D1 rows_read emergency (2026-12-26): settings are read by almost every
 // endpoint; cache per isolate 30s. saveSettings invalidates immediately,
 // so Diana's own save is never stale on the isolate that saved it.
 const settingsCache=new WeakMap();
-export function invalidateSettings(db){settingsCache.delete(db);}
+export function invalidateSettings(db){cacheDelete(settingsCache,db);}
 export async function getSettings(db){
-  const hit=settingsCache.get(db);
+  const hit=cacheGet(settingsCache,db);
   if(hit&&Date.now()-hit.at<120000)return {...hit.value}; // D1 survival: 120s isolate (save invalidates)
-  await ensureSettings(db);
+  try{await ensureSettings(db);}catch(e){console.error("getSettings ensure failed (continuing)",e);}
   const {results}=await db.prepare("SELECT key,value FROM site_settings").all();
   const out={...SETTING_DEFAULTS};
   for(const r of results){
@@ -43,7 +42,7 @@ export async function getSettings(db){
     const clean=validateSetting(r.key,v);
     if(clean!==undefined)out[r.key]=clean;
   }
-  settingsCache.set(db,{at:Date.now(),value:out});
+  cacheSet(settingsCache,db,{at:Date.now(),value:out});
   return {...out};
 }
 // Issue 122: empty tokens are dropped BEFORE parsing ("" must never become

@@ -17,6 +17,7 @@ import {rateLimited,writeGuard} from "./security.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
 import {notifyOwner} from "./notify.js";
 import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
+import {ensureOnce} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_BYTES=15*1024*1024; // 15MB total screenshots
 const MIN_BYTES=128; // a real screenshot is never a header stub
@@ -25,9 +26,7 @@ const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(
 async function sha(s){return hex(await crypto.subtle.digest("SHA-256",enc.encode(s)));}
 const ensureTaskTablesCache=new WeakMap();
 export function ensureTaskTables(db){
-  if(!ensureTaskTablesCache.has(db))
-    ensureTaskTablesCache.set(db,ensureTaskTablesOnce(db).catch(e=>{ensureTaskTablesCache.delete(db);throw e;}));
-  return ensureTaskTablesCache.get(db);
+  return ensureOnce(ensureTaskTablesCache,db,ensureTaskTablesOnce);
 }
 async function ensureTaskTablesOnce(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS task_submissions (

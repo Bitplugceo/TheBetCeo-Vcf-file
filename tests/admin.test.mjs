@@ -601,4 +601,36 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   rr=await admin({request:req({action:"settings-get"},{"x-admin-token":"0".repeat(64)}),env:envB});
   assert.strictEqual(rr.status,401,"forged 64-hex token still refused");
 }
+// Diana 2026-12-27 (Members tab): unlock worked but the panel showed
+// "server error", counts "-", members Loading. Panel actions ran the
+// ~70-statement DDL chain BEFORE auth and died with any DDL hiccup.
+// Now: unauthenticated panel probes run zero DDL, and with every DDL
+// statement failing, list/members/analytics still answer from the
+// existing tables.
+{
+  const raw=mockDB();
+  const envC={DB:raw,ADMIN_CODE:"OwnerPin9"};
+  let rr=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"diana"}),env:envC});
+  const tokC=(await rr.json()).token;
+  rr=await admin({request:req({action:"list"},{"x-admin-token":tokC}),env:envC});
+  assert.strictEqual(rr.status,200,"seed list ok (schema created)");
+  rr=await admin({request:req({action:"analytics"},{"x-admin-token":tokC}),env:envC});
+  assert.strictEqual(rr.status,200,"seed analytics ok (revenue schema created)");
+  let ddl=0;
+  const noDdl={_db:raw._db,batch:s=>raw.batch(s),exec:s=>raw.exec(s),
+    prepare(sql){
+      if(/^\s*(CREATE|ALTER|DROP)\b/i.test(sql)){ddl++;throw new Error("simulated DDL failure");}
+      return raw.prepare(sql);
+    }};
+  const envD={DB:noDdl,ADMIN_CODE:"OwnerPin9"};
+  rr=await admin({request:req({action:"list"}),env:envD});
+  assert.strictEqual(rr.status,401,"unauthenticated list refused");
+  assert.strictEqual(ddl,0,"unauthenticated panel probe runs zero DDL");
+  for(const action of ["list","members","analytics","settings-get"]){
+    rr=await admin({request:req({action},{"x-admin-token":tokC}),env:envD});
+    assert.strictEqual(rr.status,200,action+" survives total DDL failure");
+  }
+  const jD=await (await admin({request:req({action:"list"},{"x-admin-token":tokC}),env:envD})).json();
+  assert.strictEqual(typeof jD.totalContacts,"number","list counts present despite DDL failure");
+}
 console.log("admin analytics/settings/members tests pass");

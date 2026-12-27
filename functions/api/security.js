@@ -11,6 +11,7 @@
 // once per ban transition, never per attempt while banned.
 import {sendOwnerPush} from "./send-push.js";
 import {getSettings} from "./settings.js";
+import {ensureOnce} from "./ensure-cache.js";
 const enc=new TextEncoder();
 export const sha256=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(String(s))))].map(x=>x.toString(16).padStart(2,"0")).join("");
 const OWNER_EMAIL="ridwantunde636@gmail.com";
@@ -64,10 +65,7 @@ export async function isSignedAdminSessionToken(env,token,now=Date.now()){
 // live bans and unexpired unlock links are never pruned.
 const securityEnsured=new WeakMap();
 export function ensureSecurity(db){
-  if(!securityEnsured.has(db))
-    securityEnsured.set(db,ensureSecurityOnce(db).catch(e=>{
-      securityEnsured.delete(db);throw e;}));
-  return securityEnsured.get(db);
+  return ensureOnce(securityEnsured,db,ensureSecurityOnce);
 }
 async function ensureSecurityOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS security_attempts (kind TEXT NOT NULL, key_hash TEXT NOT NULL, fails INTEGER NOT NULL DEFAULT 0, locked_until TEXT, updated_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(kind,key_hash))").run();
@@ -318,7 +316,7 @@ export async function useUnlockToken(env,token,expectedKind){
   return {ok:true,kind:row.kind};
 }
 export async function securityOverview(db){
-  await ensureSecurity(db);
+  try{await ensureSecurity(db);}catch(e){console.error("securityOverview ensure failed (continuing)",e);}
   const gk=await globalKeyHash();
   const bans=(await db.prepare("SELECT kind,key_hash,locked_until FROM security_attempts WHERE locked_until IS NOT NULL AND locked_until>datetime('now') ORDER BY locked_until DESC").all()).results
     .map(b=>({...b,scope:b.kind==="admin"&&b.key_hash===gk?"global":"device/ip"}));

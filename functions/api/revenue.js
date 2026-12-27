@@ -1,11 +1,10 @@
+import {ensureOnce} from "./ensure-cache.js";
 // Real collected money only. A premium/ad approval is NOT revenue unless
 // Diana ticks "Payment collected" (or Paystack confirms it). Existing
 // approvals from before this ledger therefore count as ₦0.
 const ensureRevenueTablesCache=new WeakMap();
 export function ensureRevenueTables(db){
-  if(!ensureRevenueTablesCache.has(db))
-    ensureRevenueTablesCache.set(db,ensureRevenueTablesOnce(db).catch(e=>{ensureRevenueTablesCache.delete(db);throw e;}));
-  return ensureRevenueTablesCache.get(db);
+  return ensureOnce(ensureRevenueTablesCache,db,ensureRevenueTablesOnce);
 }
 async function ensureRevenueTablesOnce(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS revenue_events (

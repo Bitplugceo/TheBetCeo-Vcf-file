@@ -6,6 +6,7 @@ import {rateLimited,writeGuard,sha256,securityStatus,recordFail,isSignedAdminSes
 import {getSettings,dropTimesFrom} from "./settings.js";
 import {maybeNotifyTick} from "./notify-cron.js";
 import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
+import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // Clean a display name (Issue 61): C0/C1 controls, bidi overrides/isolates
@@ -57,10 +58,7 @@ export function dropTimes(now=new Date()){
 const sqlTime=d=>d.toISOString().slice(0,19).replace("T"," ");
 const tablesEnsured=new WeakMap();
 export function ensureTables(db){
-  if(!tablesEnsured.has(db))
-    tablesEnsured.set(db,ensureTablesOnce(db).catch(e=>{
-      tablesEnsured.delete(db);throw e;}));
-  return tablesEnsured.get(db);
+  return ensureOnce(tablesEnsured,db,ensureTablesOnce);
 }
 async function ensureTablesOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL UNIQUE, city TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
@@ -172,10 +170,8 @@ const LIST_ROW_BUDGET=150000,LIST_WINDOW_SEC=3600;
 const budgetEnsured=new WeakMap();
 async function reserveListRows(env,request,rows){
   if(rows<=0)return {ok:true,remaining:LIST_ROW_BUDGET,retryAfter:0};
-  if(!budgetEnsured.has(env.DB))budgetEnsured.set(env.DB,
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS download_budget (key_hash TEXT PRIMARY KEY, window_started_at TEXT NOT NULL, rows_served INTEGER NOT NULL DEFAULT 0, last_token TEXT)").run()
-      .catch(e=>{budgetEnsured.delete(env.DB);throw e;}));
-  await budgetEnsured.get(env.DB);
+  await ensureOnce(budgetEnsured,env.DB,()=>
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS download_budget (key_hash TEXT PRIMARY KEY, window_started_at TEXT NOT NULL, rows_served INTEGER NOT NULL DEFAULT 0, last_token TEXT)").run());
   if(false)await env.DB.prepare("CREATE TABLE IF NOT EXISTS download_budget (key_hash TEXT PRIMARY KEY, window_started_at TEXT NOT NULL, rows_served INTEGER NOT NULL DEFAULT 0, last_token TEXT)").run();
   const ip=request.headers.get("cf-connecting-ip")||"unknown"; // 95: XFF spoofable
   const key=await sha256("ip:"+ip);
@@ -206,13 +202,13 @@ async function reserveListRows(env,request,rows){
 const cursorSecretCache=new WeakMap();
 async function cursorSecret(env){
   if(env.SEND_SECRET)return String(env.SEND_SECRET);
-  const hit=cursorSecretCache.get(env.DB);
+  const hit=cacheGet(cursorSecretCache,env.DB);
   if(hit)return hit;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS download_cursor_secret (id INTEGER PRIMARY KEY CHECK(id=1), secret TEXT NOT NULL)").run();
   const gen=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,"0")).join("");
   await env.DB.prepare("INSERT OR IGNORE INTO download_cursor_secret (id,secret) VALUES (1,?)").bind(gen).run();
   const row=await env.DB.prepare("SELECT secret FROM download_cursor_secret WHERE id=1").first();
-  const secret=row?.secret||gen;cursorSecretCache.set(env.DB,secret);return secret;
+  const secret=row?.secret||gen;cacheSet(cursorSecretCache,env.DB,secret);return secret;
 }
 async function makeCursor(env,offset,state,gender,phone,premium){
   const sig=(await sha256((await cursorSecret(env))+":"+offset+":"+state+":"+gender+":"+phone+":"+(premium?1:0))).slice(0,32);
@@ -360,14 +356,12 @@ async function loadListRows(env,ctx,where,binds,cacheId){
 }
 const downloadEventsEnsured=new WeakMap();
 function ensureDownloadEvents(db){
-  if(!downloadEventsEnsured.has(db))
-    downloadEventsEnsured.set(db,(async()=>{
+  return ensureOnce(downloadEventsEnsured,db,async()=>{
       await db.prepare("CREATE TABLE IF NOT EXISTS download_events (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, premium INTEGER NOT NULL DEFAULT 0, state TEXT, gender TEXT, n INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
       try{await db.prepare("ALTER TABLE download_events ADD COLUMN ip_hash TEXT").run();}catch(e){}
       try{await db.prepare("ALTER TABLE download_events ADD COLUMN truncated INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
       try{await db.prepare("ALTER TABLE download_events ADD COLUMN next_offset INTEGER").run();}catch(e){}
-    })().catch(e=>{downloadEventsEnsured.delete(db);throw e;}));
-  return downloadEventsEnsured.get(db);
+  });
 }
 export async function onRequest(ctx){
   const {request,env}=ctx;

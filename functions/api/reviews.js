@@ -9,12 +9,11 @@ import {normalizePhone,ensureTables} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {notifyOwner} from "./notify.js";
 import {hasOwnershipProof} from "./sponsored.js";
+import {ensureOnce} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const ensureReviewTablesCache=new WeakMap();
 export function ensureReviewTables(db){
-  if(!ensureReviewTablesCache.has(db))
-    ensureReviewTablesCache.set(db,ensureReviewTablesOnce(db).catch(e=>{ensureReviewTablesCache.delete(db);throw e;}));
-  return ensureReviewTablesCache.get(db);
+  return ensureOnce(ensureReviewTablesCache,db,ensureReviewTablesOnce);
 }
 async function ensureReviewTablesOnce(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS reviews (

@@ -7,15 +7,14 @@
 // outage / unconfigured keys / dead worker never silently loses an event.
 // Audiences: all / premium / owner / one phone.
 import {sendBroadcastPush,sendUserPushDetailed,sendOwnerPushDetailed} from "./send-push.js";
+import {ensureOnce} from "./ensure-cache.js";
 export const NOTIFY_TITLE=""; // body-only push (Diana 2026-12-26)
 const sqlTime=d=>d.toISOString().slice(0,19).replace("T"," ");
 const MAX_ATTEMPTS=6;
 const backoffMs=attempts=>Math.min(2*3600e3,60e3*Math.pow(4,Math.max(0,attempts-1))); // 1m,4m,16m,64m,2h
 const ensureNotifyTablesCache=new WeakMap();
 export function ensureNotifyTables(db){
-  if(!ensureNotifyTablesCache.has(db))
-    ensureNotifyTablesCache.set(db,ensureNotifyTablesOnce(db).catch(e=>{ensureNotifyTablesCache.delete(db);throw e;}));
-  return ensureNotifyTablesCache.get(db);
+  return ensureOnce(ensureNotifyTablesCache,db,ensureNotifyTablesOnce);
 }
 async function ensureNotifyTablesOnce(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS notify_events (

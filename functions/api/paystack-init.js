@@ -16,6 +16,7 @@ import {ensureSponsoredTables,sponsoredSettings} from "./sponsored.js";
 import {getSettings} from "./settings.js";
 import {rateLimited,writeGuard,sha256,ensureSecurity} from "./security.js";
 import {notifyOwner} from "./notify.js";
+import {ensureOnce} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const PAYSTACK_FETCH_TIMEOUT_MS=10000;
 const MAX_JSON_BYTES=8192;
@@ -23,9 +24,7 @@ const MAX_JSON_BYTES=8192;
 // ---- Shared Paystack ledger schema (additive only, safe on live D1) ----
 const ensurePaystackTablesCache=new WeakMap();
 export function ensurePaystackTables(db){
-  if(!ensurePaystackTablesCache.has(db))
-    ensurePaystackTablesCache.set(db,ensurePaystackTablesOnce(db).catch(e=>{ensurePaystackTablesCache.delete(db);throw e;}));
-  return ensurePaystackTablesCache.get(db);
+  return ensureOnce(ensurePaystackTablesCache,db,ensurePaystackTablesOnce);
 }
 async function ensurePaystackTablesOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS paystack_inits (reference TEXT PRIMARY KEY, phone TEXT NOT NULL, purpose TEXT NOT NULL, ad_id INTEGER, amount_kobo INTEGER NOT NULL, claim_hash TEXT, claimed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();

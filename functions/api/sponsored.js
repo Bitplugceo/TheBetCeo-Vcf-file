@@ -12,13 +12,12 @@ import {rateLimited,sha256} from "./security.js";
 import {notifySlotFree,notifyOwner,notifyPhone} from "./notify.js";
 import {getSettings} from "./settings.js";
 import {storedBytes,validateImageBytes} from "./profile-photo.js";
+import {ensureOnce,cacheGet,cacheSet,cacheDelete} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_AD_IMAGE=600*1024;
 const ensureSponsoredTablesCache=new WeakMap();
 export function ensureSponsoredTables(db){
-  if(!ensureSponsoredTablesCache.has(db))
-    ensureSponsoredTablesCache.set(db,ensureSponsoredTablesOnce(db).catch(e=>{ensureSponsoredTablesCache.delete(db);throw e;}));
-  return ensureSponsoredTablesCache.get(db);
+  return ensureOnce(ensureSponsoredTablesCache,db,ensureSponsoredTablesOnce);
 }
 async function ensureSponsoredTablesOnce(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS sponsored_ads (
@@ -61,11 +60,11 @@ const clampInt=(v,lo,hi,fallback)=>{
   return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):fallback;
 };
 const sponsoredSettingsCache=new WeakMap();
-export function invalidateSponsoredSettings(db){sponsoredSettingsCache.delete(db);}
+export function invalidateSponsoredSettings(db){cacheDelete(sponsoredSettingsCache,db);}
 export async function sponsoredSettings(db){
-  const hit=sponsoredSettingsCache.get(db);
+  const hit=cacheGet(sponsoredSettingsCache,db);
   if(hit&&Date.now()-hit.at<120000)return {...hit.value};
-  await ensureSponsoredTables(db);
+  try{await ensureSponsoredTables(db);}catch(e){console.error("sponsoredSettings ensure failed (continuing)",e);}
   const r=await db.prepare("SELECT price_ngn,days,max_slots,show_example,section_hidden FROM sponsored_settings WHERE id=1").first();
   const sectionVisible=r?.section_hidden!==1;
   // Issue 117: settings are clamped on read — top 5 ceiling, sane price/days
@@ -77,7 +76,7 @@ export async function sponsoredSettings(db){
     // always hides examples too).
     showExample:sectionVisible&&r?.show_example!==0,
     sectionVisible,previewFull:false,previewEndsAt:null};
-  sponsoredSettingsCache.set(db,{at:Date.now(),value});
+  cacheSet(sponsoredSettingsCache,db,{at:Date.now(),value});
   return {...value};
 }
 // Ownership proof for a phone number (issues 110/113). Any one of:
@@ -121,7 +120,7 @@ const credsFrom=(request,src={})=>({
 export async function sweepExpired(env){
   // Live ads are capped at top-5, so this sweep reads only a handful
   // of indexed rows; client poll is 5min visible-only (D1 survival).
-  await ensureSponsoredTables(env.DB);
+  try{await ensureSponsoredTables(env.DB);}catch(e){console.error("sweep ensure failed (continuing)",e);}
   const nowMs=Date.now();
   const parseEnds=v=>{
     if(!v)return null;

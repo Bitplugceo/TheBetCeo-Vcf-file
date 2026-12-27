@@ -13,16 +13,14 @@ import {notifyOwner} from "./notify.js";
 import {recordRevenue,paymentFrom} from "./revenue.js";
 import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 import {validateImageBytes} from "./profile-photo.js";
+import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // D1 rows_read emergency: DDL once per isolate (was every request,
 // incl. the owner badge poll every 60s), badge count cached 30s.
 const premiumEnsured=new WeakMap();
 function ensurePremiumTables(db){
-  if(!premiumEnsured.has(db))
-    premiumEnsured.set(db,ensurePremiumTablesOnce(db).catch(e=>{
-      premiumEnsured.delete(db);throw e;}));
-  return premiumEnsured.get(db);
+  return ensureOnce(premiumEnsured,db,ensurePremiumTablesOnce);
 }
 async function ensurePremiumTablesOnce(db){
     await db.prepare("CREATE TABLE IF NOT EXISTS premium_codes (code TEXT PRIMARY KEY, used_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
@@ -58,10 +56,10 @@ export async function onRequest({request,env}){
     if(request.method==="GET"){
       const q=new URL(request.url).searchParams;
       if(q.get("pending")==="1"){ // count only, no numbers — for owner badge
-        const hit=pendingCache.get(env.DB);
+        const hit=cacheGet(pendingCache,env.DB);
         if(hit&&Date.now()-hit.at<5000)return json({pending:hit.n});
         const r=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending')+(SELECT COUNT(*) FROM sponsored_ads WHERE status='pending')+(SELECT COUNT(*) FROM reviews WHERE status='new') AS n").first();
-        pendingCache.set(env.DB,{at:Date.now(),n:r?.n??0});
+        cacheSet(pendingCache,env.DB,{at:Date.now(),n:r?.n??0});
         return json({pending:r?.n??0});
       }
       const phone=normalizePhone(q.get("phone")||"");

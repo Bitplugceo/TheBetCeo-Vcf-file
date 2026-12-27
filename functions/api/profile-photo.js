@@ -16,6 +16,7 @@ import {rateLimited,sha256} from "./security.js";
 import {secretMatches} from "./send-push.js";
 import {hasAnyDeviceToken,issueDeviceToken,deviceCookie,deviceTokensFromCookie} from "./device-token.js";
 import {notifyPhone,notifyOwner} from "./notify.js";
+import {ensureOnce} from "./ensure-cache.js";
 const OWNER="+2347069260719";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_PHOTO_BYTES=400*1024;
@@ -134,16 +135,14 @@ export function storedBytes(data){
 }
 const photoEnsured=new WeakMap();
 function ensure(db){
-  if(!photoEnsured.has(db))
-    photoEnsured.set(db,(async()=>{
+  return ensureOnce(photoEnsured,db,async()=>{
       await db.prepare(`CREATE TABLE IF NOT EXISTS profile_photos (
         phone TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL,
         token_hash TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
       await db.prepare(`CREATE TABLE IF NOT EXISTS profile_photos_backup (
         phone TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL,
         token_hash TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
-    })().catch(e=>{photoEnsured.delete(db);throw e;}));
-  return photoEnsured.get(db);
+  });
 }
 // One credential check for read + first upload + change.
 async function isOwner(env,phone,creds,existing){
