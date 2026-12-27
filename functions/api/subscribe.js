@@ -11,8 +11,8 @@
 // cleanup, and auto re-subscribe on open must always keep working.)
 import {loggedIn} from "./device-token.js";
 import {normalizePhone} from "./contacts.js";
-import {rateLimited} from "./security.js";
-import {canonicalEndpoint,pushHostOk} from "./send-push.js";
+import {rateLimited,adminSession} from "./security.js";
+import {canonicalEndpoint,pushHostOk,ensurePushTable} from "./send-push.js";
 import {ensureOnce} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const OWNER="+2347069260719";
@@ -24,19 +24,14 @@ export function ensureSubs(db){
   return ensureOnce(subsEnsured,db,ensureSubsOnce);
 }
 async function ensureSubsOnce(db){
-  await db.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-  try{await db.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
-  try{await db.prepare("ALTER TABLE push_subscriptions ADD COLUMN last_seen TEXT").run();}catch(e){}
-  // D1 rows_read emergency: phone-tagged push + prune must not scan all subs.
-  await db.prepare("CREATE INDEX IF NOT EXISTS idx_push_phone ON push_subscriptions(phone)").run();
-  await db.prepare("CREATE INDEX IF NOT EXISTS idx_push_last_seen ON push_subscriptions(last_seen)").run();
+  await ensurePushTable(db);
   // Round-2 126 improvement: once per isolate, merge legacy variant rows
   // (case/default-port/fragment forms of one endpoint) into the canonical
   // row, preserving any phone/owner tag, so duplicates stop sending.
   if(subsMigratedFor.has(db))return;
   try{
     const {results}=await db.prepare(
-      "SELECT endpoint,p256dh,auth,phone,last_seen FROM push_subscriptions").all();
+      "SELECT endpoint,p256dh,auth,phone,last_seen,owner FROM push_subscriptions").all();
     const groups=new Map();
     for(const row of results||[]){
       const canon=canonicalEndpoint(row.endpoint);
@@ -52,11 +47,11 @@ async function ensureSubsOnce(db){
       for(const r of rows)
         await db.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(r.endpoint).run();
       await db.prepare(
-        `INSERT INTO push_subscriptions (endpoint,p256dh,auth,phone,last_seen)
-         VALUES (?,?,?,?,COALESCE(?,datetime('now')))
+        `INSERT INTO push_subscriptions (endpoint,p256dh,auth,phone,last_seen,owner)
+         VALUES (?,?,?,?,COALESCE(?,datetime('now')),?)
          ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh,
            auth=excluded.auth,phone=COALESCE(push_subscriptions.phone,excluded.phone)`)
-        .bind(canon,survivor.p256dh,survivor.auth,phone,survivor.last_seen||null).run();
+        .bind(canon,survivor.p256dh,survivor.auth,phone,survivor.last_seen||null,rows.some(r=>r.owner)?1:0).run();
     }
     subsMigratedFor.add(db);
   }catch(e){/* retry on a later request; canonical writes still apply */}
@@ -133,9 +128,17 @@ export async function onRequest({request,env}){
       const mine=await loggedIn(env.DB,request,row?.phone,body);
       if(!keysMatch&&!mine)oldEndpoint="";
     }
-    const deleteOld=async()=>{if(oldEndpoint)
-      await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?")
-        .bind(oldEndpoint).run().catch(()=>{});};
+    // The old address goes away once and hands on what it had: to exactly ONE
+    // of two rotations at the same moment (DELETE ... RETURNING).
+    const takeOld=async()=>{
+      if(!oldEndpoint)return null;
+      const row=await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=? RETURNING phone,owner")
+        .bind(oldEndpoint).first().catch(()=>null);
+      if(row?.owner)await env.DB.prepare("UPDATE push_subscriptions SET owner=1 WHERE endpoint=?").bind(endpoint).run().catch(()=>{});
+      return row;};
+    // The ⭐ Admin app, opened with the Admin unlocked: this is the owner's phone.
+    const ownerHere=async()=>{if(body.ownerApp===true&&await adminSession(env,request))
+      await env.DB.prepare("UPDATE push_subscriptions SET owner=1 WHERE endpoint=? AND owner=0").bind(endpoint).run();};
     if(body.untag===true){
       // Round-2 129: untag only clears an EXISTING row's tag — it never
       // creates a broadcast subscription for a never-subscribed device.
@@ -143,7 +146,7 @@ export async function onRequest({request,env}){
         `UPDATE push_subscriptions SET p256dh=?,auth=?,phone=NULL,last_seen=datetime('now')
          WHERE endpoint=?`)
         .bind(p256dh,auth,endpoint).run();
-      await deleteOld();
+      await takeOld();
       return json({ok:true,tagged:false,untagged:true,
         existed:!!(upd.meta?.changes)},201);
     }
@@ -158,6 +161,7 @@ export async function onRequest({request,env}){
          ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh,
            auth=excluded.auth, phone=excluded.phone, last_seen=datetime('now')`)
         .bind(endpoint,p256dh,auth,claimed).run();
+      await takeOld();
     }else{
       // Anonymous (re)subscribe refreshes keys but never creates, moves or
       // clears a phone tag without proof — EXCEPT a rotation carrying
@@ -173,13 +177,7 @@ export async function onRequest({request,env}){
            auth=excluded.auth, last_seen=datetime('now')`)
         .bind(endpoint,p256dh,auth).run();
       if(oldEndpoint){
-        // Round-2 128: claim the old row atomically — DELETE ... RETURNING
-        // hands its tag to exactly ONE concurrent rotation; the loser
-        // gets no row and stays anonymous. The old row is gone either
-        // way, so a leaked old endpoint cannot be replayed to clone a tag.
-        const claimedRow=await env.DB.prepare(
-          "DELETE FROM push_subscriptions WHERE endpoint=? RETURNING phone")
-          .bind(oldEndpoint).first().catch(()=>null);
+        const claimedRow=await takeOld();
         if(claimedRow?.phone){
           await env.DB.prepare(
             "UPDATE push_subscriptions SET phone=? WHERE endpoint=? AND phone IS NULL")
@@ -196,7 +194,7 @@ export async function onRequest({request,env}){
         tagged=!!now?.phone;
       }
     }
-    await deleteOld();
+    await ownerHere();
     return json({ok:true,tagged},201);
   }catch(e){ return json({error:"server error"},500); }
 }

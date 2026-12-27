@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import {mockDB,makePush,sqlTime,ownerPhone} from "./helpers.test.mjs";
-import {notifyBroadcast,notifyPhone,notifyOwner,notifyNewAdLive,notifySlotFree,claimEvent,NOTIFY_TITLE} from "../functions/api/notify.js";
+import {runInNewContext} from "node:vm";
+import {mockDB,makePush,sqlTime,ownerPhone,logIn,readPage} from "./helpers.test.mjs";
+import {onRequest as admin} from "../functions/api/admin.js";
+import {onRequest as subscribe} from "../functions/api/subscribe.js";
+import {notifyBroadcast,notifyPhone,notifyOwner,notifyNewAdLive,notifySlotFree,claimEvent,NOTIFY_TITLE,retryFailedEvents} from "../functions/api/notify.js";
 import {notifyTick} from "../functions/api/notify-cron.js";
 import {ensureSponsoredTables} from "../functions/api/sponsored.js";
 import {ensureTables} from "../functions/api/contacts.js";
@@ -103,7 +106,7 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
 // Drop reminder/live timing with injected clock (165): not before the
 // hour, yes at the hour, deduped, and again next drop (146).
 {
-  const {env,stub,payloads}=await scenario([ADA,BOB]);
+  const {env,stub,payloads}=await scenario([ADA,BOB,CAROL]); // Bob is free
   try{
     const mon1759=new Date(Date.UTC(2026,11,28,17,59)); // Mon, drop 19:00 UTC
     let t=await notifyTick(env,mon1759);
@@ -113,12 +116,13 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     const mon1800=new Date(Date.UTC(2026,11,28,18,0));
     t=await notifyTick(env,mon1800);
     assert.ok(t.fired.some(f=>f.event==="drop-reminder"),"reminder at 18:00 UTC");
-    assert.strictEqual(stub.calls.length,2,"reminder to all subscribers");
+    assert.strictEqual(stub.calls.length,2,"reminder to the Premium members alone");
+    assert.ok(!stub.calls.some(c=>/bob/.test(c.url)),"a free member is not told");
     let got=await payloads();
     assert.strictEqual(got[0].headers.ttl,"3600",
       "drop-reminder TTL exact 1h (urgent, never a day late)");
     assert.deepStrictEqual(got[0].payload,{title:NOTIFY_TITLE,
-      body:"New contacts drop in 1 hour ⏰\nSave your contact now so you are inside the file when it opens!",
+      body:"New file drops in 1 hour ⏰\nYou are Premium ⭐, so we tell you first.",
       url:"/#download",tag:"drop-reminder:2026-12-28T19:00:00.000Z"});
     t=await notifyTick(env,mon1800);
     assert.ok(!t.fired.some(f=>f.event==="drop-reminder"),"reminder deduped on re-tick");
@@ -127,11 +131,11 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     t=await notifyTick(env,new Date(Date.UTC(2026,11,28,19,5)));
     assert.ok(t.fired.some(f=>f.event==="drop-live"),"drop live fired");
     got=await payloads();
-    const live=got.filter(g=>g.payload.body.startsWith("New contacts are ready"));
-    assert.strictEqual(live.length,2);
+    const live=got.filter(g=>g.payload.body.startsWith("New file just dropped"));
+    assert.deepStrictEqual(live.map(g=>g.name).sort(),["ada","carol"],"only Premium members hear of a new file");
     assert.strictEqual(live[0].headers.ttl,"7200","drop-live TTL exact 2h");
     assert.deepStrictEqual(live[0].payload,{title:NOTIFY_TITLE,
-      body:"New contacts are ready\nDownload is now available for everyone",
+      body:"New file just dropped 🔥\nOpen and download your new contacts now.",
       url:"/#download",tag:"drop-live:2026-12-28T19:00:00.000Z"});
     t=await notifyTick(env,new Date(Date.UTC(2026,11,28,19,20)));
     assert.ok(!t.fired.some(f=>f.event==="drop-live"),"drop live deduped");
@@ -279,5 +283,64 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     assert.strictEqual(stub.calls[before].headers.ttl,"1800",
       "explicit TTL override exact");
   }finally{stub.restore();}
+}
+// ---- The owner's own alerts (owner 2026-12-27) ----
+{
+  const stub=push.stubFetch();
+  try{
+    const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9",...push.envFields};let ip=1;
+    const post=(fn,body,h={})=>fn({env,request:new Request("https://x/api",{method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"9.9.9."+(ip++),...h},body:JSON.stringify(body)})});
+    const A="+2348031234567",key=await logIn(env,A);
+    const lr=await post(admin,{action:"login",code:"OwnerPin9",deviceId:"d"}),tok=(await lr.json()).token;
+    const adm=async(b,t=tok)=>{const x=await post(admin,b,t?{"x-admin-token":t}:{});return {status:x.status,...await x.json()};};
+    await adm({action:"list"});
+    const phone=async n=>{const k=await push.receiver();return {endpoint:"https://web.push.apple.com/"+n,rec:k,body:{endpoint:"https://web.push.apple.com/"+n,keys:{p256dh:k.p256dh,auth:k.authB64}}};};
+    const mine=await phone("mine"),other=await phone("other"),member=await phone("member");
+    const to=n=>stub.calls.slice(n).map(c=>c.url.split("/").pop());
+    // Nobody marked: the alert is not "done", it tries again.
+    let r=await notifyOwner(env,{key:"pay:1",body:"New payment"});
+    assert.strictEqual(r.sent,0);assert.strictEqual(r.failed,true,"reached nobody: not done");
+    assert.strictEqual(env.DB._db.prepare("SELECT status s FROM notify_events WHERE event_key='pay:1'").get().s,"failed");
+    // The phone that opens the Admin: marked, and a real message comes at once.
+    assert.strictEqual((await post(subscribe,mine.body)).status,201);
+    assert.strictEqual((await adm({action:"tag-owner-push",endpoint:mine.endpoint},"")).status,401,"only the Admin marks a phone");
+    env.DB._db.prepare("INSERT INTO premium_requests (phone,status) VALUES (?,'pending')").run(A);
+    assert.strictEqual((await adm({action:"owner-push-status",endpoint:mine.endpoint})).here,false);
+    let n=stub.calls.length;r=await adm({action:"tag-owner-push",endpoint:mine.endpoint});
+    assert.deepStrictEqual([r.ok,r.sent,r.phones],[true,true,1]);assert.deepStrictEqual(to(n),["mine"]);
+    assert.match((await push.decrypt(mine.rec,stub.calls[n].body)).body,/work on this phone ✅\n1 payment waiting/);
+    n=stub.calls.length;await adm({action:"tag-owner-push",endpoint:mine.endpoint});assert.strictEqual(stub.calls.length,n,"opened again: quiet");
+    await adm({action:"tag-owner-push",endpoint:mine.endpoint,test:true});assert.deepStrictEqual(to(n),["mine"],"the test button rings");
+    // What was missed comes now by itself.
+    env.DB._db.prepare("UPDATE notify_events SET next_retry_at='2000-01-01 00:00:00' WHERE event_key='pay:1'").run();
+    n=stub.calls.length;await retryFailedEvents(env);assert.deepStrictEqual(to(n),["mine"]);
+    // A member logs in on the owner's phone: the mark stays. Other phones never ring.
+    await post(subscribe,{...mine.body,phone:A},{"x-device-token":key});
+    assert.strictEqual(env.DB._db.prepare("SELECT phone p FROM push_subscriptions WHERE endpoint=?").get(mine.endpoint).p,A);
+    await post(subscribe,{...member.body,phone:A},{"x-device-token":key});await post(subscribe,{...other.body,ownerApp:true});
+    n=stub.calls.length;r=await notifyOwner(env,{key:"pay:2",body:"x"});assert.deepStrictEqual(to(n),["mine"],"only the owner's phone");
+    // The phone changes its address by itself: the mark moves with it.
+    const moved=await phone("moved");
+    await post(subscribe,{...moved.body,oldEndpoint:mine.endpoint,oldKeys:mine.body.keys});
+    n=stub.calls.length;await notifyOwner(env,{key:"pay:3",body:"x"});assert.deepStrictEqual(to(n),["moved"]);
+    // The Admin app itself, unlocked, is the owner's phone; a false cookie is not.
+    const second=await phone("second");
+    await post(subscribe,{...second.body,ownerApp:true},{cookie:"tbc-admin-session="+"a".repeat(64)});
+    assert.strictEqual((await adm({action:"owner-push-status",endpoint:second.endpoint})).here,false);
+    await post(subscribe,{...second.body,ownerApp:true},{cookie:"tbc-admin-session="+tok});
+    r=await adm({action:"owner-push-status",endpoint:second.endpoint});assert.deepStrictEqual([r.here,r.phones],[true,2]);
+    // Only this phone; then log out.
+    r=await adm({action:"owner-push-only",endpoint:second.endpoint});assert.strictEqual(r.phones,1);
+    n=stub.calls.length;await notifyOwner(env,{key:"pay:4",body:"x"});assert.deepStrictEqual(to(n),["second"]);
+    await adm({action:"untag-owner-push",endpoint:second.endpoint});
+    assert.strictEqual((await adm({action:"owner-push-status",endpoint:second.endpoint})).phones,0);
+  }finally{stub.restore();}
+}
+// The phone writes "Admin ⭐️", and adds "from TheBetCeo" by itself.
+{
+  const on={},shown=[];
+  runInNewContext(readPage("sw.js"),{self:{addEventListener:(k,f)=>{on[k]=f;},location:{origin:"https://x"},registration:{showNotification:async(t,o)=>{shown.push([t,o.body]);}}},URL,console,Date});
+  await new Promise(done=>on.push({data:{json:()=>({title:"",body:"hi"})},waitUntil:p=>p.then(done)}));
+  assert.deepStrictEqual(shown,[["Admin ⭐️","hi"]]);assert.ok(!on.periodicsync,"nothing tells free members about a drop");
 }
 console.log("notify.test.mjs OK");

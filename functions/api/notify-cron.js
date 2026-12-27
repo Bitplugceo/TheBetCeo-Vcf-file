@@ -77,6 +77,8 @@ export async function notifyTick(env,now=new Date()){
     });
   }
   // 4) Contact drop: reminder 1h before, live at drop time.
+  //    LOCKED (owner 2026-12-27): only Premium members are told about a new
+  //    file. A free member opens the site on the drop days by themselves.
   //    Issue 127: drop-live catches up for 24h after the drop (deduped by
   //    key), so a scheduler outage no longer loses the announcement.
   let nextDrop=null;
@@ -96,20 +98,20 @@ export async function notifyTick(env,now=new Date()){
     nextDrop=next?next.toISOString():null;
     if(next&&next-now>0&&next-now<=3600e3)
       fired.push({event:"drop-reminder",...(await notifyBroadcast(env,{
-        key:`drop-reminder:${next.toISOString()}`,audience:"all",
-        body:"New contacts drop in 1 hour ⏰\nSave your contact now so you are inside the file when it opens!",url:"/#download"}))});
+        key:`drop-reminder:${next.toISOString()}`,audience:"premium",
+        body:"New file drops in 1 hour ⏰\nYou are Premium ⭐, so we tell you first.",url:"/#download"}))});
     // A drop that never was (the days were changed after it) is not told.
     const changed=settings.dropChangedAt?new Date(settings.dropChangedAt):null;
     if(last&&now-last>=0&&now-last<=24*3600e3&&!(changed&&changed>last))
       fired.push({event:"drop-live",...(await notifyBroadcast(env,{
-        key:`drop-live:${last.toISOString()}`,audience:"all",
-        body:"New contacts are ready\nDownload is now available for everyone",url:"/#download"}))});
+        key:`drop-live:${last.toISOString()}`,audience:"premium",
+        body:"New file just dropped 🔥\nOpen and download your new contacts now.",url:"/#download"}))});
   });
   // 5) Premium new-contacts COUNT — drop days only (Diana 2026-12-26:
   //    no push for every new joiner, no hourly digest spam). Once on
   //    each drop day from midday Lagos until the drop, Premium members
   //    get ONE count of contacts joined since the last drop; they can
-  //    download anytime. Free users get only the drop reminder/live.
+  //    download anytime.
   await section("premium-drop-digest",async()=>{
     const settings=siteSettings;
     if(!settings||settings.maintenance)return;

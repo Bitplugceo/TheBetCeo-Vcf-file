@@ -1,4 +1,4 @@
-// TheBetCeo VCF service worker. v2026-12-27a d1-survival owner-session
+// TheBetCeo VCF service worker. v2026-12-27b
 // True Web Push: VAPID + D1 subscriptions + Mon/Wed/Fri 20:00 Africa/Lagos sender.
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -14,57 +14,19 @@ function safePath(raw) {
   }
 }
 
-self.addEventListener('periodicsync', (e) => {
-  if (e.tag !== 'new-contacts') return;
-  // Never claim contacts are ready unconditionally: only inside the real
-  // drop window from server settings (drop day, at/after drop hour Lagos,
-  // not maintenance). Any doubt = no notification; the true push sender
-  // is the authority.
-  e.waitUntil((async () => {
-    try {
-      const r = await fetch('/api/settings', { cache: 'no-store' });
-      if (!r.ok) return;
-      const s = (await r.json()).settings || {};
-      if (s.maintenance) return;
-      const days = String(s.dropDays || '1,3,5').split(',').map(Number);
-      const dropHour = Number.isFinite(+s.dropHourLagos) ? +s.dropHourLagos : 20;
-      const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Africa/Lagos', weekday: 'short', hour: 'numeric',
-        minute: 'numeric', hourCycle: 'h23'
-      }).formatToParts(new Date());
-      const wd = parts.find(p => p.type === 'weekday')?.value;
-      const hour = Number(parts.find(p => p.type === 'hour')?.value);
-      const minute = Number(parts.find(p => p.type === 'minute')?.value) || 0;
-      const dayNum = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(wd);
-      // Two-hour window measured from the drop timestamp, so a 23:00 drop
-      // still notifies at 00:xx the next Lagos day (round2-44).
-      const dropH = Math.max(0, Math.min(23, Math.floor(dropHour)));
-      const inWindow = days.some(d => {
-        const elapsed = ((dayNum - d + 7) % 7) * 1440 + hour * 60 + minute - dropH * 60;
-        return elapsed >= 0 && elapsed < 120;
-      });
-      if (!inWindow) return;
-      await self.registration.showNotification('', {
-        body: 'New contacts are ready\nDownload is now available for everyone',
-        icon: '/api/icon?size=192',
-        tag: 'new-contacts',
-        data: { url: '/#download' }
-      });
-    } catch (_) { /* no false claim on failure */ }
-  })());
-});
-
 self.addEventListener('push', (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch (_) {}
   // JSON null / arrays / strings must not crash the handler: every push
   // shows a notification.
   if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
-  const title = ''; // body only — iPhone adds its own 'from' line
+  // LOCKED (owner 2026-12-27): "Admin ⭐️", and the phone adds "from TheBetCeo"
+  // by itself. An empty title made it say "TheBetCeo from TheBetCeo".
+  const title = 'Admin ⭐️';
   const opts = {
     body: typeof data.body === 'string' && data.body
       ? data.body
-      : 'New contacts are ready\nDownload is now available for everyone',
+      : 'You have a new message. Open to see it.',
     icon: '/api/icon?size=192',
     tag: typeof data.tag === 'string' && data.tag ? data.tag : ('tbc-' + Date.now()),
     data: { url: safePath(data.url) }

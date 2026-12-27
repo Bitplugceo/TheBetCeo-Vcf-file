@@ -10,6 +10,7 @@ import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired,invalidateSponsoredSettings} from "./sponsored.js";
 import {getSettings,saveSettings} from "./settings.js";
 import {notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
+import {ensurePushTable,sendOwnerPushDetailed} from "./send-push.js";
 import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 import {ensureReviewTables} from "./reviews.js";
 import {storedBytes} from "./profile-photo.js";
@@ -99,14 +100,11 @@ async function ensureAdminOnce(db){
   try{await db.prepare("ALTER TABLE premium ADD COLUMN activation_id TEXT").run();}catch(e){}
   await db.prepare("CREATE TABLE IF NOT EXISTS download_events (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, premium INTEGER NOT NULL DEFAULT 0, state TEXT, gender TEXT, n INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS paystack_payments (reference TEXT PRIMARY KEY, phone TEXT NOT NULL, amount INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-  await db.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-  try{await db.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
-  try{await db.prepare("ALTER TABLE push_subscriptions ADD COLUMN last_seen TEXT").run();}catch(e){}
+  await ensurePushTable(db);
   await db.prepare("DELETE FROM admin_sessions WHERE expires_at<datetime('now')").run().catch(()=>{});
   // D1 rows_read emergency: analytics/badge slices via indexes.
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_download_events_created ON download_events(created_at)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_codes_used ON premium_codes(used_by,revoked)").run();
-  await db.prepare("CREATE INDEX IF NOT EXISTS idx_push_phone ON push_subscriptions(phone)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_premium_requests_status ON premium_requests(status)").run();
 }
 // Revoke every internal proof code for a phone (deactivate/remove,
@@ -708,10 +706,10 @@ export async function onRequest({request,env}){
     }
     if(body.action==="push-diagnostics"){
       // Table/columns ensured once by ensureAdmin (Issue 100).
-      const {results}=await env.DB.prepare("SELECT endpoint,phone,created_at,last_seen FROM push_subscriptions ORDER BY created_at").all();
+      const {results}=await env.DB.prepare("SELECT endpoint,phone,owner,created_at,last_seen FROM push_subscriptions ORDER BY created_at").all();
       return json({ok:true,configured:!!(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY),
         subscriptions:results.map(r=>({host:(()=>{try{return new URL(r.endpoint).host}catch{return "bad"}})(),
-          tagged:!!r.phone,owner:r.phone==="+2347069260719",createdAt:r.created_at,lastSeen:r.last_seen||null}))});
+          tagged:!!r.phone,owner:!!r.owner||r.phone==="+2347069260719",createdAt:r.created_at,lastSeen:r.last_seen||null}))});
     }
     if(body.action==="broadcast-push"){
       const text=String(body.text||"").trim().slice(0,180);
@@ -759,7 +757,7 @@ export async function onRequest({request,env}){
         all(`SELECT r.id,r.phone,r.created_at,c.name,c.city,c.gender,(r.proof_data IS NOT NULL) AS has_proof FROM premium_requests r
          LEFT JOIN contacts c ON c.phone=r.phone WHERE r.status='pending'
          ORDER BY r.created_at ASC,r.id LIMIT ? OFFSET ?`,CAP,from("pending")),
-        all(`SELECT t.id,t.phone,t.kind,t.mime,t.size,t.proof_count,t.created_at,c.name,c.city,c.gender,
+        all(`SELECT t.id,t.phone,t.kind,t.mime,t.size,t.proof_count,t.created_at,t.started_at,c.name,c.city,c.gender,
            CASE WHEN t.storage='r2' AND t.r2_key IS NOT NULL THEN 1
                 WHEN EXISTS(SELECT 1 FROM task_chunks ch WHERE ch.sub_id=t.id) THEN 1
                 ELSE 0 END AS proof_stored
@@ -981,7 +979,7 @@ export async function onRequest({request,env}){
       // recorded + returned, with admin retry (Issue 90).
       const del=await deleteProof(env,sub);
       if(!approve)await notifyUserEvent(env,sub.phone,
-        "Task not approved yet ❌\nShare the link to at least 2 group chats again and upload clear screenshots showing it in both groups.","/#premium",`task-reject:${sub.id}`);
+        "Task not approved yet ❌\nShare the link to at least 2 group chats again, leave it there for 10 minutes, then upload clear screenshots from both groups.","/#premium",`task-reject:${sub.id}`);
       const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
       return json({ok:true,phone:sub.phone,premium:approve||alreadyPremium,alreadyPremium,
         revenueRecorded:rev.recorded,
@@ -1057,7 +1055,7 @@ export async function onRequest({request,env}){
          ('profile_photos','reviews','sponsored_ads','download_events','device_tokens',
           'paystack_inits','paystack_payments','push_subscriptions',
           'notify_events','revenue_events','task_submissions','download_seen',
-          'download_watermark','profile_photos_backup','login_accounts','premium_before_login')`).all()).results;
+          'download_watermark','profile_photos_backup','login_accounts','premium_before_login','task_starts')`).all()).results;
       const has=new Set(tableRows.map(r=>r.name));
       const countIn=async(table,col,vals)=>{
         if(!has.has(table)||!vals.length)return 0;let n=0;
@@ -1113,6 +1111,8 @@ export async function onRequest({request,env}){
           add("photoBackups",`DELETE FROM profile_photos_backup WHERE phone IN (${ph})`);
         if(has.has("login_accounts"))
           add("accounts",`DELETE FROM login_accounts WHERE phone IN (${ph})`);
+        if(has.has("task_starts"))
+          add("taskStarts",`DELETE FROM task_starts WHERE phone IN (${ph})`);
         if(has.has("premium_before_login"))
           add("beforeLogin",`DELETE FROM premium_before_login WHERE phone IN (${ph})`);
         if(has.has("paystack_inits"))
@@ -1377,15 +1377,34 @@ export async function onRequest({request,env}){
       if(!applied)return json({error:"ban not found",applied:false},404);
       return json({ok:true,applied:true});
     }
-    if(body.action==="tag-owner-push"){ // tag Diana's push sub so security alerts reach only her
+    // LOCKED (owner 2026-12-27): alerts for the owner alone. The phone that
+    // unlocks the Admin is marked, gets a real message at once as proof, and
+    // hears what is already waiting.
+    if(["tag-owner-push","owner-push-status","owner-push-only"].includes(body.action)){
       const endpoint=String(body.endpoint||"");
-      if(!/^https:\/\//.test(endpoint)||endpoint.length>1000)
+      const none=body.action==="owner-push-status"&&!endpoint; // this phone has no messages yet
+      if(!none&&(!/^https:\/\//.test(endpoint)||endpoint.length>1000))
         return json({error:"bad endpoint",applied:false},400);
-      // Table/columns ensured once by ensureAdmin (Issue 100).
-      const r=await env.DB.prepare("UPDATE push_subscriptions SET phone='+2347069260719' WHERE endpoint=?").bind(endpoint).run();
-      if(!(r.meta&&r.meta.changes>0))
-        return json({error:"push subscription not found — turn notifications on first",applied:false},404);
-      return json({ok:true,applied:true});
+      const isOwner="(owner=1 OR phone='+2347069260719')";
+      const cur=none?null:await env.DB.prepare(`SELECT ${isOwner} AS mine FROM push_subscriptions WHERE endpoint=?`).bind(endpoint).first();
+      const phones=async()=>(await env.DB.prepare(`SELECT COUNT(*) AS n FROM push_subscriptions WHERE ${isOwner}`).first())?.n||0;
+      if(body.action==="owner-push-status")return json({ok:true,here:!!cur?.mine,phones:await phones()});
+      if(!cur)return json({error:"push subscription not found — turn notifications on first",applied:false},404);
+      if(body.action==="owner-push-only"){
+        if(!cur.mine)return json({error:"Turn on the alerts on this phone first."},409);
+        await env.DB.prepare(`UPDATE push_subscriptions SET owner=0,phone=CASE WHEN phone='+2347069260719' THEN NULL ELSE phone END WHERE endpoint<>? AND ${isOwner}`).bind(endpoint).run();
+        return json({ok:true,here:true,phones:await phones()});
+      }
+      await env.DB.prepare("UPDATE push_subscriptions SET owner=1,phone='+2347069260719' WHERE endpoint=?").bind(endpoint).run();
+      let sent=null;
+      if(!cur.mine||body.test===true){
+        const w=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending') AS pay,(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS task").first();
+        const waiting=[w?.pay?w.pay+(w.pay===1?" payment":" payments"):"",w?.task?w.task+(w.task===1?" task":" tasks"):""].filter(Boolean).join(" and ");
+        const r=await sendOwnerPushDetailed(env,{only:endpoint,url:"/owner",tag:"owner-alerts-on",
+          body:"Your Admin alerts work on this phone ✅\n"+(waiting?waiting+" waiting for you now ⏳":"Nothing is waiting now.")});
+        sent=r.sent>0;
+      }
+      return json({ok:true,applied:true,sent,phones:await phones()});
     }
     if(body.action==="untag-owner-push"){
       // Remove owner alerts from THIS device only: clear the owner tag on
@@ -1395,7 +1414,7 @@ export async function onRequest({request,env}){
       if(!/^https:\/\//.test(endpoint)||endpoint.length>1000)
         return json({error:"bad endpoint"},400);
       const r=await env.DB.prepare(
-        "UPDATE push_subscriptions SET phone=NULL WHERE endpoint=? AND phone='+2347069260719'")
+        "UPDATE push_subscriptions SET owner=0,phone=CASE WHEN phone='+2347069260719' THEN NULL ELSE phone END WHERE endpoint=? AND (owner=1 OR phone='+2347069260719')")
         .bind(endpoint).run();
       return json({ok:true,applied:!!r.meta?.changes,untagged:!!r.meta?.changes});
     }

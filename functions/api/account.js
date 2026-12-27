@@ -156,7 +156,8 @@ export async function onRequest({request,env}){
        RETURNING salt,hash,tries,locked_until`).bind(phone).first();
     if(!row){
       const cur=await db.prepare("SELECT locked_until FROM login_accounts WHERE phone=?").bind(phone).first();
-      return cur?.locked_until?lockedAnswer(cur.locked_until):json({error:"no account",hasLogin:false,message:"This number has no account yet."},404);
+      if(cur&&!cur.locked_until)return busy(); // opened again this very moment
+      return cur?lockedAnswer(cur.locked_until):json({error:"no account",hasLogin:false,message:"This number has no account yet."},404);
     }
     if(await hashPin(pin,row.salt)!==row.hash){
       await rateLimited(env,request,"pin-wrong",WRONG_PER_HOUR,3600);

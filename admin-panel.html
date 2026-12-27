@@ -100,6 +100,9 @@ button:disabled{opacity:.55;cursor:wait}
 </nav>
 <main>
 <div id="panel-error" role="alert" hidden></div>
+<div class="card" id="owner-alert-card" hidden style="border:2px solid #e02424"><h2>🔔 Payment alerts are OFF on this phone</h2>
+  <p class="sub" id="owner-alert-text">Turn them on, so this phone rings when somebody pays, sends a task or writes a review. Only you get them.</p>
+  <button type="button" id="owner-alert-on">Turn on my alerts 🔔</button></div>
 <section data-tab="overview" class="on">
   <div class="card" id="pin-note" hidden style="border:2px solid #d4af37"><h2>🔐 Choose your 6-digit Admin PIN</h2>
     <p class="sub">Admin PINs are 6 digits now. Your present PIN keeps working until you choose the new one.</p>
@@ -130,7 +133,7 @@ button:disabled{opacity:.55;cursor:wait}
   </div>
   <div class="card" id="task-card">
     <h2>🎁 Earn-by-task proofs <span id="task-count" style="background:#e02424;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px" hidden>0</span></h2>
-    <p class="sub">Shared the link to at least 2 WhatsApp group chats and uploaded screenshot proof. View the screenshots — they must clearly show the link in at least 2 different groups, or Reject. <b>Verify account ✅</b> = Premium ⭐ forever + Verified ✅ badge starts immediately. Screenshots are private and deleted after you decide.</p>
+    <p class="sub">Shared the link to at least 2 WhatsApp group chats and uploaded screenshot proof. View the screenshots — they must clearly show the link in at least 2 different groups, or Reject. The upload opens 10 minutes after they post: check that the post is at least 10 minutes older than the clock on top of the picture. <b>Verify account ✅</b> = Premium ⭐ forever + Verified ✅ badge starts immediately. Screenshots are private and deleted after you decide.</p>
     <div id="task-list"><p class="sub">Loading…</p></div>
   </div>
 
@@ -233,8 +236,11 @@ button:disabled{opacity:.55;cursor:wait}
       <input id="broadcast-premium" type="checkbox" style="width:auto"> Premium members only ⭐</label>
     <button id="broadcast-send" type="button">Send notification 📲</button>
     <p class="sub" id="broadcast-status"></p>
-    <button id="owner-push-btn" class="ghost" type="button">🔔 Turn on notifications on THIS owner phone</button>
-    <p class="sub" id="owner-push-status">Owner alerts are only tagged to this phone when you tap the button above and confirm.</p>
+    <h2 style="margin-top:16px">🔔 My own alerts</h2>
+    <p class="sub">New payment, task, review or ad: only your own phone rings. Normal users never get these.</p>
+    <button id="owner-push-btn" class="ghost" type="button">🔔 Turn on my alerts on this phone</button>
+    <p class="sub" id="owner-push-status"></p>
+    <button id="owner-push-only" class="ghost" type="button" hidden>Only this phone gets my alerts</button>
 </div>
 </section>
 <section data-tab="security">
@@ -351,7 +357,8 @@ function lockPanel(reason){
   const ac=$("activate-collected");if(ac)ac.checked=false;
   const aa=$("activate-amount");if(aa)aa.value="";
   const bp=$("broadcast-premium");if(bp)bp.checked=false;
-  const opb=$("owner-push-btn");if(opb)opb.textContent="🔔 Turn on notifications on THIS owner phone";
+  const opb=$("owner-push-btn");if(opb)opb.textContent="🔔 Turn on my alerts on this phone";
+  $("owner-alert-card").hidden=true;$("owner-push-only").hidden=true;
   clearPanelError();
   lastLockReason=reason||"";lastLockAt=Date.now();
   if(reason)msg(reason);
@@ -617,7 +624,7 @@ function renderList(j,paySnap){
   $("task-count").hidden=!nTasks; $("task-count").textContent=nTasks;
   $("task-list").innerHTML=tasks.length?tasks.map(t=>
     `<div class="row" style="align-items:flex-start"><div><b>${esc(t.name)||"Task proof"}</b>
-     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · ${t.kind==="group"?"check that it shows 2 groups":"WhatsApp status (old task)"} · ${String(t.mime||"").startsWith("video/")?"old screen-record proof":(Number(t.proof_count)||1)+" screenshot(s)"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
+     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · ${postedNote(t)}${t.kind==="group"?"check 2 groups and the time":"WhatsApp status (old task)"} · ${String(t.mime||"").startsWith("video/")?"old screen-record proof":(Number(t.proof_count)||1)+" screenshot(s)"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
      <div data-task-proof-box="${Number(t.id)||0}" data-proof-count="${Number(t.proof_count)||0}" data-proof-mime="${esc(t.mime||"")}"></div></div>
      <span style="display:flex;flex-direction:column;gap:6px">
      <button class="small ghost" data-task-watch="${Number(t.id)||0}">👁 View proof</button>
@@ -800,20 +807,26 @@ function showPanel(){
   loadList().catch(e=>panelError(e.message));
   startInstantApprovals();
   loadAnalytics().catch(e=>{$("rev-note").textContent="Analytics failed: "+e.message;panelError(e.message);});
-  // Login alone NEVER tags this device for owner alerts (issue 60):
-  // tagging happens only from the explicit confirm button in Settings.
-  checkOwnerPushStatus();
+  // LOCKED (owner 2026-12-27): the phone that opens the Admin gets the
+  // owner's alerts. Allowed already: by itself. Not yet: the red card asks.
+  ensureOwnerPush(false);
 }
-async function checkOwnerPushStatus(){
-  const st=$("owner-push-status");if(!st)return;
-  try{
-    if(!("serviceWorker" in navigator)||!("PushManager" in window)){st.textContent="⚠️ This browser cannot do push. Open the ⭐ Admin Home Screen app.";return;}
-    const reg=await navigator.serviceWorker.getRegistration("/");
-    const sub=reg?await reg.pushManager.getSubscription():null;
-    st.textContent=sub
-      ?"This phone has a push subscription. Owner alerts reach it only if you tapped the button above and confirmed this is your owner phone."
-      :"Owner alerts are not set up on this phone. Tap the button above only on your own owner phone.";
-  }catch(e){}
+// What the phone is told, in Settings and on the red card.
+function ownerPushSay(words,on){
+  $("owner-push-status").textContent=words;$("owner-alert-card").hidden=!!on;
+  if(!on)$("owner-alert-text").textContent=words;
+  $("owner-push-btn").textContent=on?"🔔 Send me a test alert":"🔔 Turn on my alerts on this phone";
+}
+function ownerPushWords(j){
+  const n=j.phones||1;
+  ownerPushSay("✅ Alerts are ON for this phone."+(j.sent===true?" A test was sent now: it must ring on this phone.":j.sent===false?" But the test did not go out. Tap the button to try again.":"")
+    +(n>1?" "+n+" phones or apps get your alerts.":" Only this phone gets them."),true);
+  $("owner-push-only").hidden=n<2;
+}
+// Said to the owner next to a task: how long the post stood before the proof came.
+function postedNote(t){
+  const ms=x=>new Date(String(x||"").replace(" ","T")+"Z").getTime(),m=Math.round((ms(t.created_at)-ms(t.started_at))/60000);
+  return t.started_at&&m>=0?"⏱ sent "+m+" min after posting · ":"";
 }
 async function removeOwnerPush(){
   // Untag this device: ask the server to untag, and delete the push
@@ -829,24 +842,20 @@ async function removeOwnerPush(){
     try{await sub.unsubscribe();}catch(e){}
   }catch(e){}
 }
-// Owner phone must itself be subscribed (and tagged owner) or broadcasts
-// and security alerts never reach Diana. Auto-subscribe when permission is
-// already granted; otherwise show the button to tap (permission needs a tap).
+// This phone gets the owner's alerts. ask=false: quietly, when messages are
+// allowed already. ask=true: a tap, so the phone may ask, and a test is sent.
 async function ensureOwnerPush(ask){
-  const st=$("owner-push-status"),btn=$("owner-push-btn");
-  const say=t=>{if(st)st.textContent=t;};
   try{
     if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){
-      say("⚠️ This browser cannot do push. Open the ⭐ Admin Home Screen app and try again.");return;}
-    const reg=await navigator.serviceWorker.register("/sw.js",{scope:"/"});
-    await navigator.serviceWorker.ready;
+      ownerPushSay("This browser can not ring. Open the site with your ⭐ Admin icon on the Home Screen, open Admin there and turn the alerts on.",false);return;}
     let perm=Notification.permission;
     if(perm!=="granted"&&ask)perm=await Notification.requestPermission();
     if(perm!=="granted"){
-      say(perm==="denied"
-        ?"⚠️ Notifications are BLOCKED for this app on this phone. iPhone: Settings → Notifications → TheBetCeo ⭐ Admin → Allow. Then tap the button again."
-        :"⚠️ Notifications not on yet for this owner phone — tap the button above and Allow.");
-      if(btn)btn.hidden=false;return;}
+      ownerPushSay(perm==="denied"
+        ?"Notifications are blocked for this app. iPhone: Settings → Notifications → TheBetCeo ⭐ Admin → Allow. Android: Settings → Apps → TheBetCeo → Notifications → Allow. Then come back and tap the button."
+        :"Turn them on, so this phone rings when somebody pays, sends a task or writes a review. Only you get them.",false);return;}
+    const reg=await navigator.serviceWorker.register("/sw.js",{scope:"/"});
+    await navigator.serviceWorker.ready;
     const key=Uint8Array.from(atob("BFHLPNmVWJN72wrCXDoKBGwevINeYEGFhP6mCvY65f1NDLNcVuX1an254SsbdvEP7nsSmbBY3-3asdjAZ6N6EMU".replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
     let sub=await reg.pushManager.getSubscription();
     if(sub){const cur=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
@@ -854,11 +863,8 @@ async function ensureOwnerPush(ask){
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
     const r=await fetch("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(sub.toJSON())});
     if(!r.ok)throw new Error("subscribe server "+r.status);
-    await api({action:"tag-owner-push",endpoint:sub.endpoint});
-    say("✅ This owner phone is subscribed — broadcasts, slot alerts and security alerts will reach it.");
-    if(btn)btn.textContent="🔔 Owner notifications ON ✅ (tap to re-check)";
-    if(ask){try{await reg.showNotification("",{body:"Owner notifications are ON ✅ This phone will receive every alert 🔥",icon:"/api/icon?size=192",tag:"owner-notify-on-"+Date.now()});}catch(e){}}
-  }catch(e){say("⚠️ Owner subscription failed ("+(e.message||e)+"). Close/reopen the ⭐ Admin app, then tap the button again.");}
+    ownerPushWords(await api({action:"tag-owner-push",endpoint:sub.endpoint,test:!!ask}));
+  }catch(e){ownerPushSay("The alerts could not be turned on ("+(e.message||e)+"). Tap the button to try again.",false);}
 }
 let loggingIn=false;
 async function doLogin(auto){
@@ -1139,9 +1145,12 @@ $("settings-save").onclick=guard($("settings-save"),async()=>{
   $("settings-status").textContent="Saved ✅ Premium "+ngn(j.settings.premiumPriceNgn)+" · drops "+j.settings.dropDays+" at "+j.settings.dropHourLagos+":00 Lagos.";
   await loadAnalytics();await loadList();
 });
-$("owner-push-btn").onclick=guard($("owner-push-btn"),async()=>{
-  if(!confirm("Tag THIS phone as your owner phone?\n\nSecurity alerts, ban-lift links and broadcasts will be sent to this phone. Only confirm on your own phone."))return;
-  await ensureOwnerPush(true);
+for(const id of ["owner-push-btn","owner-alert-on"])$(id).onclick=guard($(id),()=>ensureOwnerPush(true));
+$("owner-push-only").onclick=guard($("owner-push-only"),async()=>{
+  if(!confirm("Stop your alerts on every other phone and keep only this one?"))return;
+  const reg=await navigator.serviceWorker.getRegistration("/"),sub=reg?await reg.pushManager.getSubscription():null;
+  if(!sub)throw new Error("Turn on the alerts on this phone first.");
+  ownerPushWords(await api({action:"owner-push-only",endpoint:sub.endpoint}));
 });
 $("broadcast-send").onclick=guard($("broadcast-send"),async()=>{
   const text=$("broadcast-text").value.trim();if(!text){alert("Write the message first.");return;}

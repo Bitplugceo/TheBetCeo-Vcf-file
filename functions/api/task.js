@@ -46,6 +46,9 @@ async function ensureTaskTablesOnce(db){
   // deliberately outside this index and outside every admin queue.
   try{await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_task_one_pending ON task_submissions(phone) WHERE status='pending'").run();}catch(e){}
   try{await db.prepare("CREATE INDEX IF NOT EXISTS idx_task_status_created ON task_submissions(status,created_at)").run();}catch(e){}
+  // When the person said "I have posted it": the upload opens 10 minutes later.
+  await db.prepare("CREATE TABLE IF NOT EXISTS task_starts (phone TEXT PRIMARY KEY, started_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  try{await db.prepare("ALTER TABLE task_submissions ADD COLUMN started_at TEXT").run();}catch(e){}
   // D1 rows_read emergency: status poll every 15s by phone.
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_task_phone_id ON task_submissions(phone,id)").run();
 }
@@ -143,6 +146,32 @@ async function sweepStaleUploads(env){
     }
   }catch(e){}
 }
+// LOCKED (owner 2026-12-27): a proof comes 10 minutes after posting, so
+// nobody posts, takes the picture and deletes the post at once. The clock
+// is here on the server, not on the phone.
+export const WAIT_SECONDS=600;
+const WAITING_TEXT="Your proof is already waiting for review ⏳ TheBetCeo will check it — no need to upload again.";
+async function startOf(db,phone){ // {at,left}: left = seconds until the upload opens; null = not posted yet
+  const r=await db.prepare("SELECT started_at AS at,CAST(strftime('%s','now') AS INTEGER)-CAST(strftime('%s',started_at) AS INTEGER) AS age FROM task_starts WHERE phone=?").bind(phone).first();
+  return r?{at:r.at,left:Math.min(WAIT_SECONDS,Math.max(0,WAIT_SECONDS-r.age))}:{at:null,left:null};
+}
+async function startTask(env,request){
+  if(+request.headers.get("content-length")>5000)return json({error:"request too large"},413);
+  const body=await request.json().catch(()=>null);
+  if(!body||body.action!=="start")return json({error:"bad request"},400);
+  if(await rateLimited(env,request,"task-start",1200,3600))
+    return json({error:"Too many tries from this connection. Wait a little, then try again."},429);
+  const phone=normalizePhone(body.phone);
+  if(!phone)return json({error:"Enter your WhatsApp number first."},400);
+  if(!(await loggedIn(env.DB,request,phone,body)))return json(NEED_LOGIN,401);
+  if(await isPremium(env.DB,phone))return json({ok:true,premium:true,uploadWait:null,message:"Premium ⭐ already active on your number."});
+  if(await env.DB.prepare("SELECT 1 AS x FROM task_submissions WHERE phone=? AND status IN ('pending','uploading')").bind(phone).first())
+    return json({error:WAITING_TEXT},409);
+  // A second tap does not start the 10 minutes again; an old one (a day) does.
+  await env.DB.prepare(`INSERT INTO task_starts (phone,started_at) VALUES (?,datetime('now'))
+    ON CONFLICT(phone) DO UPDATE SET started_at=excluded.started_at WHERE task_starts.started_at<datetime('now','-1 day')`).bind(phone).run();
+  return json({ok:true,uploadWait:(await startOf(env.DB,phone)).left});
+}
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:"database not bound yet"},503);
   try{
@@ -156,19 +185,21 @@ export async function onRequest({request,env}){
       // LOCKED (owner 2026-12-27): the profile is for the person who is
       // logged in with this number. A typed number shows nothing.
       if(!(await loggedIn(env.DB,request,phone)))return json(NEED_LOGIN,401);
-      const [prof,sub]=await Promise.all([
+      const [prof,sub,start]=await Promise.all([
         env.DB.prepare("SELECT c.name,c.city,c.gender,p.phone AS prem,p.method,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first(),
-        env.DB.prepare("SELECT kind,status,created_at FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first()]);
+        env.DB.prepare("SELECT kind,status,created_at FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first(),
+        startOf(env.DB,phone)]);
       const premium=prof?!!prof.prem:await isPremium(env.DB,phone);
       const profile={name:prof?.name||null,phone,city:prof?.city||null,gender:prof?.gender||null,
         premium,verified:premium,method:prof?.method||null,since:prof?.activated_at||null,registered:!!prof};
       if(premium)profile.name=contactName(profile.name,phone,true).replace(/\s*⭐️?$/u,""); // the blue badge says it; the star is only for the saved file (owner 2026-12-27)
-      return json({premium,status:sub?.status||"none",kind:sub?.kind||null,submittedAt:sub?.created_at||null,profile,
+      return json({premium,status:sub?.status||"none",kind:sub?.kind||null,submittedAt:sub?.created_at||null,uploadWait:start.left,profile,
         verified:premium,message:premium?VERIFIED_MESSAGE:null,
         badge:premium?"✅ Verified — people save your name with ⭐️":null});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     const paused=await writeGuard(env,"task");if(paused)return json({error:paused},403);
+    if(/^application\/json/i.test(request.headers.get("content-type")||""))return await startTask(env,request);
     if(await rateLimited(env,request,"task-upload",5,3600))
       return json({error:"Too many uploads from this connection. Try again later."},429);
     // Issue 101: reject oversized uploads from Content-Length BEFORE
@@ -189,7 +220,12 @@ export async function onRequest({request,env}){
     const pending=await env.DB.prepare(
       "SELECT id,status FROM task_submissions WHERE phone=? AND status IN ('pending','uploading') ORDER BY id DESC LIMIT 1")
       .bind(phone).first();
-    if(pending)return json({error:"Your proof is already waiting for review ⏳ TheBetCeo will check it — no need to upload again."},409);
+    if(pending)return json({error:WAITING_TEXT},409);
+    const start=await startOf(env.DB,phone);
+    if(start.left===null)return json({error:"not posted yet",needStart:true,uploadWait:null,
+      message:"First post the link in 2 groups and tap “I have posted it”. The upload opens 10 minutes later."},409);
+    if(start.left>0){const m=Math.ceil(start.left/60);return json({error:"too early",uploadWait:start.left,
+      message:"Leave your post in the groups. The upload opens in "+m+(m===1?" minute":" minutes")+", then take your screenshots."},409);}
     const files=form.getAll("proof").filter(x=>x&&typeof x!=="string"&&x.size);
     if(!files.length)return json({error:"Choose your screenshot proof first — screenshots clearly showing the link in at least 2 group chats."},400);
     if(files.length>MAX_SCREENSHOTS)
@@ -217,12 +253,12 @@ export async function onRequest({request,env}){
     let id=null;
     try{
       const ins=await env.DB.prepare(
-        "INSERT INTO task_submissions (phone,kind,status,mime,size,storage,r2_key,claim_hash,proof_count) VALUES (?,?,'uploading',?,?,?,?,?,?)")
-        .bind(phone,kind,mime,bytes.length,storage,key,claimHash,items.length).run();
+        "INSERT INTO task_submissions (phone,kind,status,mime,size,storage,r2_key,claim_hash,proof_count,started_at) VALUES (?,?,'uploading',?,?,?,?,?,?,?)")
+        .bind(phone,kind,mime,bytes.length,storage,key,claimHash,items.length,start.at).run();
       id=ins.meta?.last_row_id;
     }catch(e){
       if(/UNIQUE|constraint/i.test(String(e?.message||e)))
-        return json({error:"Your proof is already waiting for review ⏳ TheBetCeo will check it — no need to upload again."},409);
+        return json({error:WAITING_TEXT},409);
       throw e;
     }
     const cleanup=async()=>{
@@ -259,7 +295,7 @@ export async function onRequest({request,env}){
     }catch(e){
       await cleanup();
       if(/UNIQUE|constraint/i.test(String(e?.message||e)))
-        return json({error:"Your proof is already waiting for review ⏳ TheBetCeo will check it — no need to upload again."},409);
+        return json({error:WAITING_TEXT},409);
       return json({error:"Upload failed, try again."},500);
     }
     if(!(flip.meta&&flip.meta.changes>0)){
@@ -268,6 +304,8 @@ export async function onRequest({request,env}){
       await cleanup();
       return json({error:"Upload failed, try again."},500);
     }
+    // Used: after a "not approved" the person posts again and waits again.
+    await env.DB.prepare("DELETE FROM task_starts WHERE phone=?").bind(phone).run().catch(()=>{});
     // Best-effort: the proof is saved even if the owner notification fails.
     try{await notifyOwner(env,{key:`task-new:${id}`,
       body:"New earn-by-task proof 📸\nView the screenshots in Admin and approve or reject.",url:"/owner"});}catch(e){}

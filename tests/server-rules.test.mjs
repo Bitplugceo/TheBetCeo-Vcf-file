@@ -1,7 +1,7 @@
 // Server rules of 27 December 2026 (second part): one message per phone,
 // waiting while hidden or paused, money lines, limits, Admin lists, codes.
 import assert from "node:assert/strict";
-import {mockDB,makePush,ownerPhone,readPage,validJpegBytes,logIn} from "./helpers.test.mjs";
+import {mockDB,makePush,ownerPhone,readPage,validJpegBytes,logIn,postedTask} from "./helpers.test.mjs";
 import {onRequest as admin,ensureProofCode} from "../functions/api/admin.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
 import {onRequest as subscribe} from "../functions/api/subscribe.js";
@@ -230,6 +230,7 @@ const newEnv=()=>({DB:mockDB(),ADMIN_KEY:PIN,SEND_SECRET:"made-up-secret",...pus
       env.DB._db.prepare("UPDATE task_submissions SET status='removed'").run();},
     delete:async k=>{kept.delete(k);},get:async k=>kept.get(k)||null}};
   key=await logIn(env,"+2348031234567");
+  await post(task,env,{action:"start",phone:"08031234567",deviceToken:key});postedTask(env);
   const f=new FormData();f.set("phone","08031234567");f.set("kind","group");f.set("deviceToken",key);
   const pic=new Uint8Array(9000);const j=validJpegBytes();pic.set(j.slice(0,-2),0);pic.fill(0x33,j.length-2,8998);pic[8998]=0xff;pic[8999]=0xd9;
   f.append("proof",new Blob([pic],{type:"image/jpeg"}),"a.jpg");

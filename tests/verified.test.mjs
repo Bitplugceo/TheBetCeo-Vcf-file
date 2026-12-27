@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,ownerPhone,makeDocument,makeStorage,flush,readPage,makePush,scriptContaining,logIn}
+import {mockDB,ownerPhone,makeDocument,makeStorage,flush,readPage,makePush,scriptContaining,logIn,postedTask}
   from "./helpers.test.mjs";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as premium} from "../functions/api/premium.js";
@@ -28,6 +28,7 @@ try{
   mp4.set([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,13],0);
   mp4.set([..."IHDR"].map(c=>c.charCodeAt(0)),12);
   const fd=new FormData();fd.append("phone","08031234567");fd.append("kind","group");
+  await task({request:req({action:"start",phone:"08031234567"},{"x-device-token":deviceByPhone["08031234567"]}),env});postedTask(env);
   fd.append("proof",new File([mp4],"proof.png",{type:"image/png"}));
   let r=await task({request:new Request("https://x/api/task",
     {method:"POST",headers:{"cf-connecting-ip":"2.2.2.2","x-device-token":deviceByPhone["08031234567"]},body:fd}),env});

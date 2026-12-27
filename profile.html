@@ -259,7 +259,7 @@ img,video{max-width:100%}
         dropText=dayText+" "+h12+ampm;
       }
       var note=$("notify-drop-note");
-      if(note)note.textContent="New contacts "+dropText+", new Sponsored businesses and free ad slots — even when the app is closed. The installed app asks once on first open; after your Allow tap they stay on by themselves.";
+      if(note)note.textContent="Premium ⭐ members are told the moment a new file drops. Free members open the site on "+dropText+".";
       var ps=$("profile-status");
       if(ps&&!ps.hidden&&/^Free account\. Pay /.test(ps.textContent))ps.textContent=freeStatusText();
     }).catch(function(){/* keep fallback wording */});

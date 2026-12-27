@@ -89,7 +89,7 @@ async function claimForSend(env,key,audience,title,body,url){
     .bind(audience,cleanTitle,cleanBody,cleanUrl,stored).run().catch(()=>{});
   return{claimed:false,stored};
 }
-async function finishSend(env,stored,attempts,result){
+async function finishSend(env,stored,attempts,result,audience){
   // Failure = threw, push unconfigured, nobody received it (including
   // zero subscribers right now — a retry may reach people who subscribe
   // within the backoff window), OR any device failed (round-2 116: one
@@ -97,7 +97,9 @@ async function finishSend(env,stored,attempts,result){
   // endpoints are pruned in send-push and count as removed, not failed,
   // so they cannot force retries forever). Retries reuse the same
   // notification tag, so a re-send replaces rather than stacks.
-  const failed=!result||result.error||result.configured===false||
+  // An owner alert that reached no phone is never "done": it tries again.
+  const nobody=audience==="owner"&&!!result&&!(result.sent||0)&&!result.already;
+  const failed=!result||result.error||nobody||result.configured===false||
     ((result.sent||0)===0&&!result.already&&(result.subscriptions||0)>0)||(result.failed||0)>0||(result.left||0)>0;
   try{
     // Not a fault, only too many phones for one run: go on at once with the
@@ -143,7 +145,7 @@ async function runNotify(env,{key,audience,body,url,title,send}){
     let result;
     try{result=await send(ttlForKey(key,audience),claim.stored);}
     catch(e){result={sent:0,subscriptions:0,configured:true,error:String(e).slice(0,120)};}
-    const fin=await finishSend(env,claim.stored,claim.attempts,result);
+    const fin=await finishSend(env,claim.stored,claim.attempts,result,audience);
     return{...result,deduped:false,
       ...(fin.superseded?{superseded:true}:{}),...(fin.more?{more:true}:{}),...(fin.exhausted?{exhausted:true}:{}),
       ...(fin.failed?{failed:true,failedCount:result.failed||0,retryAt:fin.retryAt||null}:{})};

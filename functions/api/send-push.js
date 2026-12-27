@@ -125,10 +125,20 @@ export function buildPayload({title,body,url,tag}){
   return payload;
 }
 const clampTtl=(ttl,fallback)=>Math.min(86400,Math.max(60,Math.round(+ttl)||fallback));
-async function ensureSubsTable(env){
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-  try{await env.DB.prepare("ALTER TABLE push_subscriptions ADD COLUMN phone TEXT").run();}catch(e){}
+// The owner's own phones carry their own mark (owner=1). It is not the
+// number on the phone: a member who logs in on it can not wipe the mark.
+const pushTableEnsured=new WeakMap();
+export function ensurePushTable(db){return ensureOnce(pushTableEnsured,db,ensurePushTableOnce);}
+async function ensurePushTableOnce(db){
+  await db.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  for(const col of ["phone TEXT","last_seen TEXT","owner INTEGER NOT NULL DEFAULT 0"])
+    try{await db.prepare("ALTER TABLE push_subscriptions ADD COLUMN "+col).run();}catch(e){}
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_push_phone ON push_subscriptions(phone)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_push_last_seen ON push_subscriptions(last_seen)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_push_owner ON push_subscriptions(owner) WHERE owner=1").run();
+  await db.prepare("UPDATE push_subscriptions SET owner=1 WHERE phone='+2347069260719' AND owner=0").run();
 }
+const ensureSubsTable=env=>ensurePushTable(env.DB);
 // Round-2 126: canonical endpoint form (lowercase scheme/host, default
 // port and fragment dropped) — the same form subscribe.js stores, so
 // legacy variant rows can never double-notify one device.
@@ -259,13 +269,18 @@ export async function sendUserPushDetailed(env,phone,{title,body,url,tag,ttlSeco
 export async function sendUserPush(env,phone,opts={}){
   return (await sendUserPushDetailed(env,phone,opts)).sent;
 }
-// Security alerts go ONLY to Diana's own subscription (tagged with her number
-// when she logs into admin), never to normal users.
+// LOCKED (owner 2026-12-27): payments, tasks, reviews, ads and security
+// alerts go ONLY to the owner's own phones, never to a normal user.
 export async function sendOwnerPush(env,{title,body,url,ttlSeconds}={}){
-  return sendUserPush(env,"+2347069260719",{title,body,url:url||"/admin",ttlSeconds:ttlSeconds??86400});
+  return (await sendOwnerPushDetailed(env,{title,body,url,ttlSeconds})).sent;
 }
-export async function sendOwnerPushDetailed(env,{title,body,url,tag,ttlSeconds,eventKey}={}){
-  return sendUserPushDetailed(env,"+2347069260719",{title,body,tag,eventKey,url:url||"/admin",ttlSeconds:ttlSeconds??86400});
+export async function sendOwnerPushDetailed(env,{title,body,url,tag,ttlSeconds,eventKey,only}={}){
+  const empty={sent:0,failed:0,removed:0,subscriptions:0,statuses:[],statusCounts:{},configured:false};
+  if(!env.DB||!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY)return empty;
+  await ensureSubsTable(env);
+  const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE owner=1 OR phone='+2347069260719'").all();
+  return {...(await deliverAll(env,only?results.filter(r=>r.endpoint===only):results,
+    buildPayload({title,body,url:url||"/admin",tag}),clampTtl(ttlSeconds,86400),eventKey)),configured:true};
 }
 // Broadcast to everyone (audience "all") or Premium members only
 // (audience "premium"). Returns {sent,failed,removed,subscriptions,...}.

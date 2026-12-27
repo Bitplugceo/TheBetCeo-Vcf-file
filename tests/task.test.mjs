@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,ownerPhone,logIn} from "./helpers.test.mjs";
+import {mockDB,ownerPhone,logIn,postedTask} from "./helpers.test.mjs";
 import {onRequest as task,MAX_BYTES} from "../functions/api/task.js";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
@@ -34,6 +34,31 @@ for(const key of ["","f".repeat(64),KEYS["08039876543"]]){
   assert.strictEqual(r.status,401);assert.strictEqual((await r.json()).needLogin,true);
 }
 assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM task_submissions").get().n,0);
+// ---- 10 minutes between the post and the proof (owner 2026-12-27) ----
+{
+  const start=(phone,key)=>task({request:req({action:"start",phone},key?{"x-device-token":key}:{}),env});
+  const ADA="08031234567",K=KEYS[ADA],pic=()=>new File([png(1000)],"x.png",{type:"image/png"});
+  const age=min=>env.DB._db.prepare("UPDATE task_starts SET started_at=datetime('now',?)").run("-"+min+" minutes");
+  const wait=async()=>(await (await look(ADA,K)).json()).uploadWait;
+  assert.strictEqual(await wait(),null,"not posted yet");
+  let x=await upload(pic());assert.strictEqual(x.status,409,"no post, no upload");assert.strictEqual((await x.json()).needStart,true);
+  assert.strictEqual((await start(ADA,"")).status,401);assert.strictEqual((await start(ADA,KEYS["08039876543"])).status,401);
+  assert.strictEqual(await wait(),null,"nobody starts it for another person");
+  let y=await (await start(ADA,K)).json();assert.ok(y.uploadWait>=598&&y.uploadWait<=600,"600 seconds: "+y.uploadWait);
+  age(4);y=await (await start(ADA,K)).json();assert.ok(y.uploadWait>=358&&y.uploadWait<=360,"a second tap does not start again: "+y.uploadWait);
+  x=await upload(pic());y=await x.json();assert.strictEqual(x.status,409);assert.match(y.message,/opens in 6 minutes/);
+  age(9.5);x=await upload(pic());assert.match((await x.json()).message,/opens in 1 minute,/);
+  assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM task_submissions").get().n,0);
+  age(10);assert.strictEqual(await wait(),0,"open");
+  x=await upload(pic());assert.strictEqual(x.status,201,"10 minutes: open");
+  const row=env.DB._db.prepare("SELECT started_at s,(julianday(created_at)-julianday(started_at))*1440 m FROM task_submissions").get();
+  assert.ok(row.s&&Math.round(row.m)===10,"the Admin sees how long it stood");
+  assert.strictEqual(await wait(),null,"used: next time wait again");
+  assert.strictEqual((await start(ADA,K)).status,409,"one is waiting already");
+  env.DB._db.exec("DELETE FROM task_chunks;DELETE FROM task_submissions");
+  await start(ADA,K);age(2000);assert.ok((await (await start(ADA,K)).json()).uploadWait>590,"one of yesterday starts again");
+  postedTask(env);
+}
 // screenshots only: video/screen-record rejected, fake image rejected,
 // wrong type rejected, bad kind rejected, too many screenshots rejected
 r=await upload(new File([mp4()],"proof.mp4",{type:"video/mp4"}));
@@ -45,7 +70,7 @@ assert.strictEqual(r.status,201,"real PNG magic accepted despite declared type")
 { // clean that pending proof via reject below would need admin; instead
   // it belongs to Ada — remove rows directly to keep the flow below exact
   env.DB._db.prepare("DELETE FROM task_chunks").run();
-  env.DB._db.prepare("DELETE FROM task_submissions").run(); }
+  env.DB._db.prepare("DELETE FROM task_submissions").run(); postedTask(env,"+2348031234567"); }
 r=await upload([1,2,3,4,5].map(i=>new File([png(1000,i)],"s"+i+".png",{type:"image/png"})));
 assert.strictEqual(r.status,400,"more than 4 screenshots rejected");
 r=await upload(new File([png()],"proof.png",{type:"image/png"}),"bad-kind");assert.strictEqual(r.status,400);
@@ -129,6 +154,7 @@ assert.deepStrictEqual(j.contacts.map(c=>c.phone),
   [ownerPhone(),"+2348031234567","+2348039876543"],"owner, then verified, then free");
 assert.match(j.contacts[1].name,/[^.] ⭐️$/);assert.doesNotMatch(j.contacts[1].name,/✅|TBC/);
 assert.match(j.contacts[2].name,/\.TBC$/);assert.doesNotMatch(j.contacts[2].name,/⭐/);
+postedTask(env,"+2348039876543");
 // reject path: chunks deleted, status visible to the person only,
 // no premium, can re-upload
 r=await upload(new File([png(700000,3)],"p.png",{type:"image/png"}),"group","08039876543");
@@ -146,7 +172,9 @@ r=await look("08039876543",KEYS["08039876543"]);
 j=await r.json();assert.strictEqual(j.status,"rejected");assert.strictEqual(j.profile.premium,false);
 assert.strictEqual(env.DB._db.prepare(
   "SELECT COUNT(*) n FROM premium WHERE phone='+2348039876543'").get().n,0);
-// can re-upload after rejection
+// can re-upload after rejection: posted again, waited again
+assert.strictEqual((await upload(new File([png()],"p.png",{type:"image/png"}),"group","08039876543")).status,409);
+postedTask(env,"+2348039876543");
 r=await upload(new File([png()],"p.png",{type:"image/png"}),"group","08039876543");
 assert.strictEqual(r.status,201);
 // An account whose contact was taken out of the list: told so, no Premium.

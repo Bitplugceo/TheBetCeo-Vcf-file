@@ -819,5 +819,10 @@ export async function logIn(env,phone,{name="Ada",city="Lagos",gender="female",p
   if(!j.deviceToken)throw new Error("no login for "+phone+": "+JSON.stringify(j));
   return j.deviceToken;
 }
+// "I have posted it" was tapped 11 minutes ago.
+export function postedTask(env,phone){
+  if(phone)env.DB._db.prepare("INSERT OR REPLACE INTO task_starts (phone,started_at) VALUES (?,datetime('now','-11 minutes'))").run(phone);
+  else env.DB._db.prepare("UPDATE task_starts SET started_at=datetime('now','-11 minutes')").run();
+}
 if(process.argv[1]&&import.meta.url.endsWith(process.argv[1].split("/").pop()))
   console.log("helpers.test.mjs OK");

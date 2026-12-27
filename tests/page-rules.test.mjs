@@ -1,5 +1,6 @@
 // The small rules of the main page and the profile page (owner's review, part 3).
 import assert from "node:assert/strict";
+import {readPage} from "./helpers.test.mjs";
 import {readFileSync} from "node:fs";
 import {onRequest as middleware} from "../functions/_middleware.js";
 const page=f=>readFileSync(new URL("../"+f,import.meta.url),"utf8");
@@ -104,5 +105,15 @@ assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","b
   assert.doesNotMatch(html,/getElementById\("review-phone"\)\.value=ph/);
   // Gender or state missing: the profile page at once. (No number cannot happen: the login comes first.)
   assert.match(html,/needProfile\)\{location\.href="\/profile\?complete=1";return;\}/);
+}
+{ // Task: posted, 10 minutes, then the proof. Drop notifications: Premium only, said honestly.
+  const page=readPage("index.html"),adm=readPage("admin-panel.html");
+  assert.match(page,/id="earn-posted"[^>]*>I have posted it in 2 groups ✅/);
+  assert.match(page,/id="earn-upload" disabled>/,"closed until the server says it is open");
+  assert.match(page,/isReminderTime\(\) && window\.__serverPremium && window\.__serverPremium\(\)\)/);
+  assert.ok(!/periodicSync\.register|<li>Drop reminder<\/li>|never miss a drop/.test(page));
+  assert.match(page,/<li>No drop notification: check the site by yourself<\/li>/);
+  assert.match(page,/ownerApp:window\.__tbcOwner\?true:undefined/);
+  assert.match(adm,/id="owner-alert-card" hidden/);assert.match(adm,/\n  ensureOwnerPush\(false\);/,"opening the Admin turns the alerts on");
 }
 console.log("page-rules.test.mjs: all assertions passed");

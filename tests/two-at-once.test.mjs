@@ -58,7 +58,10 @@ for(let round=0;round<TIMES;round++){
   { // PIN guesses sent together: 3 are looked at, no more, also not the right one.
     const e=env();await logIn(e,A);
     const r=await both(...["1111","2222","3333","4444","5555","6666","7391"].map((pin,i)=>()=>post(account,e,{action:"login",phone:A,pin},{},"8.8.8."+i)));
-    assert.ok(r.filter(x=>x.status===403||x.status===200).length<=3,r.map(x=>x.status).join());
+    // The right PIN starts the count again, so 3 more after it can be looked at.
+    const right=r.some(x=>x.status===200);
+    assert.ok(r.filter(x=>x.status===403).length<=(right?5:3),r.map(x=>x.status).join());
+    assert.ok(r.every(x=>[200,403,429].includes(x.status)),"nobody hears that the account is gone: "+r.map(x=>x.status).join());
     if(!r.some(x=>x.status===200))assert.strictEqual((await post(account,e,{action:"login",phone:A,pin:"7391"})).status,429,"locked");
   }
   { // The first visitors after the login came: everybody is put out once, never twice.

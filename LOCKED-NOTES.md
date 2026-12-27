@@ -915,3 +915,12 @@ Where an older note above says something else, THIS section counts.
 - **No scrolling on the profile page.** The card was one screen high under a header, so it always scrolled. Now header, card and share box fill one screen together, and the spaces shrink on a small phone (`--h`, `--s`). Checked in a browser, free, waiting and verified, on 11 sizes from 360x640 and 375x553 up. A person who chose bigger letters (A+) may still have to scroll.
 - **The share box is compact:** title and button only. The yellow messages are two lines.
 - Tests: page-rules.
+
+## Owner's alerts, 10-minute task, Premium-only drop notifications (2026-12-27, owner's request)
+- **Payment alerts reached nobody.** Three causes: unlocking the Admin did not mark the phone (a hidden button did), a member login on the same app wiped the mark, and an alert that found no owner phone was counted as done. Now: a mark of its own (`push_subscriptions.owner`), set when the Admin is opened on a phone that allows notifications; a red card on top of the Admin when alerts are off; a real test message with what is waiting; an alert that reached no phone tries again. This replaces the older rule that a login alone never marks a phone.
+- **Only the owner's phones get them.** Log out of the Admin removes the mark. "Only this phone gets my alerts" removes every other phone.
+- **Task: 10 minutes.** The person taps "I have posted it in 2 groups"; the upload opens 10 minutes later. The server holds the clock (`task_starts`). A second tap does not start again, after a rejection the wait starts again, and the Admin sees how many minutes the post stood.
+- **A new file is told to Premium members only** (1 hour before and at the drop). Free members look by themselves; every text says so. A message the owner sends from the Admin still goes to everybody, unless "Premium members only" is ticked.
+- **Every notification is called "Admin ⭐️".** The phone adds "from TheBetCeo" by itself; an empty title made it "TheBetCeo from TheBetCeo".
+- A login that comes at the same moment as a right PIN hears "try again", never "no account".
+- Tests: notify, task, verified, server-rules, two-at-once, page-rules.

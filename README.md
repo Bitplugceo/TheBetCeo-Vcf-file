@@ -22,7 +22,7 @@ Premium (one-time, forever — no subscription; it belongs to the account):
 - Download anytime, without waiting for the drop
 - Specific-state downloads and Male / Female gender filters
 - Whole-file download anytime
-- Instant alerts when new contacts land (notifications stay ON)
+- Premium members are told the moment a new file drops (notifications stay ON)
 - Verified ✅ badge after the name (profile card and downloaded vCards),
   with priority/verified listing
 - Apply for Sponsored ⭐ (top 5 only) as a verified member
@@ -31,7 +31,7 @@ Premium (one-time, forever — no subscription; it belongs to the account):
 Ways to get Premium (no activation key anywhere): bank transfer +
 receipt upload (owner verifies directly in Admin), Paystack (automatic),
 or earn it free by task — share the link to at least 2 WhatsApp group
-chats and upload screenshot(s) clearly showing the link in at least 2 groups for owner review (rejected if not clear). Premium
+chats, leave it there for 10 minutes, then upload screenshot(s) clearly showing the link in at least 2 groups for owner review (rejected if not clear). Premium
 section order: WhatsApp number, bank account, Paystack, then
 "I have paid" with the receipt upload. Proof screenshots are private to the owner and are
 deleted after approval/rejection. Revenue in Admin → Overview counts

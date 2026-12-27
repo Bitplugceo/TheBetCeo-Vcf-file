@@ -63,6 +63,17 @@ export async function isSignedAdminSessionToken(env,token,now=Date.now()){
   return false;
 }
 
+// Is the Admin unlocked on this phone? (the session cookie of the login)
+export async function adminSession(env,request){
+  const m=String(request.headers.get("cookie")||"").match(/(?:^|;\s*)tbc-admin-session=([0-9a-f]{64})(?:;|$)/);
+  if(!m)return false;
+  if(await isSignedAdminSessionToken(env,m[1]))return true;
+  try{
+    const row=await env.DB.prepare("SELECT expires_at FROM admin_sessions WHERE token_hash=?").bind(await sha256(m[1])).first();
+    return !!row&&new Date(String(row.expires_at).replace(" ","T")+"Z")>new Date();
+  }catch(e){return false;}
+}
+
 // Round-2 Issue 100: schema DDL runs once per DB object (per isolate in
 // production; keyed by the binding so a different DB still gets its
 // schema), not on every request. The one-time pass also prunes rows
