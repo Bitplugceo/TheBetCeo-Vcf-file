@@ -7,6 +7,7 @@
 // top 5 only; Diana approves/rejects/extends/removes in admin and can
 // hide the whole section (hidden = no ads, no examples, no pictures).
 // Live ads auto-expire; advertiser + slot-free pushes on expiry.
+import {hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
 import {rateLimited,sha256} from "./security.js";
 import {notifySlotFree,notifyOwner,notifyPhone} from "./notify.js";
@@ -82,6 +83,12 @@ export async function sponsoredSettings(db){
 // Ownership proof for a phone number (issues 110/113). Any one of:
 // premium proof code, earn-by-task claim token, profile-photo token.
 export async function hasOwnershipProof(db,phone,creds={}){
+  // The phone's own key (header, form or cookie) is the first proof.
+  if(await hasAnyDeviceToken(db,phone,creds.deviceTokens||[creds.deviceToken]))return true;
+  // Older proofs count only for the Premium the member has NOW. A free
+  // member may still use the picture proof where freeOk is set (own push).
+  const prem=await db.prepare("SELECT activated_at FROM premium WHERE phone=?").bind(phone).first().catch(()=>null);
+  const since=prem?.activated_at||null;
   // Round-2 104: proof codes are issued uppercase — trim+uppercase like
   // security.hasPhoneProof, so the same code works on every endpoint.
   const proof=String(creds.proofCode||creds.proof||creds.code||"").trim().toUpperCase();
@@ -98,17 +105,18 @@ export async function hasOwnershipProof(db,phone,creds={}){
     // reviews anything and must not squat a photo, tag a device for
     // private pushes, or post a verified review as the victim.
     const s=await db.prepare(
-      "SELECT claim_hash FROM task_submissions WHERE phone=? AND status='approved' AND claim_hash=? LIMIT 1")
-      .bind(phone,await sha256(claim)).first();
+      "SELECT claim_hash FROM task_submissions WHERE phone=? AND status='approved' AND claim_hash=? AND ? IS NOT NULL AND (decided_at IS NULL OR decided_at>=datetime(?,'-1 day')) LIMIT 1")
+      .bind(phone,await sha256(claim),since,since).first();
     if(s)return true;
   }catch(e){}}
   if(photoToken){try{
-    const p=await db.prepare("SELECT token_hash FROM profile_photos WHERE phone=?").bind(phone).first();
+    const p=(since||creds.freeOk)?await db.prepare("SELECT token_hash FROM profile_photos WHERE phone=? AND (? IS NULL OR updated_at>=datetime(?,'-1 day'))").bind(phone,since,since).first():null;
     if(p?.token_hash&&await sha256(photoToken)===p.token_hash)return true;
   }catch(e){}}
   return false;
 }
-const credsFrom=(request,src={})=>({
+export const credsFrom=(request,src={})=>({
+  deviceTokens:[request.headers.get("x-device-token"),src.deviceToken,...deviceTokensFromCookie(request)],
   proofCode:request.headers.get("x-proof-code")||src.proofCode||src.proof||src.code||"",
   claim:request.headers.get("x-task-claim")||src.claim||src.taskClaim||"",
   photoToken:request.headers.get("x-photo-token")||src.photoToken||"",
@@ -132,6 +140,12 @@ export async function sweepExpired(env){
   // is claimed into expired_notified=0 FIRST; the notice is sent after,
   // and only then marked notified, so a dead worker is retried by the
   // next sweep instead of losing the advertiser + slot-free pushes.
+  // An application that stays unpaid for 48 hours leaves the queue.
+  const {results:stale}=await env.DB.prepare(
+    "UPDATE sponsored_ads SET status='rejected',decided_at=datetime('now'),image_data=NULL WHERE status='pending' AND COALESCE(paid,0)=0 AND created_at<datetime('now','-48 hours') RETURNING id,phone,business").all();
+  for(const ad of stale||[])
+    await notifyPhone(env,{key:`ad-unpaid:${ad.id}`,phone:ad.phone,url:"/#sponsored",
+      body:`Sponsored ⭐ application closed\nNo payment came for “${ad.business}” within 48 hours. Apply again any time.`}).catch(()=>{});
   const {results:live}=await env.DB.prepare(
     "SELECT id,phone,business,ends_at FROM sponsored_ads WHERE status='live'").all();
   let newlyExpired=0;
@@ -139,7 +153,7 @@ export async function sweepExpired(env){
     const endsMs=parseEnds(ad.ends_at);
     if(endsMs!==null&&endsMs>nowMs)continue;
     const r=await env.DB.prepare(
-      "UPDATE sponsored_ads SET status='expired',expired_notified=0 WHERE id=? AND status='live'").bind(ad.id).run();
+      "UPDATE sponsored_ads SET status='expired',expired_notified=0,image_data=NULL WHERE id=? AND status='live'").bind(ad.id).run();
     if(r.meta?.changes)newlyExpired++;
   }
   const {results:pending}=await env.DB.prepare(
@@ -227,7 +241,7 @@ export async function onRequest({request,env}){
            EXISTS(SELECT 1 FROM premium p WHERE p.phone=a.phone) AS is_premium,
            (a.image_data IS NOT NULL) AS has_image
          FROM sponsored_ads a LEFT JOIN contacts c ON c.phone=a.phone
-         WHERE a.status='live' ORDER BY a.starts_at ASC, a.id ASC`).all();
+         WHERE a.status='live' AND EXISTS(SELECT 1 FROM premium p2 WHERE p2.phone=a.phone) ORDER BY a.starts_at ASC, a.id ASC`).all();
       const liveCount=liveRows.length;
       const full=liveCount>=settings.maxSlots;
       // Issue 114: a slot opens only after (live-max+1) expiries.
@@ -247,10 +261,10 @@ export async function onRequest({request,env}){
       // Knowing a number from the contact file returns mine:null.
       if(phone&&await hasOwnershipProof(env.DB,phone,credsFrom(request))){
         const row=await env.DB.prepare(
-          "SELECT id,status,paid,business,price_ngn,days,ends_at,created_at FROM sponsored_ads WHERE phone=? ORDER BY id DESC LIMIT 1")
+          "SELECT id,status,paid,payment_method,business,price_ngn,days,ends_at,created_at FROM sponsored_ads WHERE phone=? ORDER BY id DESC LIMIT 1")
           .bind(phone).first();
         if(row){
-          mine={id:row.id,status:row.status,paid:!!row.paid,business:row.business,
+          mine={id:row.id,status:row.status,paid:!!row.paid,claimed:row.payment_method==="opay-claim",business:row.business,
             priceNgn:row.price_ngn,days:row.days,endsAt:row.ends_at,appliedAt:row.created_at};
           if(row.status==="pending"){ // Issue 111 improvement: queue position
             const q=await env.DB.prepare(
@@ -261,19 +275,19 @@ export async function onRequest({request,env}){
       }
       // Empty top: THREE EXAMPLE awareness cards so people know what Sponsored
       // is; apply stays open. First real ad replaces them.
-      const exampleWa=biz=>"https://wa.me/2347069260719?text="+
-        encodeURIComponent("Hello TheBetCeo, I want my business at the top like the EXAMPLE Sponsored ad ⭐ ("+biz+")");
+      // LOCKED (owner 2026-12-27): an example is not an ad. Its button says
+      // "No ads yet"; a real ad's button opens the advertiser's own WhatsApp.
       const examples=settings.showExample&&ads.length===0?[
         {example:true,business:"TheBetCeo 📲",emoji:"📲",color:"linear-gradient(135deg,#06231f,#0a7a5c)",
          text:"This is how your business will look at the very top ⭐ Everybody who opens this page sees you first.",
          name:"TheBetCeo ✅",city:"Nigeria",
-         image:"/api/icon?size=full",whatsapp:exampleWa("TheBetCeo")},
+         image:"/api/icon?size=full",whatsapp:null},
         {example:true,business:"Ada Fashion Store 👗",emoji:"👗",color:"linear-gradient(135deg,#4a1042,#c2185b)",
          text:"Quality clothes, shoes and bags at sweet prices 👗 Nationwide delivery — chat me to order yours today!",
-         name:"Ada Fashion ✅",city:"Lagos",whatsapp:exampleWa("Ada Fashion Store")},
+         name:"Ada Fashion ✅",city:"Lagos",whatsapp:null},
         {example:true,business:"Tunde Phones 📱",emoji:"📱",color:"linear-gradient(135deg,#0d2137,#1565c0)",
          text:"Phones, accessories and repairs 📱 Best prices, warranty on every phone — chat me now!",
-         name:"Tunde Phones ✅",city:"Abuja",whatsapp:exampleWa("Tunde Phones")},
+         name:"Tunde Phones ✅",city:"Abuja",whatsapp:null},
       ]:[];
       const visible=settings.sectionVisible;
       return json({ads,example:examples[0]||null,examples,settings,preview:false,visible,
@@ -332,7 +346,7 @@ export async function onRequest({request,env}){
     // Issue 110: a downloadable number alone proves nothing — the
     // applicant must hold that number's proof/claim/photo token.
     const formCreds={proofCode:form.get("proofCode")||form.get("proof")||"",
-      claim:form.get("claim")||"",photoToken:form.get("photoToken")||""};
+      claim:form.get("claim")||"",photoToken:form.get("photoToken")||"",deviceToken:form.get("deviceToken")||""};
     if(!(await hasOwnershipProof(env.DB,phone,credsFrom(request,formCreds))))
       return json({error:"proof required",verified:true,
         message:"Open your profile page on this phone first so we know this number is yours, then apply again."},403);

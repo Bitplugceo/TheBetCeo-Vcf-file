@@ -21,7 +21,6 @@ WhatsApp number is their identity):
 - Instant alerts when new contacts land (notifications stay ON)
 - Verified ✅ badge after the name (profile card and downloaded vCards),
   with priority/verified listing
-- Hide / show your own number in downloads
 - Apply for Sponsored ⭐ (top 5 only) as a verified member
 - No install prompt for Premium members
 

@@ -4,10 +4,12 @@
 // live / on next open. Never activate silently again.
 import {sendUserPush} from "./send-push.js";
 import {notifyOwner} from "./notify.js";
+import {openVerifyPass} from "./device-token.js";
+const OWNER_PHONE="+2347069260719";
 
 export const VERIFIED_TITLE=""; // body-only push (Diana 2026-12-26)
 export const VERIFIED_BODY="You have been verified ✅\nPremium ⭐ is now active forever. Download anytime, any state, Male/Female.";
-export const VERIFIED_MESSAGE="🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female. Your ✅ badge now shows after your name in every downloaded file.";
+export const VERIFIED_MESSAGE="🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female. People now save your name with ⭐️ and you are first in the file.";
 
 // Insert Premium; only on a genuinely new activation send the push, so
 // re-approving / re-redeeming never spams the user. Push failure must never
@@ -22,30 +24,19 @@ const EVENT_BODY={
   "manual-proof":"Payment approved ✅\nYou have been verified ✅ Premium ⭐ is now active forever.",
   "paystack":"Payment approved ✅\nYou have been verified ✅ Premium ⭐ is now active forever.",
 };
-// Diana/manual activation methods: when Diana herself (re-)activates a
-// member, a stale Hide must not keep a paying member invisible (Issue 81).
-// Automatic re-activation (Paystack webhook retry, task approval, code)
-// never overrides the member's own Hide/Show choice — it warns instead.
-const MANUAL_UNHIDE_METHODS=new Set(["owner-admin","owner-approved","manual-proof"]);
 export async function activatePremiumAndNotify(env,phone,method){
-  let newly=false,hidden=false,wasHidden=false,activatedAt=null;
-  // Loop covers a concurrent deactivate between the insert attempt and
+  let newly=false,active=false,activatedAt=null;
+  // Loop covers a concurrent remove between the insert attempt and
   // the re-read: the second pass inserts the genuinely new row.
-  for(let attempt=0;attempt<3;attempt++){
+  for(let attempt=0;attempt<3&&!active;attempt++){
     const ins=await env.DB.prepare(
-      "INSERT INTO premium (phone,method) VALUES (?,?) ON CONFLICT(phone) DO NOTHING RETURNING hidden,activated_at")
+      "INSERT INTO premium (phone,method) VALUES (?,?) ON CONFLICT(phone) DO NOTHING RETURNING activated_at")
       .bind(phone,method).first();
-    if(ins){newly=true;hidden=!!ins.hidden;activatedAt=ins.activated_at;break;}
-    if(MANUAL_UNHIDE_METHODS.has(method)){
-      const unhid=await env.DB.prepare(
-        "UPDATE premium SET hidden=0 WHERE phone=? AND hidden=1 RETURNING hidden,activated_at")
-        .bind(phone).first();
-      if(unhid){wasHidden=true;hidden=false;activatedAt=unhid.activated_at;break;}
-    }
-    const cur=await env.DB.prepare("SELECT hidden,activated_at FROM premium WHERE phone=?").bind(phone).first();
-    if(cur){hidden=!!cur.hidden;wasHidden=hidden;activatedAt=cur.activated_at;break;}
-    // Row vanished (concurrent deactivate/remove): retry the insert.
+    if(ins){newly=active=true;activatedAt=ins.activated_at;break;}
+    const cur=await env.DB.prepare("SELECT activated_at FROM premium WHERE phone=?").bind(phone).first();
+    if(cur){active=true;activatedAt=cur.activated_at;}
   }
+  if(!active)throw new Error("premium row could not be saved"); // never say verified when nothing is saved
   // Once verified by ANY route (receipt approve, Paystack, direct
   // verify, task), stale pending queues for this number are closed:
   // a member who paid after uploading task proof must not stay in
@@ -76,6 +67,9 @@ export async function activatePremiumAndNotify(env,phone,method){
   catch(e){try{await env.DB.prepare(
     "UPDATE premium_requests SET status='approved' WHERE phone=? AND status='pending'")
     .bind(phone).run();}catch(e2){}}
+  // Diana verified this person herself: their phone works at once.
+  if(["owner-admin","owner-approved","manual-proof","task-earned"].includes(method))
+    try{await openVerifyPass(env.DB,phone,OWNER_PHONE);}catch(e){console.error("verify pass failed",e);}
   let pushSent=0;
   if(newly){
     try{pushSent=await sendUserPush(env,phone,{title:VERIFIED_TITLE,body:EVENT_BODY[method]||VERIFIED_BODY,url:"/profile"});}catch(e){}
@@ -89,9 +83,5 @@ export async function activatePremiumAndNotify(env,phone,method){
     try{await notifyOwner(env,{key:`premium-new:${phone}:${activatedAt||""}:${episode}`,
       body:"New Premium ⭐ member verified ✅ ("+(method||"premium")+")\nOpen Admin to see your members and money.",url:"/owner"});}catch(e){}
   }
-  // Issue 81: never promise the badge shows while the member is hidden.
-  const message=hidden
-    ?"Premium ⭐ is active on this number, but your number is HIDDEN by your Hide setting — your ✅ badge will not show in downloaded files until you tap “Show my number”."
-    :VERIFIED_MESSAGE;
-  return {newlyVerified:newly,pushSent,verified:true,hidden,wasHidden,message};
+  return {newlyVerified:newly,pushSent,verified:true,message:VERIFIED_MESSAGE};
 }

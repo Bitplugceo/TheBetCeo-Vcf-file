@@ -1,20 +1,19 @@
 // /api/premium — one-time ₦1,000 Premium, by phone. No expiry.
-// GET  ?phone= -> {premium,hidden}
+// GET  ?phone= -> {premium}
 // Activation keys REMOVED (Diana 2026-12-26): no code input/generation/
 // redemption anywhere — Diana verifies directly in Admin, Paystack is
 // automatic, manual transfer = receipt + Admin approval.
-// POST {phone,action:"hide"|"show"} premium-only privacy control
 // POST {phone,admin:true} + header x-send-secret=SEND_SECRET -> owner activates after manual proof
-import {normalizePhone,ensureTables,isPremium,strictPhoneProof,proofPresented} from "./contacts.js";
-import {securityStatus,recordFail,clearFails,rateLimited,writeGuard} from "./security.js";
+import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
+import {rateLimited,writeGuard} from "./security.js";
 import {activatePremiumAndNotify,VERIFIED_MESSAGE} from "./verified.js";
 import {getSettings} from "./settings.js";
 import {notifyOwner} from "./notify.js";
 import {recordRevenue,paymentFrom} from "./revenue.js";
-import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
+import {takeVerifyPass,issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 import {validateImageBytes} from "./profile-photo.js";
 import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
-const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
+const json=(o,s=200,h={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...h}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // D1 rows_read emergency: DDL once per isolate (was every request,
 // incl. the owner badge poll every 60s), badge count cached 30s.
@@ -64,15 +63,17 @@ export async function onRequest({request,env}){
       }
       const phone=normalizePhone(q.get("phone")||"");
       if(!phone) return json({error:"bad phone"},400);
-      const r=await env.DB.prepare("SELECT hidden,activated_at FROM premium WHERE phone=?").bind(phone).first();
+      const r=await env.DB.prepare("SELECT activated_at FROM premium WHERE phone=?").bind(phone).first();
       // STRICT (Diana 2026-12-27): knowing/typing a Premium number is
       // NOT login. Premium is shown/granted only to a device holding
       // that number's identity token. No token = free view, no leak.
       const toks=[request.headers.get("x-device-token"),...deviceTokensFromCookie(request)];
-      const identity=!!r&&!!(await hasAnyDeviceToken(env.DB,phone,toks));
+      let identity=!!r&&!!(await hasAnyDeviceToken(env.DB,phone,toks)),newKey=null;
+      if(r&&!identity&&!(await rateLimited(env,request,"verify-pass",30,3600))){
+        newKey=await takeVerifyPass(env.DB,phone);identity=!!newKey;}
       return json({premium:identity,verified:identity,identityRequired:!!r&&!identity,
-        hidden:identity?!!r?.hidden:false,since:identity?r?.activated_at||null:null,
-        message:identity?VERIFIED_MESSAGE:null});
+        since:identity?r?.activated_at||null:null,
+        message:identity?VERIFIED_MESSAGE:null,...(newKey?{deviceToken:newKey}:{})},200,newKey?{"set-cookie":deviceCookie(newKey)}:{});
     }
     if(request.method!=="POST") return json({error:"method not allowed"},405);
     let body,proofFile=null;
@@ -83,7 +84,7 @@ export async function onRequest({request,env}){
     }else{try{body=await request.json();}catch{return json({error:"bad json"},400);}}
     // Issue 63: null/array/string/number bodies are 400, never a 500.
     if(!isPlainObject(body)) return json({error:"bad json"},400);
-    const ACTIONS=["request","hide","show"];
+    const ACTIONS=["request"];
     if(body.action!==undefined&&body.action!==null&&body.action!==""&&!ACTIONS.includes(body.action))
       return json({error:"bad action",actions:ACTIONS},400);
     const adminActivation=body.admin===true;
@@ -132,34 +133,6 @@ export async function onRequest({request,env}){
       if(upd){try{await notifyOwner(env,{key:`premium-request:${upd.id}:proof:${Date.now()}`,
         body:"Premium ⭐ receipt updated ⏳\nCheck the new proof and approve in Admin.",url:"/owner"});}catch(e){}}
       return json({ok:true,pending:true,deviceToken:null});
-    }
-    if(body.action==="hide"||body.action==="show"){
-      if(!(await isPremium(env.DB,phone))) return json({error:"premium only"},403);
-      // Ban check FIRST (Issue 79): while banned, even the correct key
-      // is rejected, and no fail/token/owner alert is recorded, so
-      // guessing can neither bypass the ban nor flood Diana's alerts.
-      if(!admin){
-        const st=await securityStatus(env,request,"activation",body.deviceId);
-        if(st.locked)return json({error:"Banned for 24 hours after 2 wrong security proofs. Message the owner on WhatsApp.",locked:true,lockedUntil:st.until},429);
-      }
-      // Proof required: knowing a premium number is not enough to hide/show it.
-      // Owner-device proofs: proof code, approved task claim, photo token —
-      // strictly bound to this phone and a live Premium row (Issue 66);
-      // the shared env code never proves ownership of a number.
-      const proof=admin||await strictPhoneProof(env,phone,body);
-      if(!proof){
-        // Issue 67: ANY presented-but-wrong proof (code, claim or
-        // photoToken) records a failure — no unlimited guessing oracle.
-        // No proof presented at all is not a guess and records nothing.
-        if(proofPresented(body)){const f=await recordFail(env,request,"activation",body.deviceId,phone);
-          return json({error:f.locked?"Wrong proof. Banned for 24 hours. Owner alerted.":"Wrong proof. ⚠️ 1 trial left before a 24-hour ban.",triesLeft:f.triesLeft,locked:f.locked},403);}
-        return json({error:"proof required",message:"Open your profile page on this phone, or message TheBetCeo on WhatsApp to hide/show."},403);}
-      // Issue 62: confirm the Premium row still exists at write time —
-      // a concurrent deactivate must not get a false {ok,hidden} reply.
-      const upd=await env.DB.prepare("UPDATE premium SET hidden=? WHERE phone=? RETURNING hidden")
-        .bind(body.action==="hide"?1:0,phone).first();
-      if(!upd) return json({error:"premium only"},403);
-      return json({ok:true,hidden:!!upd.hidden});
     }
     // Direct admin activation only. Any code redemption attempt (old
     // key, env code, no action) is refused and grants nothing.

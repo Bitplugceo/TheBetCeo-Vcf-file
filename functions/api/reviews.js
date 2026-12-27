@@ -5,6 +5,7 @@
 // claim / photoToken field) verifies it; otherwise the review is stored
 // and pushed clearly labelled UNVERIFIED and the saved contact's name is
 // never auto-filled. Diana push-notified; spam rate-limited.
+import {deviceTokensFromCookie} from "./device-token.js";
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {notifyOwner} from "./notify.js";
@@ -36,8 +37,8 @@ export async function onRequest({request,env}){
     // clamped/defaulted into a different review. Rating stays optional:
     // missing/null/0 = no stars; anything present must be a whole 1-5.
     if(body.category!==undefined&&body.category!==null&&body.category!==""&&
-       !["issue","idea","opinion"].includes(body.category))
-      return json({error:"Choose a category: issue, idea or opinion."},400);
+       !["complaint","issue","idea","opinion"].includes(body.category))
+      return json({error:"Choose a category: complaint, issue, idea or opinion."},400);
     const category=body.category||"opinion";
     // Round-2 125: rating normalises once — 0/"0"/""/null all mean no
     // stars; anything else present must be a whole 1-5 ("5.0" = 5).
@@ -53,11 +54,12 @@ export async function onRequest({request,env}){
     }
     const message=clean(body.message,1000);
     if(message.length<3)return json({error:"Write a short message first."},400);
-    if(await rateLimited(env,request,"review",3,3600))
+    if(await rateLimited(env,request,"review",10,3600))
       return json({error:"You have sent a few already — thank you 🙏 Try again later."},429);
     const phone=normalizePhone(body.phone||"")||null;
     let name=clean(body.name,80)||null;
     const verified=!!phone&&await hasOwnershipProof(env.DB,phone,{
+      deviceTokens:[request.headers.get("x-device-token"),body.deviceToken,...deviceTokensFromCookie(request)],
       proofCode:request.headers.get("x-proof-code")||body.proofCode||body.proof||"",
       claim:request.headers.get("x-task-claim")||body.claim||"",
       photoToken:request.headers.get("x-photo-token")||body.photoToken||""});
@@ -66,7 +68,7 @@ export async function onRequest({request,env}){
     const plainName=v=>{
       let base=String(v||"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim(),prev;
       do{prev=base;
-        base=base.replace(/^(?:✅\s*)+/,"").replace(/(?:\s*✅)+$/,"")
+        base=base.replace(/[✅⭐]\ufe0f?/gu," ").replace(/\s+/g," ").trim()
                  .replace(/(?:\s*\.TBC)+$/i,"").trim();
       }while(base!==prev);
       return base;
@@ -75,7 +77,7 @@ export async function onRequest({request,env}){
       const c=await env.DB.prepare("SELECT name FROM contacts WHERE phone=?").bind(phone).first();
       name=plainName(c?.name)||"Verified member";
     }else if(verified)name=plainName(name)||"Verified member";
-    if(!verified)name=name?`${name} (unverified)`:"Unverified reviewer";
+    if(!verified){name=plainName(name);name=name?`${name} (unverified)`:"Unverified reviewer";}
     // Round-2 124: double-tap dedupe ONLY for the same proven/claimed
     // phone with the same rating+category+message+verified state.
     // Anonymous reviews (phone NULL) never dedupe against each other —
@@ -92,7 +94,7 @@ export async function onRequest({request,env}){
       .bind(rating,category,message,name,phone,verified?1:0).run();
     const id=ins.meta?.last_row_id;
     await notifyOwner(env,{key:`review:${id}`,
-      body:`New ${category} ${rating?"⭐".repeat(rating):""} review 💬${verified?"":" (UNVERIFIED sender)"}\n“${message.slice(0,120)}” — ${name}. Open Admin → Reviews.`,
+      body:`${category==="complaint"?"🚨 ":""}New ${category} ${rating?"⭐".repeat(rating):""} 💬${verified?"":" (UNVERIFIED sender)"}\n“${message.slice(0,120)}” — ${name}. Open Admin → Reviews.`,
       url:"/owner"});
     return json({ok:true,id,verified,message:"Thank you 🙏 TheBetCeo has received it."},201);
   }catch(e){return json({error:"server error"},500);}

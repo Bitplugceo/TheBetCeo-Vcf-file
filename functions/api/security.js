@@ -1,11 +1,11 @@
 // Shared brute-force protection: admin password + security proofs.
-// 2 wrong trials -> 24h ban for that device (and IP when no device id).
+// 3 wrong trials (owner 2026-12-27, was 2) -> 24h ban for that device (and IP when no device id).
 // Diana lifts via secure email/push unlock link, or Security section in
 // admin (other device).
 // Audit fixes: counters are single atomic SQL upserts (no read-then-write
 // race); rate-limit windows are FIXED from window_started_at (blocked
 // attempts never refresh the window); an expired ban resets before the
-// next attempt so the owner always gets 2 fresh trials; a shared/carrier
+// next attempt so the owner always gets fresh trials; a shared/carrier
 // IP alone does not lock out a different, clean device (IP escalates to a
 // hard lock only after many failures across devices); owner alert fires
 // once per ban transition, never per attempt while banned.
@@ -17,8 +17,9 @@ export const sha256=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-
 const OWNER_EMAIL="ridwantunde636@gmail.com";
 const fmt=d=>d.toISOString().slice(0,19).replace("T"," ");
 const parse=s=>s?new Date(String(s).replace(" ","T")+"Z"):null;
+export const TRIALS=3; // LOCKED (owner 2026-12-27)
 const IP_HARD_FAILS=10; // shared-IP hard lock threshold when a device id is present
-// Round-2 Issue 97: global admin-guessing budget. Per-device (2/24h) and
+// Round-2 Issue 97: global admin-guessing budget. Per-device (3/24h) and
 // per-IP (10/24h) limits alone allow 10N guesses/day across N IPs against
 // a short PIN, so ALL admin failures also count into one global hourly
 // window; at the cap, admin login cools down until the window ends
@@ -45,7 +46,11 @@ export function clientIp(request){
 // same lifetime as a stored session). Changing the PIN secret kills
 // every fallback token at once.
 const ADMIN_SESSION_BUCKET_MS=6*3600000;
-const adminSecret=env=>String(env?.ADMIN_KEY||env?.ADMIN_CODE||"").trim().toUpperCase();
+// The PIN is only 6 digits, so a session made from the PIN alone could be
+// guessed by trying a million tokens. It needs the long server secret too;
+// without that secret there is no fallback session at all.
+const adminSecret=env=>{const pin=String(env?.ADMIN_KEY||env?.ADMIN_CODE||"").trim().toUpperCase();
+  return pin&&env?.SEND_SECRET?pin+":"+String(env.SEND_SECRET):"";};
 export async function signedAdminSessionToken(env,now=Date.now()){
   const secret=adminSecret(env);if(!secret)return "";
   return sha256("tbc-admin-session:"+secret+":"+Math.floor(now/ADMIN_SESSION_BUCKET_MS));
@@ -109,7 +114,7 @@ export async function securityStatus(env,request,kind,deviceId){
     const r=await env.DB.prepare("SELECT fails,locked_until,updated_at FROM security_attempts WHERE kind=? AND key_hash=?").bind(kind,k.hash).first();
     if(!r?.locked_until)continue;
     if(parse(r.locked_until)<=now){
-      // Ban expired: reset the counter so the next attempts are 2 FRESH
+      // Ban expired: reset the counter so the next attempts are 3 FRESH
       // trials, not one trial that instantly re-bans (Issue 97).
       await env.DB.prepare("DELETE FROM security_attempts WHERE kind=? AND key_hash=? AND locked_until<=?")
         .bind(kind,k.hash,fmt(now)).run();
@@ -155,9 +160,9 @@ export async function recordFail(env,request,kind,deviceId,phone){
   const now=new Date(),nowS=fmt(now);
   const lockS=fmt(new Date(now.getTime()+24*3600000));
   const staleS=fmt(new Date(now.getTime()-24*3600000));
-  let locked=false,triesLeft=2,until=null,newBan=false;
+  let locked=false,triesLeft=TRIALS,until=null,newBan=false;
   for(const k of keys){
-    const thr=k.type==="device"||!hasDevice?2:IP_HARD_FAILS;
+    const thr=k.type==="device"||!hasDevice?TRIALS:IP_HARD_FAILS;
     // fails expression: expired ban or >24h-old trial resets to 1;
     // otherwise increments (even while banned, so a shared IP can still
     // escalate to the hard lock across rotated device ids).
@@ -187,7 +192,7 @@ export async function recordFail(env,request,kind,deviceId,phone){
       .first();
     const fails=row?.fails||0;
     const isLocked=fails>=thr&&row?.locked_until&&parse(row.locked_until)>now;
-    if(k.type==="device"||!hasDevice)triesLeft=Math.max(0,2-fails);
+    if(k.type==="device"||!hasDevice)triesLeft=Math.max(0,TRIALS-fails);
     if(isLocked){
       locked=true;until=row.locked_until;
       // Claim the one-time alert atomically; only the winner alerts.

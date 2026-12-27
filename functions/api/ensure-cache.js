@@ -16,10 +16,34 @@ export function ensureOnce(cache,db,fn){
     return cache.get(db);
   }
   if(!cache._global)
-    cache._global=Promise.resolve().then(()=>fn(db))
-      .catch(e=>{cache._global=null;throw e;});
+    cache._global=runOrSkip(db,fn).catch(e=>{cache._global=null;throw e;});
   return cache._global;
 }
+// A server copy that just woke up used to run every set-up command again
+// before it could save one contact (up to 15 seconds seen). Now it reads
+// one small row: this exact set-up already ran in the last 24 hours -> go.
+// The key is the text of the set-up itself, so a changed set-up runs again.
+let doneRows=null;
+function loadDone(db){
+  if(!doneRows)doneRows=db.prepare("SELECT k FROM schema_done WHERE at>datetime('now','-1 day')").all()
+    .then(r=>new Set((r.results||[]).map(x=>x.k))).catch(()=>{doneRows=null;return new Set();});
+  return doneRows;
+}
+export async function setupKey(fn){
+  const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(fn)));
+  return [...new Uint8Array(b)].slice(0,16).map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+export async function runOrSkip(db,fn){
+  const k=await setupKey(fn);
+  if((await loadDone(db)).has(k))return;
+  const out=await fn(db);
+  try{
+    await db.prepare("CREATE TABLE IF NOT EXISTS schema_done (k TEXT PRIMARY KEY, at TEXT NOT NULL)").run();
+    await db.prepare("INSERT INTO schema_done (k,at) VALUES (?,datetime('now')) ON CONFLICT(k) DO UPDATE SET at=excluded.at").bind(k).run();
+  }catch(e){}
+  return out;
+}
+export function forgetDone(){doneRows=null;} // tests
 export function cacheGet(cache,db){
   return isProdDb(db)?cache._globalValue:cache.get(db);
 }

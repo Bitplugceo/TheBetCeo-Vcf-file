@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB} from "./helpers.test.mjs";
+import {mockDB,ownerPhone} from "./helpers.test.mjs";
 import {onRequest as task,MAX_BYTES} from "../functions/api/task.js";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
@@ -113,19 +113,22 @@ assert.ok([404,409,410].includes(r.status),"decided screenshots no longer served
 r=await task({request:new Request("https://x/api/task?phone=08031234567&claim="+claim),env});
 j=await r.json();assert.strictEqual(j.status,"approved");assert.strictEqual(j.profile.premium,true);
 assert.strictEqual(j.profile.verified,true);assert.match(j.proofCode,/^TBC-.{10}$/);
-assert.match(j.badge,/✅/);
+assert.match(j.badge,/⭐️/);
 r=await task({request:new Request("https://x/api/task?phone=08031234567&claim="+"f".repeat(48)),env});
 j=await r.json();assert.strictEqual(j.proofCode,null,"wrong claim after approval: no code");
 r=await task({request:new Request("https://x/api/task?phone=08031234567"),env});
 j=await r.json();assert.strictEqual(j.proofCode,null); // stranger knowing number gets no code
 // Priority: verified Ada first in downloaded list even though free Bob
 // registered first (mixed population, exact order) (158)
-r=await contacts({request:new Request("https://x/api?action=list&phone=08031234567"),env});
+r=await task({request:new Request("https://x/api/task?phone=08031234567&claim="+claim),env});
+const phoneKey=(await r.json()).deviceToken;assert.match(phoneKey,/^[0-9a-f]{64}$/);
+r=await contacts({request:new Request("https://x/api?action=list&phone=08031234567",
+  {headers:{"x-device-token":phoneKey}}),env});
 j=await r.json();
 assert.deepStrictEqual(j.contacts.map(c=>c.phone),
-  ["+2348031234567","+2348039876543"],"verified contact sorts first");
-assert.match(j.contacts[0].name,/✅/);
-assert.doesNotMatch(j.contacts[1].name,/✅/);
+  [ownerPhone(),"+2348031234567","+2348039876543"],"owner, then verified, then free");
+assert.match(j.contacts[1].name,/[^.] ⭐️$/);assert.doesNotMatch(j.contacts[1].name,/✅|TBC/);
+assert.match(j.contacts[2].name,/\.TBC$/);assert.doesNotMatch(j.contacts[2].name,/⭐/);
 // reject path: chunks deleted, status visible to claim holder only,
 // no premium, can re-upload
 r=await upload(new File([png(700000,3)],"p.png",{type:"image/png"}),"group","08039876543");

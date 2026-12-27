@@ -182,7 +182,7 @@ const runOf=(doc,needle)=>{
   assert.strictEqual(doc.concurrency["cancel-in-progress"],false,
     "syncs queue instead of racing");
   assert.ok("workflow_dispatch" in doc.on,"manual rotation trigger exists");
-  assert.deepStrictEqual(doc.on.push.branches,["main"]);
+  assert.ok(!("push" in doc.on),"the PIN is only changed by hand");
   const job=doc.jobs.sync;
   assert.ok(job["timeout-minutes"]>=1&&job["timeout-minutes"]<=10,
     "sync timeout ceiling 10, got "+job["timeout-minutes"]);
@@ -226,9 +226,10 @@ const runOf=(doc,needle)=>{
 
 // ---- Suite guard (151) ----
 const EXPECTED_TEST_FILES=[
-  "admin.test.mjs","audit.test.mjs","helpers.test.mjs",
-  "notifications-auto.test.mjs","notify.test.mjs","owner-link.test.mjs",
+  "admin.test.mjs","audit.test.mjs","dark-mode.test.mjs","helpers.test.mjs",
+  "notifications-auto.test.mjs","notify.test.mjs","owner-link.test.mjs","owner-review.test.mjs",
   "page-size.test.mjs","pin-instant.test.mjs","profile.test.mjs",
+  "refresh-on-open.test.mjs",
   "reviews.test.mjs","security.test.mjs","sponsored.test.mjs",
   "task.test.mjs","verified.test.mjs","workflows.test.mjs"];
 const testFiles=readdirSync(new URL(".",import.meta.url))

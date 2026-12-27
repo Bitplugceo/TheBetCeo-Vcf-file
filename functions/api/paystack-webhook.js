@@ -96,9 +96,9 @@ export async function fulfilPaystackPayment(env,{ref,phone:rawPhone,amountKobo,
   if(init?.purpose==="sponsored"&&metadata?.adId!=null&&+metadata.adId!==+init.ad_id)
     return refuse("ad-mismatch","payment ad mismatch, message the owner",422,{security:true});
   if(!phone)return refuse("no-phone","no phone on payment, message the owner",422);
-  if(currency&&currency!=="NGN")
+  if(currency!=="NGN")
     return refuse("wrong-currency","wrong currency",402);
-  if(!init&&metaPurpose==="unknown")
+  if(!init&&(metaPurpose==="unknown"||!metaPurpose))
     return refuse("unknown-purpose","unknown payment purpose, message the owner",422,{security:true});
   const purpose=init?.purpose||metaPurpose||"premium"; // purpose-less = legacy Premium
   const sponsored=purpose==="sponsored";
@@ -146,6 +146,9 @@ export async function fulfilPaystackPayment(env,{ref,phone:rawPhone,amountKobo,
   // paid still covers the CURRENT price — an expired old-price link is
   // recorded as refund-owed, never fulfilled cheap.
   let ad=null,dueKobo=null;
+  // A checkout older than a day pays today's price, like a replaced one.
+  const oldCheckout=init?.status==="superseded"||(!!init?.created_at&&
+    Date.now()-new Date(String(init.created_at).replace(" ","T")+"Z").getTime()>24*3600e3);
   if(sponsored){
     await ensureSponsoredTables(db);
     const adId=init?.ad_id||+metadata?.adId||0;
@@ -159,15 +162,15 @@ export async function fulfilPaystackPayment(env,{ref,phone:rawPhone,amountKobo,
     if(!ad)return refuse("missing-ad","Payment received — TheBetCeo will check your Sponsored ad.",422,
       {adId:adId||null});
     dueKobo=init?.amount_kobo||(ad.price_ngn||(await sponsoredSettings(db)).priceNgn)*100;
-    if(init?.status==="superseded")
+    if(oldCheckout)
       dueKobo=(ad.price_ngn||(await sponsoredSettings(db)).priceNgn)*100;
   }else{
     dueKobo=init?.amount_kobo||(await getSettings(db)).premiumPriceNgn*100;
-    if(init?.status==="superseded")
+    if(oldCheckout)
       dueKobo=(await getSettings(db)).premiumPriceNgn*100;
   }
   if(amount<dueKobo){
-    const outcome=init?.status==="superseded"?"superseded-underpaid"
+    const outcome=oldCheckout?"superseded-underpaid"
       :sponsored?"amount-below-sponsored-price":"amount-below-premium-price";
     return refuse(outcome,
       sponsored?"amount below Sponsored price":"amount below Premium price",402,
@@ -188,7 +191,7 @@ export async function fulfilPaystackPayment(env,{ref,phone:rawPhone,amountKobo,
     // (Forward order — Paystack first, tick second — is the admin
     // approve path's guard: skip the tick when paid via Paystack.)
     const tick=await revenueRow(db,`sponsored:${ad.id}`);
-    duplicatePayment=!!ad.paid&&ad.payment_method&&ad.payment_method!=="paystack";
+    duplicatePayment=!!ad.paid&&!!ad.payment_method&&!["paystack","opay-claim"].includes(ad.payment_method);
     if(tick)revenueSkipped=true;
     else await recordRevenue(db,{ref:`paystack:${ref}`,kind:"sponsored",method:"paystack",
       phone,adId:ad.id,amountNgn:ngn(dueKobo)}); // price only (90)
@@ -232,7 +235,7 @@ export async function fulfilPaystackPayment(env,{ref,phone:rawPhone,amountKobo,
   if(excessKobo>0||duplicatePayment||alreadyPremium||revenueSkipped||
      (sponsored&&["rejected","removed","expired"].includes(ad.status))){
     await alertOwnerPaystack(env,`paystack-attention:${ref}:${outcome}`,
-      `⚠️ Paystack payment needs your check (${outcome}).\nAmount ₦${ngn(amount)}${excessKobo>0?`, excess ₦${ngn(excessKobo)} owed back`:""}\nNumber ${phone}${sponsored?`\nAd #${ad.id} (${ad.status})`:""}\nCheck Admin.`);
+      `⚠️ Paystack payment needs your check (${outcome}).\nAmount ₦${ngn(amount)}${excessKobo>0?`, that is ₦${ngn(excessKobo)} more than the price`:(duplicatePayment||(sponsored&&["rejected","removed","expired"].includes(ad.status)))?" — this ad was already paid or already closed":""}\nNumber ${phone}${sponsored?`\nAd #${ad.id} (${ad.status})`:""}\nCheck Admin.`);
   }
   if(sponsored){
     // Pushed once, here in the shared path — verify-then-webhook and
@@ -244,7 +247,7 @@ export async function fulfilPaystackPayment(env,{ref,phone:rawPhone,amountKobo,
       "/#sponsored");
     return {ok:true,sponsored:true,paid:true,premium:false,phone,purpose,
       adId:ad.id,adStatus:ad.status,excessKobo,excessNgn:ngn(excessKobo),
-      refundOwed:excessKobo>0||duplicatePayment,outcome,
+      refundOwed:excessKobo>0||duplicatePayment||terminal,outcome,
       message:terminal
         ?"Payment received — TheBetCeo will check your Sponsored ad."
         :"Sponsored ⭐ payment received ✅ TheBetCeo will check your ad."};
@@ -254,11 +257,8 @@ export async function fulfilPaystackPayment(env,{ref,phone:rawPhone,amountKobo,
     outcome,pendingCount:await pendingCount(db)};
 }
 
-// Issue 85: refund.processed — reverse the money exactly once and undo
-// what the payment bought (Premium off / ad unpaid+unlisted), but only
-// when the current Premium/ad state still came from this Paystack
-// payment, so a later manual re-activation is never undone by an old
-// refund event arriving late.
+// Issue 85: refund.processed — reverse the money exactly once. Premium and
+// ads are never undone by it (owner 2026-12-27).
 export async function handlePaystackRefund(env,d,eventName){
   const db=env.DB;
   await ensureTables(db);await ensurePaystackTables(db);
@@ -283,12 +283,24 @@ export async function handlePaystackRefund(env,d,eventName){
     (metaPurposeOf(metadata)==="sponsored"?"sponsored":"premium");
   const adId=init?.ad_id||payment?.ad_id||+metadata.adId||null;
   const refundId=d.id??d.refund_id??null;
-  const refundKey=refundId!=null?`id:${refundId}`:`${ref}:${refundKobo}:${status}`;
+  const refundKey=refundId!=null?`id:${refundId}`
+    :`${ref}:${refundKobo}:${await shaOf(JSON.stringify([d.refund_reference??null,d.created_at??d.createdAt??null,d.processed_at??null]))}`;
   const ins=await db.prepare(
     "INSERT OR IGNORE INTO paystack_refunds (refund_key,reference,phone,amount_kobo,status) VALUES (?,?,?,?,?)")
     .bind(refundKey,ref,phone,refundKobo||null,status).run();
-  if(!(ins.meta&&ins.meta.changes>0))
-    return {ok:true,refund:true,duplicate:true,reference:ref};
+  if(!(ins.meta&&ins.meta.changes>0)){
+    // Same refund seen before as pending/failed and now really paid out:
+    // move that row on, once. Anything else is a repeat.
+    const moved=status==="processed"?await db.prepare(
+      "UPDATE paystack_refunds SET status='processed',amount_kobo=COALESCE(?,amount_kobo) WHERE refund_key=? AND status<>'processed'")
+      .bind(refundKobo||null,refundKey).run():null;
+    if(!(moved?.meta?.changes>0))
+      return {ok:true,refund:true,duplicate:true,reference:ref};
+  }
+  // The refund itself is now in the list: drop the stand-in row that the
+  // payment check wrote for the same money.
+  if(status==="processed")
+    await db.prepare("DELETE FROM paystack_refunds WHERE reference=? AND refund_key LIKE 'verify:%'").bind(ref).run().catch(()=>{});
   if(status!=="processed"){
     await alertOwnerPaystack(env,`paystack-refund-${status}:${refundKey}`,
       `Paystack refund ${status} for ₦${ngn(refundKobo)}${phone?` (${phone})`:""}. No change made yet.`);
@@ -314,32 +326,10 @@ export async function handlePaystackRefund(env,d,eventName){
       kind:`${purpose}-refund`,method:"paystack-refund",phone,adId,
       amountNgn:-reversedNgn});
   }
-  let deactivated=false,unpaid=false;
   if(full){
-    if(purpose==="sponsored"&&adId){
-      await ensureSponsoredTables(db);
-      const ad=await db.prepare("SELECT id,status,paid,payment_method FROM sponsored_ads WHERE id=?")
-        .bind(adId).first();
-      if(ad?.paid&&ad.payment_method==="paystack"){
-        await db.prepare(
-          `UPDATE sponsored_ads SET paid=0,payment_method=NULL,
-             status=CASE WHEN status='live' THEN 'removed' ELSE status END,
-             decided_at=datetime('now') WHERE id=?`).bind(adId).run();
-        unpaid=true;
-      }
-    }else if(phone){
-      const prem=await db.prepare("SELECT method FROM premium WHERE phone=?").bind(phone).first();
-      if(prem?.method==="paystack"){
-        await db.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run();
-        deactivated=true;
-        // Old proof code must not reactivate after a refund either.
-        try{await db.prepare("ALTER TABLE premium_codes ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
-        await db.prepare("UPDATE premium_codes SET revoked=1 WHERE used_by=?").bind(phone).run().catch(()=>{});
-        try{await db.prepare("UPDATE premium_codes SET revoked=1 WHERE bound_phone=?").bind(phone).run();}catch(e){}
-        await db.prepare("UPDATE premium_requests SET status='rejected',decided_at=datetime('now') WHERE phone=? AND status='pending'")
-          .bind(phone).run().catch(()=>{});
-      }
-    }
+    // LOCKED (owner 2026-12-27): no refunds, and a verification is never
+    // taken away. If Paystack itself still sends money back, only the money
+    // total goes down and the owner is told. Premium and the ad stay.
     await db.prepare("UPDATE paystack_inits SET status='refunded' WHERE reference=?").bind(ref).run();
     await recordPaystackOutcome(db,{ref,phone,amountKobo:originalKobo,purpose,
       status:"refunded",outcome:"refunded",adId});
@@ -353,8 +343,8 @@ export async function handlePaystackRefund(env,d,eventName){
       status:"unfulfilled",outcome:"partial-refund-before-fulfilment",adId});
   }
   await alertOwnerPaystack(env,`paystack-refund:${refundKey}`,
-    `↩️ Paystack refund processed: ₦${ngn(refundKobo)}${phone?` for ${phone}`:""}${full?" (full — Premium/ad undone)":" (partial)"}. Revenue reversed ₦${reversedNgn}.`);
-  return {ok:true,refund:true,reference:ref,full,deactivated,unpaid,reversedNgn};
+    `↩️ Paystack refund processed: ₦${ngn(refundKobo)}${phone?` for ${phone}`:""}${full?" (all of it)":" (a part)"}. Money made goes down ₦${reversedNgn}. Premium and ads stay as they are.`);
+  return {ok:true,refund:true,reference:ref,full,deactivated:false,reversedNgn};
 }
 async function shaOf(s){
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))]
@@ -381,7 +371,8 @@ export async function onRequest({request,env}){
   if(!timingSafeEqual(sig,(request.headers.get("x-paystack-signature")||"").toLowerCase()))
     return json({error:"bad signature"},401);
   let evt;try{evt=JSON.parse(raw);}catch{return json({error:"bad json"},400);}
-  const d=evt.data||{};
+  if(!evt||typeof evt!=="object"||Array.isArray(evt))return json({error:"bad json"},400);
+  const d=evt.data&&typeof evt.data==="object"&&!Array.isArray(evt.data)?evt.data:{};
   try{
     if(String(evt.event||"").startsWith("refund."))
       return json(await handlePaystackRefund(env,d,evt.event));

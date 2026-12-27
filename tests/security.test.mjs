@@ -20,10 +20,12 @@ const req=(body,ip="1.2.3.4",headers={})=>new Request("https://x/api",{method:"P
  body:JSON.stringify(body)});
 const login=(code,ip,deviceId)=>admin({request:req({action:"login",code,deviceId},ip),env});
 try{
-  // Wrong x1 warns (401, 1 left), wrong x2 bans (401, locked), correct
+  // Owner 2026-12-27: 3 trials. x1 and x2 warn, x3 bans (401, locked), correct
   // while banned is 429 — status codes exact (155).
   let r=await login("wrong1","1.2.3.4","d1");assert.strictEqual(r.status,401);
-  let j=await r.json();assert.strictEqual(j.triesLeft,1);assert.strictEqual(j.locked,false);
+  let j=await r.json();assert.strictEqual(j.triesLeft,2);assert.strictEqual(j.locked,false);
+  r=await login("wrong1b","1.2.3.4","d1");j=await r.json();
+  assert.strictEqual(j.triesLeft,1);assert.strictEqual(j.locked,false);
   const banStart=Date.now();
   r=await login("wrong2","1.2.3.4","d1");assert.strictEqual(r.status,401);
   j=await r.json();assert.strictEqual(j.locked,true);assert.strictEqual(j.triesLeft,0);
@@ -99,7 +101,9 @@ try{
   // Security overview + manual lift still work.
   r=await login("wrong1","1.2.3.4","d1");assert.strictEqual(r.status,401);
   r=await login("wrong2","1.2.3.4","d1");j=await r.json();
-  assert.strictEqual(j.locked,true,"re-ban after two fresh wrong trials");
+  assert.strictEqual(j.locked,false,"two fresh wrong trials are not a ban");
+  r=await login("wrong3","1.2.3.4","d1");j=await r.json();
+  assert.strictEqual(j.locked,true,"re-ban after three fresh wrong trials");
   r=await admin({request:req({action:"list"},"9.9.9.9",{"x-admin-token":token}),env});
   j=await r.json();
   assert.ok(j.security.bans.length>=1);assert.ok(j.security.events.length>=2);
@@ -108,7 +112,7 @@ try{
       "9.9.9.9",{"x-admin-token":token}),env});
   r=await login("SecretPin9","1.2.3.4","d1");assert.strictEqual(r.status,200);
   // Ban expiry: after locked_until passes, login succeeds again (155).
-  await login("wrong1","1.2.3.4","d1");
+  await login("wrong1","1.2.3.4","d1");await login("wrong1b","1.2.3.4","d1");
   r=await login("wrong2","1.2.3.4","d1");assert.strictEqual((await r.json()).locked,true);
   r=await login("SecretPin9","1.2.3.4","d1");assert.strictEqual(r.status,429);
   env.DB._db.prepare(
@@ -141,13 +145,13 @@ try{
   {
     env.DB._db.exec("DELETE FROM security_attempts; DELETE FROM security_alert_claims;");
     const mails=()=>stub.calls.filter(c=>c.url.includes("api.resend.com")).map(c=>JSON.parse(c.body).text.match(/unlock=([0-9a-f]+)/)[1]);
-    const ban=async(ip,d)=>{await login("wrong1",ip,d);return (await login("wrong2",ip,d)).json();};
+    const ban=async(ip,d)=>{await login("wrong1",ip,d);await login("wrong1b",ip,d);return (await login("wrong2",ip,d)).json();};
     const before=mails().length;
     assert.strictEqual((await ban("21.0.0.1","first")).locked,true);
     assert.strictEqual((await ban("22.0.0.1","second")).locked,true);
     assert.strictEqual(mails().length,before+1,"one alert per hour is kept");
     // one wrong try elsewhere is not a ban: the lift must not wipe its count
-    await login("wrong1","23.0.0.1","third");
+    await login("wrong1","23.0.0.1","third");await login("wrong1b","23.0.0.1","third");
     const lift=token=>admin({request:req({action:"unlock-link",token},"24.0.0.1"),env});
     assert.strictEqual((await login("SecretPin9","22.0.0.1","second")).status,429);
     assert.strictEqual((await lift("0".repeat(64))).status,403);

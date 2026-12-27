@@ -17,7 +17,7 @@ name: Sync ADMIN_KEY to Cloudflare Pages
 # Required repository secrets (Settings > Secrets and variables > Actions):
 #   - ADMIN_KEY
 #   - CLOUDFLARE_API_TOKEN (API token with Account > Cloudflare Pages > Edit)
-#   - CLOUDFLARE_ACCOUNT_ID (or ACCOUNT_ID)
+#   - CLOUDFLARE_ACCOUNT_ID
 # Secret values are never printed by this workflow.
 on:
   workflow_dispatch:
@@ -39,36 +39,40 @@ jobs:
       - name: Check required secrets are set
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           missing=0
           if [ -z "${ADMIN_KEY}" ]; then echo "::error::ADMIN_KEY secret is not set."; missing=1; fi
-          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then echo "::error::CLOUDFLARE_API_TOKEN secret is not set."; missing=1; fi
-          if [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then echo "::error::CLOUDFLARE_ACCOUNT_ID (or ACCOUNT_ID) secret is not set."; missing=1; fi
+          if [ -z "${CF_TOKEN}" ]; then echo "::error::CLOUDFLARE_API_TOKEN secret is not set."; missing=1; fi
+          if [ -z "${CF_ACCOUNT}" ]; then echo "::error::CLOUDFLARE_ACCOUNT_ID secret is not set."; missing=1; fi
           exit "${missing}"
 
       - name: Sync ADMIN_KEY to production, isolate preview, redeploy
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          EXPECTED_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import copy
           import json
           import os
+          import re
           import secrets
           import sys
           import time
           import urllib.error
           import urllib.request
 
-          admin_key = os.environ["ADMIN_KEY"]
-          token = os.environ["CLOUDFLARE_API_TOKEN"]
-          account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          if not re.fullmatch(r"\d{6}|[A-Za-z0-9]{8,64}",os.environ["ADMIN_KEY"]):
+              print("::error::ADMIN_KEY must be 6 digits, or 8 to 64 letters or numbers.");sys.exit(1)
+          expected_sha=os.environ["EXPECTED_SHA"]
+          token = os.environ["CF_TOKEN"]
+          account = os.environ["CF_ACCOUNT"]
           project = os.environ["CLOUDFLARE_PAGES_PROJECT"]
           base = f"https://api.cloudflare.com/client/v4/accounts/{account}/pages/projects/{project}"
 
@@ -98,58 +102,39 @@ jobs:
                   sys.exit(1)
               return body.get("result")
 
-          def env_names(configs, environment):
-              config = configs.get(environment) or {}
-              return set((config.get("env_vars") or {}).keys())
+          def configs_without_admin_key(configs):
+              out=copy.deepcopy(configs or {})
+              for part in ("production","preview"):
+                  ((out.get(part) or {}).get("env_vars") or {}).pop("ADMIN_KEY",None)
+              return out
 
-          project_data = api("GET", base)
-          configs = project_data.get("deployment_configs") or {}
-          expected = {
-              environment: env_names(configs, environment) | {"ADMIN_KEY"}
-              for environment in ("production", "preview")
-          }
-          production_config = copy.deepcopy(configs.get("production") or {})
-          preview_config = copy.deepcopy(configs.get("preview") or {})
-          production_env = dict(production_config.pop("env_vars", None) or {})
-          production_env.pop("ADMIN_KEY", None)
-          preview_env = dict(preview_config.pop("env_vars", None) or {})
-          preview_env.pop("ADMIN_KEY", None)
+          def commit_of(d):
+              return ((d.get("deployment_trigger") or {}).get("metadata") or {}).get("commit_hash")
 
+          # CHECK FIRST, change after: nothing is touched unless the newest
+          # good live version is exactly the code on main.
+          prod=[d for d in (api("GET",f"{base}/deployments?env=production&per_page=25") or [])
+                if d.get("environment")=="production" and (d.get("latest_stage") or {}).get("name")=="deploy"
+                and (d.get("latest_stage") or {}).get("status")=="success"]
+          prod.sort(key=lambda d:d.get("created_on") or "",reverse=True)
+          if not prod:
+              print("::error::No working live version found.");sys.exit(1)
+          latest=prod[0]
+          if commit_of(latest)!=expected_sha:
+              print("::error::The live site is not the newest main yet. Wait for the deploy, then run again.");sys.exit(1)
+
+          before=configs_without_admin_key(api("GET",base).get("deployment_configs"))
           preview_dummy="preview-disabled-"+secrets.token_hex(16)
-          payload = {
-              "deployment_configs": {
-                  "production": {
-                      "env_vars": {
-                          "ADMIN_KEY": {"type": "secret_text", "value": admin_key},
-                          **production_env,
-                      },
-                      **production_config,
-                  },
-                  "preview":{"env_vars":{"ADMIN_KEY":{"type":"secret_text","value":preview_dummy},**preview_env},**preview_config},
-              }
-          }
-          api("PATCH", base, payload)
+          # Only ADMIN_KEY is sent; Cloudflare keeps what is not named.
+          api("PATCH",base,{"deployment_configs":{
+              "production":{"env_vars":{"ADMIN_KEY":
+                  {"type":"secret_text","value":os.environ["ADMIN_KEY"]}}},
+              "preview":{"env_vars":{"ADMIN_KEY":
+                  {"type":"secret_text","value":preview_dummy}}}}})
+          after=configs_without_admin_key(api("GET",base).get("deployment_configs"))
+          assert after==before,"another setting changed: check Pages > Settings before anything else"
+          print("ADMIN_KEY saved. Every other setting is unchanged.")
 
-          updated = api("GET", base)
-          updated_configs = updated.get("deployment_configs") or {}
-          lost = {
-              environment: sorted(expected[environment] - env_names(updated_configs, environment))
-              for environment in ("production", "preview")
-          }
-          if lost["production"] or lost["preview"]:
-              print(f"::error::env vars lost in sync: {lost}")
-              sys.exit(1)
-          print("ADMIN_KEY synced to production; preview isolated with a dummy value.")
-          print("All pre-existing env vars are still present.")
-
-          deployments = api("GET", f"{base}/deployments?per_page=25") or []
-          latest = next(
-              (d for d in deployments if d.get("environment") == "production"),
-              None,
-          )
-          if not latest:
-              print("::error::No production deployment found to redeploy.")
-              sys.exit(1)
           redeploy = api("POST", f"{base}/deployments/{latest['id']}/retry")
           redeploy_id = (redeploy or {}).get("id")
           if not redeploy_id:
@@ -171,4 +156,21 @@ jobs:
           else:
               print("::error::Redeploy was not verified within 300 seconds.")
               sys.exit(1)
+          # The new PIN must really open Admin; the answer is never printed.
+          for _ in range(6):
+              probe=urllib.request.Request("https://thebetceo-vcf-file.pages.dev/api/admin",method="POST",
+                  data=json.dumps({"action":"login","code":os.environ["ADMIN_KEY"],"deviceId":"sync-"+secrets.token_hex(8)}).encode(),
+                  headers={"Content-Type":"application/json","User-Agent":"admin-sync"})
+              try:
+                  with urllib.request.urlopen(probe,timeout=30) as resp:
+                      if resp.status==200 and json.load(resp).get("ok") is True:
+                          print("PIN probe verified");break
+              except urllib.error.HTTPError as err:
+                  if err.code in (401,429):
+                      print(f"::error::The live site refused the new PIN ({err.code}).");sys.exit(1)
+              except urllib.error.URLError:
+                  pass
+              time.sleep(10)
+          else:
+              print("::error::The new PIN could not be checked.");sys.exit(1)
           PY

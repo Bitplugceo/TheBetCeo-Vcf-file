@@ -51,11 +51,22 @@
       try{ok=document.execCommand("copy");}catch(e){}
       t.remove();return !!ok;}catch(e){return false;}
   };
-  window.__tbcShare=async function(data){
-    if(navigator.share){try{await navigator.share(data);return "shared";}
-      catch(e){if(e&&e.name==="AbortError")return "cancelled";}}
-    var text=((data.text||"")+" "+(data.url||"")).trim();
-    return (await window.__tbcCopyText(text))?"copied":"failed";
+  // LOCKED (owner 2026-12-27): every share on the site uses these words,
+  // puts them on the clipboard AND opens "where do you want to share it?".
+  window.__tbcShareText="Get more WhatsApp status views 🔥 Save contacts free here 👉 https://thebetceo-vcf-file.pages.dev — download, save everybody, watch your views grow 📈";
+  window.__tbcShare=async function(){
+    var text=window.__tbcShareText,copying=window.__tbcCopyText(text); // both inside the same tap
+    if(navigator.share){try{await navigator.share({text:text});return "shared";}
+      catch(e){if(e&&e.name==="AbortError")return (await copying)?"cancelled":"closed";}}
+    return (await copying)?"copied":"failed";
+  };
+  window.__tbcShareButton=async function(btn){
+    if(!btn.dataset.label)btn.dataset.label=btn.textContent;
+    var r=await window.__tbcShare();
+    if(r==="closed")return;
+    btn.textContent=r==="failed"?"Copy did not work — long-press the text to copy it":r==="cancelled"?"Text copied ✅ Paste it anywhere":"Text copied ✅ Share it anywhere";
+    clearTimeout(btn.__t);btn.__t=setTimeout(function(){btn.textContent=btn.dataset.label;},5000);
+    if(btn.__t&&btn.__t.unref)btn.__t.unref();
   };
   </script>
   <style>
@@ -337,6 +348,8 @@ html { scroll-behavior:smooth; }
     body.dark .sheet .copy,body.dark .install-sheet .helper{color:#b9cdc4}
     html.verified-member #premium .card>*:not(#verified-keep){display:none!important}
     html.verified-member .section-nav a[href="#premium"]{display:none!important}
+    html:not(.premium-checking) #premium-checking{display:none!important}
+    html.premium-checking #premium .card>*:not(#premium-checking):not(#verified-keep){display:none!important}
     #verified-keep{display:grid;gap:12px}
     #verified-keep .btn{width:100%}
     [hidden]{display:none!important}
@@ -444,7 +457,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     <div style="background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#fff;border:3px solid #d4af37;border-radius:26px;padding:30px 24px;max-width:420px;width:100%;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.45)">
       <div style="font-size:calc(72px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));line-height:1">✅</div>
       <h2 style="margin:12px 0 8px;font-size:calc(30px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">You have been verified!</h2>
-      <p style="font-size:calc(18px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));line-height:1.55;margin:0">Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>Your ✅ badge now shows after your name in every downloaded file.</p>
+      <p style="font-size:calc(18px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));line-height:1.55;margin:0">Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>People now save your name with ⭐️ and you are first in the file.</p>
       <button type="button" id="verified-download" style="width:100%;margin-top:20px;padding:16px;border:0;border-radius:14px;background:#f5c542;color:#063f3a;font-size:calc(18px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900">Download contacts now 📲</button>
       <button type="button" id="verified-close" style="width:100%;margin-top:10px;padding:13px;border:2px solid rgba(255,255,255,.65);border-radius:14px;background:transparent;color:#fff;font-size:calc(16px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800">Close</button>
     </div>
@@ -553,7 +566,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         <p class="viral">SAVE YOUR CONTACT FIRST<br>if you don't save yours, nobody can save you back ⚠️</p>
         <label for="name">Your name</label>
         <input id="name" name="name" placeholder="e.g. TheBetCeo" maxlength="40" autocomplete="name" required aria-describedby="name-error"><p class="field-error" id="name-error" role="alert" hidden></p>
-        <p class="helper">The name people will save you as. We add “.TBC” so contact-gain contacts are easy to recognise.</p>
+        <p class="helper">The name people will save you as. We add “.TBC” so contact-gain contacts are easy to recognise. Premium ⭐ members are saved as “Ade ⭐️” instead.</p>
         <label for="phone">Your WhatsApp number</label>
         <input id="phone" name="phone" type="tel" inputmode="tel" placeholder="e.g. 07069260719" autocomplete="tel" required aria-describedby="phone-error"><p class="field-error" id="phone-error" role="alert" hidden></p>
         <p class="helper">Use your active WhatsApp number. Only save a number you are happy for other members to download and save.</p>
@@ -615,13 +628,13 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
 
   <section id="premium">
     <div class="stack"><div class="card" id="premium-card" style="border:2px solid #d4af37">
-      <div id="verified-keep" hidden><p class="helper" id="verified-keep-status" aria-live="polite">Premium ⭐ active — checking your profile…</p></div>
+      <p class="helper" id="premium-checking" role="status">Checking your Premium ⭐…</p><div id="verified-keep" hidden><p class="helper" id="verified-keep-status" aria-live="polite">Premium ⭐ active — checking your profile…</p></div>
       <div class="kicker" id="premium-kicker">PREMIUM ⭐</div>
       <h2 id="premium-title">Premium — ₦1,000 one-time</h2>
       <p class="copy" id="premium-intro">Pay once, keep it forever. No monthly payment.</p>
       <div id="premium-compare" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
         <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li id="premium-free-drop">Download at launch: <b>Sunday 8pm</b>, then Mon, Wed &amp; Fri 8pm</li><li>Everybody together in one file</li><li>Drop reminder</li></ul></div>
-        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>New-contacts count</b> on drop days (Mon, Wed &amp; Fri) — no spam for every joiner</li><li><b>Premium-only file</b> — only verified Premium members</li><li><b>Multiple states together</b> + Male/Female/All + Whole file anytime</li><li><b>Exact amount</b> — type any amount of new contacts, or all</li><li><b>Verified directory search</b> ⭐</li><li><b>Download history + no duplicates</b> — New never repeats people</li><li><b>Priority listing ⭐✅</b> — your name first in the file, star + verified after your name</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
+        <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>New-contacts count</b> on drop days (Mon, Wed &amp; Fri) — no spam for every joiner</li><li><b>Premium-only file</b> — only verified Premium members</li><li><b>Multiple states together</b> + Male/Female/All + Whole file anytime</li><li><b>Exact amount</b> — type any amount of new contacts, or all</li><li><b>Verified directory search</b> ⭐</li><li><b>Download history + no duplicates</b> — New never repeats people</li><li><b>Priority listing ⭐️</b> — your name first in the file, saved as “Ade ⭐️”</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
       </div>
       <p class="copy" id="premium-status">Enter your WhatsApp number, then pay by bank transfer or Paystack.</p>
       <label for="premium-phone" id="premium-phone-label">Your WhatsApp number</label>
@@ -651,7 +664,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
           <li>Take <b>screenshots</b> showing the link shared in at least <b>2 group chats</b> (one screenshot per group is best).</li>
           <li>Upload the screenshot(s) below with your WhatsApp number. <b>TheBetCeo reviews every proof.</b><br>
           <span style="color:#c81e1e;font-weight:800">⚠️ Do it well: your screenshots must clearly show the link shared in at least 2 different group chats. If it is not clear, or only 1 group shows, it will be rejected ❌</span></li>
-          <li>Approved = <b>Premium ⭐ forever + Verified ✅ badge</b>. Your badge appears by itself after your name in every downloaded file — nothing else to do. Come back and tap <b>Check my task / profile</b> to see it big.</li>
+          <li>Approved = <b>Premium ⭐ forever</b>. People then save you as “Ade ⭐️” — nothing else to do. Come back and tap <b>Check my task / profile</b> to see it big.</li>
         </ol>
         <label for="earn-file">Screenshot proof (pictures only, up to 4 screenshots)</label>
         <input id="earn-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/avif" multiple>
@@ -662,11 +675,12 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
           <a class="btn ghost" id="open-profile" href="/profile" style="text-decoration:none;text-align:center">Open my profile page 👤</a>
         </div>
         <p class="helper" id="earn-status" aria-live="polite"></p>
-        <div id="share-loved" hidden style="background:#fff;border-radius:16px;padding:16px;margin-top:12px;text-align:center"><h3 style="margin:0 0 8px">Share the page to your loved ones ❤️</h3><p class="helper">Help your loved ones get more status views too.</p><button type="button" class="btn big" id="share-loved-btn" style="width:100%">Share TheBetCeo 📲</button></div>
         <div id="profile-card" hidden style="background:#fff;border-radius:16px;padding:16px;margin-top:12px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.08)"></div>
       </div>
     </div></div>
   </section>
+
+  <section id="share-section"><div id="share-loved" style="background:#fff;border:1px solid #e2efe7;border-radius:16px;padding:16px;text-align:center"><h3 style="margin:0 0 8px">Share the page to your loved ones ❤️</h3><p class="helper">Help your loved ones get more status views too.</p><button type="button" class="btn big" id="share-loved-btn" style="width:100%;margin-top:14px">Share TheBetCeo 📲</button></div></section>
 
   <section id="save-guide">
     <div class="kicker">SAVE IT</div>
@@ -794,9 +808,9 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
 
   <section id="review">
     <div class="stack"><div class="card">
-      <div class="kicker">REVIEW / FEEDBACK 💬</div>
+      <div class="kicker">COMPLAINTS & FEEDBACK 💬</div>
       <h2>Tell TheBetCeo</h2>
-      <p class="copy">Issue, idea or your opinion — TheBetCeo reads every one and replies on WhatsApp.</p>
+      <p class="copy">Paid and something is not right? Any problem, idea or opinion? Write it here — TheBetCeo reads every one and replies on WhatsApp.</p>
       <label>Your rating</label>
       <div id="review-stars" role="radiogroup" aria-label="Rating" style="display:flex;gap:6px;font-size:30px">
         <button type="button" data-star="1" role="radio" aria-checked="false" aria-label="1 star" style="background:none;border:0;cursor:pointer;padding:2px">☆</button>
@@ -807,6 +821,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       </div>
       <label for="review-category">Category</label>
       <select id="review-category">
+        <option value="complaint">🚨 Complaint (payment, verification, ads)</option>
         <option value="opinion">💬 Opinion / review</option>
         <option value="issue">⚠️ Issue / problem</option>
         <option value="idea">💡 Idea</option>
@@ -817,7 +832,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       <input id="review-name" type="text" autocomplete="name" placeholder="e.g. TheBetCeo">
       <label for="review-phone">WhatsApp number</label>
       <input id="review-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="e.g. 07069260719">
-      <button type="button" class="btn" id="review-send" style="margin-top:12px">Send review 💬</button>
+      <button type="button" class="btn" id="review-send" style="margin-top:12px">Send 💬</button>
       <p class="helper" id="review-status"></p>
     </div></div>
   </section>
@@ -847,7 +862,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     if(d.indexOf("00")===0)d=d.slice(2);
     if(d.indexOf("2340")===0)d="234"+d.slice(4);
     else if(d.indexOf("234")!==0){if(d.length===11&&d[0]==="0")d="234"+d.slice(1);else if(d.length===10)d="234"+d;}
-    var out={};if(!/^234[789]\d{9}$/.test(d))return out;
+    var out={};if(!/^234[789][01]\d{8}$/.test(d))return out;
     var ph="+"+d;
     try{var p=localStorage.getItem("tbc-proof-code-"+ph);if(p)out.proofCode=p;
       var c=localStorage.getItem("tbc-task-claim-"+ph);if(c)out.claim=c;
@@ -859,7 +874,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     var st=document.getElementById("review-status");
     var msg=document.getElementById("review-message").value.trim();
     if(msg.length<3){st.textContent="Write a short message first.";return;}
-    if(rating<1){st.textContent="Tap a star to rate first ⭐";return;}
+    if(rating<1&&["complaint","issue"].indexOf(document.getElementById("review-category").value)<0){st.textContent="Tap a star to rate first ⭐";return;}
     try{var rn=document.getElementById("review-name").value.trim();if(rn)localStorage.setItem("bitplug-my-name",rn);}catch(e){}
     this.disabled=true;st.textContent="Sending… ⏳";
     try{
@@ -1153,13 +1168,13 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     async function api(path, opts) {
       // Device token proves this phone belongs to my number, so the
       // server can exclude/mark my seen contacts (no duplicates).
-      try{const ph=normalizePhone(store.get("bitplug-my-phone")||"")||(window.__tbcOwner?OWNER:"");
+      try{const ph=myPhone();
         const dt=ph&&store.get("tbc-device-token-"+ph);
         if(dt){opts=opts||{};opts.headers={...(opts.headers||{}),"x-device-token":dt};}}catch(e){}
       const r = await (globalThis.__tbcFetch||fetch)("/api/contacts" + path, opts);
       if (!r.ok) { const j = await r.json().catch(()=>({}));
         const e = new Error(j.message || j.error || ("api " + r.status));
-        e.status = r.status; e.serverMessage = j.message || j.error || ""; throw e; }
+        e.status = r.status; e.serverMessage = j.message || j.error || ""; e.body = j; throw e; }
       return r.json();
     }
 
@@ -1182,7 +1197,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         if (d.length === 11 && d[0] === "0") d = "234" + d.slice(1);
         else if (d.length === 10) d = "234" + d;
       }
-      return /^234[789]\d{9}$/.test(d) ? "+" + d : "";
+      return /^234[789][01]\d{8}$/.test(d) ? "+" + d : "";
     }
 
     // vCard text must escape \ ; , and newlines or one bad name corrupts the whole file
@@ -1194,7 +1209,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         const phone = normalizePhone(c.phone) || String(c.phone).replace(/[^\d+]/g, "");
         if (!phone || seen.has(phone)) return;
         seen.add(phone);
-        out.push({ name: c.name || (phone === OWNER ? "TheBetCeo" : ""), phone, city: c.city || "" });
+        out.push({ name: c.name || (phone === OWNER ? "TheBetCeo . OWNER ⭐️" : ""), phone, city: c.city || "" });
       });
       return out;
     }
@@ -1211,7 +1226,8 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       ].join("\r\n")).join("\r\n") + "\r\n";
     }
 
-    const myPhone = () => normalizePhone(store.get("bitplug-my-phone") || "") || (window.__tbcOwner ? OWNER : "");
+    // /owner is always the owner.
+    const myPhone = () => window.__tbcOwner ? OWNER : normalizePhone(store.get("bitplug-my-phone") || "");
     // Stored ownership proof for a number (proof code / task claim / photo
     // token), only fields actually held. Server requires one of these to
     // tag push, apply/claim Sponsored, or label a review verified.
@@ -1233,6 +1249,8 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     function applyPremiumFlag(premium, phoneAtStart) {
       if (!phoneAtStart || myPhone() !== phoneAtStart) return;
       const was = serverPremium; serverPremium=!!premium;
+      if(window.__applyPremiumView&&premium)window.__applyPremiumView(true);
+      if(window.__tbcEndPremiumCheck)window.__tbcEndPremiumCheck();
       try{localStorage.removeItem("bitplug-premium");}catch(e){}
       if (premium) { const sh = $("install-sheet"); if (sh) sh.classList.remove("show"); }
       else if (was && !window.__tbcOwner) resetPremiumPickers(true);
@@ -1385,13 +1403,14 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         if (dropMeta && dropMeta.premium) msg += " · Premium ⭐ download anytime, anyday";
         else if (dropMeta && dropMeta.nextDrop) {
           const when = new Date(dropMeta.nextDrop).toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"short",hour:"numeric",minute:"2-digit"});
-          msg += " · Free: released contacts download now, new ones at " + when + " Lagos" + (dropMeta.waitingCount ? " · " + dropMeta.waitingCount + " new waiting 🔒 Premium gets them now" : "");
+          msg += (launchLocked() ? " · Free downloads open " : " · Free: released contacts download now, new ones at ") + when + " Lagos" + (dropMeta.waitingCount ? " · " + dropMeta.waitingCount + " new waiting 🔒 Premium gets them now" : "");
         }
         if(res.stale)msg+=" · last known count — reconnecting…";
         $("count").textContent = msg;
       }
     }
 
+    function launchLocked(){const t=Date.parse(window.__tbcSiteSettings.launchAt||"");return Number.isFinite(t)&&Date.now()<t;}
     let pillChoice = null;
     function syncPills() {
       const chosen = pillChoice || city.value || pick.value;
@@ -1484,7 +1503,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       if (seq !== statsSeq) return;
       const n = res ? res.count : null;
       if (n === null) { el.textContent = "—"; if (label) label.textContent = "Contacts (couldn't load — check connection)"; return; }
-      el.textContent = n.toLocaleString("en-NG");
+      el.textContent = (n + (Number(res.meta && res.meta.waitingCount) || 0)).toLocaleString("en-NG");
       if (label) label.textContent = n === 1 ? "Contact saved" : "Contacts saved";
     }
     document.querySelectorAll("[data-batch]").forEach((card) => {
@@ -1510,7 +1529,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
 
     async function openFile() {
       const btn = $("dl-btn");
-      const launchAt=new Date(window.__tbcSiteSettings.launchAt||"2026-12-27T19:00:00.000Z"); if (!isPremiumLocal()&&Date.now()<launchAt.getTime()){notice("Downloads open Sunday 8pm 🔒","Launch is Sunday 8pm Nigeria time — everybody downloads then. Premium ⭐ can download anytime.");return;} if(btn.disabled)return;
+      const launchAt=new Date(window.__tbcSiteSettings.launchAt||"2026-12-27T19:00:00.000Z"); if (!isPremiumLocal()&&Date.now()<launchAt.getTime()){const w=launchAt.toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"long",hour:"numeric",minute:"2-digit"});notice("Downloads open "+w+" 🔒","Launch is "+w+" Nigeria time — everybody downloads then. Premium ⭐ can download anytime.");return;} if(btn.disabled)return;
       // Snapshot at tap time: changing tab/pickers during the load can no
       // longer mislabel or mis-filter the file (Issue 8).
       const snap = { tab, state: pick.value, gender: ($("pick-gender")||{}).value || "all", tools: premiumToolState() };
@@ -1558,6 +1577,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         $("filebox").classList.add("show");
         window.scrollTo(0, 0);
       } catch (e) {
+        if(e.body&&e.body.needProfile){notice("One small thing first 👤",e.serverMessage,"Opening your profile page…");setTimeout(()=>{location.href="/profile?complete=1";},1200);return;}
         if(e.status===403) notice("Premium ⭐ download", e.serverMessage || ("Free is everybody together at the "+window.__tbcDropShort()+" drop. Premium "+window.__tbcPrice()+" one-time: specific state, Male/Female filter, anytime. If you just paid or did the task, keep this page open a few seconds — approval switches Premium on by itself, then tap Download again."));
         else if(e.status===429) notice("Too many downloads", e.serverMessage || "Too many downloads from this connection — wait a little, then try again.");
         else if(e.status>=500) notice("Server error", (e.serverMessage&&e.serverMessage!=="server error"?e.serverMessage:"The server hit an error loading contacts — wait a few seconds and tap Download again. Your seen contacts are safe, no duplicates."));
@@ -1569,9 +1589,11 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     }
 
     // Must stay synchronous up to share(): iOS only allows the share sheet inside a direct tap
+    let sharing = false; // one tap = one file and one history line
     function openShare() {
       const file = shareFile;
-      if (!file) return;
+      if (!file || sharing) return;
+      sharing = true;
       // Mark seen + keep last file ONLY after the share completes or the
       // fallback download actually triggers — a cancelled share keeps New.
       const commit = () => {
@@ -1591,7 +1613,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
             store.set("tbc-seen-watermark",JSON.stringify({filter,cutoff:m.lastDrop||null,total:Math.min(m.total,seenBefore+current.length)}));
           }else if(snap&&typedAmount(snap.tools)){store.set("tbc-seen-watermark","null");}
         }catch(e){}
-        syncSeenToServer(current.map((c)=>c.phone)); // server seen too: New never repeats, any device
+        syncSeenToServer(current.map((c)=>c.phone)).then(()=>{window.__tbcInvalidateCounts();showCount();}); // server seen too: New never repeats, any device; the number on the page follows
         const okLast = store.set("bitplug-last", JSON.stringify(current));
         const okName = store.set("bitplug-last-name", currentName);
         if (!okSeen || !okLast || !okName)
@@ -1609,9 +1631,10 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         setTimeout(() => URL.revokeObjectURL(url), 10000);
       };
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file] }).then(commit).catch((e) => { if (!e || e.name !== "AbortError") download(); });
+        navigator.share({ files: [file] }).then(commit).catch((e) => { if (!e || e.name !== "AbortError") download(); }).finally(() => { sharing = false; });
       } else {
         download();
+        setTimeout(() => { sharing = false; }, 1500);
       }
     }
 
@@ -1629,7 +1652,8 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       return false;}
     ["pick-premium-only","pick-amount"].forEach((id)=>{const el=$(id);if(el)el.addEventListener("change",()=>{if((id==="pick-amount"?String(el.value).trim()!=="":el.checked)){if(!guardPremiumTool(el))return;}showCount();});});
     document.querySelectorAll(".multi-state").forEach((cb)=>cb.addEventListener("change",()=>{if(cb.checked&&!guardPremiumTool(cb))return;showCount();}));
-    const dirBtn=$("directory-btn");
+    const dirBtn=$("directory-btn"),dirQ=$("directory-q");
+    if(dirBtn&&dirQ)dirQ.addEventListener("keydown",(e)=>{if(e.key==="Enter"){e.preventDefault();dirBtn.click();}});
     if(dirBtn)dirBtn.addEventListener("click",async()=>{
       const box=$("directory-results");
       if(!guardPremiumTool(null)){box.innerHTML="";return;}
@@ -1669,6 +1693,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     window.__tbcUpdateSaveBtn = updateSaveBtnVisibility;
     [nameEl, phoneEl, city, $("gender")].forEach((el) => { if(!el)return; el.addEventListener("input",updateSaveBtnVisibility); el.addEventListener("change",updateSaveBtnVisibility); });
     updateSaveBtnVisibility();
+    phoneEl.addEventListener("blur", () => { if (phoneEl.value.trim() && !normalizePhone(phoneEl.value)) { const er=$("phone-error"); if(er){er.textContent="Check your number, e.g. 08031234567.";er.hidden=false;} phoneEl.setAttribute("aria-invalid","true"); } });
     phoneEl.addEventListener("input", () => { const st = $("save-status"); if (st) { st.hidden = true; st.textContent = ""; } });
     // Diana 2026-12-26: a number already in the file (imported 2,000+
     // included) is told IMMEDIATELY on Save — clear already-added
@@ -1690,21 +1715,16 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       const btn = $("save-btn");
       if (btn.disabled) return; // no double submit
       btn.disabled = true;
-      btn.textContent = "Checking…";
+      btn.textContent = "Saving…";
       try {
-        // Existing number first, before name/state/gender checks, so
-        // imported contacts hear "already added" straight away.
-        try {
-          const chk = await api("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "check-number", phone }) });
-          if (chk && chk.alreadyAdded) { alreadyAdded(); return; }
-        } catch (e) { /* check unavailable: registration below still refuses duplicates */ }
+        // One call only: the save itself answers "already added" for a
+        // number that is in the file (fast, no first question).
         if (window.__tbcMaintenance || window.__tbcSiteSettings.registrationOpen === false) { notice("Registration paused ⏸️", "Registration is paused for a short time. Downloads still work — try again soon."); return; }
         if (!city.value) { fieldError(city,"Select your state."); return; }
         if (!$("gender").value) { fieldError($("gender"),"Select Female or Male."); return; }
         const base = cleanName(nameEl.value).replace(/\.TBC$/i, "").trim();
         if (!base) { fieldError(nameEl,"Enter your name — the name people will save you as."); return; }
-        const row = { name: phone === OWNER ? "TheBetCeo" : base + ".TBC", phone, city: city.value, gender: $("gender").value };
-        btn.textContent = "Saving…";
+        const row = { name: base, phone, city: city.value, gender: $("gender").value };
         try {
           const reg = await api("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(row) });
           // Secure device token auto-issued: picture/profile automatic
@@ -1712,20 +1732,30 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
           if (reg && reg.deviceToken) store.set("tbc-device-token-" + phone, reg.deviceToken);
         } catch (e) {
           if (e.status === 409) { alreadyAdded(); return; }
+          if (e.status === 400 && e.body && e.body.error === "bad phone") { fieldError(phoneEl, e.serverMessage); return; }
           throw e;
         }
-        store.set("bitplug-my-phone", phone); store.set("bitplug-my-name", base); store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone(); if(window.__tagPushPhone)window.__tagPushPhone(phone);
+        // Another person's number: nothing of the person before may stay on
+        // the page (Premium card, filters, pay box). /owner stays the owner's.
+        const before = myPhone(), mine = !window.__tbcOwner || phone === OWNER;
+        if (mine) { store.set("bitplug-my-phone", phone); store.set("bitplug-my-name", base);
+          const pay = $("premium-phone"); if (pay) pay.value = phone;
+          if (before && before !== phone) { serverPremium = false; resetPremiumPickers(false);
+            try { localStorage.removeItem("tbc-profile-cache"); } catch (e) {}
+            const pc = $("profile-card"); if (pc) { pc.textContent = ""; delete pc.dataset.populated; pc.hidden = true; }
+            if (window.__applyPremiumView) window.__applyPremiumView(false); } }
+        store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone(); if(mine&&window.__tagPushPhone)window.__tagPushPhone(phone);
         const keep = city.value;
         form.reset();
         city.value = keep;
-        const st = $("save-status"); if (st) { st.hidden = true; st.textContent = ""; }
+        const st = $("save-status"); if (st) { st.hidden = false; st.textContent = "Saved ✅ " + base + " is in the " + keep + " batch."; }
         notice("Saved successfully", "The number is in that state’s batch.", "Next: download your contacts below 👍"); pendingScroll="download";
         window.__tbcInvalidateCounts();
         showCount();
         renderBatches();
         updateStats();
       } catch (err) {
-        notice("Couldn't save", "Check your connection and try again. Your details are still in the form.");
+        notice("Couldn't save", (err && err.status && err.serverMessage && err.serverMessage !== "server error" ? err.serverMessage : "Check your connection and try again.") + " Your details are still in the form.");
       } finally {
         btn.disabled = false;
         btn.textContent = "Save my contact";
@@ -1943,14 +1973,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         const sheet=$("notify-prompt"); if(sheet)sheet.classList.add("show");
       }catch(e){}
     }
-    async function shareSiteVisible(btn){
-      const data={title:"TheBetCeo 📲",text:"Save contacts, get more WhatsApp status views 🔥",url:"https://thebetceo-vcf-file.pages.dev"};
-      const label=btn.textContent;
-      const r=await window.__tbcShare(data);
-      if(r==="copied") btn.textContent="Link copied ✅";
-      else if(r==="failed") btn.textContent="Copy this link: thebetceo-vcf-file.pages.dev";
-      if(r==="copied"||r==="failed"){ const t=setTimeout(()=>{btn.textContent=label;},4000); if(t&&t.unref)t.unref(); }
-    }
+    const shareSiteVisible=(btn)=>window.__tbcShareButton(btn);
     const channelShareBtn=$("channel-share-btn");
     if(channelShareBtn) channelShareBtn.addEventListener("click", () => shareSiteVisible(channelShareBtn));
     const shareBtn=$("share-btn");
@@ -1979,7 +2002,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
 
     // ---------- first-launch setup wizard ----------
     const SETUP_STEPS = [
-      { icon:"👤", title:"Save your contact", copy:"First, save your name, WhatsApp number and state. If you don't save yours, nobody can save you back.", action:"Go to Your contact", go:"add" },
+      { icon:"👤", title:"Save your contact", copy:"First, save your name, WhatsApp number, state and gender. If you don't save yours, nobody can save you back.", action:"Go to Your contact", go:"add" },
       { icon:"⬇️", title:"Download contacts", copy:"Download New contacts — everything you missed since your last download, not just today.", action:"Go to Download", go:"download" },
       { icon:"📱", title:"Save them to your phone", copy:"Downloading alone does nothing. Follow the real picture guide for your phone and save everybody to Contacts.", action:"Open picture guide", go:"save-guide", guide:true },
       { icon:"📣", title:"Follow the WhatsApp Channel", copy:"The channel announces new drops and shows what to do. Contacts stay here on the site.", action:"Follow WhatsApp Channel", channel:true }
@@ -2204,7 +2227,6 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
           if(keep)keep.hidden=true;
           if(navOrigin&&navOrigin.parent){ navOrigin.parent.insertBefore(navOrigin.el, navOrigin.next); navOrigin=null; }
           const pc=$("profile-card"); if(pc&&!pc.dataset.populated)pc.hidden=true;
-          const sl=$("share-loved"); if(sl)sl.hidden=true;
           resetPremiumPickers(true); // Issue 7: free user back to all/all
           return;
           }
@@ -2217,10 +2239,10 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         document.documentElement.classList.add("verified-member");
         if(keep&&card&&!removedNodes){
           keepOrigins=[];
-          ["profile-card","share-loved","open-profile"].forEach(id=>{
+          ["profile-card","open-profile"].forEach(id=>{
             const el=$(id);if(el){keepOrigins.push({el,parent:el.parentNode,next:el.nextSibling});
               // Profile/share boxes only appear once populated (Issue 29).
-              el.hidden=(id==="profile-card"||id==="share-loved") ? !el.dataset.populated : false;
+              el.hidden=id==="profile-card" ? !el.dataset.populated : false;
               keep.appendChild(el);}});
           keep.hidden=false;
           removedNodes=[...card.children].filter(el=>el!==keep);
@@ -2233,7 +2255,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         const pc2=$("profile-card");
         if(pc2&&!pc2.dataset.populated){
           try{ const cached=JSON.parse(store.get("tbc-profile-cache")||"null");
-            if(cached&&cached.name){ pc2.textContent=cached.name+(cached.city?" · "+cached.city:"")+" — Premium ⭐ active forever";
+            if(cached&&cached.name&&cached.phone===myPhone()){ pc2.textContent=cached.name+(cached.city?" · "+cached.city:"")+" — Premium ⭐ active forever";
               pc2.dataset.populated="1"; pc2.hidden=false; } }catch(e){}
         }
       }
@@ -2261,17 +2283,26 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       // (that was the owner-app regression). Server check still runs
       // when a number is known.
       if(window.__tbcOwner)applyPremiumView(true);
+      // This phone holds a key: wait for the server's answer before the
+      // selling part is drawn. Not a Premium flag: the server decides, and
+      // after 8 seconds the page shows as Free.
+      const root=document.documentElement,endCheck=()=>root.classList.remove("premium-checking");
+      if(!window.__tbcOwner&&myPhone()&&store.get("tbc-device-token-"+myPhone())){
+        root.classList.add("premium-checking");const t=setTimeout(endCheck,8000);if(t&&t.unref)t.unref();}
+      window.__tbcEndPremiumCheck=endCheck;
       let checkSeq=0;
       async function check(){
         const phone=normalizePhone(phoneEl.value);
         if(!phone){setStatus("Enter your correct WhatsApp number first.");return null;}
         const seq=++checkSeq;
-        store.set("bitplug-my-phone",phone);
         try{
           const dt=store.get("tbc-device-token-"+phone); const r=await (globalThis.__tbcFetch||fetch)("/api/premium?phone="+encodeURIComponent(phone),{headers:dt?{"x-device-token":dt}:{}});
           if(!r.ok) throw new Error("premium check "+r.status); // unknown != not premium: keep prior state
           const j=await r.json();
           if(seq!==checkSeq||normalizePhone(phoneEl.value)!==phone) return null; // stale response (Issue 9)
+          if(typeof j.premium!=="boolean")throw new Error("no answer");
+          if(j.deviceToken)store.set("tbc-device-token-"+phone,j.deviceToken);
+          if(j.premium)store.set("bitplug-my-phone",phone); // only a proven number becomes this phone's number
           applyPremiumFlag(!!j.premium,phone); applyPremiumView(!!j.premium);
           if(j.premium){setStatus("");setKeepStatus("Premium ⭐ active forever",false);}
           else setStatus("Not Premium yet. Pay "+window.__tbcPrice()+" once by bank transfer or Paystack.");if(j.premium&&window.__verifiedPollNow)window.__verifiedPollNow();
@@ -2284,9 +2315,9 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
             setKeepStatus("Premium ⭐ active — we could not refresh your profile. Check your connection and try again.",true);
           return null;}
       }
-      phoneEl.addEventListener("change",()=>{const ph=normalizePhone(phoneEl.value);if(ph)store.set("bitplug-my-phone",ph);});
+      phoneEl.addEventListener("change",()=>{const ph=normalizePhone(phoneEl.value);if(ph&&!store.get("bitplug-my-phone"))store.set("bitplug-my-phone",ph);});
       const formPhone=$("phone");
-      if(formPhone) formPhone.addEventListener("change",()=>{const ph=normalizePhone(formPhone.value);if(ph){store.set("bitplug-my-phone",ph);phoneEl.value=ph;}});
+      if(formPhone) formPhone.addEventListener("change",()=>{const ph=normalizePhone(formPhone.value);if(ph){if(!store.get("bitplug-my-phone"))store.set("bitplug-my-phone",ph);phoneEl.value=ph;}});
       const pg=$("pick-gender"); if(pg) pg.addEventListener("change",()=>{ if(pg.value!=="all"&&!isPremiumLocal()){ const gn=$("pick-gender-note"); if(gn)gn.textContent="⭐ Male/Female filter is Premium "+window.__tbcPrice()+" one-time. Free is everybody together, so this is back to All."; pg.value="all"; } showCount(); }); if(myPhone()) check();
     })();
 
@@ -2361,8 +2392,8 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         const isLaunch=launchDate()&&next.getTime()===launchDate().getTime();
         const kicker=document.querySelector(".countdown .kicker"); if(kicker)kicker.textContent=isLaunch?"🚀 LAUNCH — DOWNLOADS OPEN":"NEXT CONTACT DROP";
         const setT=(id,t)=>{const e=$id(id);if(e&&e.textContent!==t)e.textContent=t;};
-        if(isLaunch){setT("trust-line","Free to join · Sorted by state · Launch Sunday 8pm, then Mon, Wed & Fri 8pm");setT("stat-drop-when","Sunday launch");setT("stat-drop-label","Downloads open Sunday 8pm Nigeria time");}
-        else{setT("trust-line","Free to join · Sorted by state · New contacts Mon, Wed & Fri 8pm");setT("stat-drop-when","Mon · Wed · Fri");setT("stat-drop-label","Next drops at 8pm Nigeria time");}
+        if(isLaunch){setT("trust-line","Free to join · Sorted by state · Launch Sunday 8pm, then "+window.__tbcDropShort());setT("stat-drop-when","Sunday launch");setT("stat-drop-label","Downloads open Sunday 8pm Nigeria time");}
+        else{setT("trust-line","Free to join · Sorted by state · New contacts "+window.__tbcDropShort());setT("stat-drop-when",window.__tbcDropDays().map(d=>["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d]).join(" · "));setT("stat-drop-label","Next drops at "+window.__tbcHourLabel(window.__tbcSiteSettings.dropHourLagos==null?20:window.__tbcSiteSettings.dropHourLagos)+" Nigeria time");}
         const dl=$id("dl-btn");
         const premiumNow=!!(window.__tbcIsPremiumLocal&&window.__tbcIsPremiumLocal());
         const tools=$id("premium-tools"); if(tools)tools.hidden=!premiumNow; // Premium tools: verified Premium only, hidden entirely for free/normal
@@ -2371,7 +2402,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
           dl.disabled=!!lockedFree;
           if(lockedFree)dl.innerHTML="Next download On Sunday 8pm 🔒<br><small style=\"font-size:12px;font-weight:700;opacity:.9\">"+(dd?dd+"d ":"")+hh+"h "+String(mm).padStart(2,"0")+"m "+String(ss).padStart(2,"0")+"s</small>";
           else dl.textContent="Download this .vcf";
-          const dr=$id("dl-reason"); if(dr)dr.textContent=lockedFree?"Free downloads open Sunday 8pm Nigeria time. Premium ⭐ can download anytime.":premiumNow?"Premium ⭐ — download anytime, anyday.":"Free download is open. New contacts drop Mon, Wed & Fri 8pm.";
+          const dr=$id("dl-reason"); if(dr)dr.textContent=lockedFree?"Free downloads open Sunday 8pm Nigeria time. Premium ⭐ can download anytime.":premiumNow?"Premium ⭐ — download anytime, anyday.":"Free download is open. New contacts drop "+window.__tbcDropShort()+".";
         }
         count.textContent = (isLaunch?"Launch downloads open in ":"Next new contacts in ") + (dd?dd+"d ":"") + hh+"h "+String(mm).padStart(2,"0")+"m "+String(ss).padStart(2,"0")+"s — save your contact before then so nobody misses you.";
         if(fill && prev) fill.style.width = Math.min(100, Math.max(0,(now-prev)/(next-prev)*100)) + "%";
@@ -2395,12 +2426,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       });
       // copy link + bottom share
       const copyBtn=$id("copy-link-btn");
-      if(copyBtn) copyBtn.addEventListener("click",async()=>{
-        const label=copyBtn.textContent;
-        const ok=await window.__tbcCopyText("https://thebetceo-vcf-file.pages.dev/");
-        copyBtn.textContent=ok?"Link copied ✅":"Copy this link: thebetceo-vcf-file.pages.dev";
-        const t=setTimeout(()=>{copyBtn.textContent=label;},4000); if(t&&t.unref)t.unref();
-      });
+      if(copyBtn) copyBtn.addEventListener("click",()=>window.__tbcShareButton(copyBtn));
       // reveal on scroll (guarded for tests / old browsers)
       const sections=document.querySelectorAll("section, footer");
       if (typeof IntersectionObserver!=="undefined" && sections.length){
@@ -2524,10 +2550,10 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         if(d.startsWith('00'))d=d.slice(2);
         if(d.startsWith('2340'))d='234'+d.slice(4);
         else if(!d.startsWith('234')){if(d.length===11&&d[0]==='0')d='234'+d.slice(1);else if(d.length===10)d='234'+d;}
-        var phone=/^234[789]\d{9}$/.test(d)?'+'+d:'';
+        var phone=/^234[789][01]\d{8}$/.test(d)?'+'+d:'';
         var st=document.getElementById('paystack-status');
         if(!phone){st.textContent='Enter your correct WhatsApp number above first, then tap Pay.';document.getElementById('premium-phone').focus();return;}
-        try{localStorage.setItem('bitplug-my-phone',phone);}catch(e){}
+        try{if(!localStorage.getItem('bitplug-my-phone'))localStorage.setItem('bitplug-my-phone',phone);}catch(e){}
         psBtn.disabled=true;var label=psBtn.textContent;psBtn.textContent='Opening…';
         st.textContent='Opening secure Paystack payment…';
         try{
@@ -2578,7 +2604,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     if(v.startsWith("00"))v=v.slice(2);
     if(v.startsWith("2340"))v="234"+v.slice(4);
     if(v.startsWith("234"))v="+"+v; else if(v.startsWith("0"))v="+234"+v.slice(1); else if(v.length===10)v="+234"+v;
-    return /^\+234[789]\d{9}$/.test(v)?v:null;}
+    return /^\+234[789][01]\d{8}$/.test(v)?v:null;}
   function send(){var ph=phone(); if(!ph) return Promise.resolve(false);
     if(window.__tbcMaintenance||(window.__tbcSiteSettings&&window.__tbcSiteSettings.premiumSalesOpen===false))
       return Promise.resolve({error:"Premium sales are paused for a short time. Try again soon."});
@@ -2597,7 +2623,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
   function syncReceiptBtn(){if(btn){var has=!!(receipt&&receipt.files&&receipt.files[0]);
     var closed=window.__tbcMaintenance||(window.__tbcSiteSettings&&window.__tbcSiteSettings.premiumSalesOpen===false);
     btn.disabled=!has||!!closed||submitted||sending;btn.setAttribute("aria-disabled",btn.disabled?"true":"false");
-    var rs=document.getElementById("premium-request-reason");if(rs)rs.textContent=closed?"Premium sales are paused for a short time — try again soon.":has?"Receipt ready ✅ Tap I have paid — request approval.":"Upload your transfer receipt screenshot above first — then this button turns on.";}}
+    var rs=document.getElementById("premium-request-reason");if(rs)rs.textContent=closed?"Premium sales are paused for a short time — try again soon.":submitted?"Receipt sent ✅ Waiting for TheBetCeo to approve.":has?"Receipt ready ✅ Tap I have paid — request approval.":"Upload your transfer receipt screenshot above first — then this button turns on.";}}
   if(receipt)receipt.addEventListener("change",function(){submitted=false;syncReceiptBtn();});
   var ppEl=document.getElementById("premium-phone");if(ppEl)ppEl.addEventListener("input",function(){submitted=false;syncReceiptBtn();});
   document.addEventListener("tbc-settings",syncReceiptBtn); syncReceiptBtn();
@@ -2620,7 +2646,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     if(v.startsWith("00"))v=v.slice(2);
     if(v.startsWith("2340"))v="234"+v.slice(4);
     if(v.startsWith("234"))v="+"+v; else if(v.startsWith("0"))v="+234"+v.slice(1); else if(v.length===10)v="+234"+v;
-    return /^\+234[789]\d{9}$/.test(v)?v:null;}
+    return /^\+234[789][01]\d{8}$/.test(v)?v:null;}
   function claimKey(ph){return "tbc-task-claim-"+ph;}
   // ---- Verified message: immediate, live, and once on next open ----
   var lastPremium=null,lastStatus=null,polling=false,taggedPhone="";
@@ -2630,7 +2656,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     if(v.startsWith("00"))v=v.slice(2);
     if(v.startsWith("2340"))v="234"+v.slice(4);
     if(v.startsWith("234"))v="+"+v;else if(v.startsWith("0"))v="+234"+v.slice(1);else if(v.length===10)v="+234"+v;
-    return /^\+234[789]\d{9}$/.test(v)?v:null;}catch(e){return null;}}
+    return /^\+234[789][01]\d{8}$/.test(v)?v:null;}catch(e){return null;}}
   function showVerified(ph,since,force){
     // ONLY the server-confirmed OWN number saved on this phone, once ever.
     // Never a typed/placeholder/default number, never on first load.
@@ -2716,9 +2742,8 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       '<div style="margin-top:10px;font-weight:900;font-size:calc(18px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">'+(pr.premium?"Premium ⭐ active forever":"Free account")+'</div>'+
       (task?'<div style="margin-top:8px;font-weight:700">'+task+'</div>':"");
     card.dataset.populated="1";card.hidden=false; // only now is the box shown
-    if(verified){try{localStorage.setItem("tbc-profile-cache",JSON.stringify({name:pr.name||"",city:pr.city||""}));}catch(e){}
+    if(verified){try{localStorage.setItem("tbc-profile-cache",JSON.stringify({phone:pr.phone||"",name:pr.name||"",city:pr.city||""}));}catch(e){}
       if(window.__setKeepStatus)window.__setKeepStatus("Premium ⭐ active forever",false);}
-    var sl=$("share-loved");if(sl){sl.dataset.populated="1";sl.hidden=!verified;}
     if(verified&&window.__applyPremiumView)window.__applyPremiumView(true);
   }
   var earnCheckSeq=0;
@@ -2730,7 +2755,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     var seq=++earnCheckSeq;
     try{
       var claim="";try{claim=localStorage.getItem(claimKey(ph))||"";}catch(e){}
-      var r=await (globalThis.__tbcFetch||fetch)("/api/task?phone="+encodeURIComponent(ph),{headers:claim?{"x-task-claim":claim}:{}});
+      var r=await (globalThis.__tbcFetch||fetch)("/api/task?phone="+encodeURIComponent(ph),{headers:(function(){var h=claim?{"x-task-claim":claim}:{};try{var dv=localStorage.getItem("tbc-device-token-"+ph);if(dv)h["x-device-token"]=dv;}catch(e){}return h;})()});
       var j=await r.json().catch(function(){return{};});
       if(seq!==earnCheckSeq||phone()!==ph)return; // stale response (Issue 9)
       if(!r.ok){st.textContent=j.error||"Could not check. Try again.";return;}
@@ -2777,14 +2802,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     }catch(e){st.textContent="Upload failed — check connection and try again.";}
     finally{taskSending=false;$("earn-upload").disabled=taskSubmitted;} // success stays disabled (no double submit); error re-enables
   });
-  if($("share-loved-btn"))$("share-loved-btn").addEventListener("click",async function(){
-    var btn=$("share-loved-btn"),label=btn.textContent;
-    var data={title:"TheBetCeo 📲",text:"Get more WhatsApp status views 🔥 Save contacts free here 👉",url:"https://thebetceo-vcf-file.pages.dev"};
-    var r=await window.__tbcShare(data);
-    if(r==="copied")btn.textContent="Link copied ✅ Share it";
-    else if(r==="failed")btn.textContent="Copy this link: thebetceo-vcf-file.pages.dev";
-    if(r==="copied"||r==="failed"){var t=setTimeout(function(){btn.textContent=label;},5000);if(t&&t.unref)t.unref();}
-  });
+  if($("share-loved-btn"))$("share-loved-btn").addEventListener("click",function(){window.__tbcShareButton($("share-loved-btn"));});
   pollVerified();
   setInterval(function(){
     // Instant for people waiting on approval (paid/task pending: 15s),
@@ -2815,10 +2833,10 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
   function phoneVal(){var v=($("sponsored-phone").value||"").replace(/\D/g,"");
     if(v.indexOf("00")===0)v=v.slice(2);
     if(v.indexOf("2340")===0)v="234"+v.slice(4);else if(v.indexOf("234")!==0){if(v.length===11&&v[0]==="0")v="234"+v.slice(1);else if(v.length===10)v="234"+v;}
-    return /^234[789]\d{9}$/.test(v)?"+"+v:"";}
+    return /^234[789][01]\d{8}$/.test(v)?"+"+v:"";}
   var settings={priceNgn:2000,days:7,maxSlots:5};
   function priceText(){return "₦"+Number(settings.priceNgn).toLocaleString("en-NG");}
-  var countdownTimer=null,nextSlotAt=null;
+  var countdownTimer=null,nextSlotAt=null,endTimer=null;
   function earliestEnd(ads){var ends=(ads||[]).map(function(a){return a.endsAt;}).filter(Boolean).sort();return ends[0]||null;}
   function parseUtc(v){if(!v)return null;var d=new Date(String(v).replace(" ","T")+(String(v).indexOf("Z")<0?"Z":""));return isNaN(d)?null:d;}
   function startCountdown(at){
@@ -2875,7 +2893,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     $("sponsored-list").innerHTML=ads.map(function(a){
       var safeColor=/^#[0-9a-fA-F]{3,8}$/.test(String(a.color||""))?a.color:"#06231f";
       var safeImg=/^(https:\/\/|data:image\/(png|jpeg|jpg|webp|gif);base64,)/.test(String(a.image||""))?a.image:"";
-      var safeWa=/^https:\/\/wa\.me\/[0-9+\/?=&%._~-]*$/.test(String(a.whatsapp||""))?a.whatsapp:"#";
+      var safeWa=/^https:\/\/wa\.me\/[0-9]+(\?text=[A-Za-z0-9%._~!*'()-]*)?$/.test(String(a.whatsapp||""))?a.whatsapp:"#";
       var pic=a.example&&a.emoji?'<div aria-hidden="true" style="height:92px;display:flex;align-items:center;justify-content:center;font-size:52px;background:'+safeColor+'">'+esc(a.emoji)+'</div>'
         :a.example&&safeImg?'<img src="'+esc(safeImg)+'" alt="" loading="lazy" style="width:100%;height:92px;object-fit:contain;background:#06231f;display:block;padding:8px;box-sizing:border-box">'
         :a.hasImage?'<img src="/api/sponsored?image='+encodeURIComponent(a.id)+'" alt="'+esc(a.business)+'" loading="lazy" style="width:100%;height:92px;object-fit:cover;display:block">':"";
@@ -2884,12 +2902,21 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       '<h3 style="margin:3px 0;font-size:calc(17px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(a.business)+'</h3>'+
       '<p style="margin:0 0 6px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.8em">'+esc(a.text)+'</p>'+
       '<p class="helper" style="margin:0 0 9px">'+esc(a.name)+(a.city?" · "+esc(a.city):"")+'</p>'+
-      '<a class="btn" style="display:block;text-align:center" target="_blank" rel="noopener" href="'+esc(safeWa)+'">Chat on WhatsApp 💬</a>'+
+      (a.example||safeWa==="#"?'<button type="button" class="btn" data-no-ad="1" style="display:block;width:100%;text-align:center">Chat on WhatsApp 💬</button>':
+      '<a class="btn" style="display:block;text-align:center" target="_blank" rel="noopener" href="'+esc(safeWa)+'">Chat on WhatsApp 💬</a>')+
       '</div></article>';}).join("");
+    // LOCKED (owner 2026-12-27): no real ad -> the chat button says so.
+    [].slice.call($("sponsored-list").querySelectorAll?$("sponsored-list").querySelectorAll("[data-no-ad]"):[]).forEach(function(b){
+      b.addEventListener("click",function(){b.textContent="No ads yet";
+        var t=setTimeout(function(){b.textContent="Chat on WhatsApp 💬";},3000);if(t&&t.unref)t.unref();});});
+    // An ad leaves the open page the second its time is over.
+    if(endTimer)clearTimeout(endTimer);endTimer=null;
+    var firstEnd=parseUtc(earliestEnd(realAds));
+    if(firstEnd){endTimer=setTimeout(function(){load();},Math.min(2147483000,Math.max(1000,firstEnd-Date.now()+1000)));if(endTimer&&endTimer.unref)endTimer.unref();}
     var st=$("sponsored-status");
     if(j.mine&&st&&(!st.dataset.touched||Date.now()-Number(st.dataset.touched)>15000)){
       st.textContent=j.mine.status==="live"?"⭐ Your ad is LIVE at the top until "+String(j.mine.endsAt||"").slice(0,10)+".":
-        j.mine.status==="pending"?(j.mine.paid?"⏳ Payment received — TheBetCeo is checking your ad.":"⏳ Application received — pay "+priceText()+" and tap I have paid so TheBetCeo can approve it."):
+        j.mine.status==="pending"?(j.mine.paid?(j.mine.claimed?"⏳ You said you paid — TheBetCeo is checking the payment and your ad.":"⏳ Payment received ✅ TheBetCeo is checking your ad."):"⏳ Application received — pay "+priceText()+" and tap I have paid so TheBetCeo can approve it."):
         j.mine.status==="expired"?"Your Sponsored ⭐ finished. Apply again to come back to the top.":
         j.mine.status==="rejected"?"❌ Not approved yet — check your proof/picture and message TheBetCeo on WhatsApp.":"";
     }
@@ -2897,7 +2924,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
   var loadSeq=0;
   function load(){
     var ph=myPhone(), seq=++loadSeq;
-    (globalThis.__tbcFetch||fetch)("/api/sponsored"+(ph?"?phone="+encodeURIComponent(ph):""),{headers:(function(){var h={};try{var pc=ph&&localStorage.getItem("tbc-proof-code-"+ph);if(pc)h["x-proof-code"]=pc;var cl=ph&&localStorage.getItem("tbc-task-claim-"+ph);if(cl)h["x-task-claim"]=cl;var pt=ph&&localStorage.getItem("tbc-photo-token-"+ph);if(pt)h["x-photo-token"]=pt;}catch(e){}return h;})()})
+    (globalThis.__tbcFetch||fetch)("/api/sponsored"+(ph?"?phone="+encodeURIComponent(ph):""),{headers:(function(){var h={};try{var pc=ph&&localStorage.getItem("tbc-proof-code-"+ph);if(pc)h["x-proof-code"]=pc;var cl=ph&&localStorage.getItem("tbc-task-claim-"+ph);if(cl)h["x-task-claim"]=cl;var pt=ph&&localStorage.getItem("tbc-photo-token-"+ph);if(pt)h["x-photo-token"]=pt;var dv=ph&&localStorage.getItem("tbc-device-token-"+ph);if(dv)h["x-device-token"]=dv;}catch(e){}return h;})()})
       .then(function(r){ if(!r.ok)throw new Error("sponsored "+r.status); return r.json(); })
       .then(function(j){ if(seq===loadSeq)render(j); })
       .catch(function(){/* keep prior sponsored state on error (Issue 10) */});
@@ -2975,7 +3002,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     status("Opening Paystack… ⏳");
     try{
       var r=await (globalThis.__tbcFetch||fetch)("/api/paystack-init",{method:"POST",headers:{"content-type":"application/json"},
-        body:JSON.stringify({phone:ph,purpose:"sponsored"})});
+        body:JSON.stringify(Object.assign({phone:ph,purpose:"sponsored"},window.__tbcProofFields?window.__tbcProofFields(ph):{}))});
       var j=await r.json().catch(function(){return{};});
       if(r.ok&&j.authorization_url){
         if(j.reference&&j.claimToken){try{localStorage.setItem("tbc-paystack-claim-"+j.reference,j.claimToken);localStorage.setItem("tbc-paystack-claim-at-"+j.reference,String(Date.now()));}catch(e){}}
@@ -3036,13 +3063,15 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       hour:hourLabel
     };
   }
+  // Words other people wrote are never changed: ads, names, files.
+  const OTHERS="#sponsored-list,#directory-results,#profile-card,#download-history,#share-name,script,style";
   function replaceInRoots(pairs){
     const roots=[document.body,...(window.__tbcDetachedRoots||[])].filter(Boolean);
     const ordered=pairs.filter(([a,b])=>a&&b&&a!==b).sort((x,y)=>y[0].length-x[0].length);
     if(!ordered.length)return;
     roots.forEach(root=>{
       try{
-        const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+        const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement&&n.parentElement.closest(OTHERS)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
         const nodes=[];while(walk.nextNode())nodes.push(walk.currentNode);
         nodes.forEach(n=>{
           let v=n.nodeValue;
@@ -3051,6 +3080,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         });
         if(root.querySelectorAll){
           root.querySelectorAll("a[href]").forEach(a=>{
+            if(a.closest(OTHERS))return;
             let href=a.getAttribute("href")||"";
             ordered.forEach(([x,y])=>{
               href=href.split(encodeURIComponent(x)).join(encodeURIComponent(y));

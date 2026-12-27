@@ -22,30 +22,34 @@ assert.strictEqual(r.status,201);
 assert.strictEqual((await r.json()).verified,false);
 r=await reviews({request:req({category:"idea",message:"x"}),env});
 assert.strictEqual(r.status,400,"too-short message rejected");
-// spam limit: 3/hour/IP, but a second IP is not locked out (153)
+// spam limit: 10/hour/IP (a complaint must not be refused after two reviews), but a second IP is not locked out (153)
 r=await reviews({request:req({rating:4,message:"third one here"}),env});
 assert.strictEqual(r.status,201);
-r=await reviews({request:req({rating:4,message:"fourth spam here"}),env});
-assert.strictEqual(r.status,429,"4th review from same IP rate-limited");
+r=await reviews({request:req({category:"complaint",message:"I paid and nothing happened"}),env});
+assert.strictEqual(r.status,201,"a complaint needs no stars");
+for(let i=0;i<6;i++){r=await reviews({request:req({rating:4,message:"more text number "+i}),env});assert.strictEqual(r.status,201);}
+r=await reviews({request:req({rating:4,message:"eleventh spam here"}),env});
+assert.strictEqual(r.status,429,"11th review from same IP rate-limited");
+env.DB._db.exec("DELETE FROM reviews WHERE message LIKE 'more text number%'");
 r=await reviews({request:req({rating:4,message:"from another connection"},{},"2.2.2.2"),env});
 assert.strictEqual(r.status,201,"second IP can still review (no global lockout)");
 // Admin auth: list/status/delete all 401 unauthenticated, state unchanged
 const countReviews=()=>env.DB._db.prepare("SELECT COUNT(*) n FROM reviews").get().n;
-assert.strictEqual(countReviews(),4);
+assert.strictEqual(countReviews(),5);
 for(const action of [{action:"list"},
     {action:"review-status",id:1,status:"done"},
     {action:"review-delete",id:1}]){
   r=await admin({request:req(action,{},"9.9.9.9"),env});
   assert.strictEqual(r.status,401,action.action+" requires admin auth");
 }
-assert.strictEqual(countReviews(),4,"unauthenticated delete removed nothing");
+assert.strictEqual(countReviews(),5,"unauthenticated delete removed nothing");
 assert.strictEqual(env.DB._db.prepare("SELECT status FROM reviews WHERE id=1").get().status,
   "new","unauthenticated status change did not persist");
 // admin list/status/delete + badge count, reread after each change
 r=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"diana"},{},"9.9.9.9"),env});
 const token=(await r.json()).token;const H={"x-admin-token":token};
 r=await admin({request:req({action:"list"},H,"9.9.9.9"),env});let j=await r.json();
-assert.strictEqual(j.reviews.length,4);assert.strictEqual(j.newReviews,4);
+assert.strictEqual(j.reviews.length,5);assert.strictEqual(j.newReviews,5);assert.strictEqual(j.reviews[0].category,"complaint","complaints come first");
 const ada=j.reviews.find(x=>x.category==="idea"&&x.rating===5);
 assert.strictEqual(ada.name,"Ada");assert.strictEqual(ada.city,"Lagos");
 const bob=j.reviews.find(x=>x.category==="issue");
@@ -55,7 +59,7 @@ assert.strictEqual((await r.json()).status,"replied");
 r=await admin({request:req({action:"list"},H,"9.9.9.9"),env});j=await r.json();
 assert.strictEqual(j.reviews.find(x=>x.id===ada.id).status,"replied",
   "status change persisted on relist");
-assert.strictEqual(j.newReviews,3);
+assert.strictEqual(j.newReviews,4);
 r=await admin({request:req({action:"review-status",id:ada.id,status:"bogus"},H,"9.9.9.9"),env});
 assert.strictEqual(r.status,400,"invalid review status rejected");
 assert.strictEqual(env.DB._db.prepare("SELECT status FROM reviews WHERE id=?").get(ada.id).status,
@@ -63,10 +67,10 @@ assert.strictEqual(env.DB._db.prepare("SELECT status FROM reviews WHERE id=?").g
 r=await admin({request:req({action:"review-delete",id:ada.id},H,"9.9.9.9"),env});
 assert.strictEqual(r.status,200);
 r=await admin({request:req({action:"list"},H,"9.9.9.9"),env});j=await r.json();
-assert.strictEqual(j.reviews.length,3);
+assert.strictEqual(j.reviews.length,4);
 assert.ok(!j.reviews.some(x=>x.id===ada.id),"deleted review gone on relist");
 assert.ok(j.reviews.some(x=>x.id===bob.id),"other reviews untouched by delete");
-assert.strictEqual(j.newReviews,3);
+assert.strictEqual(j.newReviews,4);
 
 // Page placement + admin panel wiring present
 const html=readPage("index.html");

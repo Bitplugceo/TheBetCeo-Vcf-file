@@ -71,7 +71,7 @@ r=await contacts({request:req({name:"Bob",phone:"08039876543",city:"Lagos"}),env
 assert.strictEqual(r.status,400); // gender required
 // free list all ok, state/gender blocked; new contact not released until drop
 r=await contacts({request:get("https://x/api?action=list&state=all"),env});
-let j=await r.json(); assert.strictEqual(j.contacts.length,0); assert.strictEqual(j.premium,false);
+let j=await r.json(); assert.deepStrictEqual(j.contacts.map(c=>c.name),["TheBetCeo . OWNER ⭐️"],"before a drop only the owner is in the file"); assert.strictEqual(j.premium,false);
 r=await contacts({request:get("https://x/api?action=list&state=Lagos"),env}); assert.strictEqual(r.status,403);
 r=await contacts({request:get("https://x/api?action=list&gender=female"),env}); assert.strictEqual(r.status,403);
 // subscribe cannot tag owner number (security-alert hijack), even with a
@@ -111,7 +111,7 @@ assert.strictEqual(env.DB._db.prepare(
   "SELECT status FROM premium_requests WHERE phone='+2348031234567'").get().status,
   "approved","request marked approved");
 r=await premium({request:adaGet("https://x/api/premium?phone=08031234567"),env});
-j=await r.json();assert.strictEqual(j.premium,true);assert.strictEqual(j.hidden,false);
+j=await r.json();assert.strictEqual(j.premium,true);assert.ok(!("hidden" in j));
 r=await admin({request:req({action:"list"},"9.9.9.9",{"x-admin-token":token}),env});
 j=await r.json(); const proof=j.premium[0].proof_code; assert.match(proof,/^TBC-.{10}$/);
 // normal tag WITH ownership proof is stored (144)
@@ -122,18 +122,15 @@ row=env.DB._db.prepare("SELECT phone FROM push_subscriptions WHERE endpoint LIKE
 assert.strictEqual(row.phone,"+2348031234567","proven normal number is tagged");
 // premium anytime + state + gender
 r=await contacts({request:adaGet("https://x/api?action=list&state=Lagos&gender=female&phone=08031234567"),env});
-j=await r.json(); assert.strictEqual(j.contacts.length,1); assert.match(j.contacts[0].name,/✅/);
-// hide with proof, hidden from list, show again AND refetch proves return
-r=await premium({request:req({phone:"08031234567",action:"hide",code:proof}),env}); assert.strictEqual(r.status,200);
-r=await contacts({request:adaGet("https://x/api?action=list&phone=08031234567"),env});
-j=await r.json(); assert.strictEqual(j.contacts.length,0);
-r=await premium({request:req({phone:"08031234567",action:"show",code:proof}),env}); assert.strictEqual(r.status,200);
+j=await r.json(); assert.strictEqual(j.contacts.length,2);assert.strictEqual(j.contacts[0].name,"TheBetCeo . OWNER ⭐️");assert.strictEqual(j.contacts[1].name,"Ada ⭐️");
+// LOCKED (owner 2026-12-27): nobody hides a number by themselves any more
+for(const action of ["hide","show"]){
+  r=await premium({request:req({phone:"08031234567",action,code:proof}),env});assert.strictEqual(r.status,400,action+" is gone");}
 r=await contacts({request:adaGet("https://x/api?action=list&phone=08031234567"),env});
 j=await r.json();
-assert.deepStrictEqual(j.contacts.map(c=>c.phone),["+2348031234567"],
-  "show actually relists the contact");
+assert.ok(j.contacts.some(c=>c.phone==="+2348031234567"),"the number is still in the file");
 r=await premium({request:adaGet("https://x/api/premium?phone=08031234567"),env});
-assert.strictEqual((await r.json()).hidden,false);
+assert.ok(!("hidden" in await r.json()));
 
 // ---- 145: Paystack init amount/reference/metadata + underpayment ----
 await saveSettings(env.DB,{premiumPriceNgn:1500});
@@ -167,6 +164,9 @@ try{
     `INSERT INTO sponsored_ads (phone,business,ad_text,status,price_ngn,days)
      VALUES ('+2348039876543','Bob Phones','Phones','pending',3000,14)`).run().lastInsertRowid);
   r=await psInit({request:req({phone:"08039876543",purpose:"sponsored"}),env});
+  assert.strictEqual(r.status,403,"an ad is paid only from the member's own phone");
+  const adKey=await (await import("../functions/api/device-token.js")).issueDeviceToken(env.DB,"+2348039876543");
+  r=await psInit({request:req({phone:"08039876543",purpose:"sponsored",deviceToken:adKey}),env});
   assert.strictEqual(r.status,200);
   assert.strictEqual(initCalls[1].body.amount,300000,"sponsored init charges ad price");
   assert.strictEqual(initCalls[1].body.metadata.purpose,"sponsored");
@@ -280,7 +280,9 @@ assert.strictEqual(premiumRow("+2348036660001"),undefined,"old key granted no pr
     const rr=await contacts({request:new Request("https://x/api?"+qs,
       {headers:{"cf-connecting-ip":"1.1.1.1","x-device-token":premDevice}}),env:env2});
     assert.strictEqual(rr.status,200,qs);
-    return (await rr.json()).contacts.map(c=>c.phone).sort();
+    const all=(await rr.json()).contacts;
+    assert.strictEqual(all[0].name,"TheBetCeo . OWNER ⭐️","owner is number 1: "+qs);
+    return all.slice(1).map(c=>c.phone).sort();
   };
   // free before release: exactly the released set, waiting excluded
   assert.deepStrictEqual(await phones("action=list&state=all"),
@@ -363,7 +365,7 @@ assert.strictEqual(env2.DB._db.prepare(
 r=await contacts({request:req({name:"Different",phone:"08095556666",city:"Lagos",gender:"male"}),env:env2});
 assert.strictEqual(r.status,201,"different number can still be added");
 {const html=readPage("index.html");
- assert.match(html,/check-number/,"Save checks existing number first");
+ assert.doesNotMatch(html,/check-number/,"Save is one call, not two");
  assert.match(html,/✅ Already added/,"clear already-added notice on page");
  assert.match(html,/Want to add a different number/,"different-number path on page");}
 // ---- Save button hidden until form complete (Diana 2026-12-27) ----
@@ -387,7 +389,7 @@ assert.strictEqual(r.status,201,"different number can still be added");
   await saveSettings(env3.DB,{downloadsOpen:false,launchAt:new Date(Date.now()+3600e3).toISOString()});
   let rr=await contacts({request:get("https://x/api?action=list&state=all"),env:env3});
   assert.strictEqual(rr.status,403,"pre-launch free: no file");
-  assert.match((await rr.json()).message,/Sunday 8pm/);
+  assert.match((await rr.json()).message,/open (Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day \d+(:\d\d)?[ap]m Nigeria time/);
   rr=await contacts({request:get("https://x/api?action=count"),env:env3});
   assert.strictEqual(rr.status,200,"count still shows pre-launch");
   const src=await import("node:fs").then(fs=>fs.readFileSync(new URL("../functions/api/contacts.js",import.meta.url),"utf8"));
@@ -415,7 +417,7 @@ assert.strictEqual(r.status,201,"different number can still be added");
 {const html=readPage("index.html");
  assert.match(html,/EVERY website open, NEVER standalone/,"install prompt locked design kept");
  assert.match(html,/--muted:#435c53/,"hero contrast darker muted");
- assert.match(html,/Launch Sunday 8pm, then Mon, Wed & Fri 8pm/,"launch copy");
+ assert.match(html,/Launch Sunday 8pm, then "\+window\.__tbcDropShort\(\)/,"launch copy");
  assert.match(html,/id="phone-error"/,"inline validation phone");
  assert.match(html,/fieldError\(city,"Select your state\."\)/,"inline validation state");
  assert.match(html,/id="batch-choice"/,"batch chooser status");

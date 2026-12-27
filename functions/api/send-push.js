@@ -237,6 +237,8 @@ export async function sendOwnerPushDetailed(env,{title,body,url,ttlSeconds}={}){
 export async function sendBroadcastPush(env,{audience="all",title,body,url,tag,ttlSeconds}={}){
   if(!env.DB||!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY)
     return {sent:0,failed:0,removed:0,subscriptions:0,statuses:[],statusCounts:{},configured:false};
+  if(audience!=="all"&&audience!=="premium")
+    return {sent:0,failed:0,removed:0,subscriptions:0,statuses:[],statusCounts:{},configured:true,error:"unknown audience"};
   await ensureSubsTable(env);
   let results;
   if(audience==="premium"){
@@ -262,7 +264,6 @@ export async function onRequest({request,env}){
     if(request.method!=="POST") return json({error:"method not allowed"},405);
     if(!env.DB) return json({error:"database not bound yet"},503);
     // Issue 138: explicit JSON null/array/string is a 400, not a 500.
-    // (An empty body still means "send the default drop message".)
     let body={};
     const text=await request.text().catch(()=>"");
     if(text.trim()){
@@ -304,6 +305,8 @@ export async function onRequest({request,env}){
     // Issue 136: oversize manual broadcasts get a clear error up front.
     if(String(body.title||"").length>PUSH_LIMITS.title||String(body.body||"").length>PUSH_LIMITS.body)
       return json({error:"title max "+PUSH_LIMITS.title+" chars, body max "+PUSH_LIMITS.body+" chars"},400);
+    // An empty call must never message everybody by accident.
+    if(!String(body.body||"").trim()&&body.default!==true)return json({error:"body is required"},400);
     const audience=premiumOnly?"premium":"all";
     const r=await sendBroadcastPush(env,{audience,
       title:"",

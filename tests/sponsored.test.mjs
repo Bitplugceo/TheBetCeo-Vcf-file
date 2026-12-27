@@ -28,8 +28,7 @@ assert.strictEqual(new Set(j.examples.map(e=>e.business)).size,3,"example busine
 for(const ex of j.examples){
   assert.strictEqual(ex.example,true);
   assert.ok(ex.text.length>20,"example text present");
-  assert.ok(ex.whatsapp.startsWith("https://wa.me/"+ownerPhone().slice(1)),
-    "example WhatsApp goes to the owner (derived)");
+  assert.strictEqual(ex.whatsapp,null,"an example has no chat: its button says No ads yet");
 }
 assert.strictEqual(j.ads.length,0);assert.strictEqual(j.visible,true);
 assert.strictEqual(j.preview,false);assert.strictEqual(j.full,false);assert.strictEqual(j.slotsLeft,5); // apply open
@@ -131,16 +130,22 @@ j=await r.json();assert.strictEqual(j.ads.length,0);assert.strictEqual(j.mine.st
 r=await apply("08031234567","Ada Fashion 2","New stock just landed");
 assert.strictEqual(r.status,201);const ad3=(await r.json()).id;
 r=await admin({request:req({action:"sponsored-approve",id:ad3},{"x-admin-token":token}),env});
-assert.strictEqual((await r.json()).status,"live");
+assert.strictEqual(r.status,409,"payment not confirmed: not live");j=await r.json();
+assert.strictEqual(j.unpaid,true);assert.strictEqual(j.needConfirm,true);
+assert.strictEqual(env.DB._db.prepare("SELECT status FROM sponsored_ads WHERE id=?").get(ad3).status,"pending");
+r=await admin({request:req({action:"sponsored-approve",id:ad3,allowUnpaid:true},{"x-admin-token":token}),env});
+assert.strictEqual((await r.json()).status,"live","the owner may give a free ad on purpose");
 r=await admin({request:req({action:"sponsored-remove",id:ad3},{"x-admin-token":token}),env});
 assert.strictEqual((await r.json()).status,"removed");
+assert.strictEqual(env.DB._db.prepare("SELECT image_data FROM sponsored_ads WHERE id=?").get(ad3).image_data,null,"deleted ad keeps no picture");
+assert.strictEqual((await sponsored({request:new Request("https://x/api/sponsored?image="+ad3),env})).status,404,"deleted ad: picture gone at once");
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 assert.strictEqual((await r.json()).ads.length,0);
 // page: sponsored section is before hero (very top), label + WhatsApp + apply form
 // Empty top: 3 EXAMPLE awareness cards + apply open; Hide Sponsored section hides all
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});
 j=await r.json();assert.strictEqual(j.ads.length,0);assert.strictEqual(j.examples.length,3);assert.strictEqual(j.visible,true);
-assert.match(j.examples[0].business,/TheBetCeo/);assert.match(j.examples[0].whatsapp,/wa\.me/);
+assert.match(j.examples[0].business,/TheBetCeo/);assert.strictEqual(j.examples[0].whatsapp,null);
 r=await admin({request:req({action:"sponsored-section",show:false},{"x-admin-token":token}),env});
 j=await r.json();assert.strictEqual(j.sectionVisible,false);
 r=await sponsored({request:new Request("https://x/api/sponsored"),env});

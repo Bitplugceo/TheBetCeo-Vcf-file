@@ -62,7 +62,33 @@ export async function hasDeviceToken(db,phone,token){
     return true;
   }catch(e){return false;}
 }
+// One phone per Verify: when Diana verifies a number in Admin she opens
+// ONE place, for 7 days. The first phone that opens the site with that
+// number takes it and gets its own key. Every later phone needs a new
+// Verify. Typing a number never works without an open place.
+const passEnsured=new WeakMap();
+const ensurePass=db=>ensureOnce(passEnsured,db,()=>db.prepare(
+  "CREATE TABLE IF NOT EXISTS verify_pass (phone TEXT PRIMARY KEY, expires_at TEXT NOT NULL, used_at TEXT)").run());
+export async function openVerifyPass(db,phone,owner){
+  if(!phone||phone===owner)return false;
+  await ensurePass(db);
+  await db.prepare("INSERT INTO verify_pass (phone,expires_at,used_at) VALUES (?,datetime('now','+7 days'),NULL) ON CONFLICT(phone) DO UPDATE SET expires_at=excluded.expires_at,used_at=NULL")
+    .bind(phone).run();
+  return true;
+}
+export async function takeVerifyPass(db,phone){
+  if(!phone)return null;
+  try{
+    await ensurePass(db);
+    const got=await db.prepare("UPDATE verify_pass SET used_at=datetime('now') WHERE phone=? AND used_at IS NULL AND expires_at>datetime('now') AND EXISTS(SELECT 1 FROM premium p WHERE p.phone=verify_pass.phone) RETURNING phone")
+      .bind(phone).first();
+    if(!got)return null;
+    try{return await issueDeviceToken(db,phone);}
+    catch(e){await db.prepare("UPDATE verify_pass SET used_at=NULL WHERE phone=?").bind(phone).run().catch(()=>{});return null;}
+  }catch(e){return null;}
+}
 export async function revokeDeviceTokens(db,phone){
+  try{await ensurePass(db);await db.prepare("DELETE FROM verify_pass WHERE phone=?").bind(phone).run();}catch(e){}
   try{await ensureDeviceTokens(db);
     await db.prepare("DELETE FROM device_tokens WHERE phone=?").bind(phone).run();
   }catch(e){}

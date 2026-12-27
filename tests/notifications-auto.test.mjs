@@ -39,7 +39,7 @@ for(const [name,html] of [["index",index],["profile",profile]]){
 // ---- Extract the real main-page notification code ----
 function indexNotifySlice(html){
   const start=html.indexOf('const NOTIFY_PROMPTED_KEY=');
-  const shareAt=html.indexOf("async function shareSiteVisible",start);
+  const shareAt=html.indexOf("const shareSiteVisible=",start);
   const autoAt=html.indexOf('if("serviceWorker" in navigator){ navigator.serviceWorker.register',start);
   const autoEnd=html.indexOf("let reminderChecked",autoAt);
   assert.ok(start>0&&shareAt>start&&autoAt>shareAt&&autoEnd>autoAt,

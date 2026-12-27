@@ -14,7 +14,7 @@
 import {normalizePhone,ensureTables} from "./contacts.js";
 import {rateLimited,sha256} from "./security.js";
 import {secretMatches} from "./send-push.js";
-import {hasAnyDeviceToken,issueDeviceToken,deviceCookie,deviceTokensFromCookie} from "./device-token.js";
+import {takeVerifyPass,hasAnyDeviceToken,issueDeviceToken,deviceCookie,deviceTokensFromCookie} from "./device-token.js";
 import {notifyPhone,notifyOwner} from "./notify.js";
 import {ensureOnce} from "./ensure-cache.js";
 const OWNER="+2347069260719";
@@ -231,7 +231,16 @@ export async function onRequest({request,env,ctx}){
     // AND a device token for this phone (stored silently by the page +
     // HttpOnly cookie), so the next change never asks for anything.
     const success=async(status=200)=>{
-      const deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
+      // The picture is always saved. The phone's KEY is given only when this
+      // phone is proven, or when the number is free and no phone has a key
+      // yet, or when Diana's Verify is still waiting for its first phone.
+      // Typing a member's number and adding a picture never opens Premium.
+      let deviceToken=null;
+      try{
+        const member=await env.DB.prepare("SELECT 1 AS y FROM premium WHERE phone=?").bind(phone).first();
+        const keyed=await env.DB.prepare("SELECT 1 AS y FROM device_tokens WHERE phone=? LIMIT 1").bind(phone).first();
+        deviceToken=proven||(!member&&!keyed)?await issueDeviceToken(env.DB,phone):await takeVerifyPass(env.DB,phone);
+      }catch(e){}
       const r=json({ok:true,token:proven?(success.photoToken||null):null,deviceToken,
         message:"Picture saved ✅"},status);
       if(deviceToken)r.headers.set("set-cookie",deviceCookie(deviceToken));

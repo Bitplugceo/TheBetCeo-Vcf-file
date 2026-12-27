@@ -12,22 +12,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  notify:
+  tick:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Run notify cron
+      - name: Run the notify tick and read its answer
         env:
-          PUSH_SEND_SECRET: ${{ secrets.PUSH_SEND_SECRET }}
+          SEND_SECRET: ${{ secrets.PUSH_SEND_SECRET }}
         run: |
-          set -euo pipefail
-          if [ -z "${PUSH_SEND_SECRET}" ]; then
-            echo "::error::PUSH_SEND_SECRET secret is not set."
-            exit 1
+          set -uo pipefail
+          if [ -z "${SEND_SECRET}" ]; then
+            echo "::error::PUSH_SEND_SECRET secret is not set."; exit 1
           fi
-          curl --fail --silent --show-error --max-time 60 --connect-timeout 10 --retry 3 --retry-delay 5 --retry-all-errors \
-            --proto '=https' --tlsv1.2 \
-            -X POST https://thebetceo-vcf-file.pages.dev/api/notify-cron \
-            -H "Content-Type: application/json" \
-            -H "x-send-secret: ${PUSH_SEND_SECRET}" \
-            -d '{}'
+          code=000
+          for try in 1 2 3; do
+            code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+              --proto '=https' --tlsv1.2 -o answer.json -w '%{http_code}' \
+              -X POST https://thebetceo-vcf-file.pages.dev/api/notify-cron \
+              -H "content-type: application/json" \
+              -H "x-send-secret: $SEND_SECRET" -d '{}') || code=000
+            case "$code" in
+              200) break ;;
+              429|5*|000) echo "try $try: $code"; sleep 5 ;;
+              *) break ;;
+            esac
+          done
+          if [ "$code" != 200 ]; then echo "::error::notify-cron answered $code"; exit 1; fi
+          python3 - <<'PY'
+          import json,sys
+          body=json.load(open("answer.json"))
+          errors=body.get("errors") or []
+          print("sent events:",len(body.get("fired") or []),"errors:",[e.get("section") for e in errors])
+          if body.get("ok") is not True or errors:
+              print("::error::the notify tick had a failed part")
+              sys.exit(1)
+          PY
+      - name: Say it failed
+        if: failure()
+        run: echo "::error::Notify tick failed. Open Admin > Security and check notifications."

@@ -4,7 +4,7 @@
 // Bootstrap/reset: POST {action:"setup",newCode} + header x-send-secret=SEND_SECRET.
 // After login returns a 12h session token; send it as header x-admin-token.
 import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
-import {securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan,signedAdminSessionToken,isSignedAdminSessionToken} from "./security.js";
+import {TRIALS,securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan,signedAdminSessionToken,isSignedAdminSessionToken} from "./security.js";
 import {ensureTaskTables,deleteProof,PROOF_MIME,unpackScreenshots} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired,invalidateSponsoredSettings} from "./sponsored.js";
@@ -45,7 +45,7 @@ const pageOf=(body,def,max)=>({
 // Displayed-name base (Issues 73/74): strip badge/suffix to a fixed
 // point, exactly as contactName builds them, lower-cased for matching.
 function baseName(n){let b=String(n||"").trim(),prev;
-  do{prev=b;b=b.replace(/^(?:✅\s*)+/,"").replace(/(?:\s*✅)+$/,"")
+  do{prev=b;b=b.replace(/[✅⭐]\ufe0f?/gu," ").replace(/\s+/g," ")
     .replace(/(?:\s*\.TBC)+$/i,"").trim();}while(b!==prev);
   return b.toLowerCase();}
 const chunks=(arr,n)=>{const out=[];for(let i=0;i<arr.length;i+=n)out.push(arr.slice(i,i+n));return out;};
@@ -121,13 +121,64 @@ async function setCode(db,code){code=String(code).trim().toUpperCase();
   const hash=await sha(salt+":"+code);
   await db.prepare("INSERT INTO admin_auth (id,salt,hash) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET salt=excluded.salt,hash=excluded.hash").bind(salt,hash).run();
 }
+// LOCKED (owner 2026-12-27): the Admin PIN is exactly 6 digits, 3 trials.
+// It is chosen in Admin itself and kept here as a salted hash made with the
+// long server secret. The Cloudflare ADMIN_KEY stays the way back in: the
+// day it is changed there, the newer Cloudflare value counts again.
+export const PIN_RE=/^\d{6}$/;
+const cfPin=env=>String(env.ADMIN_KEY||env.ADMIN_CODE||"").trim().toUpperCase();
+const pinHash=(env,salt,code)=>sha("pin:"+salt+":"+String(env.SEND_SECRET||"")+":"+code);
+const pinMark=(env,salt)=>sha("from:"+salt+":"+cfPin(env)+":"+String(env.SEND_SECRET||""));
+async function ownPin(env){
+  const row=await env.DB.prepare("SELECT salt,hash,mark FROM admin_pin WHERE id=1").first().catch(e=>{
+    if(/no such table/i.test(String(e?.message||e)))return null;throw e;});
+  return row&&row.mark===await pinMark(env,row.salt)?row:null;
+}
+async function setOwnPin(env,code){
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS admin_pin (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, hash TEXT NOT NULL, mark TEXT NOT NULL, set_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  const salt=hex(crypto.getRandomValues(new Uint8Array(16)));
+  await env.DB.prepare("INSERT INTO admin_pin (id,salt,hash,mark) VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET salt=excluded.salt,hash=excluded.hash,mark=excluded.mark,set_at=datetime('now')")
+    .bind(salt,await pinHash(env,salt,code),await pinMark(env,salt)).run();
+}
 async function checkCode(env,code){code=String(code).trim().toUpperCase();
-  const secret=env.ADMIN_KEY||env.ADMIN_CODE; // Cloudflare Pages secret, server-only, like engine PIN
+  const secret=cfPin(env);
+  let own=null;
+  try{own=await ownPin(env);}catch(e){if(!secret)throw e;console.error("own PIN read failed, Cloudflare PIN counts",e);}
+  if(own)return timingSafe(await pinHash(env,own.salt,code),own.hash);
   if(secret)return timingSafe(code,String(secret).trim().toUpperCase());
   const row=await env.DB.prepare("SELECT salt,hash FROM admin_auth WHERE id=1").first();
   if(!row)return false;
   return timingSafe(await sha(row.salt+":"+code),row.hash);
 }
+// Tries being checked right now: "now" at once, "max" is what this copy
+// of the server allows by itself while the database cannot count.
+async function tryKeysFor(request,deviceId){
+  const ip=request.headers.get("cf-connecting-ip")||"unknown",dev=String(deviceId||"").slice(0,128);
+  return [{k:"global",now:10,max:20,sec:3600},{k:await sha("try-ip:"+ip),now:dev?5:1,max:dev?10:TRIALS,sec:86400},
+    ...(dev?[{k:await sha("try-dev:"+dev),now:1,max:TRIALS,sec:86400}]:[])];
+}
+async function reserveTry(env,keys){
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS admin_tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until TEXT NOT NULL)").run();
+  let ok=true;
+  for(const x of keys){
+    const r=await env.DB.prepare(
+      "INSERT INTO admin_tries (k,n,until) VALUES (?,1,datetime('now','+60 seconds')) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN until<=datetime('now') THEN 1 ELSE n+1 END,until=CASE WHEN until<=datetime('now') THEN excluded.until ELSE until END RETURNING n")
+      .bind(x.k).first();
+    if((r?.n||0)>x.now)ok=false;
+  }
+  if(!ok)await releaseTry(env,keys);
+  return ok;
+}
+async function releaseTry(env,keys){
+  for(const x of keys)await env.DB.prepare("UPDATE admin_tries SET n=MAX(0,n-1) WHERE k=?").bind(x.k).run();
+}
+// While the database cannot count, this copy of the server counts itself.
+const memTries=new Map();
+const memoryBlocked=keys=>keys.some(x=>{const m=memTries.get(x.k);return !!m&&m.until>Date.now()&&m.n>=x.max;});
+function memoryFail(keys){if(memTries.size>5000)memTries.clear();
+  for(const x of keys){const m=memTries.get(x.k);
+    if(m&&m.until>Date.now())m.n++;else memTries.set(x.k,{n:1,until:Date.now()+x.sec*1000});}}
+const memoryClear=keys=>{for(const x of keys)memTries.delete(x.k);};
 const proofCodeCols=new WeakSet();
 export async function ensureProofCode(db,phone){
   // Sibling endpoints call this without ensureAdmin; ensure the column
@@ -157,8 +208,8 @@ async function authed(env,request){
 // plus Paystack-confirmed payments. Approving (manual/code/task/ad) without
 // the tick counts ₦0; all pre-ledger approvals reset to ₦0.
 const analyticsMemo=new WeakMap();
-async function analytics(env){
-  const hit=env.DB._db?null:cacheGet(analyticsMemo,env.DB); // mock DBs fresh
+async function analytics(env,fresh=false){ // fresh: right after an Admin action or Refresh
+  const hit=fresh||env.DB._db?null:cacheGet(analyticsMemo,env.DB); // mock DBs fresh
   if(hit&&Date.now()-hit.at<120000)return hit.value;
   const value=await analyticsFresh(env);
   if(!env.DB._db)cacheSet(analyticsMemo,env.DB,{at:Date.now(),value});
@@ -237,7 +288,6 @@ async function analyticsFresh(env){
     `SELECT COUNT(*) AS premium,
        SUM(CASE WHEN activated_at>=? THEN 1 ELSE 0 END) AS premiumWeek,
        SUM(CASE WHEN activated_at>=? THEN 1 ELSE 0 END) AS premiumMonth,
-       SUM(CASE WHEN hidden=1 THEN 1 ELSE 0 END) AS hidden,
        (SELECT COUNT(*) FROM premium p JOIN contacts c ON c.phone=p.phone) AS premiumContacts
      FROM premium`,periods.week,periods.month);
   // Issue 70: revoked unused codes are NOT sellable/usable codes.
@@ -402,9 +452,7 @@ export async function onRequest({request,env}){
       // burning one of Diana's 2 trials when she tries it).
       if(env.ADMIN_KEY||env.ADMIN_CODE)return json({error:"Admin PIN is set in Cloudflare secret ADMIN_KEY. Change it there (Pages > Settings > Variables and secrets), then redeploy."},400);
       const code=String(body.newCode||"").trim();
-      // Issue 97: new PINs are at least 8 characters (existing PINs
-      // keep working; this only gates choosing a new one).
-      if(!/^[A-Za-z0-9]{8,64}$/.test(code))return json({error:"code must be at least 8 letters/numbers"},400);
+      if(!PIN_RE.test(code))return json({error:"The PIN must be exactly 6 digits."},400);
       await setCode(env.DB,code);
       await env.DB.prepare("DELETE FROM admin_sessions").run();
       return json({ok:true});
@@ -415,6 +463,11 @@ export async function onRequest({request,env}){
       const r=await useUnlockToken(env,body.token,"admin");
       return r.ok?json({ok:true,kind:r.kind,message:"All Admin bans lifted ✅ You can log in now."})
         :json({error:"link expired, already used, or not an admin unlock link"},403);
+    }
+    if(body.action==="pin-length"){ // only tells the box how many digits to take
+      let six=/^\d{6}$/.test(cfPin(env));
+      try{if(await ownPin(env))six=true;}catch(e){}
+      return json({ok:true,length:six?6:8});
     }
     if(body.action==="login"){
       // Auth tables only, and even that is best-effort when the PIN
@@ -429,28 +482,40 @@ export async function onRequest({request,env}){
       // Ban check is anti-guessing, not the credential: if D1 cannot
       // answer it, the PIN itself is still checked exactly as before
       // and a wrong PIN still tries to record the fail below.
+      // One try at a time per phone: the count is taken BEFORE the PIN is
+      // looked at, so 50 tries sent together are still counted one by one.
+      const tryKeys=await tryKeysFor(request,body.deviceId);let dbDown=false;
+      try{if(!(await reserveTry(env,tryKeys)))
+        return json({error:"One moment — another try is still being checked. No trial was used."},429);}
+      catch(e){dbDown=true;console.error("admin login reserve failed",e);}
+      const done=async r=>{await releaseTry(env,tryKeys).catch(()=>{});return r;};
       let st={locked:false};
       try{st=await securityStatus(env,request,"admin",body.deviceId);}
-      catch(e){console.error("admin login securityStatus failed",e);}
-      if(st.locked)return json({error:st.global
-        ?"Admin login is cooling down after too many wrong trials from many devices. Diana: use the secure link sent to your email/push, or lift it in admin Security from another device."
-        :"Admin locked for 24 hours after 2 wrong trials. Diana: use the secure link sent to your email/push, or lift it in admin Security from another device.",
-        lockedUntil:st.until,global:!!st.global},429);
+      catch(e){dbDown=true;console.error("admin login securityStatus failed",e);}
+      if(st.locked)return done(json({error:st.global
+        ?"Admin login is closed for a while after too many wrong trials from many devices. Owner: open the unlock link sent to your email or notifications."
+        :"Admin locked for 24 hours after 3 wrong trials. Owner: open the unlock link sent to your email or notifications.",
+        lockedUntil:st.until,global:!!st.global},429));
       const code=String(body.code||"").trim();
-      if(!code)return json({error:"Enter your PIN first"},400); // empty = no trial used
+      if(!code)return done(json({error:"Enter your PIN first"},400)); // empty = no trial used
+      if(dbDown&&memoryBlocked(tryKeys))
+        return json({error:"Too many wrong tries. Wait and try again."},429);
       if(!(await checkCode(env,code))){
-        let f={triesLeft:1,locked:false,globalLocked:false};
+        memoryFail(tryKeys);
+        let f={triesLeft:TRIALS-1,locked:false,globalLocked:false};
         try{f=await recordFail(env,request,"admin",body.deviceId);}
         catch(e){console.error("admin login recordFail failed",e);}
-        return json({error:f.globalLocked
-          ?"Wrong PIN. Too many wrong trials from many devices — admin login is cooling down. Diana has been alerted by email/push with a secure lift link."
-          :f.locked?"Wrong PIN. Admin is now locked for 24 hours. Diana has been alerted by email/push with a secure lift link."
-          :"Wrong PIN. 1 trial left — one more wrong trial locks admin for 24 hours.",
-          triesLeft:f.triesLeft,locked:f.locked,global:!!f.globalLocked},401);
+        return done(json({error:f.globalLocked
+          ?"Wrong PIN. Too many wrong trials from many devices — Admin is closed for a while. The owner has been sent an unlock link."
+          :f.locked?"Wrong PIN. Admin is now locked for 24 hours. The owner has been sent an unlock link."
+          :f.triesLeft===1?"Wrong PIN. 1 trial left — one more wrong trial locks Admin for 24 hours."
+          :"Wrong PIN. "+f.triesLeft+" trials left.",
+          triesLeft:f.triesLeft,locked:f.locked,global:!!f.globalLocked},401));
       }
       // PIN is correct from here: cleanup writes are best-effort and
       // the session insert retries once, then falls back to the
       // signed session — unlock itself must not fail on D1 writes.
+      memoryClear(tryKeys);
       try{await clearFails(env,request,"admin",body.deviceId);}catch(e){console.error("admin login clearFails failed",e);}
       try{await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at<datetime('now')").run();}catch(e){}
       let token=hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -481,8 +546,8 @@ export async function onRequest({request,env}){
       // token was pruned/partitioned (generic download error fix).
       const cookies=[`tbc-admin-session=${token}; Max-Age=43200; Path=/; SameSite=Lax; Secure; HttpOnly`];
       if(deviceToken)cookies.push(ownerDeviceCookie(deviceToken));
-      resp.headers.set("set-cookie",cookies.join(", "));
-      return resp;
+      for(const c of cookies)resp.headers.append("set-cookie",c);
+      return done(resp);
     }
     if(body.action==="import-contacts"){ // owner bulk import (Diana's VCF): send-secret or admin session only
       const okSecret=env.SEND_SECRET&&request.headers.get("x-send-secret")===env.SEND_SECRET;
@@ -549,12 +614,14 @@ export async function onRequest({request,env}){
       return json({error:"login first"},401);
     await ensurePanelSchema(env.DB);
 
-    if(body.action==="analytics"){return json({ok:true,analytics:await analytics(env)});}
+    if(body.action==="analytics"){
+      return json({ok:true,analytics:await analytics(env,body.fresh===true)});}
     if(body.action==="settings-get"){return json({ok:true,settings:await getSettings(env.DB),
       sponsoredCfg:await sponsoredSettings(env.DB),
       // Issue 68 improvement: where the PIN lives (never its value), so
       // the panel can point Diana at Cloudflare vs the change form.
-      pinSource:(env.ADMIN_KEY||env.ADMIN_CODE)?"cloudflare-secret":"database"});}
+      pinSource:await ownPin(env).catch(()=>null)?"admin":cfPin(env)?"cloudflare-secret":"database",
+      pinOk:!!(await ownPin(env).catch(()=>null))||PIN_RE.test(cfPin(env))});}
     if(body.action==="settings-save"){
       // Issue 79: a string/array patch must 400, not silently rewrite
       // current settings and report ok.
@@ -566,8 +633,8 @@ export async function onRequest({request,env}){
       // Issue 71: escaped LIKE, local-format phone search, total +
       // truncated + offset paging instead of a silent 200 cap.
       const pats=searchPatterns(body.query);
-      const filter=["all","premium","free","hidden"].includes(body.filter)?body.filter:"all";
-      const where=filter==="premium"?"AND p.phone IS NOT NULL":filter==="free"?"AND p.phone IS NULL":filter==="hidden"?"AND p.hidden=1":"";
+      const filter=["all","premium","free"].includes(body.filter)?body.filter:"all";
+      const where=filter==="premium"?"AND p.phone IS NOT NULL":filter==="free"?"AND p.phone IS NULL":"";
       const like=pats.map(()=>
         "(c.name LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\' OR c.city LIKE ? ESCAPE '\\')").join(" OR ");
       const binds=pats.flatMap(q=>[q,q,q]);
@@ -577,7 +644,7 @@ export async function onRequest({request,env}){
           `SELECT COUNT(*) AS n FROM contacts c LEFT JOIN premium p ON p.phone=c.phone
            WHERE (${like}) ${where}`).bind(...binds).first(),
         env.DB.prepare(
-          `SELECT c.name,c.phone,c.city,c.gender,c.created_at,p.method,p.hidden,p.activated_at
+          `SELECT c.name,c.phone,c.city,c.gender,c.created_at,p.method,p.activated_at
            FROM contacts c LEFT JOIN premium p ON p.phone=c.phone
            WHERE (${like}) ${where}
            ORDER BY c.id DESC LIMIT ? OFFSET ?`).bind(...binds,limit,offset).all()]);
@@ -621,7 +688,7 @@ export async function onRequest({request,env}){
         count("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'"),
         count("SELECT COUNT(*) AS n FROM reviews"),
         count("SELECT COUNT(*) AS n FROM reviews WHERE status='new'"),
-        all(`SELECT p.phone,p.method,p.hidden,p.activated_at,c.name,c.city,c.gender,
+        all(`SELECT p.phone,p.method,p.activated_at,c.name,c.city,c.gender,
            (SELECT code FROM premium_codes WHERE used_by=p.phone AND COALESCE(revoked,0)=0
             ORDER BY created_at ASC,code ASC LIMIT 1) AS proof_code
          FROM premium p LEFT JOIN contacts c ON c.phone=p.phone
@@ -657,7 +724,7 @@ export async function onRequest({request,env}){
         all(`SELECT r.id,r.rating,r.category,r.message,r.name,r.phone,r.status,r.created_at,c.city,
            EXISTS(SELECT 1 FROM premium p WHERE p.phone=r.phone) AS is_premium
          FROM reviews r LEFT JOIN contacts c ON c.phone=r.phone
-         ORDER BY (r.status='new') DESC, r.id DESC LIMIT ?`,CAP),
+         ORDER BY (r.status='new') DESC, (r.category='complaint' AND r.status<>'done') DESC, r.id DESC LIMIT ?`,CAP),
         securityOverview(env.DB),
         // Decided proofs whose private screenshots could not be deleted yet
         // (Issue 90): visible here with a retry action, never silent.
@@ -671,6 +738,7 @@ export async function onRequest({request,env}){
       return json({premium:results,pending,taskQueue,sponsoredQueue,sponsoredLive,sponsoredCfg,reviews,
         newReviews:totals.newReviews,totals,truncated,
         pendingCount:totals.pending+totals.taskQueue+totals.sponsoredQueue+totals.newReviews,
+        pinOk:!!(await ownPin(env).catch(()=>null))||PIN_RE.test(cfPin(env)),
         unusedCodes:codes,totalContacts:contacts,security,proofDeleteFailed});
     }
     if(body.action==="activate"||body.action==="deactivate"){
@@ -690,10 +758,12 @@ export async function onRequest({request,env}){
           ...(rev.skipped?{revenueSkipped:rev.skipped}:{}),...note});
       }
       const del=await env.DB.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run();
+      await ensureSponsoredTables(env.DB);
+      const adsOff=await env.DB.prepare("UPDATE sponsored_ads SET status='removed',decided_at=datetime('now') WHERE phone=? AND status IN ('live','pending') RETURNING id").bind(phone).all().catch(()=>({results:[]}));
       await revokeCodes(env.DB,phone); // old proof cannot reactivate (Issue 80)
       await revokeDeviceTokens(env.DB,phone);
       await env.DB.prepare("UPDATE premium_requests SET status='rejected',decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'").bind(phone).run().catch(()=>{});
-      return json({ok:true,phone,premium:false,applied:!!(del.meta&&del.meta.changes>0)});
+      return json({ok:true,phone,premium:false,adsRemoved:adsOff.results.length,applied:!!(del.meta&&del.meta.changes>0)});
     }
     if(body.action==="approve"||body.action==="reject"){
       const phone=normalizePhone(body.phone);
@@ -802,6 +872,11 @@ export async function onRequest({request,env}){
           (body.action==="task-reject"&&peek.status==="rejected")||
           (body.action==="task-reject"&&peek.status==="approved"&&alreadyPremium);
         if(!matches)return json({error:"already decided"},409);
+        // Finishing a half-done approval is fine for 10 minutes. Later the
+        // member may have been taken off on purpose.
+        if(body.action==="task-approve"&&!alreadyPremium&&
+           !(Date.now()-new Date(String(peek.decided_at||"").replace(" ","T")+"Z").getTime()<10*60e3))
+          return json({error:"already decided — use Verify to give Premium again"},409);
         let note=null,rev={recorded:false};
         if(body.action==="task-approve"){
           note=await activatePremiumAndNotify(env,peek.phone,"task-earned");
@@ -874,7 +949,7 @@ export async function onRequest({request,env}){
         // candidate exact names instead of loading every contact.
         const wanted=new Set(body.names.map(baseName).filter(Boolean));
         const candidates=[...wanted].flatMap(b=>
-          [b,b+".TBC",b+" ✅.TBC",b+" ⭐✅.TBC",b+" ✅",b+" ⭐✅","✅ "+b,"✅ "+b+".TBC","✅ "+b+" ✅.TBC","⭐✅ "+b,"⭐✅ "+b+".TBC"]);
+          [b,b+".TBC",b+" ✅.TBC",b+" ⭐✅.TBC",b+" ✅",b+" ⭐✅",b+" ⭐️",b+" ⭐","✅ "+b,"✅ "+b+".TBC","✅ "+b+" ✅.TBC","⭐✅ "+b,"⭐✅ "+b+".TBC"]);
         const matched=new Set();
         for(const part of chunks(candidates,90)){
           const {results}=await env.DB.prepare(
@@ -896,7 +971,7 @@ export async function onRequest({request,env}){
       const OWNER="+2347069260719";
       const targets=phones.filter(ph=>ph!==OWNER);
       const existing=new Set();
-      for(const part of chunks(targets,100)){
+      for(const part of chunks(targets,45)){
         const {results}=await env.DB.prepare(
           `SELECT phone FROM contacts WHERE phone IN (${inList(part)})`).bind(...part).all();
         for(const r of results)existing.add(r.phone);
@@ -915,11 +990,12 @@ export async function onRequest({request,env}){
         `SELECT name FROM sqlite_master WHERE type='table' AND name IN
          ('profile_photos','reviews','sponsored_ads','download_events','device_tokens',
           'paystack_inits','paystack_payments','push_subscriptions',
-          'notify_events','revenue_events','task_submissions','download_seen')`).all()).results;
+          'notify_events','revenue_events','task_submissions','download_seen',
+          'download_watermark','profile_photos_backup','user_accounts')`).all()).results;
       const has=new Set(tableRows.map(r=>r.name));
       const countIn=async(table,col,vals)=>{
         if(!has.has(table)||!vals.length)return 0;let n=0;
-        for(const part of chunks(vals,100))
+        for(const part of chunks(vals,90))
           n+=(await env.DB.prepare(
             `SELECT COUNT(*) AS n FROM ${table} WHERE ${col} IN (${inList(part)})`)
             .bind(...part).first())?.n||0;
@@ -928,12 +1004,12 @@ export async function onRequest({request,env}){
         revenueEvents:await countIn("revenue_events","phone",targets),
         paystackPayments:await countIn("paystack_payments","phone",targets)};
       let liveAdsRemoved=0;
-      if(has.has("sponsored_ads"))for(const part of chunks(targets,100))
+      if(has.has("sponsored_ads"))for(const part of chunks(targets,45))
         liveAdsRemoved+=(await env.DB.prepare(
           `SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live' AND phone IN (${inList(part)})`)
           .bind(...part).first())?.n||0;
       const taskRows=[];
-      if(has.has("task_submissions"))for(const part of chunks(targets,100)){
+      if(has.has("task_submissions"))for(const part of chunks(targets,45)){
         const {results}=await env.DB.prepare(
           `SELECT id,phone,storage,r2_key,status,proof_deleted FROM task_submissions
            WHERE phone IN (${inList(part)})`).bind(...part).all();
@@ -943,7 +1019,7 @@ export async function onRequest({request,env}){
         premiumRequests:0,reviews:0,sponsoredAds:0,downloadEvents:0,
         paystackInits:0,pushUntagged:0,notifyEvents:0,taskSubmissions:0,
         proofsDeleted:0,proofDeleteFailed:0,liveAdsRemoved};
-      for(const part of chunks(targets,100)){
+      for(const part of chunks(targets,45)){
         const ph=inList(part),stmts=[],labels=[];
         const add=(label,sql,binds=part)=>{labels.push(label);
           stmts.push(env.DB.prepare(sql).bind(...binds));};
@@ -965,6 +1041,12 @@ export async function onRequest({request,env}){
           add("downloadEvents",`DELETE FROM download_events WHERE phone IN (${ph})`);
         if(has.has("download_seen"))
           add("downloadSeen",`DELETE FROM download_seen WHERE phone IN (${ph}) OR contact_phone IN (${ph})`,[...part,...part]);
+        if(has.has("download_watermark"))
+          add("downloadWatermark",`DELETE FROM download_watermark WHERE phone IN (${ph})`);
+        if(has.has("profile_photos_backup"))
+          add("photoBackups",`DELETE FROM profile_photos_backup WHERE phone IN (${ph})`);
+        if(has.has("user_accounts"))
+          add("accounts",`DELETE FROM user_accounts WHERE phone IN (${ph})`);
         if(has.has("paystack_inits"))
           add("paystackInits",`DELETE FROM paystack_inits WHERE phone IN (${ph})`);
         if(has.has("push_subscriptions"))
@@ -977,7 +1059,7 @@ export async function onRequest({request,env}){
         if(has.has("task_submissions"))
           add("taskClosed",
             `UPDATE task_submissions SET status='removed',decided_at=datetime('now')
-             WHERE status='pending' AND phone IN (${ph})`);
+             WHERE status IN ('pending','uploading') AND phone IN (${ph})`);
         const res=await env.DB.batch(stmts);
         res.forEach((r,i)=>{const label=labels[i];
           if(label in cleanup)cleanup[label]+=(r.meta&&r.meta.changes)||0;});
@@ -994,12 +1076,12 @@ export async function onRequest({request,env}){
       }
       cleanup.proofDeleteFailed=failedTaskIds.length;
       const deletableTaskIds=taskRows.map(r=>r.id).filter(id=>!failedTaskIds.includes(id));
-      for(const part of chunks(deletableTaskIds,100)){
+      for(const part of chunks(deletableTaskIds,90)){
         const r=await env.DB.prepare(
           `DELETE FROM task_submissions WHERE id IN (${inList(part)})`).bind(...part).run();
         cleanup.taskSubmissions+=(r.meta&&r.meta.changes)||0;
       }
-      for(const part of chunks(failedTaskIds,100))
+      for(const part of chunks(failedTaskIds,90))
         await env.DB.prepare(
           `UPDATE task_submissions SET status='removed',decided_at=datetime('now')
            WHERE id IN (${inList(part)})`).bind(...part).run();
@@ -1054,11 +1136,14 @@ export async function onRequest({request,env}){
     // the section must not rewrite the example preference.
     if(body.action==="sponsored-example"||body.action==="sponsored-section"){
       const show=body.show?1:0;
-      await ensureSponsoredTables(env.DB);
-      if(body.action==="sponsored-section")
-        await env.DB.prepare("UPDATE sponsored_settings SET section_hidden=? WHERE id=1").bind(show?0:1).run();
-      else
-        await env.DB.prepare("UPDATE sponsored_settings SET show_example=? WHERE id=1").bind(show).run();
+      const col=body.action==="sponsored-section"?"section_hidden":"show_example";
+      const val=body.action==="sponsored-section"?(show?0:1):show;
+      const write=()=>env.DB.prepare(`INSERT INTO sponsored_settings (id,${col}) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET ${col}=excluded.${col}`).bind(val).run();
+      // The tables are already there on the live site. Set them up only if
+      // the save itself fails, then try once more.
+      try{await write();}
+      catch(e){console.error("sponsored switch failed, setting up and retrying",e);
+        await ensureSponsoredTables(env.DB).catch(()=>{});await write();}
       invalidateSponsoredSettings(env.DB);
       const cfg=await sponsoredSettings(env.DB);
       return json({ok:true,showExample:cfg.showExample,
@@ -1083,6 +1168,12 @@ export async function onRequest({request,env}){
         }
         if(ad.status!=="pending")return json({error:"not waiting"},409);
         if(!(await isPremium(env.DB,ad.phone)))return json({error:"Only verified members can post Sponsored ads ⭐ This advertiser is not verified yet."},403);
+        // LOCKED (owner 2026-12-27): the owner confirms payment and ad
+        // together. Paystack money is confirmed; anything else needs the
+        // tick, or a clear yes to a free ad.
+        if(!(ad.paid&&ad.payment_method==="paystack")&&!pay.collected&&body.allowUnpaid!==true&&
+           (await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first()).n<cfg.maxSlots)
+          return json({error:"Payment for this ad is not confirmed. Tick Payment collected after you see the money, or confirm a free ad.",needConfirm:true,unpaid:true},409);
         const days=ad.days||cfg.days;
         const ends=new Date(Date.now()+days*86400000).toISOString().slice(0,19).replace("T"," ");
         // Atomic slot claim (Issue 96): the live-count check and the
@@ -1118,7 +1209,7 @@ export async function onRequest({request,env}){
         // overwrite a concurrent approve (paid live ad stays live),
         // and only the winning transition notifies the advertiser.
         const claimed=await env.DB.prepare(
-          "UPDATE sponsored_ads SET status='rejected',decided_at=datetime('now') WHERE id=? AND status='pending' RETURNING id")
+          "UPDATE sponsored_ads SET status='rejected',decided_at=datetime('now'),image_data=NULL WHERE id=? AND status='pending' RETURNING id")
           .bind(ad.id).first();
         if(!claimed)return json({error:"not waiting"},409);
         const pushSent=await notifyUserEvent(env,ad.phone,
@@ -1133,13 +1224,24 @@ export async function onRequest({request,env}){
         // for a live/expired ad Diana approved without the flag.
         const pay=paymentFrom(body,ad.price_ngn||cfg.priceNgn);
         if(pay.error)return json({error:pay.error},400);
-        if(!["live","expired"].includes(ad.status))
-          return json({error:`Only a live or expired ad can be extended (this ad is ${ad.status}). Approve it first.`},409);
-        const allowUnpaid=pay.collected||body.override===true;
+        // LOCKED (owner 2026-12-27): an ad is deleted the moment its time is
+        // over (its picture too), so only a live ad can get more days.
+        if(ad.status!=="live")
+          return json({error:ad.status==="expired"?"This ad's time is over and it was deleted. The member can post it again.":
+            `Only a live ad can be extended (this ad is ${ad.status}). Approve it first.`},409);
+        const allowUnpaid=pay.collected||body.override===true||body.allowUnpaid===true;
         if(!ad.paid&&!allowUnpaid)
-          return json({error:"This ad is not marked paid. Tick Payment collected or approve payment first."},409);
+          return json({error:"This ad is not marked paid. Tick Payment collected or approve payment first.",needConfirm:true,unpaid:true},409);
         if(!(await isPremium(env.DB,ad.phone)))return json({error:"Only verified members can post Sponsored ads ⭐ This advertiser is not verified yet."},403);
         const extra=Math.min(365,Math.max(1,Math.round(+body.days)||cfg.days));
+        // One tap = one extension: the panel sends one id per tap and the
+        // same id again when it retries.
+        const requestId=String(body.requestId||"").slice(0,64);
+        if(requestId){
+          await env.DB.prepare("CREATE TABLE IF NOT EXISTS admin_requests (id TEXT PRIMARY KEY, at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+          const once=await env.DB.prepare("INSERT OR IGNORE INTO admin_requests (id) VALUES (?)").bind(requestId).run();
+          if(!once.meta?.changes)return json({ok:true,id:ad.id,status:ad.status,endsAt:ad.ends_at,alreadyDone:true,revenueRecorded:false});
+        }
         const base=ad.status==="live"&&ad.ends_at&&new Date(ad.ends_at.replace(" ","T")+"Z")>new Date()
           ?new Date(ad.ends_at.replace(" ","T")+"Z"):new Date();
         const ends=new Date(base.getTime()+extra*86400000).toISOString().slice(0,19).replace("T"," ");
@@ -1150,24 +1252,15 @@ export async function onRequest({request,env}){
           `UPDATE sponsored_ads SET status='live',
              starts_at=COALESCE(starts_at,datetime('now')),ends_at=?,expired_notified=0,
              paid=CASE WHEN ? THEN 1 ELSE paid END
-           WHERE id=? AND status IN ('live','expired')
-             AND (paid=1 OR ?)
-             AND (status='live' OR (SELECT COUNT(*) FROM sponsored_ads WHERE status='live')<?)
-           RETURNING id`).bind(ends,pay.collected?1:0,ad.id,allowUnpaid?1:0,cfg.maxSlots).first();
-        if(!claimed){
-          const now=await env.DB.prepare("SELECT status FROM sponsored_ads WHERE id=?").bind(ad.id).first();
-          if(now&&!["live","expired"].includes(now.status))
-            return json({error:"not waiting"},409);
-          return json({error:`Top section is full (${cfg.maxSlots} slots).`},409);
-        }
+           WHERE id=? AND status='live' AND (paid=1 OR ?)
+           RETURNING id`).bind(ends,pay.collected?1:0,ad.id,allowUnpaid?1:0).first();
+        if(!claimed)return json({error:"This ad is no longer live. Refresh the list."},409);
         let rev={recorded:false};
         if(pay.collected)rev.recorded=await recordRevenue(env.DB,
-          {ref:`sponsored-extend:${ad.id}:${ends}`,kind:"sponsored",
+          {ref:requestId?`sponsored-extend:${ad.id}:${requestId}`:`sponsored-extend:${ad.id}:${ends}`,kind:"sponsored",
            method:"extend-collected",phone:ad.phone,adId:ad.id,amountNgn:pay.amountNgn});
         const pushSent=await notifyUserEvent(env,ad.phone,
           `Sponsored ⭐ extended\nYour ad \u201c${ad.business}\u201d stays at the top until ${ends.slice(0,10)}.`,"/#sponsored");
-        if(ad.status!=="live"){const nowLive=await env.DB.prepare("SELECT COUNT(*) AS n FROM sponsored_ads WHERE status='live'").first();
-          await notifyNewAdLive(env,{...ad,ends_at:ends},{liveCount:nowLive?.n||0,maxSlots:cfg.maxSlots});}
         return json({ok:true,id:ad.id,status:"live",endsAt:ends,pushSent,
           revenueRecorded:rev.recorded});
       }
@@ -1175,11 +1268,11 @@ export async function onRequest({request,env}){
       // wasLive is true of the row actually removed, and a repeat
       // remove is a no-op with NO second advertiser push.
       let claimed=await env.DB.prepare(
-        "UPDATE sponsored_ads SET status='removed',decided_at=datetime('now') WHERE id=? AND status='live' RETURNING id")
+        "UPDATE sponsored_ads SET status='removed',decided_at=datetime('now'),image_data=NULL WHERE id=? AND status='live' RETURNING id")
         .bind(ad.id).first();
       const wasLive=!!claimed;
       if(!claimed)claimed=await env.DB.prepare(
-        "UPDATE sponsored_ads SET status='removed',decided_at=datetime('now') WHERE id=? AND status IN ('pending','expired','rejected') RETURNING id")
+        "UPDATE sponsored_ads SET status='removed',decided_at=datetime('now'),image_data=NULL WHERE id=? AND status IN ('pending','expired','rejected') RETURNING id")
         .bind(ad.id).first();
       if(!claimed)return json({ok:true,id:ad.id,status:"removed",
         alreadyRemoved:true,applied:false});
@@ -1237,16 +1330,15 @@ export async function onRequest({request,env}){
       return json({ok:true,applied:!!r.meta?.changes,untagged:!!r.meta?.changes});
     }
     if(body.action==="change-code"){
-      if(env.ADMIN_KEY||env.ADMIN_CODE)return json({error:"Admin PIN is set in Cloudflare secret ADMIN_KEY. Change it there (Pages > Settings > Variables and secrets), then redeploy."},400);
       const code=String(body.newCode||"").trim();
-      // Issue 97: new PINs at least 8 characters (existing PINs keep
-      // working until Diana chooses to change).
-      if(!/^[A-Za-z0-9]{8,64}$/.test(code))return json({error:"code must be at least 8 letters/numbers"},400);
-      await setCode(env.DB,code);
+      if(!PIN_RE.test(code))return json({error:"The new PIN must be exactly 6 digits."},400);
+      if(/^(\d)\1+$/.test(code)||["123456","654321","012345"].includes(code))
+        return json({error:"That PIN is too easy to guess. Choose another 6 digits."},400);
+      await setOwnPin(env,code);
       // Revoke every session (Issue 91): rotating the code must kick
       // out a stolen token immediately, not at its 12h expiry.
       await env.DB.prepare("DELETE FROM admin_sessions").run();
-      return json({ok:true,message:"Owner code changed. All sessions signed out — log in with the new code."});
+      return json({ok:true,message:"Owner code changed. All sessions signed out — log in with the new PIN."});
     }
     return json({error:"bad action"},400);
   }catch(e){

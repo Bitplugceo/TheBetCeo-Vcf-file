@@ -18,13 +18,13 @@ export function cleanNameBase(name){
   let base=String(name??"")
     .replace(/[\u0000-\u001f\u007f-\u009f]/g," ")
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u2060\ufeff]/g,"")
+    .replace(/[✅⭐]\ufe0f?/gu," ")
     .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g,"")
     .replace(/[;,\\]/g," ")
     .replace(/\s+/g," ").trim();
   let prev;
   do{prev=base;
-    base=base.replace(/^(?:[✅⭐]\s*)+/,"")
-             .replace(/(?:\s*[✅⭐])+$/,"")
+    base=base.replace(/[✅⭐]/gu," ").replace(/\s+/g," ")
              .replace(/(?:\s*\.TBC)+$/i,"")
              .trim();
   }while(base!==prev);
@@ -35,17 +35,29 @@ export function cleanNameBase(name){
   }while(base!==prev);
   return base;
 }
-// Every saved/downloaded name: exactly one .TBC suffix, verified badge
-// AFTER the name (Premium: Name ⭐✅.TBC — star + verified, priority
-// listing first). Strips repeated ⭐/✅ / .TBC, never doubles.
+// LOCKED (owner 2026-12-27) names in every file:
+//   owner   -> "TheBetCeo . OWNER ⭐️"   (never .TBC)
+//   Premium -> "Ade ⭐️"                 (no .TBC, no ✅)
+//   free    -> "Ade.TBC"
+// The name follows the member's state at serving time, so a member who is
+// verified today has the new name in the next file. The NUMBER is the
+// identity: a new name never makes a second contact in New contacts.
+export const OWNER_NAME="TheBetCeo . OWNER ⭐️";
 export function contactName(name,phone,premium){
-  let base=cleanNameBase(name);
-  if(phone===OWNER)base="TheBetCeo";
-  else base=(base||"Contact")+".TBC";
-  if(!premium)return base;
-  return base.endsWith(".TBC")?base.slice(0,-4)+" ⭐✅.TBC":base+" ⭐✅";
+  if(phone===OWNER)return OWNER_NAME;
+  const base=cleanNameBase(name)||"Contact";
+  return premium?base+" ⭐️":base+".TBC";
 }
-export function normalizePhone(raw){let d=String(raw||"").replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);if(d.startsWith("2340"))d="234"+d.slice(4);else if(!d.startsWith("234")){if(d.length===11&&d[0]==="0")d="234"+d.slice(1);else if(d.length===10)d="234"+d;}return /^234[789]\d{9}$/.test(d)?"+"+d:"";}
+// The number must be able to exist: 11 digits at home, 070-079 / 080-089 /
+// 090-099 with 0 or 1 as third digit, and not one digit or a counting row
+// typed to get past the form.
+export function looksReal(phone){
+  const d=String(phone||"").replace(/\D/g,"");
+  if(!/^234[789][01]\d{8}$/.test(d))return false;
+  const tail=d.slice(5);
+  return !/^(\d)\1+$/.test(tail)&&!["12345678","01234567","23456789","87654321","98765432"].includes(tail);
+}
+export function normalizePhone(raw){let d=String(raw||"").replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);if(d.startsWith("2340"))d="234"+d.slice(4);else if(!d.startsWith("234")){if(d.length===11&&d[0]==="0")d="234"+d.slice(1);else if(d.length===10)d="234"+d;}return /^234[789][01]\d{8}$/.test(d)?"+"+d:"";}
 // Drops Mon(1)/Wed(3)/Fri(5) 20:00 Africa/Lagos = 19:00 UTC. Returns {last,next} Dates.
 export function dropTimes(now=new Date()){
   const drops=[];
@@ -264,16 +276,15 @@ async function computeCount(env,state,gender,premium,cutoff,states=[],premiumOnl
   if(gender!=="all"){conds.push("contacts.gender=?");binds.push(gender);}
   if(states.length){conds.push("contacts.city IN ("+states.map(()=>"?").join(",")+")");binds.push(...states);}
   else if(state!=="all"){conds.push("contacts.city=?");binds.push(state);}
-  if(premiumOnly)conds.push("EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone AND pv.hidden=0)");
-  const where="WHERE NOT EXISTS (SELECT 1 FROM premium p WHERE p.phone=contacts.phone AND p.hidden=1)"+
-    (conds.length?" AND "+conds.join(" AND "):"");
+  if(premiumOnly)conds.push("EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone)");
+  // The owner's contact is in every file, so every count holds it too.
+  const where=conds.length?"WHERE ("+conds.join(" AND ")+") OR contacts.phone='"+OWNER+"'":"";
   const row=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts "+where)
     .bind(...binds).first();
   let waiting=0;
   if(cutoff&&!premium){
     const w=await env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM contacts WHERE contacts.created_at>? "+
-      "AND NOT EXISTS (SELECT 1 FROM premium p WHERE p.phone=contacts.phone AND p.hidden=1)")
+      "SELECT COUNT(*) AS n FROM contacts WHERE contacts.created_at>?")
       .bind(cutoff).first();
     waiting=w?.n??0;
   }
@@ -353,6 +364,35 @@ async function loadListRows(env,ctx,where,binds,cacheId){
   if(rows.length<=20000)await aggPut(env,ctx,key,{rows});
   await r2PutListRows(env,ctx,cacheId,rows);
   return rows;
+}
+const hourWords=h=>(h%12||12)+(h<12?"am":"pm");
+export function dropWords(s){
+  const names=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  const d=String(s.dropDays).split(",").map(Number).filter(n=>n>=0&&n<=6);
+  return d.map(n=>names[n]).join("/")+" "+hourWords(+s.dropHourLagos);
+}
+export function lagosWhen(d){
+  const l=new Date(new Date(d).getTime()+3600e3),m=l.getUTCMinutes();
+  return ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][l.getUTCDay()]+" "+
+    (m?(l.getUTCHours()%12||12)+":"+String(m).padStart(2,"0")+(l.getUTCHours()<12?"am":"pm"):hourWords(l.getUTCHours()));
+}
+const ownerMemo=new WeakMap();
+async function ownerContact(env){
+  const hit=cacheGet(ownerMemo,env.DB);
+  if(hit&&Date.now()-hit.at<300000)return hit.row;
+  const r=await env.DB.prepare("SELECT id,name,phone,city,gender,created_at FROM contacts WHERE phone=?").bind(OWNER).first().catch(()=>null);
+  const row={id:0,name:"TheBetCeo",city:"Lagos",gender:null,created_at:null,...(r||{}),phone:OWNER,is_premium:1};
+  cacheSet(ownerMemo,env.DB,{at:Date.now(),row});
+  return row;
+}
+// What this number downloaded completely: for this filter, and for
+// "everybody" (which holds every other filter's people too).
+async function watermarks(env,phone,filter){
+  const {results}=await env.DB.prepare("SELECT filter,cutoff,total FROM download_watermark WHERE phone=? AND filter IN (?,'all||all|0')")
+    .bind(phone,filter).all().catch(()=>({results:[]}));
+  const all=results.find(r=>r.filter==="all||all|0");
+  return {own:results.find(r=>r.filter===filter)||null,
+    all:all?.cutoff?String(all.cutoff).replace("T"," ").slice(0,19):null};
 }
 const downloadEventsEnsured=new WeakMap();
 function ensureDownloadEvents(db){
@@ -446,9 +486,17 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
       if(action==="list"&&identityRequired&&(premiumOnly||amount||state!=="all"||states.length||gender!=="all"||Date.now()<launchAt.getTime()))
         return json({error:"identity required",message:identityMsg,...meta},403);
       if(action==="list"&&!premium&&Date.now()<launchAt.getTime())
-        return json({error:"downloads locked",message:"Downloads open Sunday 8pm Nigeria time 🔒 Premium ⭐ can download anytime.",...meta},403);
+        return json({error:"downloads locked",message:"Downloads open "+lagosWhen(launchAt)+" Nigeria time 🔒 Premium ⭐ can download anytime.",...meta},403);
       if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||amount||action==="directory"))
-        return json({error:identityRequired?"identity required":"premium batch",message:identityRequired?identityMsg:"Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: Premium-only file, multiple states, Male/Female filter, verified directory, download anytime, anyday.",...meta},403);
+        return json({error:identityRequired?"identity required":"premium batch",message:identityRequired?identityMsg:"Free is everybody together at the "+dropWords(siteSettings)+" drop. Premium ₦"+Number(siteSettings.premiumPriceNgn||1000).toLocaleString("en-NG")+" one-time: Premium-only file, multiple states, Male/Female filter, verified directory, download anytime, anyday.",...meta},403);
+      // LOCKED (owner 2026-12-27): no gender or state saved for this number
+      // -> the profile page asks for it first, then the file opens.
+      if(action==="list"&&phone&&phone!==OWNER){
+        const me=await env.DB.prepare("SELECT gender,city FROM contacts WHERE phone=?").bind(phone).first();
+        if(me&&(!["male","female"].includes(me.gender)||!STATES.includes(me.city)))
+          return json({error:"complete profile",needProfile:true,
+            message:"Choose your correct gender and state on your profile page and save it. Then your download opens.",...meta},403);
+      }
       if(action==="directory"){
         // Verified members directory/search (Premium only). Reads the
         // small premium table joined by phone PK, capped 50, rate-limited
@@ -460,13 +508,13 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const {results}=await env.DB.prepare(
           `SELECT contacts.name,contacts.phone,contacts.city,contacts.gender
            FROM premium JOIN contacts ON contacts.phone=premium.phone
-           WHERE premium.hidden=0 AND (?='' OR contacts.name LIKE ? ESCAPE '\\' OR contacts.phone LIKE ? ESCAPE '\\' OR contacts.city LIKE ? ESCAPE '\\')
+           WHERE (?='' OR contacts.name LIKE ? ESCAPE '\\' OR contacts.phone LIKE ? ESCAPE '\\' OR contacts.city LIKE ? ESCAPE '\\')
            ORDER BY contacts.id ASC LIMIT 50`).bind(q,like,like,like).all();
         return json({members:results.map(c=>({name:contactName(c.name,c.phone,true),phone:c.phone,city:c.city,gender:c.gender})),...meta});
       }
-      // visible = not hidden by premium owner; free also only released (created_at<=cutoff)
+      // free: only released contacts (created_at<=cutoff)
       const gfilter=gender==="all"?"":" AND contacts.gender='"+gender+"'";
-      const vis="NOT EXISTS (SELECT 1 FROM premium p WHERE p.phone=contacts.phone AND p.hidden=1)"+(cutoff?" AND contacts.created_at<=?":"");
+      const vis=cutoff?"contacts.created_at<=?":"1=1";
       if(action==="count"&&mode==="new"&&await seenIdentity(env,request,phone)){
         // Unseen count WITHOUT scanning every contact per user (the
         // remaining launch burn: old code SELECTed all phones + all
@@ -483,20 +531,25 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         let agg=await aggGet(env,aggKey2);
         if(!agg){agg=await computeCount(env,state,gender,premium,cutoff,states,premiumOnly);
           await aggPut(env,ctx,aggKey2,agg);}
-        const wm=await env.DB.prepare(
-          "SELECT total FROM download_watermark WHERE phone=? AND filter=?")
-          .bind(phone,[state,states.join(","),gender,premiumOnly?1:0].join("|")).first().catch(()=>null);
+        const {own:wm,all:wmAll}=await watermarks(env,phone,[state,states.join(","),gender,premiumOnly?1:0].join("|"));
         if(wm){
           const count=Math.max(0,(agg.count||0)-(wm.total||0));
           newCountMemo.set(memoKey,{at:Date.now(),count});
           return json({count,serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});
         }
         const cityCond2=states.length?" AND contacts.city IN ("+states.map(()=>"?").join(",")+")":(state==="all"?"":" AND contacts.city=?");
-        const premCond2=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone AND pv.hidden=0)":"";
+        const premCond2=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone)":"";
         const binds2=[phone,...(cutoff?[cutoff]:[]),...(states.length?states:(state==="all"?[]:[state]))];
+        if(wmAll){ // everybody downloaded before: only later people can be new
+          const nw=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE "+vis+gfilter+cityCond2+premCond2+
+            " AND contacts.created_at>? AND contacts.phone<>? AND NOT EXISTS (SELECT 1 FROM download_seen ds WHERE ds.phone=? AND ds.contact_phone=contacts.phone)")
+            .bind(...binds2.slice(1),wmAll,OWNER,phone).first();
+          newCountMemo.set(memoKey,{at:Date.now(),count:nw?.n||0});
+          return json({count:nw?.n||0,serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});
+        }
         const seenRow=await env.DB.prepare(
           "SELECT COUNT(*) AS n FROM download_seen ds JOIN contacts ON contacts.phone=ds.contact_phone "+
-          "WHERE ds.phone=? AND "+vis.replaceAll("contacts.","contacts.")+gfilter+cityCond2+premCond2)
+          "WHERE ds.phone=? AND (("+vis+gfilter+cityCond2+premCond2+") OR contacts.phone='"+OWNER+"')")
           .bind(...binds2).first();
         const count=Math.max(0,(agg.count||0)-(seenRow?.n||0));
         newCountMemo.set(memoKey,{at:Date.now(),count});
@@ -516,7 +569,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
             // Honour the same state/gender filters as list/count (Issue 89).
             const binds=[...(cutoff?[cutoff]:[]),...(states.length?states:(state==="all"?[]:[state]))];
             const cityCond=states.length?" AND city IN ("+states.map(()=>"?").join(",")+")":(state==="all"?"":" AND city=?");
-            const premCond=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone AND pv.hidden=0)":"";
+            const premCond=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone)":"";
             const {results}=await env.DB.prepare("SELECT city,COUNT(*) AS n FROM contacts WHERE "+vis+gfilter+cityCond+premCond+" GROUP BY city").bind(...binds).all();
             const byState={};let total=0;for(const r of results){byState[r.city]=r.n;total+=r.n;}
             agg={total,states:byState};
@@ -534,14 +587,20 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const rawOffset=Number(url.searchParams.get("offset"));
         const offset=Number.isFinite(rawOffset)?Math.max(0,Math.round(rawOffset)):0;
         const cityCond=states.length?" AND city IN ("+states.map(()=>"?").join(",")+")":(state==="all"?"":" AND city=?");
-        const premCond=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone AND pv.hidden=0)":"";
+        const premCond=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone)":"";
         const where=`${vis}${gfilter}${cityCond}${premCond}`;
         const binds=[...(cutoff?[cutoff]:[]),...(states.length?states:(state==="all"?[]:[state]))];
         // Payload from 60s edge/isolate cache (one scan per colo per
         // filter per minute); seen filtered in memory per user, so
         // duplicates battle is exact and downloads cost ~0 D1 rows.
-        const rows=await loadListRows(env,ctx,where,binds,
+        const found=await loadListRows(env,ctx,where,binds,
           [state,states.join(","),gender,premiumOnly?1:0,cutoff||""].join("|"));
+        // LOCKED (owner 2026-12-27): the owner's contact is number 1 in
+        // every file, whatever state, gender or amount was asked. It counts
+        // inside a typed amount, and New contacts leaves it out for a phone
+        // that already has it, like every other number.
+        const rows=[found.find(c=>c.phone===OWNER)||await ownerContact(env),
+          ...found.filter(c=>c.phone!==OWNER)];
         const total=rows.length;
         const serverSeen=(mode==="new"||amount>0)&&await seenIdentity(env,request,phone);
         const seen=serverSeen?await loadSeen(env,phone):new Set();
@@ -550,14 +609,12 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         // (rows_written free cap is only 100k/day).
         let wmCutoff=null;
         if(serverSeen){
-          const wm=await env.DB.prepare(
-            "SELECT cutoff FROM download_watermark WHERE phone=? AND filter=?")
-            .bind(phone,[state,states.join(","),gender,premiumOnly?1:0].join("|"))
-            .first().catch(()=>null);
-          if(wm?.cutoff)wmCutoff=String(wm.cutoff).replace("T"," ").slice(0,19);
+          const {own,all}=await watermarks(env,phone,[state,states.join(","),gender,premiumOnly?1:0].join("|"));
+          const ownAt=own?.cutoff?String(own.cutoff).replace("T"," ").slice(0,19):"";
+          wmCutoff=[ownAt,all||""].sort().pop()||null;
         }
         const isSeen=c=>seen.has(c.phone)||
-          (wmCutoff&&c.created_at&&String(c.created_at)<=wmCutoff);
+          (wmCutoff&&(c.phone===OWNER||(c.created_at&&String(c.created_at)<=wmCutoff)));
         const want=amount||limit;
         let results,exhausted,scanned;
         if(!serverSeen&&!amount){
@@ -644,15 +701,12 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
           for(const k of [...newCountMemo.keys()])if(k.startsWith(phone+"|"))newCountMemo.delete(k);
           return json({ok:true,marked:phones.length,watermark:true});
         }
-        // Batched INSERT OR IGNORE (100/statement): re-marking is a
-        // no-op, variants of one number collapse to one seen row.
-        for(let i=0;i<phones.length;i+=100){
-          const part=phones.slice(i,i+100);
+        // One command with the list as JSON: a command may hold only 100
+        // values on D1, so the old 200-value command failed for real.
+        for(let i=0;i<phones.length;i+=2000)
           await env.DB.prepare(
-            "INSERT OR IGNORE INTO download_seen (phone,contact_phone) VALUES "+
-            part.map(()=>"(?,?)").join(","))
-            .bind(...part.flatMap(cp=>[phone,cp])).run();
-        }
+            "INSERT OR IGNORE INTO download_seen (phone,contact_phone) SELECT ?,value FROM json_each(?)")
+            .bind(phone,JSON.stringify(phones.slice(i,i+2000))).run();
         // Watermark only from a FULL New download (client sends it);
         // a partial mark without one clears it so count stays exact
         // via intersection. Self-only data, device-token required.
@@ -694,10 +748,16 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         // First set (imported contacts with no gender yet) stays open —
         // that is the profile-page flow. Atomic (Issue 62): exactly one
         // concurrent first set wins; the loser re-reads below.
+        // The state is saved the same way, only while none is known.
+        const newCity=String(body.city||"").trim();
+        if(newCity&&!STATES.includes(newCity))return json({error:"bad state"},400);
+        if(newCity)await env.DB.prepare(
+          "UPDATE contacts SET city=? WHERE phone=? AND (city IS NULL OR city NOT IN ('"+STATES.join("','")+"'))")
+          .bind(newCity,phone).run();
         const first=await env.DB.prepare(
-          "UPDATE contacts SET gender=? WHERE phone=? AND gender IS NULL RETURNING gender")
+          "UPDATE contacts SET gender=? WHERE phone=? AND (gender IS NULL OR gender NOT IN ('male','female')) RETURNING gender,city")
           .bind(gender,phone).first();
-        if(first)return json({ok:true,gender});
+        if(first)return json({ok:true,gender,city:first.city});
         const cur=await env.DB.prepare("SELECT gender FROM contacts WHERE phone=?").bind(phone).first();
         if(!cur) return json({error:"number not registered yet — save your contact first"},404);
         if(cur.gender===gender)return json({ok:true,gender}); // idempotent
@@ -733,12 +793,13 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
       if(paused)return json({error:paused},403);
       const city=String(body.city||"").trim();
       const baseName=cleanNameBase(body.name);
-      if(!phone) return json({error:"bad phone"},400);
+      if(!phone||(phone!==OWNER&&!looksReal(phone)))
+        return json({error:"bad phone",message:"That number is not complete or not a real Nigerian number. Check it and try again, e.g. 08031234567."},400);
       if(!STATES.includes(city)) return json({error:"bad state"},400);
       if(!baseName) return json({error:"bad name"},400);
       const gender=String(body.gender||"").toLowerCase();
       if(!["male","female"].includes(gender)) return json({error:"bad gender"},400);
-      const name=contactName(baseName,phone,false);
+      const name=phone===OWNER?"TheBetCeo":contactName(baseName,phone,false);
       // Ban check before any proof is evaluated (same rule as hide/show):
       // a banned guesser cannot use a correct guess to slip past the ban.
       if(proofPresented(body)&&!adminProof){

@@ -335,8 +335,7 @@ async function countsScenario(){
     contactsMonth:since(contactAts,starts.month),
     premium:5,
     premiumWeek:since(premiumAts,starts.week),
-    premiumMonth:since(premiumAts,starts.month),
-    hidden:1,male:2,female:2,genderUnknown:1,
+    premiumMonth:since(premiumAts,starts.month),male:2,female:2,genderUnknown:1,
     pushSubs:3,downloads:4,
     downloadsToday:since(downloadAts,starts.today),
     downloadsWeek:since(downloadAts,starts.week),
@@ -587,7 +586,7 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
         throw new Error("simulated D1 failure");
       return raw.prepare(sql);
     }};
-  const envB={DB:broken,ADMIN_CODE:"OwnerPin9"};
+  const envB={DB:broken,ADMIN_CODE:"OwnerPin9",SEND_SECRET:"s"};
   let rr=await admin({request:req({action:"login",code:"WrongPin9",deviceId:"diana"}),env:envB});
   assert.strictEqual(rr.status,401,"wrong PIN with broken D1 writes is 401, not server error");
   rr=await admin({request:req({action:"login",code:"OwnerPin9",deviceId:"diana"}),env:envB});

@@ -12,7 +12,7 @@
 // fetch timeout. This file also owns the shared Paystack ledger tables so
 // verify/webhook record every outcome in one place (89/90).
 import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
-import {ensureSponsoredTables,sponsoredSettings} from "./sponsored.js";
+import {ensureSponsoredTables,sponsoredSettings,hasOwnershipProof,credsFrom} from "./sponsored.js";
 import {getSettings} from "./settings.js";
 import {rateLimited,writeGuard,sha256,ensureSecurity} from "./security.js";
 import {notifyOwner} from "./notify.js";
@@ -145,10 +145,14 @@ export async function onRequest({request,env}){
   if(sponsored){await ensureSponsoredTables(env.DB);
     // Sponsored is verified-only (locked): check before revealing ad state.
     if(!(await isPremium(env.DB,phone)))return json({error:"verified only",verified:false,message:"Only verified members can post Sponsored ads ⭐ Get verified first, then come back."},403);
+    if(!(await sponsoredSettings(env.DB)).sectionVisible)
+      return json({error:"Sponsored ads are paused right now ⏸️"},403);
+    if(!(await hasOwnershipProof(env.DB,phone,credsFrom(request,body))))
+      return json({error:"proof required",message:"Open your profile page on this phone first so we know this number is yours, then pay."},403);
     const ad=await env.DB.prepare("SELECT id,price_ngn,paid,payment_method FROM sponsored_ads WHERE phone=? AND status='pending' ORDER BY id DESC LIMIT 1").bind(phone).first();
     if(!ad)return json({error:"Apply for Sponsored ⭐ first, then pay."},404);
     // Issue 82: never sell the same ad twice.
-    if(ad.paid)return json({error:"Sponsored ⭐ payment already received for this ad — do not pay again.",paid:true,alreadyPaid:true,adId:ad.id},409);
+    if(ad.paid&&ad.payment_method!=="opay-claim")return json({error:"Sponsored ⭐ payment already received for this ad — do not pay again.",paid:true,alreadyPaid:true,adId:ad.id},409);
     adId=ad.id;amountKobo=(ad.price_ngn||(await sponsoredSettings(env.DB)).priceNgn)*100;
   }else if(await isPremium(env.DB,phone))return json({error:"Premium ⭐ is already active on this number — do not pay again.",premium:true},409);
   // Generated email only: the phone is the identity, never a supplied pair.

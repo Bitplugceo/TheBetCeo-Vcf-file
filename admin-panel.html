@@ -77,7 +77,7 @@ button:disabled{opacity:.55;cursor:wait}
 <div class="lock-wrap" id="login-card"><div class="lock-card"><button type="button" class="lock-close" id="lock-close" aria-label="Close">✕</button>
   <h1>🔒 TheBetCeo ⚡</h1>
   <p class="sub" style="margin-bottom:6px">Enter PIN to unlock</p>
-  <p class="sub">Checked by the server: without your PIN the admin stays closed.<br>⚠️ 2 wrong trials only — then admin locks for 24 hours and Diana is alerted by email/push.</p>
+  <p class="sub">Checked by the server: without your PIN the admin stays closed.<br>⚠️ 3 wrong trials only — then Admin locks for 24 hours and the owner gets an unlock link.</p>
   <input id="owner-code" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="8" placeholder="••••" aria-label="Enter PIN to unlock">
   <button id="login">Unlock</button>
   <p id="msg"></p>
@@ -101,6 +101,9 @@ button:disabled{opacity:.55;cursor:wait}
 <main>
 <div id="panel-error" role="alert" hidden></div>
 <section data-tab="overview" class="on">
+  <div class="card" id="pin-note" hidden style="border:2px solid #d4af37"><h2>🔐 Choose your 6-digit Admin PIN</h2>
+    <p class="sub">Admin PINs are 6 digits now. Your present PIN keeps working until you choose the new one.</p>
+    <button type="button" id="pin-note-go">Choose it now</button></div>
   <div class="card"><h2>👁 See the site as an unverified user</h2>
     <p class="sub">Show the full page exactly as people who are not verified see it — Premium ⭐, perform-task and verification sections included. Only you (admin) can open this preview; normal users never see it.</p>
     <button id="preview-toggle" class="gold" type="button">👁 Show user view</button>
@@ -183,7 +186,7 @@ button:disabled{opacity:.55;cursor:wait}
       <div><label for="member-search">Search</label><input id="member-search" type="search" placeholder="Name, number or state"></div>
       <div><label for="member-filter">Filter</label><select id="member-filter">
         <option value="all">All</option><option value="premium">Premium ⭐</option>
-        <option value="free">Free</option><option value="hidden">Hidden</option></select></div>
+        <option value="free">Free</option></select></div>
       <button class="small" id="member-search-btn" type="button">Search</button></div>
     <div id="member-results" style="margin-top:8px"></div>
     <button class="ghost" id="export-members" type="button">⬇️ Export members shown (CSV)</button>
@@ -203,7 +206,7 @@ button:disabled{opacity:.55;cursor:wait}
 </section>
 <section data-tab="reviews">
   <div class="card"><h2>💬 Reviews / feedback <span id="reviews-count" style="background:#e02424;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px" hidden>0</span></h2>
-    <p class="sub">Rating, issue / idea / opinion from the end of the main page. Reply on WhatsApp, mark status, delete spam.</p>
+    <p class="sub">Complaints, ideas and opinions from the end of the main page. Complaints come first. Reply on WhatsApp, mark status, delete spam.</p>
     <div id="reviews-list"><p class="sub">Loading…</p></div></div>
 </section>
 <section data-tab="settings">
@@ -234,18 +237,18 @@ button:disabled{opacity:.55;cursor:wait}
 <section data-tab="security">
   <div class="card">
     <h2>🛡️ Security</h2>
-    <p class="sub">2 wrong admin PIN or security-proof trials = 24-hour ban. Alerts go to your email/push with a secure lift link. Lift any ban here immediately:</p>
+    <p class="sub">3 wrong Admin PIN trials = 24-hour lock. The unlock link goes to your email and your phone notification. You can also lift any lock here:</p>
     <div id="security-list"><p class="sub">Loading…</p></div>
     <h2 style="margin-top:16px">Recent security events</h2>
     <div id="security-events"></div>
   </div>
   <div class="card">
-    <h2>Change owner code</h2>
-    <label for="new-owner-code">New owner PIN (6–8 digits, same format as login)</label>
-    <input id="new-owner-code" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="New PIN">
+    <h2>Change Admin PIN</h2>
+    <label for="new-owner-code">New Admin PIN (exactly 6 digits)</label>
+    <input id="new-owner-code" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="New PIN">
     <label for="new-owner-code-confirm">Type the new PIN again</label>
-    <input id="new-owner-code-confirm" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="Repeat new PIN">
-    <button id="change-code" class="ghost">Change my code</button>
+    <input id="new-owner-code-confirm" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="Repeat new PIN">
+    <button id="change-code" class="ghost">Save my new PIN</button>
     <button id="logout" class="ghost">Log out</button>
   </div>
 </section>
@@ -269,6 +272,7 @@ function panelError(t){
 function clearPanelError(){const e=$("panel-error");if(e){e.hidden=true;e.textContent="";}}
 let currentPremiumPrice=1000,priceKnown=false,priceUpdatedAt=0;
 let lastLockReason="",lastLockAt=0;
+const extendIds={}; // ad id -> id of an extension still without an answer
 // Same strict rule as profile.html (round2-48).
 function normalizePhone(raw){
   let d=String(raw||"").replace(/\D/g,"");
@@ -278,7 +282,7 @@ function normalizePhone(raw){
     if(d.length===11&&d[0]==="0")d="234"+d.slice(1);
     else if(d.length===10)d="234"+d;
   }
-  return /^234[789]\d{9}$/.test(d)?"+"+d:"";
+  return /^234[789][01]\d{8}$/.test(d)?"+"+d:"";
 }
 let listGen=0,analyticsGen=0,memberGen=0,contactGen=0,lastPendingTotal=null;
 const objectUrls=new Map(); // sponsored image id|version -> blob URL (revoked on lock)
@@ -305,7 +309,7 @@ function guard(btn,fn){
 // Money made is never stale after an approval.
 async function refreshAfterAction(){
   await Promise.all([loadList(),
-    loadAnalytics().catch(e=>{const n=$("rev-note");if(n)n.textContent="Analytics failed: "+e.message;})]);
+    loadAnalytics(true).catch(e=>{const n=$("rev-note");if(n)n.textContent="Analytics failed: "+e.message;})]);
 }
 function lockPanel(reason){
   // True lock: token gone, panel hidden, every sensitive list/input cleared,
@@ -558,13 +562,12 @@ async function loadList(){
   $("task-count").hidden=!tasks.length; $("task-count").textContent=tasks.length;
   $("task-list").innerHTML=tasks.length?tasks.map(t=>
     `<div class="row" style="align-items:flex-start"><div><b>${esc(t.name)||"Task proof"}</b>
-     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · shared link: ${t.kind==="group"?"at least 2 group chats":"WhatsApp status (old task)"} · ${String(t.mime||"").startsWith("video/")?"old screen-record proof":(Number(t.proof_count)||1)+" screenshot(s)"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
+     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · ${t.kind==="group"?"check that it shows 2 groups":"WhatsApp status (old task)"} · ${String(t.mime||"").startsWith("video/")?"old screen-record proof":(Number(t.proof_count)||1)+" screenshot(s)"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
      <div data-task-proof-box="${Number(t.id)||0}" data-proof-count="${Number(t.proof_count)||0}" data-proof-mime="${esc(t.mime||"")}"></div></div>
      <span style="display:flex;flex-direction:column;gap:6px">
      <button class="small ghost" data-task-watch="${Number(t.id)||0}">👁 View proof</button>
-     ${payTick("task-"+t.id,currentPremiumPrice,true)}
-     <button class="small" data-task-verify="${Number(t.id)||0}">Verify account ✅</button>
-     <button class="small ghost" data-task-reject="${Number(t.id)||0}">Reject</button></span></div>`).join("")
+     <button class="small" data-task-verify="${Number(t.id)||0}" data-who="${esc((t.name||"")+" "+t.phone)}">Verify account ✅</button>
+     <button class="small ghost" data-task-reject="${Number(t.id)||0}" data-who="${esc((t.name||"")+" "+t.phone)}">Reject</button></span></div>`).join("")
     :'<p class="sub">No task proofs waiting ✅</p>';
   // One blob URL per proof (round2-54): watching a second proof never
   // blanks the first; URLs for tasks that left the queue are revoked.
@@ -606,11 +609,11 @@ async function loadList(){
   }));
   document.querySelectorAll("[data-task-verify]").forEach(b=>b.onclick=guard(b,async()=>{
     const pay=payBody("task-"+b.dataset.taskVerify);
-    if(!confirm("Verify this account? Premium ⭐ + Verified ✅ badge start immediately, forever."))return;
+    if(!confirm("Verify "+(b.dataset.who||"this account")+"? Premium ⭐ starts immediately, forever."))return;
     const r=await api({action:"task-approve",id:+b.dataset.taskVerify,...pay});
     alert("Verified ✅ "+r.phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
   document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=guard(b,async()=>{
-    if(!confirm("Reject this proof? They can post again and re-upload."))return;
+    if(!confirm("Reject the task proof of "+(b.dataset.who||"this member")+"?"))return;
     await api({action:"task-reject",id:+b.dataset.taskReject});await refreshAfterAction();}));
 
   const cfg=j.sponsoredCfg||{};
@@ -625,7 +628,7 @@ async function loadList(){
   const adRow=(a,buttons)=>`<div class="row" style="align-items:flex-start"><div>
     ${a.has_image?`<img alt="" loading="lazy" style="width:100%;max-width:320px;border-radius:12px;margin-bottom:8px" data-sponsored-img="${Number(a.id)||0}" data-img-version="${esc(a.updated_at||a.image_version||a.version||"")}">`:""}
     <b>⭐ ${esc(a.business)}</b><small>${esc(a.ad_text)}</small>
-    <small>${esc(a.name||"")} · ${esc(a.phone)} · ${esc(a.city||"")} · ₦${Number(a.price_ngn||0).toLocaleString()} / ${Number(a.days)||0} days · ${a.paid?"Paid ✅ "+esc(a.payment_method||""):"Not paid yet ⚠️"}${a.ends_at?" · live until "+esc(String(a.ends_at).slice(0,10)):""}</small></div>
+    <small>${esc(a.name||"")} · ${esc(a.phone)} · ${esc(a.city||"")} · ₦${Number(a.price_ngn||0).toLocaleString()} / ${Number(a.days)||0} days · ${a.payment_method==="opay-claim"?"Says paid by OPay ⏳ check your account":a.paid?"Paid ✅ "+esc(a.payment_method||""):"Not paid yet ⚠️"}${a.ends_at?" · live until "+esc(String(a.ends_at).slice(0,10)):""}</small></div>
     <span style="display:flex;flex-direction:column;gap:6px">${buttons}</span></div>`;
   $("sponsored-queue").innerHTML=sq.length?sq.map(a=>adRow(a,
     `${payTick("ad-"+a.id,a.price_ngn||cfg.priceNgn||2000)}
@@ -635,7 +638,7 @@ async function loadList(){
   $("sponsored-live").innerHTML=sl.length?sl.map(a=>adRow(a,
     `${payTick("ext-"+a.id,a.price_ngn||cfg.priceNgn||2000)}
      <button class="small" data-sponsored-extend="${Number(a.id)||0}">Extend +${Number(cfg.days)||7} days</button>
-     <button class="small ghost" data-sponsored-remove="${Number(a.id)||0}">Remove from top</button>`)).join("")
+     <button class="small ghost" data-sponsored-remove="${Number(a.id)||0}">Delete ad 🗑️</button>`)).join("")
     :'<p class="sub">No ad live at the top yet.</p>';
   // Sponsored images: cached by ad id (no refetch on refresh), fetched
   // lazily when visible, blob URLs revoked on lock.
@@ -658,22 +661,33 @@ async function loadList(){
     sponsoredObserver=io;
     imgs.forEach(img=>io.observe(img));
   }else imgs.forEach(fetchAdImage);
+  const newRequestId=()=>[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,"0")).join("");
   const sponsoredAct=(btn,action,id,confirmText)=>guard(btn,async()=>{
     if(confirmText&&!confirm(confirmText))return;
     const pay=action==="sponsored-approve"?payBody("ad-"+id):action==="sponsored-extend"?payBody("ext-"+id):{};
-    const r=await api({action,id,...pay});
+    // One tap = one extension: the same id goes again if the answer was slow.
+    const send=action==="sponsored-extend"?{action,id,requestId:extendIds[id]||(extendIds[id]=newRequestId()),...pay}:{action,id,...pay};
+    let r;
+    try{r=await api(send);}
+    catch(e){
+      if(e.body&&e.body.unpaid&&confirm("Payment for this ad is NOT confirmed.\n\nGo on without payment?"))
+        r=await api({...send,allowUnpaid:true});
+      else if(e.body&&e.body.unpaid)return;
+      else throw e;
+    }
+    delete extendIds[id];
     alert("Sponsored ⭐ "+r.status+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():"")+(r.endsAt?" until "+String(r.endsAt).slice(0,10):"")+(r.pushSent?" — push sent 📲":""));await refreshAfterAction();})();
-  document.querySelectorAll("[data-sponsored-approve]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-approve",+b.dataset.sponsoredApprove,"Approve this ad? It goes to the very top immediately."));
+  document.querySelectorAll("[data-sponsored-approve]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-approve",+b.dataset.sponsoredApprove,"Have you seen the money and the ad? It goes to the very top immediately."));
   document.querySelectorAll("[data-sponsored-reject]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-reject",+b.dataset.sponsoredReject,"Reject this Sponsored application?"));
   document.querySelectorAll("[data-sponsored-extend]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-extend",+b.dataset.sponsoredExtend,"Extend this ad at the top?"));
-  document.querySelectorAll("[data-sponsored-remove]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-remove",+b.dataset.sponsoredRemove,"Remove this ad from the top now?"));
+  document.querySelectorAll("[data-sponsored-remove]").forEach(b=>b.onclick=()=>sponsoredAct(b,"sponsored-remove",+b.dataset.sponsoredRemove,"Delete this ad from the page now? It can not come back."));
   // Reviews: malformed rows (bad rating/status/category, non-array) must
   // never stop the rest of the panel rendering. Reviews tab stays.
   const revs=Array.isArray(j.reviews)?j.reviews:[];
   const newRevs=revs.filter(r=>r&&r.status==="new").length;
   $("tab-reviews-badge").hidden=!newRevs;$("tab-reviews-badge").textContent=newRevs;
   $("reviews-count").hidden=!newRevs;$("reviews-count").textContent=newRevs;
-  const catIcon={issue:"⚠️ Issue",idea:"💡 Idea",opinion:"💬 Opinion"};
+  const catIcon={complaint:"🚨 Complaint",issue:"⚠️ Issue",idea:"💡 Idea",opinion:"💬 Opinion"};
   const reviewStatuses=["new","read","replied","done"];
   $("reviews-list").innerHTML=revs.length?revs.map(r=>{
     const rating=Math.max(0,Math.min(5,Math.round(Number(r.rating)||0)));
@@ -706,9 +720,10 @@ async function loadList(){
   $("security-events").innerHTML=(Array.isArray(sec.events)?sec.events:[]).slice(0,10).map(e=>
     `<div class="row"><div><b>${esc(e.kind)}</b><small>${esc(e.detail)} · ${esc(String(e.created_at||"").slice(0,16))}</small></div></div>`).join("")||'<p class="sub">No events.</p>';
   $("stat-contacts").textContent=j.totalContacts;
+  const pn=$("pin-note");if(pn)pn.hidden=j.pinOk!==false;
   $("list").innerHTML=premium.length?premium.map(p=>
     `<div class="row"><div><b>${esc(p.name)||"Premium member"}</b>
-     <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")} · ${esc(String(p.activated_at||"").slice(0,10))}${p.hidden?" · hidden":""}</small></div>
+     <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")} · ${esc(String(p.activated_at||"").slice(0,10))}</small></div>
      <button class="small ghost" data-remove="${esc(p.phone)}">Remove</button></div>`).join("")
     :'<p class="sub">No Premium members yet.</p>';
   document.querySelectorAll("[data-remove]").forEach(b=>b.onclick=guard(b,async()=>{
@@ -796,27 +811,15 @@ async function doLogin(auto){
   const code=$("owner-code").value.trim();
   try{
     const j=await api({action:"login",code,deviceId});
-    token=j.token; try{localStorage.setItem("tbc-admin-device","1");localStorage.setItem("tbc-admin-code-len",String(code.length));}catch(e){}
-    try{localStorage.setItem("tbc-admin-code-len",String(code.length));}catch(e){}
+    token=j.token; try{localStorage.setItem("tbc-admin-device","1");}catch(e){}
     // Diana's device token + proof stored silently: her profile picture
     // upload is automatic, never a proof prompt (2026-12-26).
     try{if(j.ownerPhone&&j.deviceToken)localStorage.setItem("tbc-device-token-"+j.ownerPhone,j.deviceToken);
       if(j.ownerPhone&&j.ownerProof)localStorage.setItem("tbc-proof-code-"+j.ownerPhone,String(j.ownerProof).trim().toUpperCase());
-      if(j.ownerPhone){localStorage.setItem("bitplug-my-phone",j.ownerPhone);localStorage.removeItem("bitplug-premium");}}catch(e){}
+      if(j.ownerPhone){if(!localStorage.getItem("bitplug-my-phone"))localStorage.setItem("bitplug-my-phone",j.ownerPhone);localStorage.removeItem("bitplug-premium");}}catch(e){}
     $("owner-code").value="";showPanel();
   }catch(e){
     let text=e.message||String(e);
-    // A failed AUTO-submit at the stored length may be a stale length
-    // from before a PIN change on another phone (round2-32): forget it
-    // so it can never burn the second trial the same way. The next try
-    // waits for the Unlock button (or the full 8 digits).
-    if(auto){
-      let stored=0;try{stored=+localStorage.getItem("tbc-admin-code-len")||0;}catch(_){}
-      if(stored&&stored===code.length){
-        try{localStorage.removeItem("tbc-admin-code-len");}catch(_){}
-        text+=" PIN length may have changed \u2014 type your full PIN, then tap Unlock.";
-      }
-    }
     msg(text);$("owner-code").value="";
   }
   loggingIn=false;
@@ -827,19 +830,20 @@ function closeAdmin(){
   try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/owner";}
 }
 $("lock-close").onclick=closeAdmin;
-// A PIN is sent by itself only when it is COMPLETE: at the length this phone
-// saved after a good unlock, or at the box's full 8 digits. Anything shorter
-// waits for the Unlock button. LOCKED (owner 2026-12-27): never send on a
+// A PIN is sent by itself only when it is COMPLETE. The server says how many
+// digits that is: 6, or 8 until the owner has chosen the 6-digit PIN. No
+// answer yet = nothing is sent by itself, the Unlock button does it. LOCKED (owner 2026-12-27): never send on a
 // typing pause - a slow or remote keyboard then sends half a PIN, and two
-// halves are a 24-hour ban.
+// halves cost two trials.
 // PIN-AUTO-BEGIN
-const PIN_FULL_LENGTH=8;
+let pinLength=0;
+function setPinLength(n){pinLength=n===6?6:8;$("owner-code").maxLength=pinLength;}
 function schedulePinAutoSubmit(){
-  const value=$("owner-code").value.trim();
-  let len=0;try{len=+localStorage.getItem("tbc-admin-code-len")||0;}catch(e){} if(len<4||len>PIN_FULL_LENGTH)len=0;
-  if(value.length>=(len||PIN_FULL_LENGTH))doLogin(true);
+  if(pinLength&&$("owner-code").value.trim().length===pinLength)doLogin(true);
 }
 // PIN-AUTO-END
+try{localStorage.removeItem("tbc-admin-code-len");}catch(e){}
+api({action:"pin-length"}).then(j=>{setPinLength(j.length);}).catch(()=>{});
 $("owner-code").addEventListener("input",()=>{
   $("owner-code").value=$("owner-code").value.replace(/\D/g,"").slice(0,8);
   schedulePinAutoSubmit();
@@ -898,17 +902,17 @@ $("remove-list-btn").onclick=guard($("remove-list-btn"),async()=>{
   $("remove-list").value="";await refreshAfterAction();
 });
 for(const id of ["new-owner-code","new-owner-code-confirm"])
-  $(id).addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,8);});
+  $(id).addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,6);});
 $("change-code").onclick=guard($("change-code"),async()=>{
-  // Same format the login accepts (digits, max 8) + typed twice, so a typo
+  // Same format the login accepts (6 digits) + typed twice, so a typo
   // or a longer/letter code can never lock Diana out or burn PIN trials.
   const code=$("new-owner-code").value.trim();
   const again=$("new-owner-code-confirm").value.trim();
-  if(!/^\d{6,8}$/.test(code))throw new Error("New PIN must be 6–8 digits only.");
+  if(!/^\d{6}$/.test(code))throw new Error("New PIN must be exactly 6 digits.");
   if(code!==again)throw new Error("The two PINs do not match — nothing was changed.");
   if(!confirm("Change your owner PIN? You will be logged out everywhere immediately and must enter the new PIN to open admin again."))return;
   await api({action:"change-code",newCode:code});
-  try{localStorage.setItem("tbc-admin-code-len",String(code.length));}catch(e){}
+  setPinLength(6);
   $("new-owner-code").value="";$("new-owner-code-confirm").value="";
   // Server deleted every admin session (round2-35): lock now with the
   // reason instead of a surprise session-expired lock mid-task.
@@ -917,6 +921,8 @@ $("change-code").onclick=guard($("change-code"),async()=>{
 $("logout").onclick=guard($("logout"),async()=>{
   await removeOwnerPush(); // logout untags this device from owner alerts
   lockPanel("Logged out — enter your PIN to open admin again.");
+  const app=(window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true;
+  if(!app){try{top.location.href="/";}catch(e){location.href="/";}return;}
   try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/owner";}
 });
 // ---------- Tabs / full-page admin ----------
@@ -928,9 +934,10 @@ function goTab(name){
   window.scrollTo({top:0});
 }
 tabBtns.forEach(b=>b.onclick=()=>goTab(b.dataset.go));
+$("pin-note-go").onclick=()=>{goTab("security");$("new-owner-code").focus();};
 $("admin-home").onclick=closeAdmin;
 $("admin-refresh-top").onclick=guard($("admin-refresh-top"),async()=>{
-  await Promise.all([loadList(),loadAnalytics()]);});
+  await Promise.all([loadList(),loadAnalytics(true)]);});
 // 👁 Admin-only unverified-user preview: show/hide the full page.
 // The session flag is what unlocks preview mode in index.html; without
 // it ?preview=unverified does nothing for normal users.
@@ -979,9 +986,9 @@ function bars(el,xel,rows,key,label){
   el.innerHTML=rows.map(r=>`<div class="bar${key==="revenueNgn"?" gold":""}" title="${esc(r[label])}: ${key==="revenueNgn"?ngn(r[key]):(Number(r[key])||0)}" style="height:${Math.max(2,Math.round((Number(r[key])||0)/max*100))}%"></div>`).join("");
   xel.innerHTML=rows.map(r=>`<span>${esc(String(r[label]).slice(5))}</span>`).join("");
 }
-async function loadAnalytics(){
+async function loadAnalytics(fresh){
   const gen=++analyticsGen;
-  const j=await api({action:"analytics"});
+  const j=await api({action:"analytics",fresh:fresh===true});
   if(gen!==analyticsGen)return;
   const a=j.analytics;lastAnalytics=a;
   applyPremiumPrice(a.premiumPriceNgn);
@@ -1000,7 +1007,7 @@ async function loadAnalytics(){
   const c=a.counts;
   $("people-kpis").innerHTML=[
     ["Contacts",c.contacts],["New today",c.contactsToday],["New this week",c.contactsWeek],["New this month",c.contactsMonth],
-    ["Premium ⭐",c.premium],["Free",c.free],["Conversion",c.conversionPct+"%"],["Hidden numbers",c.hidden],
+    ["Premium ⭐",c.premium],["Free",c.free],["Conversion",c.conversionPct+"%"],
     ["Male",c.male],["Female",c.female],["Gender unknown",c.genderUnknown],["Push subscribers",c.pushSubs],
     ["Downloads",c.downloads],["Downloads today",c.downloadsToday],["Downloads this week",c.downloadsWeek],
 ["Paystack payments",a.paystack.payments+" ("+ngn(a.paystack.totalNgn)+")"],
@@ -1037,9 +1044,9 @@ function renderSettings(s){
   }
   const days=new Set(String(s.dropDays).split(",").map(Number));
   $("set-drop-days").innerHTML=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d,i)=>
-    `<button type="button" class="small ${days.has(i)?"":"ghost"}" data-drop-day="${i}" style="padding:6px 9px">${d}</button>`).join("");
+    `<button type="button" class="small ${days.has(i)?"":"ghost"}" data-drop-day="${i}" aria-pressed="${days.has(i)}" style="padding:6px 9px">${d}</button>`).join("");
   document.querySelectorAll("[data-drop-day]").forEach(b=>b.onclick=()=>{
-    b.classList.toggle("ghost");settingsDirty=true;});
+    b.classList.toggle("ghost");b.setAttribute("aria-pressed",String(!b.classList.contains("ghost")));settingsDirty=true;});
   $("set-switches").innerHTML=SWITCHES.map(([k,label,sub])=>
     `<div class="switch"><div><b>${label}</b><small>${sub}</small></div>
      <input type="checkbox" id="set-${k}" ${s[k]?"checked":""}></div>`).join("");
@@ -1084,7 +1091,7 @@ async function searchMembers(){
   lastMembers=Array.isArray(j.members)?j.members:[];
   $("member-results").innerHTML=lastMembers.length?lastMembers.map(m=>
     `<div class="row"><div><b>${esc(m.name)}${m.method?" ⭐":""}</b>
-     <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"}${m.hidden?" · hidden":""} · joined ${esc(String(m.created_at||"").slice(0,10))}</small></div>
+     <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"} · joined ${esc(String(m.created_at||"").slice(0,10))}</small></div>
      ${m.method?`<button class="small ghost" data-member-remove="${esc(m.phone)}">Remove Premium</button>`:
      `<button class="small" data-member-activate="${esc(m.phone)}">Verify ⭐</button>`}</div>`).join("")
     :'<p class="sub">No member found.</p>';
@@ -1110,8 +1117,8 @@ function downloadCsv(name,rows){
 }
 $("export-members").onclick=()=>{
   if(!lastMembers.length){alert("Search members first.");return;}
-  downloadCsv("thebetceo-members.csv",[["name","phone","state","gender","premium","method","hidden","joined"],
-    ...lastMembers.map(m=>[m.name,m.phone,m.city,m.gender,m.method?"yes":"no",m.method||"",m.hidden?"yes":"no",m.created_at])]);
+  downloadCsv("thebetceo-members.csv",[["name","phone","state","gender","premium","method","joined"],
+    ...lastMembers.map(m=>[m.name,m.phone,m.city,m.gender,m.method?"yes":"no",m.method||"",m.created_at])]);
 };
 $("export-premium").onclick=guard($("export-premium"),async()=>{
   const j=await api({action:"list"}); // list rows carry the real proof_code

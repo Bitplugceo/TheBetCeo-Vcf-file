@@ -1,5 +1,8 @@
 name: Tests
 
+# DEPLOY GATE: Cloudflare deploys main by itself, also when this job is
+# red. To stop that, protect main in GitHub (Settings > Branches: require
+# the check "Node tests") and push through a branch.
 on:
   push:
     branches: [main]
@@ -21,14 +24,28 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           persist-credentials: false
-
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
-          node-version: 22
-
-      - name: Run tests
-        run: node --test tests/*.test.mjs
+          node-version: 24
+      - name: Check server code
+        run: |
+          for f in functions/api/*.js functions/_middleware.js sw.js; do node --check "$f" || exit 1; done
+      - name: Check page scripts
+        run: |
+          node - <<'JS'
+          const vm=require("vm"),fs=require("fs");let n=0,bad=0;
+          for(const p of ["index.html","profile.html","admin-panel.html","owner.html","admin.html"])
+            for(const m of fs.readFileSync(p,"utf8").matchAll(/<script(?![^>]*\bsrc=)(?![^>]*json)[^>]*>([\s\S]*?)<\/script>/gi)){
+              n++;try{new vm.Script(m[1],{filename:p});}catch(e){bad++;console.log(p,e.message);}}
+          console.log(n+" inline scripts syntax-checked");
+          if(bad||!n)process.exit(1);
+          JS
+      - name: Run every test
+        run: |
+          fail=0
+          for f in tests/*.test.mjs; do node "$f" || fail=1; done
+          exit $fail

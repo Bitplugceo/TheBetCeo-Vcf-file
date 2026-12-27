@@ -80,6 +80,9 @@ header{padding:calc(32px + env(safe-area-inset-top)) 5vw 14px;gap:8px}
 .row{padding:10px 2px}
 .btn{padding:12px;margin-top:11px}
 .share-box{padding:12px 14px}
+/* Fixed at the bottom only for Premium with nothing left to fill in: it must
+   never cover the Save button. */
+body:not(.share-fixed) .share-box{position:static;margin:16px 0 0;box-shadow:none}
 body.share-fixed .card{padding-bottom:calc(225px + env(safe-area-inset-bottom))}
 img,video{max-width:100%}
 </style>
@@ -104,7 +107,7 @@ img,video{max-width:100%}
   <div class="celebrate">
     <div style="font-size:calc(72px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));line-height:1">✅</div>
     <h2>You have been verified!</h2>
-    <p>Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>Your blue verified badge is now after your name.</p>
+    <p>Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>People now save your name with ⭐️.</p>
     <a class="btn" href="/#download">Download contacts now 📲</a>
     <button type="button" class="btn ghost" id="verified-close">Close</button>
   </div>
@@ -135,14 +138,55 @@ img,video{max-width:100%}
     <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><p class="note" style="margin:0">Help your loved ones get more status views too.</p><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
     <div class="settings" id="settings">
       <div id="gender-settings" hidden>
-      <div id="gender-prompt" class="gender-prompt">⚠️ Please add your gender below — so Male / Female downloads work perfectly.</div>
-      <label for="settings-gender">Your gender</label>
+      <div id="gender-prompt" class="gender-prompt">⚠️ Choose the correct one and save your profile. After that you can download contacts.</div>
+      <div id="gender-field"><label for="settings-gender">Your gender</label>
       <select id="settings-gender">
         <option value="">Select gender</option>
         <option value="female">Female</option>
         <option value="male">Male</option>
-      </select>
-      <button type="button" class="btn" id="gender-save">Save gender</button>
+      </select></div>
+      <div id="state-field"><label for="settings-state">Your state</label>
+      <select id="settings-state">
+        <option value="">Select state</option>
+        <option>Abia</option>
+        <option>Adamawa</option>
+        <option>Akwa Ibom</option>
+        <option>Anambra</option>
+        <option>Bauchi</option>
+        <option>Bayelsa</option>
+        <option>Benue</option>
+        <option>Borno</option>
+        <option>Cross River</option>
+        <option>Delta</option>
+        <option>Ebonyi</option>
+        <option>Edo</option>
+        <option>Ekiti</option>
+        <option>Enugu</option>
+        <option>Gombe</option>
+        <option>Imo</option>
+        <option>Jigawa</option>
+        <option>Kaduna</option>
+        <option>Kano</option>
+        <option>Katsina</option>
+        <option>Kebbi</option>
+        <option>Kogi</option>
+        <option>Kwara</option>
+        <option>Lagos</option>
+        <option>Nasarawa</option>
+        <option>Niger</option>
+        <option>Ogun</option>
+        <option>Ondo</option>
+        <option>Osun</option>
+        <option>Oyo</option>
+        <option>Plateau</option>
+        <option>Rivers</option>
+        <option>Sokoto</option>
+        <option>Taraba</option>
+        <option>Yobe</option>
+        <option>Zamfara</option>
+        <option>FCT</option>
+      </select></div>
+      <button type="button" class="btn" id="gender-save">Save my profile ✅</button>
       <p class="note" id="gender-status"></p>
       </div>
     </div>
@@ -162,7 +206,7 @@ img,video{max-width:100%}
       if(d.length===11&&d[0]==="0")d="234"+d.slice(1);
       else if(d.length===10)d="234"+d;
     }
-    return /^234[789]\d{9}$/.test(d)?"+"+d:"";
+    return /^234[789][01]\d{8}$/.test(d)?"+"+d:"";
   }
   function ownPhone(){try{return normalizePhone(localStorage.getItem("bitplug-my-phone")||"");}catch(e){return "";}}
   function queryPhone(){try{return normalizePhone(new URLSearchParams(location.search).get("phone")||"");}catch(e){return "";}}
@@ -240,16 +284,19 @@ img,video{max-width:100%}
       (pr.premium?'<div class="row"><span>How you got it</span><b>'+esc(method)+'</b></div>':"")+
       (pr.since?'<div class="row"><span>'+(pr.premium?"Premium since":"Verified since")+'</span><b>'+esc(String(pr.since).slice(0,10))+'</b></div>':"");
     var gs=$("settings-gender");if(gs&&document.activeElement!==gs)gs.value=(pr.gender==="male"||pr.gender==="female")?pr.gender:"";
-    // Gender once saved = forever: server value OR local saved flag hides
-    // the gender settings permanently (never asks again).
+    // Gender and state once saved = never asked again. Only what the SERVER
+    // has counts: a note on the phone used to hide a question that was
+    // still open. LOCKED (owner 2026-12-27): asked here before a download.
     var genderSaved=pr.gender==="male"||pr.gender==="female";
-    try{
-      if(genderSaved)localStorage.setItem("tbc-gender-saved-"+ph,pr.gender);
-      else if(localStorage.getItem("tbc-gender-saved-"+ph))genderSaved=true;
-    }catch(e){}
-    var gwrap=$("gender-settings");if(gwrap)gwrap.hidden=!(signedIn&&!genderSaved&&!viewOnly);
+    var ss=$("settings-state"),stateSaved=!!pr.city&&pr.city!=="Unknown"&&(!ss||!ss.options||[].slice.call(ss.options).some(function(o){return (o.value||o.textContent)===pr.city;}));
+    try{localStorage.removeItem("tbc-gender-saved-"+ph);}catch(e){}
+    if($("gender-field"))$("gender-field").hidden=genderSaved;
+    if($("state-field"))$("state-field").hidden=stateSaved;
+    var gwrap=$("gender-settings"),missing=signedIn&&!(genderSaved&&stateSaved)&&!viewOnly;if(gwrap)gwrap.hidden=!missing;
+    if(missing&&gwrap&&!gwrap.dataset.shown&&new URLSearchParams(location.search).get("complete")==="1"){gwrap.dataset.shown="1";
+      setTimeout(function(){try{gwrap.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}},300);}
     var st=$("profile-status");
-    $("share-box").hidden=!j.premium||viewOnly;document.body.classList.toggle("share-fixed",!!j.premium&&!viewOnly);
+    $("share-box").hidden=viewOnly||missing;document.body.classList.toggle("share-fixed",!!j.premium&&!viewOnly&&!missing);
     // Earn/Premium entry follows the SERVER result only (show/hide, never
     // remove): a stale local flag must not hide it from a free/revoked user.
     var tl=$("task-link");if(tl)tl.hidden=!!j.premium||viewOnly;document.documentElement.classList.toggle("verified-member",!!j.premium&&!viewOnly);
@@ -260,7 +307,7 @@ img,video{max-width:100%}
       st.textContent="⏳ Proof received — TheBetCeo is reviewing it. Keep this page open: the moment you are verified, the message will show here.";
     }else if(j.status==="rejected"){st.hidden=false;
       st.className="status bad";
-      st.textContent="❌ Task not approved yet — post again, record clearly, and upload again from the Premium section.";
+      st.textContent="❌ Task not approved yet — share the link again and upload clear screenshots from the Premium section.";
     }else{st.hidden=false;
       st.className="status wait";
       st.textContent=freeStatusText();
@@ -543,46 +590,47 @@ img,video{max-width:100%}
         ?("Picture upload failed: "+(e&&e.message&&e.message!=="upload"?e.message:"check your connection and try again."))
         :"Could not read that picture — try a JPG or PNG photo.";}}
   });
+  // LOCKED (owner 2026-12-27): same words as every share on the site, on the
+  // clipboard AND in the phone's own "where to share" choice, in one tap.
+  var SHARE_TEXT="Get more WhatsApp status views 🔥 Save contacts free here 👉 https://thebetceo-vcf-file.pages.dev — download, save everybody, watch your views grow 📈";
+  function copyText(t){
+    if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(t).then(function(){return true;},function(){return false;});
+    try{var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();
+      var ok=document.execCommand("copy");a.remove();return Promise.resolve(!!ok);}catch(e){return Promise.resolve(false);}
+  }
   $("share-btn").addEventListener("click",async function(){
-    var data={title:"TheBetCeo 📲",text:"Get more WhatsApp status views 🔥 Save contacts free here 👉",url:"https://thebetceo-vcf-file.pages.dev"};
-    var btn=$("share-btn");
-    if(navigator.share){
-      try{await navigator.share(data);return;}
-      catch(e){if(e&&e.name==="AbortError")return; /* user cancelled: not a failure */}
-    }
-    try{
-      if(!navigator.clipboard||!navigator.clipboard.writeText)throw new Error("no clipboard");
-      await navigator.clipboard.writeText(data.text+" "+data.url);
-      btn.textContent="Link copied ✅ Share it";
-    }catch(e){
-      btn.textContent="Copy failed — copy the link manually";
-      try{window.prompt("Copy this link and share it:",data.url);}catch(_){}
-    }
+    var btn=$("share-btn"),copying=copyText(SHARE_TEXT),shared=false;
+    if(navigator.share){try{await navigator.share({text:SHARE_TEXT});shared=true;}
+      catch(e){if(e&&e.name==="AbortError")shared=true;}}
+    var ok=await copying;
+    if(!ok&&shared)return;
+    btn.textContent=ok?"Text copied ✅ Share it anywhere":"Copy failed — long-press the link to copy it";
+    var t=setTimeout(function(){btn.textContent="Share TheBetCeo 📲";},5000);if(t&&t.unref)t.unref();
   });
   // ---- Gender (stored in D1) ----
   $("gender-save").addEventListener("click",async function(){
     var btn=$("gender-save");
     if(btn.disabled)return; // double-tap guard (round2-39)
     var ph=viewOnly?"":currentPhone,ag=accountGen,seq=++genderSaveSeq;
-    var g=$("settings-gender").value,st=$("gender-status");
+    var g=$("settings-gender").value,st=$("gender-status"),needState=!!$("state-field")&&!$("state-field").hidden,sv=$("settings-state")?$("settings-state").value:"";
     if(!ph){st.textContent="Enter your WhatsApp number first.";$("profile-phone").focus();return;}
     if(g!=="male"&&g!=="female"){st.textContent="Select Female or Male first.";return;}
+    if(needState&&!sv){st.textContent="Select your state first.";return;}
     btn.disabled=true;
     st.textContent="Saving… ⏳";
     try{
       var r=await fetch("/api/contacts",{method:"POST",headers:{"content-type":"application/json"},
-        body:JSON.stringify({action:"set-gender",phone:ph,gender:g})});
+        body:JSON.stringify(Object.assign({action:"set-gender",phone:ph,gender:g},needState?{city:sv}:{}))});
       var j=await r.json().catch(function(){return{};});
       if(!r.ok)throw new Error(j.error||"save");
-      try{localStorage.setItem("tbc-gender-saved-"+ph,g);}catch(e){}
-      // Account switched mid-save: the saved flag above is for the old
-      // number only; never hide/touch the new account's gender settings.
+      // Account switched mid-save: never touch the new account's settings.
       if(ag!==accountGen||ph!==currentPhone)return;
-      st.textContent="Gender saved ✅ Male / Female downloads will find you perfectly.";
+      st.textContent="Profile saved ✅ You can download contacts now.";
+      if(new URLSearchParams(location.search).get("complete")==="1"){setTimeout(function(){location.href="/#download";},1200);return;}
       var gw=$("gender-settings");if(gw)gw.hidden=true;load();
     }catch(e){
       if(ag===accountGen&&ph===currentPhone)
-        st.textContent="Could not save gender. Check connection and try again.";
+        st.textContent="Could not save. Check your connection and try again.";
     }finally{
       if(seq===genderSaveSeq)btn.disabled=false;
     }

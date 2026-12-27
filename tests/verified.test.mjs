@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,makeDocument,makeStorage,flush,readPage,makePush,scriptContaining}
+import {mockDB,ownerPhone,makeDocument,makeStorage,flush,readPage,makePush,scriptContaining}
   from "./helpers.test.mjs";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as premium} from "../functions/api/premium.js";
@@ -215,7 +215,9 @@ async function runEarn({storage,premiumNow}){
   const list=async qs=>{
     const r=await contacts({request:new Request(
       "https://x/api/contacts?action=list&phone=08035550001&"+qs,{headers:{"x-device-token":premDevice}}),env:env2});
-    return (await r.json()).contacts.map(c=>c.phone).sort();};
+    const all=(await r.json()).contacts.map(c=>c.phone);
+    assert.strictEqual(all[0],ownerPhone(),"owner first with every filter");
+    return all.slice(1).sort();};
   assert.deepStrictEqual(await list("gender=female"),
     ["+2348035550001","+2348035550003"],"female filter exact set");
   assert.deepStrictEqual(await list("gender=male"),

@@ -163,7 +163,7 @@ export async function retryFailedEvents(env,limit=20){
   const staleBefore=sqlTime(new Date(Date.now()-10*60e3));
   const {results}=await env.DB.prepare(
     // Round-2 117: empty-body events retry too (title-only announcements).
-    `SELECT event_key,audience,title,body,url FROM notify_events
+    `SELECT event_key,audience,title,body,url,created_at FROM notify_events
      WHERE attempts<?
        AND ((status='failed' AND (next_retry_at IS NULL OR next_retry_at<=?))
          OR (status='sending' AND (last_attempt_at IS NULL OR last_attempt_at<=?)))
@@ -172,11 +172,18 @@ export async function retryFailedEvents(env,limit=20){
   for(const ev of results||[]){
     const aud=ev.audience||"all";
     if(aud==="system")continue;
+    // Old news is not sent: "1 hour left" must not arrive hours later.
+    const age=(Date.now()-new Date(String(ev.created_at).replace(" ","T")+"Z").getTime())/1000;
+    const life=ttlForKey(ev.event_key,aud);
+    if(age>life){
+      await env.DB.prepare("UPDATE notify_events SET status='done',next_retry_at=NULL WHERE event_key=?").bind(ev.event_key).run();
+      continue;
+    }
     let r;
     if(aud==="owner")r=await notifyOwner(env,{key:ev.event_key,body:ev.body||"",url:ev.url||"/owner"});
     else if(aud.startsWith("phone:"))
       r=await notifyPhone(env,{key:ev.event_key,phone:aud.slice(6),body:ev.body||"",url:ev.url||"/profile"});
-    else r=await notifyBroadcast(env,{key:ev.event_key,audience:aud,body:ev.body||"",url:ev.url||"/",title:ev.title||undefined});
+    else r=await notifyBroadcast(env,{key:ev.event_key,ttlSeconds:Math.max(60,Math.round(life-age)),audience:aud,body:ev.body||"",url:ev.url||"/",title:ev.title||undefined});
     if(!r.deduped)out.push({event:"retry:"+ev.event_key.slice(0,60),...r});
   }
   return out;

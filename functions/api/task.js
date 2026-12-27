@@ -12,11 +12,11 @@
 // a proof that is not there yet, and a decided proof never reappears;
 // 94 task status only for the claim holder, claim via
 // x-task-claim header; 101 content-length precheck before form parsing.
-import {normalizePhone,ensureTables,isPremium} from "./contacts.js";
+import {contactName,normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited,writeGuard} from "./security.js";
 import {VERIFIED_MESSAGE} from "./verified.js";
 import {notifyOwner} from "./notify.js";
-import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
+import {takeVerifyPass,issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 import {ensureOnce} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_BYTES=15*1024*1024; // 15MB total screenshots
@@ -152,9 +152,9 @@ export async function onRequest({request,env}){
       const phone=normalizePhone(q.get("phone")||"");
       if(!phone)return json({error:"bad phone"},400);
       const premiumOnNumber=await isPremium(env.DB,phone);
-      const prof=await env.DB.prepare("SELECT c.name,c.city,c.gender,p.method,p.activated_at,p.hidden FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first();
+      const prof=await env.DB.prepare("SELECT c.name,c.city,c.gender,p.method,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first();
       const profile={name:prof?.name||null,phone,city:prof?.city||null,gender:prof?.gender||null,
-        premium:false,verified:false,hidden:false,method:prof?.method||null,since:prof?.activated_at||null,registered:!!prof};
+        premium:false,verified:false,method:prof?.method||null,since:prof?.activated_at||null,registered:!!prof};
       const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first();
       // Claim via header (94: tokens in URLs leak via history/logs);
       // query claim still accepted for the current page until it moves
@@ -200,6 +200,9 @@ export async function onRequest({request,env}){
         photoOk=!!(prow&&await sha(presentedPhoto)===prow.token_hash);
       }catch(e){}}
       const validDevice=await hasAnyDeviceToken(env.DB,phone,presentedDevices);
+      if(!validDevice&&!mine&&!proofOk&&!photoOk&&premiumOnNumber&&
+         !(await rateLimited(env,request,"verify-pass",30,3600)))
+        deviceToken=await takeVerifyPass(env.DB,phone);
       if(validDevice)deviceToken=validDevice; // already proven: no new row per poll
       else if(mine||proofOk||photoOk)
         deviceToken=await issueDeviceToken(env.DB,phone).catch(()=>null);
@@ -208,13 +211,13 @@ export async function onRequest({request,env}){
       // the number sees free, never Premium before login.
       const premium=premiumOnNumber&&!!deviceToken;
       profile.premium=premium;profile.verified=premium;
-      profile.hidden=premium?!!prof?.hidden:false;
+      if(premium)profile.name=contactName(profile.name,phone,true);
       profile.method=premium?prof?.method||null:null;
       profile.since=premium?prof?.activated_at||null:null;
       const resp=json({premium,deviceToken,status:mine?sub.status:"none",
         kind:mine?sub.kind:null,submittedAt:mine?sub.created_at:null,profile,
         verified:premium,message:premium?VERIFIED_MESSAGE:null,
-        badge:premium?"✅ Verified — ✅ shows after your name in every downloaded file":null,proofCode});
+        badge:premium?"✅ Verified — people save your name with ⭐️":null,proofCode});
       if(deviceToken)resp.headers.set("set-cookie",deviceCookie(deviceToken));
       return resp;
     }
@@ -232,7 +235,7 @@ export async function onRequest({request,env}){
     if(!phone)return json({error:"Enter your WhatsApp number first."},400);
     const kind=String(form.get("kind")||"");
     if(kind!=="group")return json({error:"Share the link to at least 2 WhatsApp group chats, then upload screenshots clearly showing it in both groups."},400);
-    if(await isPremium(env.DB,phone))return json({ok:true,premium:true,message:"Premium ⭐ already active on your number — verified ✅ badge is on."});
+    if(await isPremium(env.DB,phone))return json({ok:true,premium:true,message:"Premium ⭐ already active on your number."});
     await sweepStaleUploads(env);
     const pending=await env.DB.prepare(
       "SELECT id,status FROM task_submissions WHERE phone=? AND status IN ('pending','uploading') ORDER BY id DESC LIMIT 1")
@@ -320,6 +323,6 @@ export async function onRequest({request,env}){
     // never mint a credential that can read that number's private
     // picture. Approval exchange (GET, approved claim) issues it.
     return json({ok:true,status:"pending",claim,deviceToken:null,
-      message:"Proof received ⏳ TheBetCeo will review it. If approved, Premium ⭐ + verified ✅ badge start automatically — come back here and tap Check my task."},201);
+      message:"Proof received ⏳ TheBetCeo will review it. If approved, Premium ⭐ starts automatically — come back here and tap Check my task."},201);
   }catch(e){return json({error:"server error"},500);}
 }

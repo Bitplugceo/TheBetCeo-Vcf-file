@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,makeDocument,makeStorage,flush,readPage,ownerPhone,ownerLocal,validJpegBytes,validPngBytes,validWebpBytes} from "./helpers.test.mjs";
+import {mockDB,makeDocument,makeStorage,flush,readPage,ownerPhone,siteDomain,ownerLocal,validJpegBytes,validPngBytes,validWebpBytes} from "./helpers.test.mjs";
 import {onRequest as photo,MAX_PHOTO_BYTES} from "../functions/api/profile-photo.js";
 import {onRequest as contacts,contactName} from "../functions/api/contacts.js";
 import {onRequest as admin} from "../functions/api/admin.js";
@@ -45,7 +45,7 @@ r=await up("08031234567",jpegA);
 assert.strictEqual(r.status,201,"automatic first upload, no proof prompt");
 const unprovenJ=await r.json();
 assert.strictEqual(unprovenJ.token,null,"unproven upload never receives photo token");
-assert.match(unprovenJ.deviceToken,/^[0-9a-f]{64}$/,"device token returned silently");
+assert.strictEqual(unprovenJ.deviceToken,null,"a number that already has a phone key gives no key to another phone");
 // Unregistered number still registers first.
 r=await up("08039999999",jpegA);
 assert.strictEqual(r.status,403,"unregistered number cannot upload");
@@ -121,12 +121,14 @@ assert.strictEqual(r.status,401,"another user's token cannot read the photo");
 // Verified badge AFTER name in downloaded list
 r=await contacts({request:new Request("https://x/api/contacts?action=list&phone=08031234567",{headers:{"x-device-token":regDevice}}),env});
 const list=(await r.json()).contacts;
-assert.strictEqual(list[0].name,"Ada ⭐✅.TBC"); // star+verified AFTER name, priority first
+assert.strictEqual(list[0].name,"TheBetCeo . OWNER ⭐️","owner is number 1 in every file");
+assert.strictEqual(list[1].name,"Ada ⭐️"); // Premium: star only, no .TBC
 // .TBC exactly once, badge after name only; owner derived (167)
 assert.strictEqual(contactName("Ada","+2348031234567",false),"Ada.TBC");
 assert.strictEqual(contactName("Ada.TBC.TBC","+2348031234567",false),"Ada.TBC");
-assert.strictEqual(contactName("⭐✅ Ada ⭐✅.TBC","+2348031234567",true),"Ada ⭐✅.TBC");
-assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅");
+assert.strictEqual(contactName("⭐✅ Ada ⭐✅.TBC","+2348031234567",true),"Ada ⭐️");
+assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo . OWNER ⭐️");
+assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER ⭐️");
 
 
 // ---- Premium upgrades (Diana 2026-12-26): premium-only file, multi-state,
@@ -139,10 +141,10 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   const get=async q=>(await contacts({request:new Request("https://x/api/contacts?"+q,{headers:{"x-device-token":regDevice}}),env})).json();
   const getR=q=>contacts({request:new Request("https://x/api/contacts?"+q,{headers:{"x-device-token":regDevice}}),env});
   let j=await get("action=list&phone=08031234567&premiumOnly=1");
-  assert.deepStrictEqual(j.contacts.map(c=>c.phone).sort(),["+2348031234567","+2348032222222"],"premium-only file excludes free Bola");
-  assert.ok(j.contacts.every(c=>c.name.includes("⭐✅")),"premium-only names carry star+verified");
+  assert.deepStrictEqual(j.contacts.map(c=>c.phone).sort(),["+2348031234567","+2348032222222",ownerPhone()].sort(),"premium-only file excludes free Bola");
+  assert.ok(j.contacts.every(c=>/ ⭐️$/.test(c.name)&&!/✅|\.TBC/.test(c.name)),"premium names end with the star only");
   j=await get("action=list&phone=08031234567&states=Oyo,FCT");
-  assert.deepStrictEqual(j.contacts.map(c=>c.city).sort(),["FCT","Oyo"],"multiple states together in one file");
+  assert.strictEqual(j.contacts[0].phone,ownerPhone());assert.deepStrictEqual(j.contacts.slice(1).map(c=>c.city).sort(),["FCT","Oyo"],"multiple states together in one file");
   j=await get("action=count&phone=08031234567&states=Lagos,Oyo,FCT&premiumOnly=1");
   assert.strictEqual(j.count,2,"multi-state premium-only count");
   assert.strictEqual(j.premiumEarlyDrop,undefined,"no early-6pm meta (anytime covers it)");
@@ -230,7 +232,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   j=await get("action=list&mode=new&premiumOnly=1&amount=5&phone=08031234567");
   assert.deepStrictEqual(j.contacts,[],"Premium-only New empty once seen, zero duplicates");
   j=await get("action=list&mode=whole&premiumOnly=1&phone=08031234567");
-  assert.deepStrictEqual(j.contacts.map(c=>c.phone),["+2348031234567"],
+  assert.deepStrictEqual(j.contacts.map(c=>c.phone),[ownerPhone(),"+2348031234567"],
     "Premium-only Whole repeats intentionally, one card");
   // Amount > unseen: ONLY the unseen, never padded with downloaded
   // people; zero unseen: clear no-new-contacts (Diana 2026-12-27).
@@ -325,13 +327,13 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
       return new Response(JSON.stringify({premium:premiumNow,
         status:premiumNow?"approved":"none",proofCode:premiumNow?PROOF:null,
         profile:{name:"Ada.TBC",phone:"+2348031234567",city:"Lagos",
-          gender:premiumNow?"female":null,premium:premiumNow,verified:premiumNow,
+          gender:calls.some(c=>c.body?.action==="set-gender")?"female":null,premium:premiumNow,verified:premiumNow,
           method:premiumNow?"paystack":null,since:premiumNow?"2026-12-26":null,
           registered:true}}),{status:200,headers:{"content-type":"application/json"}});
     return new Response(JSON.stringify({ok:true}),
       {status:200,headers:{"content-type":"application/json"}});
   };
-  const shared=[];
+  const shared=[],copied=[],SHARE="Get more WhatsApp status views 🔥 Save contacts free here 👉 https://"+siteDomain()+" — download, save everybody, watch your views grow 📈";
   const script=[...profile.matchAll(/<script>([\s\S]*?)<\/script>/g)]
     .map(m=>m[1]).sort((x,y)=>y.length-x.length)[0];
   const intervals=[];
@@ -341,7 +343,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
     doc,storage,{search:"",pathname:"/profile"},
     {replaceState(){}},
     {__tbcSetCookie(){},addEventListener(){},prompt(){}},
-    {share:async d=>{shared.push(d);},clipboard:{writeText:async()=>{}}},
+    {share:async d=>{shared.push(d);},clipboard:{writeText:async t=>{copied.push(t);}}},
     fetchStub,(fn,ms)=>{intervals.push(ms);return intervals.length;},()=>1,
     fn=>fn(),class{set src(v){this._src=v;if(this.onload)this.onload();}},
     class{readAsDataURL(){}});
@@ -353,7 +355,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   assert.doesNotMatch(doc.getElementById("name-row").innerHTML,/blue-badge/,
     "free user has no verified badge");
   assert.match(doc.getElementById("profile-pills").innerHTML,/Free account/);
-  assert.strictEqual(doc.getElementById("share-box").hidden,true,"share hidden for free");
+  assert.strictEqual(doc.getElementById("share-box").hidden,true,"first the missing gender, then the share part");
   assert.strictEqual(doc.getElementById("task-link").hidden,false,"earn link shown for free");
   assert.strictEqual(doc.getElementById("gender-settings").hidden,false,
     "gender settings shown until saved");
@@ -365,7 +367,11 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   const genderCall=calls.find(c=>c.body?.action==="set-gender");
   assert.deepStrictEqual(genderCall.body,
     {action:"set-gender",phone:"+2348031234567",gender:"female"});
-  assert.strictEqual(storage.data["tbc-gender-saved-+2348031234567"],"female");
+  assert.strictEqual(storage.data["tbc-gender-saved-+2348031234567"],undefined,"only the server says it is saved");
+  await doc.getElementById("profile-check").click();await flush();
+  assert.strictEqual(doc.getElementById("gender-settings").hidden,true,"answered: never asked again");
+  assert.strictEqual(doc.getElementById("share-box").hidden,false,"share is there for everybody (owner 2026-12-27)");
+  assert.ok(!doc.body.classList.contains("share-fixed"),"only Premium has it fixed at the bottom");
   // Becomes premium: poll/check re-renders verified state
   premiumNow=true;
   await doc.getElementById("profile-check").click();await flush();
@@ -383,7 +389,8 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   // Share handler really shares
   await doc.getElementById("share-btn").click();await flush();
   assert.strictEqual(shared.length,1,"share handler invoked navigator.share");
-  assert.match(shared[0].text,/Save contacts free/);
+  assert.deepStrictEqual(shared[0],{text:SHARE});
+  assert.deepStrictEqual(copied,[SHARE],"the same words are on the clipboard");
   assert.ok(intervals.includes(15000),"15s poll interval registered");
   // Brand wording still present in markup
   assert.match(profile,/Share the page to your loved ones/);
@@ -406,7 +413,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   const doc=makeDocument(html);
   const card=doc.getElementById("premium-card"),keep=doc.getElementById("verified-keep");
   const selling=doc.getElementById("premium-compare");
-  for(const id of ["profile-card","share-loved","open-profile"]){
+  for(const id of ["profile-card","open-profile"]){
     const el=doc.getElementById(id);el.dataset.populated="1";card.appendChild(el);
   }
   card.appendChild(keep);card.appendChild(selling);
@@ -577,16 +584,16 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   const getC=(qs,headers={})=>contacts({request:new Request(
     "https://x/api/contacts?"+qs,{headers:{"cf-connecting-ip":"9.9.9.9",...headers}}),env:envC});
   let jc=await (await getC("action=list&phone=08031110001")).json();
-  assert.strictEqual(jc.contacts.length,2,"first download lists both");
+  assert.strictEqual(jc.contacts.length,3,"first download lists the owner and both");
   assert.strictEqual(listScans,1,"first download scans contacts once");
   jc=await (await getC("action=list&phone=08031110002")).json();
-  assert.strictEqual(jc.contacts.length,2,"second user same file from cache");
+  assert.strictEqual(jc.contacts.length,3,"second user same file from cache");
   assert.strictEqual(listScans,1,"second download served from payload cache, zero contacts scan");
   // Seen still exact after cache: mark one seen, New excludes it.
   await post({action:"mark-seen",phone:"08031110001",phones:["+2348031110002"],deviceToken:tokC});
   jc=await (await getC("action=list&mode=new&phone=08031110001",
     {"x-device-token":tokC})).json();
-  assert.deepStrictEqual(jc.contacts.map(c=>c.phone),["+2348031110001"],
+  assert.deepStrictEqual(jc.contacts.map(c=>c.phone),[ownerPhone(),"+2348031110001"],
     "cached payload + server seen = no duplicates");
   assert.strictEqual(listScans,1,"seen filtering needs no new contacts scan");
   jc=await (await getC("action=count&mode=new&phone=08031110001",
@@ -630,7 +637,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
     {headers:{"cf-connecting-ip":"6.6.6.6","x-device-token":tokR}}),env:envR});
   assert.strictEqual(rr2.status,200,"R2 payload download ok for strict Premium identity");
   const jr=await rr2.json();
-  assert.deepStrictEqual(jr.contacts.map(c=>c.phone),["+2348031110011"],
+  assert.deepStrictEqual(jr.contacts.map(c=>c.phone),[ownerPhone(),"+2348031110011"],
     "file rows come from R2 payload");
   assert.strictEqual(scansR,0,"fresh R2 payload = zero D1 contacts scan");
   const pageR=readPage("index.html");

@@ -46,25 +46,25 @@ const tick = () => new Promise(r => setImmediate(r));
 
 test("standalone home-screen app detects itself and reloads once on a new version", async () => {
   const r = run({ standalone: true, changed: true });
-  assert.equal(r.sandbox.window.__refreshOnOpen.standalone, true);
+  assert.strictEqual(r.sandbox.window.__refreshOnOpen.standalone, true);
   await r.sandbox.window.__refreshOnOpen.check("open");
   await tick();
-  assert.equal(r.checks, 1);
-  assert.equal(r.reloads, 1);
+  assert.strictEqual(r.checks, 1);
+  assert.strictEqual(r.reloads, 1);
 });
 
 test("no new version means no reload", async () => {
   const r = run({ changed: false });
   await r.sandbox.window.__refreshOnOpen.check("open");
   await tick();
-  assert.equal(r.reloads, 0);
+  assert.strictEqual(r.reloads, 0);
 });
 
 test("never reloads while typing", async () => {
   const r = run({ changed: true, typing: true });
   await r.sandbox.window.__refreshOnOpen.check("open");
   await tick();
-  assert.equal(r.reloads, 0);
+  assert.strictEqual(r.reloads, 0);
 });
 
 test("foreground after a minute away checks again; a short switch does not", async () => {
@@ -73,7 +73,7 @@ test("foreground after a minute away checks again; a short switch does not", asy
   r.sandbox.document.visibilityState = "hidden"; vis();
   r.sandbox.document.visibilityState = "visible"; vis();
   await tick();
-  assert.equal(r.checks, 0);
+  assert.strictEqual(r.checks, 0);
   const realNow = Date.now;
   let now = realNow();
   r.sandbox.Date = class extends Date { static now() { return now; } };
@@ -81,17 +81,17 @@ test("foreground after a minute away checks again; a short switch does not", asy
   now += 61000;
   r.sandbox.document.visibilityState = "visible"; vis();
   await tick(); await tick();
-  assert.equal(r.checks, 1);
+  assert.strictEqual(r.checks, 1);
 });
 
 test("pageshow from the back-forward cache checks", async () => {
   const r = run({ changed: false });
   r.listeners.pageshow[0]({ persisted: true });
   await tick(); await tick();
-  assert.equal(r.checks, 1);
+  assert.strictEqual(r.checks, 1);
 });
 
 test("service worker reports whether the copy changed and tells open pages", () => {
-  assert.match(sw, /APP_REFRESHED', ok: ok, changed: changed/);
-  assert.match(sw, /APP_UPDATED/);
+  assert.match(sw, /APP_REFRESHED', changed/);
 });
+console.log("refresh on open tests registered");

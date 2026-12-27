@@ -9,6 +9,7 @@
 // DELETE {endpoint} -> remove subscription entirely. (Diana: there is no
 // notification OFF UI; DELETE/untag stay server-side only for stale-client
 // cleanup, and auto re-subscribe on open must always keep working.)
+import {deviceTokensFromCookie} from "./device-token.js";
 import {normalizePhone} from "./contacts.js";
 import {rateLimited} from "./security.js";
 import {hasOwnershipProof} from "./sponsored.js";
@@ -141,7 +142,8 @@ export async function onRequest({request,env}){
         existed:!!(upd.meta?.changes)},201);
     }
     if(claimed&&claimed!==OWNER){
-      tagged=await hasOwnershipProof(env.DB,claimed,{
+      tagged=await hasOwnershipProof(env.DB,claimed,{freeOk:true,
+        deviceTokens:[request.headers.get("x-device-token"),body.deviceToken,...deviceTokensFromCookie(request)],
         proofCode:request.headers.get("x-proof-code")||body.proofCode||body.proof||"",
         claim:request.headers.get("x-task-claim")||body.claim||"",
         photoToken:request.headers.get("x-photo-token")||body.photoToken||""});
