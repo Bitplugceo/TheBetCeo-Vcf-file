@@ -184,7 +184,6 @@ async function reserveListRows(env,request,rows){
   if(rows<=0)return {ok:true,remaining:LIST_ROW_BUDGET,retryAfter:0};
   await ensureOnce(budgetEnsured,env.DB,()=>
     env.DB.prepare("CREATE TABLE IF NOT EXISTS download_budget (key_hash TEXT PRIMARY KEY, window_started_at TEXT NOT NULL, rows_served INTEGER NOT NULL DEFAULT 0, last_token TEXT)").run());
-  if(false)await env.DB.prepare("CREATE TABLE IF NOT EXISTS download_budget (key_hash TEXT PRIMARY KEY, window_started_at TEXT NOT NULL, rows_served INTEGER NOT NULL DEFAULT 0, last_token TEXT)").run();
   const ip=request.headers.get("cf-connecting-ip")||"unknown"; // 95: XFF spoofable
   const key=await sha256("ip:"+ip);
   const now=new Date(),nowS=sqlTime(now);

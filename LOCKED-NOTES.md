@@ -112,7 +112,7 @@ members), multiple states together in one file, exact typed amount
 verified members directory/search (Premium-only, capped 50,
 rate-limited, premium-table join — no per-load contacts scan),
 download history on phone + New never repeats, priority listing first with
-Name ⭐✅.TBC (star+verified after name). All filters server-enforced
+Name ⭐✅.TBC (replaced by the note of 2026-12-27: `Ade ⭐️`). All filters server-enforced
 Premium; counts stay 60s edge-cached keyed by states+premiumOnly;
 amount downloads ask D1 only amount+seen rows.
 
@@ -277,7 +277,7 @@ Locked design preserved: install sheet every website open, never standalone; ver
 
 Locked choices preserved: install sheet EVERY website open, never standalone
 (premium/owner exceptions kept); verified members' selling sections are gone
-(removed from DOM, only profile + share + hide/show + open-profile kept);
+(removed from DOM, only profile + share + open-profile kept; hide/show is gone since 2026-12-27);
 sponsored top 5, 3 examples; fluid sizing untouched; share-at-bottom is
 profile.html (not here); notifications ask once only.
 
@@ -479,7 +479,7 @@ workflows permission). Parent must browser-push all three:
 - **149 PIN harness** — strict harness throws on wrong selector/storage
   key; timers really cancel/fire; known-length instant, unknown-length
   pause, no double-submit, shortening cancels; real input handler
-  sanitizes to 8 digits.
+  sanitizes to 8 digits. (Replaced by the note of 2026-12-27: 6 digits, no pause.)
 - **150 Profile photo** — fake image 415, unproven first upload 403,
   token 48-hex, only SHA-256 hash stored, exact byte roundtrip A→B,
   oversize 413 keeps old photo, PNG/WebP types, other user's token denied.
@@ -623,7 +623,7 @@ only (unticked = ₦0), Reviews tab kept.
   prompt with the link.
 
 ## Admin panel (47–66) — admin-panel.html
-- 47. New owner PIN must match the login format (6–8 digits, numeric input,
+- 47. (Replaced by the note of 2026-12-27: exactly 6 digits.) New owner PIN must match the login format (6–8 digits, numeric input,
   non-digits stripped); on success the stored PIN length is updated, so
   instant unlock fires at the new length and no trials are burned.
 - 48. New PIN is typed twice; mismatch is rejected with no server call.
@@ -766,7 +766,7 @@ Preserved: Premium ₦1,000 default (settings `premiumPriceNgn`, default 1000 �
 - No columns dropped/renamed; old rows keep working (legacy `paystack_payments` still written).
 
 ## Per issue
-- **79 Hide/show ban bypass + alert spam** — `premium.js` hide/show now checks `securityStatus` first: while banned even the correct key gets 429, no fail/token/alert recorded. `security.js` alert is claimed atomically once per ban transition (`alerted` flag; IP-escalation doesn't re-alert). Verified: correct key while banned rejected, hidden unchanged, 5 more wrong attempts = 0 new alerts.
+- **79 Hide/show ban bypass + alert spam** (hide/show is gone since 2026-12-27) — `premium.js` hide/show now checks `securityStatus` first: while banned even the correct key gets 429, no fail/token/alert recorded. `security.js` alert is claimed atomically once per ban transition (`alerted` flag; IP-escalation doesn't re-alert). Verified: correct key while banned rejected, hidden unchanged, 5 more wrong attempts = 0 new alerts.
 - **80 Deactivated/removed reactivate with old proof** — deactivate + remove-contacts revoke all codes for the phone (`revoked=1`); activation and `hasPhoneProof`/`ensureProofCode`/task proof-code reject revoked. Verified old proof 403 after deactivate.
 - **81 Paystack verify purpose/price** — verify routes `purpose=sponsored` to Sponsored only (marks ad paid, never Premium); premium amount must meet recorded init amount or current settings price (test: price raised to ₦1,500, ₦1,000 payment 402). Init records the transaction. Residual: purpose-less legacy payments ≥ price still treated as Premium (old checkout links; Sponsored always carries purpose from init).
 - **82 Reference holder gets phone/proof** — init issues a 24-byte claim token (hash stored); verify returns phone+proof code only with matching claimToken. Bare reference: `{premium:true,verified:true,message}` only. **Frontend follow-up needed** (not in my file scope): store `claimToken` from paystack-init and send it to paystack-verify, else Paystack users don't receive the hide/show proof code in-page (activation itself still works; proof obtainable via profile/task claim or owner).
@@ -863,3 +863,20 @@ Where an older note above says something else, THIS section counts.
 - **A member removed during an upload** leaves no private picture.
 - **Sponsored switches** stand together on the Sponsored tab: "Show the section on the page" and "Take new ads".
 - Tests: server-rules, and the changed ones in admin, audit, workflows.
+
+## Third part of the owner's review: main page and profile page (2026-12-27)
+Where an older note above says something else, THIS section counts.
+- **Launch and drop words** come from Settings everywhere (`__tbcLaunchWords`, `__tbcDropShort`). No fixed day or hour in the code; every sentence changes by itself after the launch.
+- **What belongs to a number, what to a phone.** The profile card, last file, file name and history are kept per number. Who was already downloaded (`bitplug-seen`) stays one list for the PHONE: its contact book has these people whatever number is used. LOCKED: never split that list by number, or a second number gives duplicates.
+- **Only a clear answer counts.** No yes/no from the server = the page keeps what it had. No number = "could not check", never 0.
+- **The page goes to pay only at Paystack's own https address** (`__tbcPayUrl`). After the final answer the payment words leave the address.
+- **The time limit of a request runs until the whole answer is read.** A picture that never opens is given up after 15 seconds; a profile picture over 15 MB is refused before it is opened.
+- **The reminder** asks for the number of new contacts, not for the whole list.
+- **The phone's notification tag** counts only when the server answers `tagged:true`; it is tried again when the phone gets a new key.
+- **Notices wait in a line**; DONE stands only above good news.
+- **Opening the page asks for each thing once.** Coming back asks for the settings once.
+- **Dark mode** is set before anything is drawn. Number, "saved" and "set-up done" are also in a cookie.
+- **Change account** forgets the number of this phone. The key of that number stays until the login exists, because a verified member needs it to come back.
+- **/Owner and /Admin** in any spelling go to the real address; the install page belongs to /owner alone.
+- **Removed:** the old Admin window on top of the site (Admin is its own page), its Close button, and notes on the phone nobody read.
+- Tests: page-rules, and the changed ones in audit, pin-instant, profile, sponsored, workflows.

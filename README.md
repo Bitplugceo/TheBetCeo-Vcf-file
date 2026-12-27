@@ -40,3 +40,30 @@ If Settings has been changed since, the live site follows Settings,
 not these defaults — quote the price/schedule shown on the site.
 
 Launch: Sunday 2026-12-27 8pm Lagos.
+
+To remove a number the member messages the owner; the owner removes it in
+Admin → Members.
+
+## Secrets and settings (names only — values are never written anywhere here)
+
+Cloudflare Pages (Settings → Variables and Secrets):
+
+| Name | For what |
+|---|---|
+| `ADMIN_KEY` | Admin PIN from Cloudflare. A PIN chosen in Admin replaces it until this value changes. |
+| `ADMIN_CODE` | Older name of the same PIN, read only when `ADMIN_KEY` is missing. |
+| `SEND_SECRET` | Lets the 15-minute job send the notifications. Must equal the GitHub secret `PUSH_SEND_SECRET`. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Push notifications. |
+| `PAYSTACK_SECRET_KEY` | Paystack payments. Without it the page offers OPay only. |
+| `RESEND_API_KEY` | Sends the unlock link by email when Admin is locked. Without it only the push alert goes out. |
+| `ALERT_FROM_EMAIL` | Optional sender of that email. |
+
+Bindings: `DB` (D1), `CONTACTS_R2` and `PROOFS` (R2, both optional).
+
+GitHub (Settings → Secrets and variables → Actions):
+
+| Job | Needs | When it is red |
+|---|---|---|
+| Tests (`tests.yml`) | nothing | The live site is still updated by Cloudflare. Read the first failing line, fix it, push again. |
+| Notify engine (`notify-engine.yml`), every 15 minutes | `PUSH_SEND_SECRET` | 403 = the two secrets are not equal. 5xx = the site had a hiccup; the next run sends what is left. |
+| Sync ADMIN_KEY (`sync-admin-key.yml`), by hand | `ADMIN_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | The old PIN still works. Check that the API token may edit Cloudflare Pages, then run it again. |

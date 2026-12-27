@@ -18,7 +18,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/api/icon?size=192">
   <link rel="manifest" href="manifest.json" id="app-manifest">
   <script>(function(){try{var q=new URLSearchParams(location.search);var preview=false;try{preview=q.get("preview")==="unverified"&&sessionStorage.getItem("tbc-admin-preview")==="1";}catch(e){}window.__tbcPreviewUnverified=preview;var standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);var stored=false;try{stored=localStorage.getItem("tbc-owner-mode")==="1"||/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie||"");}catch(e){}var owner=!preview&&(q.get("owner")==="1"||location.pathname==="/owner"||location.pathname==="/admin"||false);window.__tbcOwner=owner;if(owner){try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}try{document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax;Secure";}catch(e){}document.documentElement.classList.add("owner-mode");document.documentElement.classList.add("verified-member");var m=document.getElementById("app-manifest");if(m)m.href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";try{if(location.pathname!=="/owner"&&location.pathname!=="/admin"){history.replaceState(null,"","/owner"+location.search+location.hash);}}catch(e){}}}catch(e){window.__tbcOwner=false;}})();</script>
-  <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};try{var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);try{localStorage.removeItem("bitplug-premium");document.cookie="tbc-premium=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));}catch(e){}})();</script>
+  <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};try{var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);[["bitplug-setup-done","tbc-setup-done"],["bitplug-registered","tbc-registered"]].forEach(function(x){if(cookie(x[1])==="1")localStorage.setItem(x[0],"1");else if(localStorage.getItem(x[0])==="1")window.__tbcSetCookie(x[1],"1");});try{localStorage.removeItem("bitplug-premium");document.cookie="tbc-premium=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));}catch(e){}})();</script>
   <script>(function(){var STEPS=[0.85,0.925,1,1.075,1.15,1.25];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.85||v>1.25)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-font-scale",String(v));document.documentElement.dataset.fontScale=String(v);window.__tbcPageSize=v;window.__tbcFontScale=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-font-scale"));}catch(e){}apply(chosen===null?1:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-font-scale",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-font-scale",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=2;i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
   <script>
   // Shared helpers: site settings (Admin Settings = source of truth),
@@ -34,6 +34,20 @@
   window.__tbcDropLong=function(){var names=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],d=window.__tbcDropDays().map(function(x){return names[x];});
     var days=d.length>1?d.slice(0,-1).join(", ")+" and "+d[d.length-1]:d[0];
     return days+" at "+window.__tbcHourLabel((window.__tbcSiteSettings||{}).dropHourLagos==null?20:window.__tbcSiteSettings.dropHourLagos);};
+  // The launch in words: its own day and hour, never fixed ones.
+  window.__tbcLaunchWords=function(){var d=new Date((window.__tbcSiteSettings||{}).launchAt||"");if(isNaN(d.getTime()))return null;
+    var l=new Date(d.getTime()+3600000),day=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][l.getUTCDay()],hour=window.__tbcHourLabel(l.getUTCHours()),m=l.getUTCMinutes();
+    if(m)hour=hour.replace(/(am|pm)$/,":"+String(m).padStart(2,"0")+"$1");
+    return {day:day,hour:hour,both:day+" "+hour};};
+  // The page only goes to Paystack itself to pay, never to another address.
+  window.__tbcPayUrl=function(u){try{var x=new URL(String(u||""));
+    return x.protocol==="https:"&&(x.hostname==="paystack.com"||/\.paystack\.com$/.test(x.hostname))?x.href:"";}catch(e){return "";}};
+  // A button that says something for a moment and then its own words again.
+  window.__tbcFlash=function(btn,text,ms){
+    if(!btn.dataset.label)btn.dataset.label=btn.textContent;
+    btn.textContent=text;clearTimeout(btn.__t);
+    btn.__t=setTimeout(function(){btn.textContent=btn.dataset.label;delete btn.dataset.label;},ms||5000);
+    if(btn.__t&&btn.__t.unref)btn.__t.unref();};
   window.__tbcFetch=function(url,opts,ms){
     opts=opts||{};
     var isUpload=typeof FormData!=="undefined"&&opts.body instanceof FormData;
@@ -42,7 +56,15 @@
     var ctl=new AbortController();opts=Object.assign({},opts,{signal:ctl.signal});
     var t=setTimeout(function(){try{ctl.abort();}catch(e){}},limit);
     if(t&&t.unref)t.unref();
-    return fetch(url,opts).then(function(r){clearTimeout(t);return r;},function(e){clearTimeout(t);throw e;});
+    // The time limit runs until the whole answer is read, not only its start.
+    var stop=function(){clearTimeout(t);};
+    return fetch(url,opts).then(function(r){
+      var wrapped=false;
+      if(r)["json","text","blob","arrayBuffer"].forEach(function(k){var f=r[k];if(typeof f!=="function")return;
+        try{r[k]=function(){return Promise.resolve(f.call(r)).then(function(v){stop();return v;},function(e){stop();throw e;});};wrapped=true;}catch(e){}});
+      if(!wrapped)stop();
+      return r;
+    },function(e){stop();throw e;});
   };
   window.__tbcCopyText=async function(text){
     try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(text);return true;}}catch(e){}
@@ -61,12 +83,9 @@
     return (await copying)?"copied":"failed";
   };
   window.__tbcShareButton=async function(btn){
-    if(!btn.dataset.label)btn.dataset.label=btn.textContent;
     var r=await window.__tbcShare();
     if(r==="closed")return;
-    btn.textContent=r==="failed"?"Copy did not work — long-press the text to copy it":r==="cancelled"?"Text copied ✅ Paste it anywhere":"Text copied ✅ Share it anywhere";
-    clearTimeout(btn.__t);btn.__t=setTimeout(function(){btn.textContent=btn.dataset.label;},5000);
-    if(btn.__t&&btn.__t.unref)btn.__t.unref();
+    window.__tbcFlash(btn,r==="failed"?"Copy did not work — long-press the text to copy it":r==="cancelled"?"Text copied ✅ Paste it anywhere":"Text copied ✅ Share it anywhere",5000);
   };
   </script>
   <style>
@@ -437,6 +456,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
 <link rel="prefetch" href="/profile">
 </head>
 <body>
+<script>try{if(localStorage.getItem("bitplug-theme")==="dark")document.body.classList.add("dark");}catch(e){}</script>
 <div id="tbc-splash" role="status" aria-label="Loading TheBetCeo" style="position:fixed;inset:0;z-index:2147483647;background:linear-gradient(160deg,#04231f,#063f3a 55%,#0a7a5c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;padding:24px">
 <img src="/api/icon?size=192" alt="Contact Gain logo" width="112" height="112" style="width:112px;height:112px;border-radius:28px;box-shadow:0 18px 50px rgba(0,0,0,.35)">
 <div style="font-size:26px;font-weight:900">TheBetCeo 📲</div>
@@ -552,7 +572,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     </div>
     <div class="steps">
       <button type="button" class="card step-link" data-go="add"><div class="n">1</div><b>Pick your state</b><p class="copy">Choose the state you are in.</p></button>
-      <button type="button" class="card step-link" data-go="add"><div class="n">2</div><b>Save your contact</b><p class="copy">Tap here — your name and number go into that state’s batch.</p></button>
+      <button type="button" class="card step-link" data-go="add"><div class="n">2</div><b>Save your contact</b><p class="copy">Tap here — your name, number, state and gender go into that state’s batch.</p></button>
       <button type="button" class="card step-link" data-go="download"><div class="n">3</div><b>Download &amp; save</b><p class="copy">Tap here to download, then open the file and save all contacts.</p></button>
     </div>
     <p class="viral">The more people save, the more status views everybody gets 🔥<br>SHARE THE LINK!</p>
@@ -598,7 +618,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         </div>
         <label for="pick">State</label>
         <select id="pick" aria-describedby="pick-note"></select><p class="helper" id="pick-note" aria-live="polite"></p>
-        <p class="helper" id="download-free-note">Free: <b>everybody together</b> — launch Sunday 8pm, then Mon/Wed/Fri 8pm drops. Premium ⭐: download anytime, anyday, Premium-only file, multiple states, Male/Female, exact amount, verified directory.</p>
+        <p class="helper" id="download-free-note">Free: <b>everybody together</b> — <span id="free-when">launch Sunday 8pm, then Mon/Wed/Fri 8pm drops</span>. Premium ⭐: download anytime, anyday, Premium-only file, multiple states, Male/Female, exact amount, verified directory.</p>
         <label for="pick-gender">Gender</label>
         <select id="pick-gender" aria-describedby="pick-gender-note"><option value="all">All</option><option value="female">Females only ⭐</option><option value="male">Males only ⭐</option></select><p class="helper" id="pick-gender-note" aria-live="polite"></p>
         <div id="premium-tools" hidden style="border:2px solid #d4af37;border-radius:16px;padding:14px;margin:12px 0;background:linear-gradient(160deg,#fff8e1,#e9f9ef)">
@@ -748,7 +768,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       <div class="kicker">REMINDERS</div>
       <h2>Never miss new contacts</h2>
         <div class="warnbox" id="new-banner" role="status"></div>
-        <p class="privacy" id="notify-note">Installed app asks once on first open. Tap Allow on your phone and notifications turn on by themselves — new contacts Sunday launch 8pm, then Mon, Wed &amp; Fri 8pm, new Sponsored ads and free slots. Notifications stay on so you never miss a drop.</p>
+        <p class="privacy" id="notify-note">Installed app asks once on first open. Tap Allow on your phone and notifications turn on by themselves — new contacts <span id="notify-when">Mon, Wed &amp; Fri 8pm</span>, new Sponsored ads and free slots. Notifications stay on so you never miss a drop.</p>
     </div></div>
   </section>
 
@@ -790,7 +810,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       <details class="faq"><summary>Will I get spam?</summary><p>Your number goes into the contact file other members download, so only save a number you are happy to share. Saving contacts does not send anybody a message by itself.</p></details>
       <details class="faq"><summary>Will people save me back?</summary><p>That is the idea: save your contact first, then download and save everybody else. The more people save, the more status views everybody gets.</p></details>
       <details class="faq"><summary>How do I save the contacts on iPhone or Android?</summary><p>Use the picture guides above. Choose iPhone or Android once — both guides follow your choice, and you can slide each picture to the next one.</p></details>
-      <details class="faq"><summary>When do new contacts drop?</summary><p id="faq-drop-answer">Launch is Sunday at 8pm Nigeria time — everybody downloads then. After launch, new-contact reminders are Monday, Wednesday and Friday at 8pm Nigeria time. “New contacts” gives you everything you missed since your last download, not just today.</p></details>
+      <details class="faq"><summary>When do new contacts drop?</summary><p id="faq-drop-answer"><span id="faq-when">Launch is Sunday at 8pm Nigeria time — everybody downloads then. After launch, new contacts drop Monday, Wednesday and Friday at 8pm Nigeria time.</span> “New contacts” gives you everything you missed since your last download, not just today.</p></details>
       <details class="faq"><summary>How do I remove my number?</summary><p>Message the owner with the number you saved and ask for it to be removed from future files. Contacts already saved on other people’s phones cannot be pulled back.</p></details>
     </div>
   </section>
@@ -875,7 +895,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     var msg=document.getElementById("review-message").value.trim();
     if(msg.length<3){st.textContent="Write a short message first.";return;}
     if(rating<1&&["complaint","issue"].indexOf(document.getElementById("review-category").value)<0){st.textContent="Tap a star to rate first ⭐";return;}
-    try{var rn=document.getElementById("review-name").value.trim();if(rn)localStorage.setItem("bitplug-my-name",rn);}catch(e){}
     this.disabled=true;st.textContent="Sending… ⏳";
     try{
       var r=await (globalThis.__tbcFetch||fetch)("/api/reviews",{method:"POST",headers:{"content-type":"application/json"},
@@ -884,9 +903,10 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
           phone:document.getElementById("review-phone").value.trim()},
           proofFields(document.getElementById("review-phone").value.trim())))});
       var j=await r.json().catch(function(){return{};});
-      if(r.ok){st.textContent="Thank you 🙏 TheBetCeo has received it ✅";
+      if(r.ok){try{var rn=document.getElementById("review-name").value.trim();if(rn)localStorage.setItem("bitplug-my-name",rn);}catch(e){}
+        st.textContent="Thank you 🙏 TheBetCeo has received it ✅";
         document.getElementById("review-message").value="";rating=0;paint();}
-      else st.textContent=j.error||"Failed, try again.";
+      else st.textContent=j.message||j.error||"Failed, try again.";
     }catch(e){st.textContent="Failed — check connection and try again.";}
     this.disabled=false;
   });
@@ -996,7 +1016,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
   <!-- Result notice -->
   <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="note-title">
     <div class="sheet">
-      <div class="kicker">DONE</div>
+      <div class="kicker" id="note-kicker">DONE</div>
       <h3 id="note-title">Saved successfully</h3>
       <p class="copy" id="note-copy"></p>
       <p class="copy" id="note-extra"></p>
@@ -1064,11 +1084,15 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       lab.appendChild(cb);lab.appendChild(document.createTextNode(s));multiBox.appendChild(lab);});
 
     // Safe storage (Safari private mode throws on localStorage)
+    // Three small things are also kept in a cookie, for a phone that blocks or empties the store.
+    const COOKIE_TOO = {"bitplug-my-phone":"tbc-my-phone","bitplug-setup-done":"tbc-setup-done","bitplug-registered":"tbc-registered"};
     const store = {
-      get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+      get: (k) => { let v=null; try { v=localStorage.getItem(k); } catch (e) {}
+        return v===null&&COOKIE_TOO[k]&&window.__tbcCookie ? window.__tbcCookie(COOKIE_TOO[k]) : v; },
       set: (k, v) => { let ok=true; try { localStorage.setItem(k, v); } catch (e) { ok=false; }
-if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my-phone", v);
-        return ok; }
+        if (window.__tbcSetCookie&&COOKIE_TOO[k]) window.__tbcSetCookie(COOKIE_TOO[k], v);
+        return ok; },
+      del: (k) => { try { localStorage.removeItem(k); } catch (e) {} }
     };
     // Diana: notifications have no OFF option on the main page. Ignore and
     // clear any old off key so permission-granted users re-subscribe.
@@ -1179,7 +1203,16 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     }
 
     // ---------- helpers ----------
+    // One notice at a time: the next waits until this one is closed.
+    const noticeLine = []; let noticeNow = "";
     function notice(title, copy, extra) {
+      const same = title + "|" + (copy || "");
+      if ($("overlay").classList.contains("show")) {
+        if (noticeNow !== same && !noticeLine.some((n) => n[0] + "|" + (n[1] || "") === same)) noticeLine.push([title, copy, extra]);
+        return;
+      }
+      noticeNow = same;
+      const kicker = $("note-kicker"); if (kicker) kicker.textContent = /✅|successfully/.test(title) ? "DONE" : "NOTICE";
       $("note-title").textContent = title;
       $("note-copy").textContent = copy || "";
       $("note-extra").textContent = extra || "";
@@ -1300,7 +1333,9 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         // one slow LTE request used to become "could not load".
         for(let attempt=0;attempt<3;attempt++){
           try { const j = await api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools) + (mode?"&mode="+mode:""));
-            applyPremiumFlag(!!j.premium, phoneAtStart);
+            // Only a real number counts, and only a clear yes or no changes Premium.
+            if (!Number.isFinite(j.count)) throw new Error("no count in the answer");
+            if (typeof j.premium === "boolean") applyPremiumFlag(j.premium, phoneAtStart);
             try{store.set("tbc-last-count",JSON.stringify({key,count:j.count,meta:j,at:Date.now()}));}catch(e){}
             return { count: j.count, meta: j }; }
           catch (e) {
@@ -1331,7 +1366,8 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       }
       if (j.premium) applyPremiumFlag(true, phoneAtStart);
       window.__tbcLastListMeta=j;
-      return j.contacts || [];
+      if (!Array.isArray(j.contacts)) throw new Error("the answer came without a contact list");
+      return j.contacts;
     }
     // Amount/New paging: keep fetching pages until the typed amount of
     // UNSEEN contacts is collected or the batch is exhausted. If fewer
@@ -1362,26 +1398,39 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       // Delta only: re-uploading the whole seen list (2,166 phones)
       // before every download burned D1 writes/reads on launch day.
       let synced=new Set();
-      try{synced=new Set(JSON.parse(store.get("tbc-seen-synced")||"[]"));}catch(e){}
+      try{synced=new Set(JSON.parse(store.get(perNumber("tbc-seen-synced",ph))||"[]"));}catch(e){}
       const delta=(phones||[]).filter((x)=>!synced.has(x));
       let watermark=null;
-      try{watermark=JSON.parse(store.get("tbc-seen-watermark")||"null");}catch(e){}
+      try{watermark=JSON.parse(store.get(perNumber("tbc-seen-watermark",ph))||"null");}catch(e){}
       if(!delta.length&&!watermark)return true;
       try{await api("",{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify({action:"mark-seen",phone:ph,phones:delta,watermark})});
         delta.forEach((x)=>synced.add(x));
-        store.set("tbc-seen-synced",JSON.stringify([...synced]));
+        store.set(perNumber("tbc-seen-synced",ph),JSON.stringify([...synced]));
         return true;}
       catch(e){return false;}
     }
 
+    // The last file and the history belong to one number. Who was already
+    // downloaded ("bitplug-seen") belongs to this PHONE: its contact book
+    // has these people, whatever number is used, so they never come twice.
+    const perNumber = (k, ph = myPhone()) => ph ? k + "-" + ph : k;
+    const PER_NUMBER = ["bitplug-last", "bitplug-last-name", "tbc-download-history", "tbc-seen-synced", "tbc-seen-watermark"];
+    function moveOldKeys() { // once: what was kept without a number goes to the number of this phone
+      const ph = normalizePhone(store.get("bitplug-my-phone") || "") || myPhone(); if (!ph) return;
+      PER_NUMBER.forEach((k) => { const v = store.get(k); if (v === null) return;
+        if (store.get(perNumber(k, ph)) !== null || store.set(perNumber(k, ph), v)) store.del(k); });
+    }
+    moveOldKeys();
+
     // ---------- UI: counts, pills, batches ----------
     let tab = "new";
     let pendingScroll = null;
-    function lastBatch() { try { return JSON.parse(store.get("bitplug-last") || "[]"); } catch (e) { return []; } }
+    function lastBatch() { try { return JSON.parse(store.get(perNumber("bitplug-last")) || "[]"); } catch (e) { return []; } }
     let countSeq = 0;
     async function showCount() {
       const seq = ++countSeq;
+      moveOldKeys();
       const retry = $("retry-btn");
       retry.classList.remove("show");
       if (tab === "again") {
@@ -1419,6 +1468,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       const st=$("batch-choice");
       if(st)st.textContent = chosen==="all" ? "All states selected — free download is everybody together." : chosen+" selected for Save my contact. "+(isPremiumLocal()?"Premium download is set to "+chosen+".":"Free download stays everybody together; a "+chosen+"-only file is Premium ⭐.");
     }
+    // The one place that sets the state for the buttons, the list and the form.
     function choose(val) {
       pillChoice = val;
       // Free download is everybody together; a state batch is Premium.
@@ -1432,8 +1482,8 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       choose(p.dataset.state);
       $("add").scrollIntoView({ behavior: "smooth" });
     }));
-    pick.addEventListener("change", () => { pillChoice = pick.value; const note=$("pick-note"); if (pick.value !== "all" && !isPremiumLocal()) { if(note)note.textContent="⭐ "+pick.value+"-only download is Premium. Free download is everybody together, so this is back to All. Premium "+window.__tbcPrice()+" one-time: specific state, Male/Female filter, anytime."; pick.value="all"; pillChoice="all"; } else if(note)note.textContent = pick.value==="all"?"All states — everybody together.":"Premium ⭐ download set to "+pick.value+"."; if (pick.value !== "all") { city.value = pick.value; if (window.__tbcUpdateSaveBtn) window.__tbcUpdateSaveBtn(); } syncPills(); showCount(); });
-    city.addEventListener("change", () => { if (city.value) pillChoice = city.value; if (city.value && isPremiumLocal()) { pick.value = city.value; } syncPills(); showCount(); });
+    pick.addEventListener("change", () => { pillChoice = pick.value; const note=$("pick-note"); if (pick.value !== "all" && !isPremiumLocal()) { if(note)note.textContent="⭐ "+pick.value+"-only download is Premium. Free download is everybody together, so this is back to All. Premium "+window.__tbcPrice()+" one-time: specific state, Male/Female filter, anytime."; pick.value="all"; pillChoice="all"; } else if(note)note.textContent = pick.value==="all"?"All states — everybody together.":"Premium ⭐ download set to "+pick.value+"."; choose(pick.value); });
+    city.addEventListener("change", () => { if (city.value) choose(city.value); });
     $("retry-btn").addEventListener("click", () => { window.__tbcInvalidateCounts(); showCount(); renderBatches(); updateStats(); });
     document.querySelectorAll("[data-tab]").forEach((b, i, all) => {
       b.addEventListener("click", () => {
@@ -1450,7 +1500,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     });
     $("reset-btn").addEventListener("click", () => {
       if (!confirm("Reset my downloads? New contacts will then give you everybody again, which can create duplicates.")) return;
-      try { localStorage.removeItem("bitplug-seen"); localStorage.removeItem("tbc-seen-synced"); localStorage.removeItem("tbc-seen-watermark"); localStorage.removeItem("bitplug-last"); localStorage.removeItem("tbc-download-history"); } catch (e) {} if(typeof renderHistory==="function")renderHistory();
+      ["bitplug-seen", "tbc-last-count"].forEach(store.del); PER_NUMBER.forEach((k) => { store.del(k); store.del(perNumber(k)); }); window.__tbcInvalidateCounts(); if(typeof renderHistory==="function")renderHistory();
       const ph=myPhone(); if(ph)api("",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"reset-seen",phone:ph})}).catch(()=>{});
       notice("Downloads reset", "New contacts will now include everybody again.", "Only download the whole file if you really lost your contacts.");
       showCount();
@@ -1566,9 +1616,9 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         }
         current = fresh;
         currentSnapshot = snap;
-        currentName = (snap.tab === "again" && store.get("bitplug-last-name"))
-          ? store.get("bitplug-last-name")
-          : ((snap.tools&&snap.tools.premiumOnly?"premium-only-":"") + (snap.tools&&snap.tools.states.length?snap.tools.states.join("-").toLowerCase().replace(/\s+/g,"-"):(snap.state === "all" ? "all-states" : snap.state.toLowerCase().replace(/\s+/g, "-")))) + ".vcf";
+        currentName = (snap.tab === "again" && store.get(perNumber("bitplug-last-name")))
+          ? store.get(perNumber("bitplug-last-name"))
+          : ((snap.tools&&snap.tools.premiumOnly?"premium-only-":"") + (snap.tools&&snap.tools.states.length?snap.tools.states.join("-").toLowerCase().replace(/\s+/g,"-"):(snap.state === "all" ? "all-states" : snap.state.toLowerCase().replace(/\s+/g, "-")))) + (snap.gender === "all" ? "" : "-" + snap.gender) + ".vcf";
         $("vcf-name").textContent = currentName;
         $("vcf-meta").textContent = (snap.tab === "again" ? "Your last file" : snap.tab === "whole" && !typedAmount(snap.tools) ? "Whole file" : "New contacts") + " · " + current.length + (shortAmountNote ? " · " + shortAmountNote : "");
         shareFile = new File([toVcf(current)], currentName, { type: "text/vcard" });
@@ -1597,12 +1647,12 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       // Mark seen + keep last file ONLY after the share completes or the
       // fallback download actually triggers — a cancelled share keeps New.
       const commit = () => {
-        try{const h=JSON.parse(store.get("tbc-download-history")||"[]");
+        try{const h=JSON.parse(store.get(perNumber("tbc-download-history"))||"[]");
           h.unshift({at:new Date().toISOString(),n:current.length,file:currentName,
             tab:currentSnapshot?currentSnapshot.tab:"new",
             premiumOnly:!!(currentSnapshot&&currentSnapshot.tools&&currentSnapshot.tools.premiumOnly),
             states:currentSnapshot&&currentSnapshot.tools?currentSnapshot.tools.states:[]});
-          store.set("tbc-download-history",JSON.stringify(h.slice(0,20)));renderHistory();}catch(e){}
+          store.set(perNumber("tbc-download-history"),JSON.stringify(h.slice(0,20)));renderHistory();}catch(e){}
         const okSeen = markSeen(current);
         try{const m=window.__tbcLastListMeta,snap=currentSnapshot;
           if(snap&&(snap.tab==="new"||snap.tab==="whole")&&!isPremiumLocal()&&snap.state==="all"&&snap.gender==="all"&&!snap.tools.states.length&&!snap.tools.premiumOnly&&!typedAmount(snap.tools)&&m&&typeof m.total==="number"){
@@ -1610,12 +1660,12 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
             // total at download = seen-before + this file; unseen
             // count later = new total - this watermark total.
             const seenBefore=Math.max(0,(seenSet().size)-current.length);
-            store.set("tbc-seen-watermark",JSON.stringify({filter,cutoff:m.lastDrop||null,total:Math.min(m.total,seenBefore+current.length)}));
-          }else if(snap&&typedAmount(snap.tools)){store.set("tbc-seen-watermark","null");}
+            store.set(perNumber("tbc-seen-watermark"),JSON.stringify({filter,cutoff:m.lastDrop||null,total:Math.min(m.total,seenBefore+current.length)}));
+          }else if(snap&&typedAmount(snap.tools)){store.set(perNumber("tbc-seen-watermark"),"null");}
         }catch(e){}
         syncSeenToServer(current.map((c)=>c.phone)).then(()=>{window.__tbcInvalidateCounts();showCount();}); // server seen too: New never repeats, any device; the number on the page follows
-        const okLast = store.set("bitplug-last", JSON.stringify(current));
-        const okName = store.set("bitplug-last-name", currentName);
+        const okLast = store.set(perNumber("bitplug-last"), JSON.stringify(current));
+        const okName = store.set(perNumber("bitplug-last-name"), currentName);
         if (!okSeen || !okLast || !okName)
           notice("Phone storage is full ⚠️", "Your contacts file was shared, but this phone could not remember it — New contacts may repeat people and Download again may not keep this file. Free some space, then download again.");
       };
@@ -1640,7 +1690,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
 
     function renderHistory(){
       const box=$("download-history"); if(!box)return;
-      let h=[];try{h=JSON.parse(store.get("tbc-download-history")||"[]");}catch(e){}
+      let h=[];try{h=JSON.parse(store.get(perNumber("tbc-download-history"))||"[]");}catch(e){}
       box.innerHTML=h.length?("<p class=\"helper\" style=\"margin:10px 0 4px\"><b>Download history</b> (this phone) — New contacts never repeats people you already downloaded.</p>"+
         h.slice(0,5).map((x)=>"<div class=\"helper\">"+new Date(x.at).toLocaleString("en-NG",{timeZone:"Africa/Lagos",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+" · "+x.n+" contacts · "+String(x.file||"").replace(/[<>&]/g,"")+(x.premiumOnly?" ⭐":"")+"</div>").join(""))
         :"<p class=\"helper\" style=\"margin:10px 0 0\"><b>Download history</b> will show here. New contacts never repeats people — no duplicates.</p>";}
@@ -1665,13 +1715,16 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
           "<div style=\"display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #e2efe7\"><span><b>"+esc(m.name)+"</b><br><small>"+esc(m.city||"")+(m.gender?" · "+esc(m.gender):"")+"</small></span>"+
           "<a class=\"btn ghost\" style=\"white-space:nowrap\" target=\"_blank\" rel=\"noopener\" href=\"https://wa.me/"+String(m.phone).replace(/\D/g,"")+"\">WhatsApp</a></div>").join("")
           :"<p class=\"helper\">No verified member found. Try another name or state.</p>";
-      }catch(e){box.innerHTML="<p class=\"helper\">"+(e.status===403?"Verified directory is Premium ⭐ only.":"Search failed — check connection and try again.")+"</p>";}
+      }catch(e){box.innerHTML="<p class=\"helper\">"+(e.status===403?"Verified directory is Premium ⭐ only.":String(e.serverMessage||"").replace(/[<>&]/g,"")||"Search failed — check connection and try again.")+"</p>";}
     });
     $("dl-btn").addEventListener("click", openFile);
     $("vcf-file").addEventListener("click", openShare);
     $("file-close").addEventListener("click", () => { $("filebox").classList.remove("show"); const d=$("save-details"); if(d) d.open=true; const t=$("save-guide"); if(t) t.scrollIntoView({behavior:"smooth"}); });
     $("filebox").addEventListener("click", (e) => { if (e.target === $("filebox")) $("filebox").classList.remove("show"); });
-    $("overlay").addEventListener("click",(e)=>{if(e.target===$("overlay"))$("note-close").click();}); $("note-close").addEventListener("click", () => { $("overlay").classList.remove("show"); $("overlay").removeAttribute("inert"); try{$("overlay").inert=false;}catch(e){} if(pendingScroll){ const t=$(pendingScroll); pendingScroll=null; if(t) t.scrollIntoView({behavior:"smooth"}); } });
+    $("overlay").addEventListener("click",(e)=>{if(e.target===$("overlay"))$("note-close").click();}); $("note-close").addEventListener("click", () => { $("overlay").classList.remove("show"); $("overlay").removeAttribute("inert"); try{$("overlay").inert=false;}catch(e){} if(noticeLine.length){ notice(...noticeLine.shift()); return; } if(pendingScroll){ const t=$(pendingScroll); pendingScroll=null; if(t) t.scrollIntoView({behavior:"smooth"}); } });
+
+    // Another number on this phone: the card of the one before goes away.
+    function emptyCard() { const pc = $("profile-card"); if (pc) { pc.textContent = ""; delete pc.dataset.populated; pc.hidden = true; } }
 
     // ---------- add contact ----------
     const form = $("form");
@@ -1711,6 +1764,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const phone = normalizePhone(phoneEl.value);
+      if (!cleanName(nameEl.value).replace(/\.TBC$/i, "").trim()) { fieldError(nameEl,"Enter your name — the name people will save you as."); return; }
       if (!phone) { fieldError(phoneEl,"Enter a valid Nigerian WhatsApp number, e.g. 08031234567."); return; }
       const btn = $("save-btn");
       if (btn.disabled) return; // no double submit
@@ -1720,10 +1774,9 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         // One call only: the save itself answers "already added" for a
         // number that is in the file (fast, no first question).
         if (window.__tbcMaintenance || window.__tbcSiteSettings.registrationOpen === false) { notice("Registration paused ⏸️", "Registration is paused for a short time. Downloads still work — try again soon."); return; }
+        const base = cleanName(nameEl.value).replace(/\.TBC$/i, "").trim();
         if (!city.value) { fieldError(city,"Select your state."); return; }
         if (!$("gender").value) { fieldError($("gender"),"Select Female or Male."); return; }
-        const base = cleanName(nameEl.value).replace(/\.TBC$/i, "").trim();
-        if (!base) { fieldError(nameEl,"Enter your name — the name people will save you as."); return; }
         const row = { name: base, phone, city: city.value, gender: $("gender").value };
         try {
           const reg = await api("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(row) });
@@ -1738,11 +1791,10 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         // Another person's number: nothing of the person before may stay on
         // the page (Premium card, filters, pay box). /owner stays the owner's.
         const before = myPhone(), mine = !window.__tbcOwner || phone === OWNER;
-        if (mine) { store.set("bitplug-my-phone", phone); store.set("bitplug-my-name", base);
+        if (mine) { store.set("bitplug-my-phone", phone); store.set("bitplug-my-name", base); moveOldKeys(); renderHistory();
           const pay = $("premium-phone"); if (pay) pay.value = phone;
           if (before && before !== phone) { serverPremium = false; resetPremiumPickers(false);
-            try { localStorage.removeItem("tbc-profile-cache"); } catch (e) {}
-            const pc = $("profile-card"); if (pc) { pc.textContent = ""; delete pc.dataset.populated; pc.hidden = true; }
+            emptyCard();
             if (window.__applyPremiumView) window.__applyPremiumView(false); } }
         store.set("bitplug-registered","1"); if (window.__markSetupDone) window.__markSetupDone(); if(mine&&window.__tagPushPhone)window.__tagPushPhone(phone);
         const keep = city.value;
@@ -1825,15 +1877,15 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       const hour=window.__tbcSiteSettings.dropHourLagos==null?20:Number(window.__tbcSiteSettings.dropHourLagos);
       return window.__tbcDropDays().includes(dayIdx) && Number(p.hour)>=hour;
     }
+    // Asks only for the number, never for the whole list. null = could not check.
     async function newSinceLast(){
       try{
-        const list=dedupe(await loadBatchAll());
-        const seen=seenSet();
-        return list.filter(c=>!seen.has(normalizePhone(c.phone)||c.phone)).length;
-      }catch(e){ return 0; }
-    }
-    async function loadBatchAll(){
-      return loadBatch("all", "all"); // explicit: never mutates the picker
+        const ph=myPhone(), seen=seenSet();
+        const known=!seen.size||await syncSeenToServer([...seen]); // the server knows what this phone has
+        const j=await api("?action=count&state=all&gender=all&mode=new&phone="+encodeURIComponent(ph));
+        if(!Number.isFinite(j.count))return null;
+        return known&&ph?j.count:Math.max(0,j.count-seen.size);
+      }catch(e){ return null; }
     }
     function swReady(ms){
       return Promise.race([
@@ -1844,8 +1896,12 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     async function checkNewContacts(fromButton){
       const n=await newSinceLast();
       const banner=$("new-banner");
+      if(n===null){
+        if(fromButton){ banner.textContent="Could not check for new contacts. Check your connection — we try again when you open the page."; banner.classList.add("show"); }
+        return null;
+      }
       if(n>0 && (isReminderTime() || fromButton)){
-        banner.textContent="🔔 "+n+" new contact"+(n===1?"":"s")+" waiting since your last download. Tap New contacts above to get everything you missed.";
+        banner.textContent="🔔 "+n+" new contact"+(n===1?"":"s")+" waiting since your last download. "+(launchLocked()&&!isPremiumLocal()?"Free downloads open "+((window.__tbcLaunchWords()||{}).both||"soon")+".":"Tap New contacts above to get everything you missed.");
         banner.classList.add("show");
         if("Notification" in window && Notification.permission==="granted" && isReminderTime()){
           const lagosDate=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -1959,6 +2015,8 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     // First open of the INSTALLED app only: ask once. Waits for the setup
     // wizard / other sheets so prompts never stack. Already granted ->
     // subscribe silently (below) and never show this.
+    let notifyWaiting=false; // stopped waiting: try again when the page comes back in view
+    document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&notifyWaiting){ notifyWaiting=false; maybeAutoNotifyPrompt(0); } });
     function maybeAutoNotifyPrompt(tries){
       tries=tries||0;
       try{
@@ -1969,7 +2027,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         if(Notification.permission==="granted"){ store.set(NOTIFY_PROMPTED_KEY,"1"); return; } // on: never prompt
         const busy=["setup-wizard","overlay","filebox","viewer","install-sheet","iphone-install"]
           .some(id=>{const el=$(id);return el&&el.classList.contains("show");});
-        if(busy){ if(tries<60){ const t=setTimeout(()=>maybeAutoNotifyPrompt(tries+1),3000); if(t&&t.unref)t.unref(); } return; }
+        if(busy){ notifyWaiting=tries>=60; if(tries<60){ const t=setTimeout(()=>maybeAutoNotifyPrompt(tries+1),3000); if(t&&t.unref)t.unref(); } return; }
         const sheet=$("notify-prompt"); if(sheet)sheet.classList.add("show");
       }catch(e){}
     }
@@ -2010,7 +2068,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     let setupStep = Math.min(SETUP_STEPS.length-1, Math.max(0, Number(store.get("bitplug-setup-step") || 0) || 0));
     function setupDone(){ return store.get("bitplug-setup-done") === "1"; }
     function setupSuppressed(){ return !!window.__tbcOwner || setupDone() || store.get("bitplug-registered") === "1"; } // typed number alone never suppresses (Issue 17)
-    window.__markSetupDone = markSetupDone; function markSetupDone(){ store.set("bitplug-setup-done","1"); try{localStorage.removeItem("bitplug-setup-step");localStorage.removeItem("bitplug-setup-pending");}catch(e){} hideSetupUI(); }
+    window.__markSetupDone = markSetupDone; function markSetupDone(){ store.set("bitplug-setup-done","1"); try{localStorage.removeItem("bitplug-setup-step");localStorage.removeItem("bitplug-setup-pending");localStorage.removeItem("bitplug-app-installed");}catch(e){} hideSetupUI(); }
     function hideSetupUI(){ $("setup-wizard").classList.remove("show"); $("setup-resume").classList.remove("show"); const b=$("setup-start-btn"); if(b&&setupSuppressed())b.hidden=true; }
     function renderSetup(){
       const st = SETUP_STEPS[setupStep];
@@ -2064,7 +2122,6 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       let forced = false;
       try { forced = new URLSearchParams(location.search).get("setup") === "1"; } catch(e) {}
       if (installStandalone() || forced) {
-        store.set("bitplug-setup-pending", "1");
         const attempt = () => {
           if (setupSuppressed()) { hideSetupUI(); return; }
           const busy = ["overlay","filebox","viewer","install-sheet","iphone-install","notify-prompt"]
@@ -2083,28 +2140,14 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     // Diana rule: install sheet shows EVERY time they open the website, and
     // NEVER again once they are using the app (Home Screen / installed).
     // How we know: display-mode standalone / iOS navigator.standalone = app;
-    // appinstalled event + Android getInstalledRelatedApps = already installed.
+    // the appinstalled event = just installed.
     let installDismissedThisPage = false; // Maybe later/X hides only this page; next open shows again
-    function recordAppInstalled() {
-      store.set("bitplug-app-installed", "1");
-      try { localStorage.removeItem("bitplug-install-later"); } catch (e) {}
-    }
     function markAppInstalled() {
-      recordAppInstalled();
       $("install-sheet").classList.remove("show");
     }
-    window.addEventListener("appinstalled", () => { markAppInstalled(); store.set("bitplug-setup-pending", "1"); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); });
+    window.addEventListener("appinstalled", () => { markAppInstalled(); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); });
     function installStandalone() {
       try { return !!((window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: minimal-ui)").matches)) || navigator.standalone === true); } catch (e) { return false; }
-    }
-    async function checkInstalledRelatedApps() {
-      try {
-        if (navigator.getInstalledRelatedApps) {
-          const apps = await navigator.getInstalledRelatedApps();
-          if (apps && apps.length) { recordAppInstalled(); return true; } // setup state only — website sheet stays (Issue 2)
-        }
-      } catch (e) {}
-      return false;
     }
     if (installStandalone()) markAppInstalled(); // using the app: never show again
     function hideInstall(remember) {
@@ -2170,7 +2213,6 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     $("install-later").addEventListener("click", () => hideInstall(true));
     $("install-sheet").addEventListener("click", (e) => { if (e.target === $("install-sheet")) hideInstall(true); });
     function installFallbackGuide() {
-      store.set("bitplug-setup-pending", "1");
       const ua = navigator.userAgent;
       const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       // Diana: iPhone Install immediately pops up her 3-picture guide, one step at a time.
@@ -2192,7 +2234,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         try {
           await promptEvent.prompt();
           const choice = await promptEvent.userChoice;
-          if (choice && choice.outcome === "accepted") { markAppInstalled(); store.set("bitplug-setup-pending", "1"); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); }
+          if (choice && choice.outcome === "accepted") { markAppInstalled(); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); }
           else installFallbackGuide(); // dismissed: guide/message, not silence
         } catch (e) { installFallbackGuide(); }
         return;
@@ -2201,7 +2243,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       installFallbackGuide();
     });
     maybeStartSetup();
-    const installTimer = setTimeout(() => { checkInstalledRelatedApps(); maybeShowInstall(0); }, 250); // related-apps records setup state only, never suppresses the website sheet
+    const installTimer = setTimeout(() => { maybeShowInstall(0); }, 250);
     if (installTimer && installTimer.unref) installTimer.unref();
 
     // ---------- Premium one-time (price from Admin Settings) ----------
@@ -2254,7 +2296,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         // Issue 24: never a blank card — last-known profile or status text.
         const pc2=$("profile-card");
         if(pc2&&!pc2.dataset.populated){
-          try{ const cached=JSON.parse(store.get("tbc-profile-cache")||"null");
+          try{ const cached=JSON.parse(store.get("tbc-profile-cache-main-"+myPhone())||"null");
             if(cached&&cached.name&&cached.phone===myPhone()){ pc2.textContent=cached.name+(cached.city?" · "+cached.city:"")+" — Premium ⭐ active forever";
               pc2.dataset.populated="1"; pc2.hidden=false; } }catch(e){}
         }
@@ -2302,7 +2344,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
           if(seq!==checkSeq||normalizePhone(phoneEl.value)!==phone) return null; // stale response (Issue 9)
           if(typeof j.premium!=="boolean")throw new Error("no answer");
           if(j.deviceToken)store.set("tbc-device-token-"+phone,j.deviceToken);
-          if(j.premium)store.set("bitplug-my-phone",phone); // only a proven number becomes this phone's number
+          if(j.premium){if(myPhone()!==phone)emptyCard();store.set("bitplug-my-phone",phone);} // only a proven number becomes this phone's number
           applyPremiumFlag(!!j.premium,phone); applyPremiumView(!!j.premium);
           if(j.premium){setStatus("");setKeepStatus("Premium ⭐ active forever",false);}
           else setStatus("Not Premium yet. Pay "+window.__tbcPrice()+" once by bank transfer or Paystack.");if(j.premium&&window.__verifiedPollNow)window.__verifiedPollNow();
@@ -2321,18 +2363,21 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       const pg=$("pick-gender"); if(pg) pg.addEventListener("change",()=>{ if(pg.value!=="all"&&!isPremiumLocal()){ const gn=$("pick-gender-note"); if(gn)gn.textContent="⭐ Male/Female filter is Premium "+window.__tbcPrice()+" one-time. Free is everybody together, so this is back to All."; pg.value="all"; } showCount(); }); if(myPhone()) check();
     })();
 
+    store.del("tbc-profile-cache"); // the old one had no number in its name
     showCount();
     renderBatches();
     updateStats();
     // Returning from Paystack: verify directly (webhook may lag), then refresh status
     (async()=>{ try{ const q=new URLSearchParams(location.search);
+      // After the final answer the payment words leave the address: a reload asks nothing again.
+      const cleanUrl=()=>{ try{ history.replaceState(null,"",location.pathname+location.hash); }catch(e){} };
       if(q.get("sponsored")==="paid"){ const ref=q.get("reference")||q.get("trxref");
         const st=$("sponsored-status");
         if(ref){ const ct=store.get("tbc-paystack-claim-"+ref)||undefined;
           const r=await (globalThis.__tbcFetch||fetch)("/api/paystack-verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({reference:ref,claimToken:ct})});
           const j=await r.json().catch(()=>({}));
           if(r.ok){ try{localStorage.removeItem("tbc-paystack-claim-"+ref);localStorage.removeItem("tbc-paystack-claim-at-"+ref);}catch(e){}
-            if(st)st.textContent=j.message||"Sponsored ⭐ payment received ✅ TheBetCeo will check your ad."; return; } }
+            if(st)st.textContent=j.message||"Sponsored ⭐ payment received ✅ TheBetCeo will check your ad."; cleanUrl(); return; } }
         if(st)st.textContent="Payment received — your Sponsored ⭐ ad is being checked. TheBetCeo will approve it soon.";
       }
       if(q.get("premium")==="paid"){ const ref=q.get("reference")||q.get("trxref");
@@ -2344,7 +2389,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
             if(j.phone)store.set("bitplug-my-phone",j.phone);
             if(st)st.textContent="";if(window.__showVerified)window.__showVerified(j.phone||myPhone(),"paystack-"+Date.now(),true);
             if(j.code){try{localStorage.setItem("tbc-proof-code-"+(j.phone||myPhone()),j.code);}catch(e){}}
-            if(j.deviceToken){try{localStorage.setItem("tbc-device-token-"+(j.phone||myPhone()),j.deviceToken);}catch(e){}} applyPremiumFlag(true,j.phone||myPhone()); if(window.__applyPremiumView)window.__applyPremiumView(true); showCount(); return; } }
+            if(j.deviceToken){try{localStorage.setItem("tbc-device-token-"+(j.phone||myPhone()),j.deviceToken);}catch(e){}} applyPremiumFlag(true,j.phone||myPhone()); if(window.__applyPremiumView)window.__applyPremiumView(true); showCount(); cleanUrl(); return; } }
         if(st)st.textContent="Payment received — Premium ⭐ is activating by itself. Keep this page open a few seconds.";
       } }catch(e){} })();
     window.__tbcForegroundData = () => { window.__tbcInvalidateCounts(); showCount(); renderBatches(); updateStats(); };
@@ -2383,26 +2428,31 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         if(!when || !count) return;
         const now=new Date(), next=nextDrop(now), prev=prevDrop(now);
         if(!next) return;
+        const isLaunch=!!(launchDate()&&next.getTime()===launchDate().getTime()), lw=window.__tbcLaunchWords()||{day:"",both:"",hour:""};
         const lagosNext = new Date(next.getTime()+60*60*1000);
-        when.textContent = dayNames[lagosNext.getUTCDay()] + " · " + window.__tbcHourLabel(window.__tbcSiteSettings.dropHourLagos==null?20:window.__tbcSiteSettings.dropHourLagos) + " Nigeria time";
+        when.textContent = dayNames[lagosNext.getUTCDay()] + " · " + (isLaunch?window.__tbcLaunchWords().hour:window.__tbcHourLabel(lagosNext.getUTCHours())) + " Nigeria time";
         let ms = next - now;
         const dd=Math.floor(ms/86400000); ms%=86400000;
         const hh=Math.floor(ms/3600000); ms%=3600000;
         const mm=Math.floor(ms/60000), ss=Math.floor((ms%60000)/1000);
-        const isLaunch=launchDate()&&next.getTime()===launchDate().getTime();
         const kicker=document.querySelector(".countdown .kicker"); if(kicker)kicker.textContent=isLaunch?"🚀 LAUNCH — DOWNLOADS OPEN":"NEXT CONTACT DROP";
         const setT=(id,t)=>{const e=$id(id);if(e&&e.textContent!==t)e.textContent=t;};
-        if(isLaunch){setT("trust-line","Free to join · Sorted by state · Launch Sunday 8pm, then "+window.__tbcDropShort());setT("stat-drop-when","Sunday launch");setT("stat-drop-label","Downloads open Sunday 8pm Nigeria time");}
+        if(isLaunch){setT("trust-line","Free to join · Sorted by state · Launch "+lw.both+", then "+window.__tbcDropShort());setT("stat-drop-when",lw.day+" launch");setT("stat-drop-label","Downloads open "+lw.both+" Nigeria time");}
         else{setT("trust-line","Free to join · Sorted by state · New contacts "+window.__tbcDropShort());setT("stat-drop-when",window.__tbcDropDays().map(d=>["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d]).join(" · "));setT("stat-drop-label","Next drops at "+window.__tbcHourLabel(window.__tbcSiteSettings.dropHourLagos==null?20:window.__tbcSiteSettings.dropHourLagos)+" Nigeria time");}
+        // Every other sentence about the launch: before it, and after it.
+        const drops=window.__tbcDropShort();
+        setT("free-when",isLaunch?"launch "+lw.both+", then "+drops+" drops":"new contacts "+drops);
+        setT("premium-free-drop",isLaunch?"Download at launch: "+lw.both+", then "+drops:"New contacts: "+drops);
+        setT("faq-when",(isLaunch?"Launch is "+lw.both+" Nigeria time — everybody downloads then. After launch, new":"New")+" contacts drop "+window.__tbcDropLong()+" Nigeria time.");
         const dl=$id("dl-btn");
         const premiumNow=!!(window.__tbcIsPremiumLocal&&window.__tbcIsPremiumLocal());
         const tools=$id("premium-tools"); if(tools)tools.hidden=!premiumNow; // Premium tools: verified Premium only, hidden entirely for free/normal
         if(dl&&dl.textContent!=="Loading…"){
           const lockedFree=isLaunch&&!premiumNow;
           dl.disabled=!!lockedFree;
-          if(lockedFree)dl.innerHTML="Next download On Sunday 8pm 🔒<br><small style=\"font-size:12px;font-weight:700;opacity:.9\">"+(dd?dd+"d ":"")+hh+"h "+String(mm).padStart(2,"0")+"m "+String(ss).padStart(2,"0")+"s</small>";
+          if(lockedFree)dl.innerHTML="Next download On "+lw.both+" 🔒<br><small style=\"font-size:12px;font-weight:700;opacity:.9\">"+(dd?dd+"d ":"")+hh+"h "+String(mm).padStart(2,"0")+"m "+String(ss).padStart(2,"0")+"s</small>";
           else dl.textContent="Download this .vcf";
-          const dr=$id("dl-reason"); if(dr)dr.textContent=lockedFree?"Free downloads open Sunday 8pm Nigeria time. Premium ⭐ can download anytime.":premiumNow?"Premium ⭐ — download anytime, anyday.":"Free download is open. New contacts drop "+window.__tbcDropShort()+".";
+          setT("dl-reason",lockedFree?"Free downloads open "+lw.both+" Nigeria time. Premium ⭐ can download anytime.":premiumNow?"Premium ⭐ — download anytime, anyday.":"Free download is open. New contacts drop "+window.__tbcDropShort()+".");
         }
         count.textContent = (isLaunch?"Launch downloads open in ":"Next new contacts in ") + (dd?dd+"d ":"") + hh+"h "+String(mm).padStart(2,"0")+"m "+String(ss).padStart(2,"0")+"s — save your contact before then so nobody misses you.";
         if(fill && prev) fill.style.width = Math.min(100, Math.max(0,(now-prev)/(next-prev)*100)) + "%";
@@ -2412,7 +2462,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       const dropTimer = setInterval(tickDrop, 1000); if (dropTimer && dropTimer.unref) dropTimer.unref();
       // dark mode (persisted, Diana light design stays default)
       const themeBtn=$id("theme-btn");
-      try { if (store.get("bitplug-theme")==="dark") document.body.classList.add("dark"); } catch(e){}
+      if (store.get("bitplug-theme")==="dark") document.body.classList.add("dark");
       if (themeBtn){
         const syncTheme=()=>{ const dark=document.body.classList.contains("dark"); themeBtn.textContent=dark?"☀️":"🌙"; themeBtn.setAttribute("aria-pressed",dark?"true":"false"); themeBtn.setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode"); };
         syncTheme();
@@ -2518,7 +2568,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
           var changed = !!((r[0] && r[0].changed) || r[1]);
           if (changed) return reloadOnce();
           try { document.dispatchEvent(new window.CustomEvent("tbc-foreground-refresh", { detail: { reason: reason, standalone: standalone } })); } catch (_e) {}
-          if (typeof window.__tbcForegroundData === "function") { try { window.__tbcForegroundData(); } catch (_e) {} }
+          if (reason !== "open" && typeof window.__tbcForegroundData === "function") { try { window.__tbcForegroundData(); } catch (_e) {} }
           return false;
         }).catch(function () { checking = false; return false; });
       }
@@ -2559,11 +2609,12 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         try{
           var r=await (globalThis.__tbcFetch||fetch)('/api/paystack-init',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({phone:phone})});
           var j=await r.json().catch(function(){return{};});
-          if(r.ok&&j.authorization_url){
+          var go=r.ok&&window.__tbcPayUrl(j.authorization_url);
+          if(go){
             // Claim token: only this browser can collect phone+proof code
             // from paystack-verify after the redirect back. Key by reference.
             if(j.reference&&j.claimToken){try{localStorage.setItem('tbc-paystack-claim-'+j.reference,j.claimToken);localStorage.setItem('tbc-paystack-claim-at-'+j.reference,String(Date.now()));}catch(e){}}
-            location.href=j.authorization_url;return;}
+            location.href=go;return;}
           st.textContent=j.message||j.error||'Paystack is coming soon — use OPay transfer below for now.';
         }catch(e){st.textContent='Could not reach Paystack — use OPay transfer below for now.';}
         psBtn.disabled=false;psBtn.textContent=label;
@@ -2575,19 +2626,13 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         st.textContent=ok?'Copied ✅ '+n:'Copy this number: '+n;
       });
   </script>
-<div id="admin-overlay" hidden style="position:fixed;inset:0;z-index:9999;background:#063f3a;flex-direction:column">
-  <div style="display:flex;justify-content:space-between;align-items:center;padding:calc(max(12px,env(safe-area-inset-top)) + 24px) 16px 12px;color:#fff;font-weight:800"><span>⭐ Admin</span><button type="button" id="admin-close" aria-label="Close admin" style="background:#fff;color:#063f3a;border:0;border-radius:999px;padding:5px 9px;font-weight:800;font-size:8px;min-width:64px;min-height:32px">Close ✕</button></div>
-  <iframe id="admin-frame" title="Owner admin" style="flex:1;width:100%;border:0;background:#063f3a"></iframe>
-</div>
 <script>
 (function adminHeader(){
   var isOwner=!!window.__tbcOwner; // star only via /owner (?owner=1); normal / never
   if(!isOwner) return; // normal users keep Contact owner, no star
   var a=document.getElementById("header-owner"); if(!a) return;
   // Header text/href already swapped immediately after </header> (no flash);
-  // here only the badge + overlay wiring remain. Admin is its own full page.
-  var ov=document.getElementById("admin-overlay"),fr=document.getElementById("admin-frame");
-  document.getElementById("admin-close").addEventListener("click",function(){ov.hidden=true;ov.style.display="none";fr.src="about:blank";document.body.style.overflow="";refresh();});
+  // here only the badge remains. Admin is its own full page.
   var badge=document.createElement("span"); badge.className="admin-badge"; badge.hidden=true; a.appendChild(badge);
   var refreshSeq=0;
   function refresh(){var seq=++refreshSeq;(globalThis.__tbcFetch||fetch)("/api/premium?pending=1").then(function(r){
@@ -2610,6 +2655,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       return Promise.resolve({error:"Premium sales are paused for a short time. Try again soon."});
     var rf=document.getElementById("premium-receipt"),file=rf&&rf.files&&rf.files[0];
     if(!file)return Promise.resolve({error:"Upload your transfer receipt screenshot first — then tap I have paid. No receipt, no approval request."});
+    if(file.type&&!/^image\//.test(file.type))return Promise.resolve({error:"The receipt must be a picture — take a screenshot of the transfer and choose that."});
     if(file.size>5*1024*1024)return Promise.resolve({error:"Receipt picture too big (max 5MB). Screenshot it again and retry."});
     var fd=new FormData();fd.append("action","request");fd.append("phone",ph);fd.append("proof",file);
     return (globalThis.__tbcFetch||fetch)("/api/premium",{method:"POST",body:fd}).then(async function(r){
@@ -2674,8 +2720,12 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
   window.__showVerified=showVerified;
   if($("verified-close"))$("verified-close").addEventListener("click",function(){var b=$("verified-banner");b.hidden=true;b.style.display="none";});
   if($("verified-download"))$("verified-download").addEventListener("click",function(){var b=$("verified-banner");b.hidden=true;b.style.display="none";var d=$("download");if(d)d.scrollIntoView({behavior:"smooth"});});
+  var taggedTry="";
   async function tagPushPhone(ph){
     if(!ph||taggedPhone===ph)return;
+    // Not accepted before: ask again only when this phone holds a new key.
+    var attempt=ph+JSON.stringify(window.__tbcProofFields?window.__tbcProofFields(ph):{});
+    if(taggedTry===attempt)return;
     try{
       if(!("serviceWorker" in navigator)||!("PushManager" in window))return;
       if(!("Notification" in window)||Notification.permission!=="granted")return;
@@ -2685,7 +2735,9 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       var r=await (globalThis.__tbcFetch||fetch)("/api/subscribe",{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify(Object.assign({},sub.toJSON(),{phone:ph},
           window.__tbcProofFields?window.__tbcProofFields(ph):{}))});
-      if(r.ok)taggedPhone=ph;
+      if(!r.ok)return;
+      var a=await r.json().catch(function(){return {};});
+      if(a.tagged===true)taggedPhone=ph;else taggedTry=attempt;
     }catch(e){}
   }
   var lastPollAt=0;
@@ -2708,6 +2760,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         if(window.__setKeepStatus&&window.__serverPremium&&window.__serverPremium())
           window.__setKeepStatus("Premium ⭐ active — we could not refresh your profile. Check your connection and try again.",true);
         polling=false;return;}
+      if(typeof j.premium!=="boolean"){polling=false;return;} // no clear answer: keep what the page has
       lastStatus=j.status;
       if(j.premium){
         try{localStorage.removeItem("tbc-pending-approval-"+ph);}catch(e){}
@@ -2742,7 +2795,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       '<div style="margin-top:10px;font-weight:900;font-size:calc(18px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">'+(pr.premium?"Premium ⭐ active forever":"Free account")+'</div>'+
       (task?'<div style="margin-top:8px;font-weight:700">'+task+'</div>':"");
     card.dataset.populated="1";card.hidden=false; // only now is the box shown
-    if(verified){try{localStorage.setItem("tbc-profile-cache",JSON.stringify({phone:pr.phone||"",name:pr.name||"",city:pr.city||""}));}catch(e){}
+    if(verified){try{localStorage.setItem("tbc-profile-cache-main-"+(pr.phone||""),JSON.stringify({phone:pr.phone||"",name:pr.name||"",city:pr.city||""}));}catch(e){}
       if(window.__setKeepStatus)window.__setKeepStatus("Premium ⭐ active forever",false);}
     if(verified&&window.__applyPremiumView)window.__applyPremiumView(true);
   }
@@ -2751,14 +2804,15 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     var ph=phone(),st=$("earn-status"),btn=$("earn-check");
     if(!ph){if(st)st.textContent="Enter your WhatsApp number above first.";var pp2=$("premium-phone");if(pp2)pp2.focus();return;}
     if(btn&&btn.disabled)return;
-    if(btn)btn.disabled=true;
+    var words=btn?btn.textContent:"";
+    if(btn){btn.disabled=true;btn.textContent="Checking…";}
     var seq=++earnCheckSeq;
     try{
       var claim="";try{claim=localStorage.getItem(claimKey(ph))||"";}catch(e){}
       var r=await (globalThis.__tbcFetch||fetch)("/api/task?phone="+encodeURIComponent(ph),{headers:(function(){var h=claim?{"x-task-claim":claim}:{};try{var dv=localStorage.getItem("tbc-device-token-"+ph);if(dv)h["x-device-token"]=dv;}catch(e){}return h;})()});
       var j=await r.json().catch(function(){return{};});
       if(seq!==earnCheckSeq||phone()!==ph)return; // stale response (Issue 9)
-      if(!r.ok){st.textContent=j.error||"Could not check. Try again.";return;}
+      if(!r.ok||typeof j.premium!=="boolean"){st.textContent=j.message||j.error||"Could not check. Try again.";return;}
       showProfile(j);tagPushPhone(ph);
       if(ph===ownPhone())lastPremium=!!j.premium; // typed other number never stops own polling (Issue 16)
       if(st)st.textContent=j.premium?"":
@@ -2767,15 +2821,14 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         "No task proof yet — do the easy task above 🎁";
     }catch(e){
       if(st)st.textContent="Could not check — check your connection and tap Check again. Your proof is safe, do not re-upload.";
-    }finally{ if(btn)btn.disabled=false; }
+    }finally{ if(btn){btn.disabled=false;btn.textContent=words;} }
   }
   if($("earn-check"))$("earn-check").addEventListener("click",check);
   if($("earn-copy"))$("earn-copy").addEventListener("click",async function(){
-    var btn=$("earn-copy"),label=btn.textContent;
+    var btn=$("earn-copy");
     var ok=await window.__tbcCopyText($("earn-caption").textContent.trim());
-    btn.textContent=ok?"Copied ✅ Now share it to 2 group chats":"Copy failed — long-press the text above to copy it";
+    window.__tbcFlash(btn,ok?"Copied ✅ Now share it to 2 group chats":"Copy failed — long-press the text above to copy it",5000);
     var st=$("earn-status"); if(st&&!ok)st.textContent="Copy did not work on this browser. Long-press the link text above, tap Copy, then share it to at least 2 group chats.";
-    var t=setTimeout(function(){btn.textContent=label;},5000); if(t&&t.unref)t.unref();
   });
   var taskSending=false,taskSubmitted=false;
   if($("earn-file"))$("earn-file").addEventListener("change",function(){taskSubmitted=false;if($("earn-upload"))$("earn-upload").disabled=false;});
@@ -2788,7 +2841,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     if(files.length>4){st.textContent="Too many screenshots (max 4). One clear screenshot per group is enough.";return;}
     var total=files.reduce(function(a,x){return a+x.size;},0);
     if(total>15*1024*1024){st.textContent="Screenshots too big (max 15MB total). Upload clear screenshots only.";return;}
-    if(files.some(function(x){return x.type&&x.type.indexOf("video/")===0;})){st.textContent="Screenshots only — no screen recording. Upload screenshot pictures clearly showing the link in at least 2 group chats, or it will be rejected.";return;}
+    if(files.some(function(x){return x.type&&x.type.indexOf("image/")!==0;})){st.textContent="Screenshots only — no screen recording. Upload screenshot pictures clearly showing the link in at least 2 group chats, or it will be rejected.";return;}
     var fd=new FormData();fd.append("phone",ph);fd.append("kind","group");
     files.forEach(function(f){fd.append("proof",f);});
     taskSending=true;$("earn-upload").disabled=true;st.textContent="Uploading proof… ⏳";
@@ -2944,10 +2997,12 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
   function resize(file){return new Promise(function(resolve){
     if(!file)return resolve(null);
     if(!/^image\/(jpeg|png|webp)$/.test(file.type||""))return resolve(null); // unsupported type: clear message, no silent upload
-    if(file.size<=500*1024)return resolve(file);
     var img=new Image(),url=URL.createObjectURL(file),done=false;
     function finish(v){if(done)return;done=true;try{URL.revokeObjectURL(url);}catch(e){}resolve(v);}
+    var limit=setTimeout(function(){finish(null);},15000);if(limit&&limit.unref)limit.unref(); // a picture that never opens
     img.onload=function(){try{
+      if(!img.width||!img.height)return finish(null);
+      if(file.size<=500*1024&&Math.max(img.width,img.height)<=2000)return finish(file);
       var scale=Math.min(1,900/Math.max(img.width,img.height));
       var c=document.createElement("canvas");
       c.width=Math.max(1,Math.round(img.width*scale));
@@ -3004,20 +3059,20 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       var r=await (globalThis.__tbcFetch||fetch)("/api/paystack-init",{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify(Object.assign({phone:ph,purpose:"sponsored"},window.__tbcProofFields?window.__tbcProofFields(ph):{}))});
       var j=await r.json().catch(function(){return{};});
-      if(r.ok&&j.authorization_url){
+      var go=r.ok&&window.__tbcPayUrl(j.authorization_url);
+      if(go){
         if(j.reference&&j.claimToken){try{localStorage.setItem("tbc-paystack-claim-"+j.reference,j.claimToken);localStorage.setItem("tbc-paystack-claim-at-"+j.reference,String(Date.now()));}catch(e){}}
-        location.href=j.authorization_url;return;}
+        location.href=go;return;}
       status(j.message||j.error||"Paystack is coming soon — use OPay transfer above.");
       if(!r.ok)correctVerifiedFalse(j);
     }catch(e){status("Paystack failed — use OPay transfer above.");}
     finally{btn.disabled=false;}
   });
   if($("sponsored-copy"))$("sponsored-copy").addEventListener("click",async function(){
-    var n="6112434689",btn=$("sponsored-copy"),label=btn.textContent;
+    var n="6112434689",btn=$("sponsored-copy");
     var ok=await window.__tbcCopyText(n);
-    btn.textContent=ok?"Copied ✅":"Copy: "+n;
+    window.__tbcFlash(btn,ok?"Copied ✅":"Copy: "+n,4000);
     if(!ok)status("Copy this account number: "+n);
-    var t=setTimeout(function(){btn.textContent=label;},4000);if(t&&t.unref)t.unref();
   });
   load();setInterval(function(){if(document.visibilityState==="visible")load();},300000); // D1 survival: sponsored poll 5min visible-only
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")load();});
@@ -3161,8 +3216,11 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
   }
   window.__tbcLoadSettings=loadSettings;
   loadSettings();
-  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible")loadSettings(); });
-  document.addEventListener("tbc-foreground-refresh",loadSettings);
+  // Coming back tells the page twice: the settings are asked for once.
+  let askedAt=Date.now();
+  const again=()=>{ if(Date.now()-askedAt<15000)return; askedAt=Date.now(); loadSettings(); };
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible")again(); });
+  document.addEventListener("tbc-foreground-refresh",again);
 })();
 </script>
 <script>(function(){if(!window.__tbcPreviewUnverified)return;var b=document.createElement("div");b.textContent="👁 PREVIEW — this is what an unverified user sees (only you, the admin, can see this)";b.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#b8860b;color:#fff;font-weight:800;text-align:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom));font-size:14px";document.body.appendChild(b);})();</script>

@@ -417,7 +417,7 @@ assert.strictEqual(r.status,201,"different number can still be added");
 {const html=readPage("index.html");
  assert.match(html,/EVERY website open, NEVER standalone/,"install prompt locked design kept");
  assert.match(html,/--muted:#435c53/,"hero contrast darker muted");
- assert.match(html,/Launch Sunday 8pm, then "\+window\.__tbcDropShort\(\)/,"launch copy");
+ assert.match(html,/Launch "\+lw\.both\+", then "\+window\.__tbcDropShort\(\)/,"launch copy");
  assert.match(html,/id="phone-error"/,"inline validation phone");
  assert.match(html,/fieldError\(city,"Select your state\."\)/,"inline validation state");
  assert.match(html,/id="batch-choice"/,"batch chooser status");

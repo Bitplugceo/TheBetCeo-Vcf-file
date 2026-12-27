@@ -228,7 +228,7 @@ const runOf=(doc,needle)=>{
 const EXPECTED_TEST_FILES=[
   "admin.test.mjs","audit.test.mjs","dark-mode.test.mjs","helpers.test.mjs",
   "notifications-auto.test.mjs","notify.test.mjs","owner-link.test.mjs","owner-review.test.mjs",
-  "page-size.test.mjs","pin-instant.test.mjs","profile.test.mjs",
+  "page-rules.test.mjs","page-size.test.mjs","pin-instant.test.mjs","profile.test.mjs",
   "refresh-on-open.test.mjs",
   "reviews.test.mjs","security.test.mjs","server-rules.test.mjs","sponsored.test.mjs",
   "task.test.mjs","verified.test.mjs","workflows.test.mjs"];

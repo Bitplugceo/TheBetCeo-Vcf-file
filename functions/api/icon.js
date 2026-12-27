@@ -24,6 +24,7 @@ function iconEntry(size){
         .map(x=>x.toString(16).padStart(2,"0")).join("");
       return {bytes,etag:'"icon-'+size+'-'+bytes.length+'-'+hash+'"'};
     })());
+    iconCache.get(size).catch(()=>iconCache.delete(size)); // a failed load is not remembered
   }
   return iconCache.get(size);
 }

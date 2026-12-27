@@ -68,9 +68,8 @@ assert.match(admin,/id="owner-code"[^>]*inputmode="numeric"/);
     c=await run(a,b);assert.deepStrictEqual(c.calls,[],a+" must not be sent");assert.ok(c.error);}
 }
 
-// Close button halved, moved down from the top edge (safe-area + 24px), easy tap target.
-assert.match(index,/padding:calc\(max\(12px,env\(safe-area-inset-top\)\) \+ 24px\) 16px 12px/);
-assert.match(index,/id="admin-close"[^>]*padding:5px 9px;font-weight:800;font-size:8px;min-width:64px;min-height:32px">Close ✕/);
+// Admin is its own page: the old window on top of the site is gone.
+assert.doesNotMatch(index,/admin-overlay|admin-close|admin-frame/);
 assert.doesNotMatch(index,/padding:10px 18px;font-weight:800;font-size:16px">Close/);
 
 console.log("pin-instant.test.mjs: all assertions passed");

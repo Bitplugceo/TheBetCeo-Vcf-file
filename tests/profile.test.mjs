@@ -382,9 +382,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   assert.strictEqual(doc.getElementById("share-box").hidden,false,"share shown for verified");
   assert.strictEqual(doc.getElementById("task-link").hidden,true,"earn link hidden for verified");
   assert.strictEqual(doc.getElementById("profile-status").hidden,true);
-  assert.strictEqual(doc.getElementById("proof-code").hidden,true,
-    "proof code never displayed (automatic device token)");
-  assert.strictEqual(doc.getElementById("proof-code-value").textContent,"");
+  assert.strictEqual(doc.getElementById("proof-code"),null,"proof code never displayed (automatic device token)");
   assert.strictEqual(storage.data["bitplug-premium"],undefined,"no local premium flag ever");
   // Share handler really shares
   await doc.getElementById("share-btn").click();await flush();

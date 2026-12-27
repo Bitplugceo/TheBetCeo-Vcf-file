@@ -24,9 +24,13 @@ export async function onRequest(ctx){
   // Notes, tests and job files are for the code, not for visitors.
   if(/^\/(tests|\.github|migrations|data)(\/|$)|^\/(LOCKED-NOTES\.md|README\.md|wrangler\.toml|CLAUDE\.md)$/i.test(url.pathname))
     return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
-  const ownerPath=url.pathname==="/owner"||url.pathname==="/owner/"||
-                  url.pathname==="/admin"||url.pathname==="/admin/";
-  if(!ownerPath||url.searchParams.get("install")==="1")return ctx.next();
+  const path=url.pathname.toLowerCase().replace(/\/$/,""); // /Owner is /owner too
+  const ownerPath=path==="/owner"||path==="/admin";
+  if(!ownerPath)return ctx.next();
+  // The page itself reads the address, so an odd spelling goes to the real one.
+  if(url.pathname!==url.pathname.toLowerCase())return Response.redirect(url.origin+path+url.search,302);
+  // The install page belongs to /owner alone.
+  if(path==="/owner"&&url.searchParams.get("install")==="1")return ctx.next();
   if(ctx.request.method!=="GET"&&ctx.request.method!=="HEAD")
     return new Response("method not allowed",{status:405,headers:{allow:"GET, HEAD"}});
   if(!ctx.env.ASSETS)return ctx.next();

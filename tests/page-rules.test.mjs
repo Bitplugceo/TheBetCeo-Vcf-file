@@ -1,0 +1,98 @@
+// The small rules of the main page and the profile page (owner's review, part 3).
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {onRequest as middleware} from "../functions/_middleware.js";
+const page=f=>readFileSync(new URL("../"+f,import.meta.url),"utf8");
+const html=page("index.html"),profile=page("profile.html");
+const blocks=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+const head=blocks.find(b=>b.includes("window.__tbcFetch="));
+
+// The shared helpers, run for real.
+const world=(fetchImpl,timers={})=>{const w={};
+  new Function("window","fetch","setTimeout","clearTimeout","AbortController","FormData","document","navigator",head)(
+    w,fetchImpl,timers.set||setTimeout,timers.clear||clearTimeout,AbortController,FormData,{},{});return w;};
+{
+  const w=world();
+  // 42: only Paystack's own https address is opened.
+  for(const good of ["https://checkout.paystack.com/abc","https://paystack.com/pay/x"])assert.strictEqual(w.__tbcPayUrl(good),good);
+  for(const bad of ["http://checkout.paystack.com/a","https://paystack.com.evil.example/a","https://evilpaystack.com/a","javascript:alert(1)","//x","",null,undefined,{}])
+    assert.strictEqual(w.__tbcPayUrl(bad),"",String(bad));
+  assert.doesNotMatch(html,/location\.href=j\.authorization_url/,"no page follows the raw address");
+  assert.strictEqual((html.match(/location\.href=go;/g)||[]).length,2);
+  // 14: launch words follow the launch itself.
+  assert.deepStrictEqual(w.__tbcLaunchWords(),{day:"Sunday",hour:"8pm",both:"Sunday 8pm"});
+  w.__tbcSiteSettings.launchAt="2026-12-29T17:30:00.000Z";
+  assert.strictEqual(w.__tbcLaunchWords().both,"Tuesday 6:30pm");
+  w.__tbcSiteSettings.launchAt="2026-12-29T23:00:00.000Z";
+  assert.strictEqual(w.__tbcLaunchWords().both,"Wednesday 12am");
+  w.__tbcSiteSettings.launchAt="nonsense";assert.strictEqual(w.__tbcLaunchWords(),null);
+  const scripts=blocks.join("\n");
+  for(const id of ["free-when","premium-free-drop","faq-when"])assert.ok(scripts.includes('setT("'+id+'"'),id+" follows the launch");
+  assert.doesNotMatch(scripts,/Sunday 8pm|Launch Sunday/,"no fixed launch words in the code");
+}
+{ // 45: the limit holds until the body is read, and ends after it.
+  let stopped=0;const timers={set:()=>7,clear:()=>{stopped++;}};
+  const w=world(async()=>new Response('{"a":1}'),timers);
+  const r=await w.__tbcFetch("/x");assert.strictEqual(stopped,0,"still running while the body is open");
+  assert.deepStrictEqual(await r.json(),{a:1});assert.strictEqual(stopped,1);
+  const slow=world(async(u,o)=>new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode("{"));
+    o.signal.addEventListener("abort",()=>c.error(new Error("stopped")));}})));
+  const half=await slow.__tbcFetch("/x",{},30);const keep=setTimeout(()=>{},2000);
+  await assert.rejects(half.json(),"an answer that stops halfway is an error");clearTimeout(keep);
+}
+{ // 69: a double tap never leaves the button on "Copied".
+  let later=[];const w=world(null,{set:f=>{later.push(f);return later.length;},clear:id=>{later[id-1]=()=>{};}});
+  const b={dataset:{},textContent:"Copy"};
+  w.__tbcFlash(b,"Copied ✅");w.__tbcFlash(b,"Copied ✅");later.forEach(f=>f());
+  assert.strictEqual(b.textContent,"Copy");
+}
+// 38 + 69: the card, the last file and the history belong to a number; who was downloaded belongs to the phone.
+assert.match(html,/"tbc-profile-cache-main-"\+myPhone\(\)/);assert.doesNotMatch(html,/store\.get\("tbc-profile-cache"\)/);
+for(const k of ["bitplug-last","bitplug-last-name","tbc-download-history","tbc-seen-synced","tbc-seen-watermark"]){
+  assert.doesNotMatch(html,new RegExp('store\\.(get|set)\\("'+k+'"'),k+" only with its number");
+  assert.ok(html.includes('perNumber("'+k+'"'),k);
+}
+assert.match(html,/store\.get\("bitplug-seen"\)/,"the phone's own memory stays one: no duplicates in the contact book");
+// 40: only a clear answer counts.
+assert.match(html,/if \(!Number\.isFinite\(j\.count\)\) throw/);
+assert.match(html,/if \(typeof j\.premium === "boolean"\) applyPremiumFlag/);
+assert.match(profile,/typeof j\.premium!=="boolean"\)throw/);
+// 43: the reminder asks for a number, not the list, and says so when it could not.
+assert.match(html,/action=count&state=all&gender=all&mode=new/);assert.match(html,/Could not check for new contacts/);
+assert.doesNotMatch(html,/loadBatchAll/);
+// 44: "tagged" only when the server said so.
+assert.match(html,/if\(a\.tagged===true\)taggedPhone=ph/);
+// 75: the dark choice stands before anything is drawn.
+assert.match(html,/<body>\n<script>try\{if\(localStorage\.getItem\("bitplug-theme"\)==="dark"\)/);
+// 80: nothing of the old Admin window or the unread notes is written.
+assert.doesNotMatch(html,/admin-overlay|store\.set\("bitplug-(setup-pending|app-installed)"|navigator\.getInstalledRelatedApps/);
+// 37: typing the same number again does not stop the refresh.
+{
+  const body=profile.slice(profile.indexOf("function dirtyNow()"),profile.indexOf('$("profile-phone").addEventListener("input"'));
+  const norm=v=>{const d=v.replace(/\D/g,"");return d.length===11?"+234"+d.slice(1):d.length===13?"+"+d:"";};
+  const dirty=(v,now)=>new Function("$","normalizePhone","currentPhone",body+"return dirtyNow();")(()=>({value:v}),norm,now);
+  const now="+2348"+"031234567";
+  assert.strictEqual(dirty(now,now),false);assert.strictEqual(dirty("08"+"031234567",now),false);
+  assert.strictEqual(dirty(now.slice(0,-1),now),true);assert.strictEqual(dirty("08"+"039999999",now),true);
+}
+// 73 + 74: a huge picture is refused before it is opened; Change account forgets the number.
+assert.ok(profile.indexOf('"too-big"')<profile.indexOf("createImageBitmap(f"),"size first");
+assert.match(profile,/Last known/);assert.match(profile,/localStorage\.removeItem\("bitplug-my-phone"\)/);
+{ // 79: odd owner addresses.
+  const go=p=>middleware({request:new Request("https://site.example"+p),env:{ASSETS:{fetch:async()=>new Response(html)}},next:async()=>new Response("next")});
+  let r=await go("/Owner");assert.strictEqual(r.status,302);assert.strictEqual(r.headers.get("location"),"https://site.example/owner");
+  r=await go("/OWNER/?install=1");assert.strictEqual(r.headers.get("location"),"https://site.example/owner?install=1");
+  assert.strictEqual(await (await go("/owner?install=1")).text(),"next","the install page");
+  assert.match(await (await go("/admin?install=1")).text(),/⭐ Admin/,"only /owner has an install page");
+  assert.match(await (await go("/owner")).text(),/⭐ Admin/);
+  assert.strictEqual(await (await go("/ownership")).text(),"next");
+}
+{ // No switch or button to turn notifications off, on any page a member sees.
+  for(const [name,src] of [["index",html],["profile",profile]]){
+    const controls=[...src.matchAll(/<(button|input|select|a)\b[^>]*>[^<]*/gi)].map(m=>m[0]);
+    assert.ok(controls.length>5,name);
+    for(const c of controls)assert.ok(!(/notif/i.test(c)&&/\boff\b|disable-|unsub|mute|turn[- ]?off/i.test(c)),name+": "+c);
+    assert.doesNotMatch(src,/pushManager[\s\S]{0,40}unsubscribe|action:"unsubscribe"/);
+  }
+}
+console.log("page-rules.test.mjs: all assertions passed");

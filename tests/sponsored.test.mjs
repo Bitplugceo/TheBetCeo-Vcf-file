@@ -255,6 +255,8 @@ assert.match(html,/nav-sponsored/);
   assert.deepStrictEqual(hidden.ads,[],"hidden section serves zero live ads");
   assert.strictEqual(hidden.visible,false);
   assert.deepStrictEqual(hidden.examples,[]);
+  {const id=env2.DB._db.prepare("SELECT id FROM sponsored_ads WHERE status='live' LIMIT 1").get().id;
+    assert.strictEqual((await sponsored({request:new Request("https://x/api/sponsored?image="+id),env:env2})).status,404,"no picture while the section is hidden");}
   rr=await admin({request:req2({action:"sponsored-section",show:true},H2),env:env2});
   rr=await sponsored({request:new Request("https://x/api/sponsored"),env:env2});
   assert.strictEqual((await rr.json()).ads.length,1,"ad returns when section shown");
@@ -279,7 +281,7 @@ assert.match(html,/nav-sponsored/);
   const timeouts=[];
   new Function("document","localStorage","window","navigator","fetch",
     "setInterval","clearInterval","setTimeout","location","Date","Image",script)(
-    doc,makeStorage(),{__tbcCopyText:async t=>{copied.push(t);return true;}},{clipboard:{writeText:async t=>{copied.push(t);}}},
+    doc,makeStorage(),{__tbcCopyText:async t=>{copied.push(t);return true;},__tbcFlash:(b,t)=>{b.textContent=t;}},{clipboard:{writeText:async t=>{copied.push(t);}}},
     async()=>{fetchCount++;return new Response(JSON.stringify(payload),
       {status:200,headers:{"content-type":"application/json"}});},
     (fn,ms)=>{const id=nextTimer++;intervals.set(id,{fn,ms});return id;},
@@ -346,7 +348,7 @@ assert.match(html,/nav-sponsored/);
           {status:200,headers:{"content-type":"application/json"}});
       },
       ()=>1,()=>{},(fn,ms)=>{const t=setTimeout(fn,ms);if(t.unref)t.unref();return t;},
-      {href:""},Date,class{});
+      {href:""},Date,class{set src(v){this.width=600;this.height=400;queueMicrotask(()=>this.onload());}});
     await flush();
     return {doc,posts,storage};
   }

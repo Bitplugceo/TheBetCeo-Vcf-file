@@ -42,8 +42,6 @@ main{width:100%;max-width:none;margin:0;padding:0}
 .row span{color:#5a6b66}.row b{text-align:right}
 .status{margin-top:18px;border-radius:16px;padding:15px;font-weight:800;line-height:1.55;background:#e9f9ef;color:#063f3a}
 .status.wait{background:#fff8e1;color:#6b5200}.status.bad{background:#fdecec;color:#8c1d18}
-.code{margin-top:14px;background:#fff8e1;border:2px dashed #d4af37;border-radius:14px;padding:13px}
-.code b{font-size:calc(22px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));letter-spacing:.04em}
 label{display:block;text-align:left;font-weight:800;margin:18px 0 7px}
 input,select{width:100%;padding:15px;font-size:17px;border:2px solid #d7e3de;border-radius:13px}
 .btn{display:block;width:100%;margin-top:13px;padding:16px;border:0;border-radius:14px;background:linear-gradient(135deg,#1fbf5f,#128c7e);color:#fff;font-size:calc(17px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900;text-decoration:none;text-align:center;cursor:pointer}
@@ -126,7 +124,7 @@ img,video{max-width:100%}
     <div class="pills" id="profile-pills"></div>
     <div class="info" id="profile-info"></div>
     <div class="status" id="profile-status">⏳ Loading…</div>
-    <div class="code" id="proof-code" hidden><b id="proof-code-value"></b></div>
+    <button type="button" class="btn ghost" id="profile-retry" hidden>Try again</button>
 
     <div id="signin-form">
       <label for="profile-phone">Your WhatsApp number</label>
@@ -314,7 +312,7 @@ img,video{max-width:100%}
     }
     // LOCKED (Diana): no proof code shown, no proof prompt ever — the
     // secure device token is issued/stored automatically and silently.
-    $("proof-code").hidden=true;$("proof-code-value").textContent="";
+    $("profile-retry").hidden=true;
   }
 
   // LOCKED (Diana): NO notification toggle/button anywhere on profile or
@@ -365,7 +363,7 @@ img,video{max-width:100%}
     $("profile-pills").innerHTML="";$("profile-info").innerHTML="";
     var st=$("profile-status");st.hidden=false;st.className="status wait";
     st.textContent="Use the same WhatsApp number you registered / paid / uploaded proof with.";
-    $("proof-code").hidden=true;$("proof-code-value").textContent="";
+    $("profile-retry").hidden=true;
     $("share-box").hidden=true;document.body.classList.remove("share-fixed");
     $("task-link").hidden=true;document.documentElement.classList.remove("verified-member");
     var gw=$("gender-settings");if(gw)gw.hidden=true;
@@ -380,9 +378,12 @@ img,video{max-width:100%}
     // looking current. Cached copy is dropped so it cannot re-render.
     try{localStorage.removeItem("tbc-profile-cache-"+ph);}catch(e){}
     var st=$("profile-status");st.hidden=false;st.className="status bad";
-    st.textContent="⚠️ Could not load your profile — what is shown may be out of date. Check your connection and tap Show my profile again.";
+    st.textContent="⚠️ Could not load your profile — what is shown may be out of date. Check your connection and tap Try again.";
+    $("profile-retry").hidden=!currentPhone;
+    // What still stands on the card is the last known, and says so.
+    if($("profile-info").innerHTML&&$("profile-pills").innerHTML.indexOf("Last known")<0)
+      $("profile-pills").innerHTML='<span class="pill grey">Last known</span>'+$("profile-pills").innerHTML;
     $("share-box").hidden=true;document.body.classList.remove("share-fixed");
-    $("proof-code").hidden=true;$("proof-code-value").textContent="";
     document.documentElement.classList.remove("verified-member");if(!changeMode){$("signin-form").hidden=false;$("change-account").hidden=!currentPhone;}
   }
   // load(ph, explicit): explicit = user typed/tapped this number (sign-in).
@@ -415,7 +416,7 @@ img,video{max-width:100%}
       var r=await fetch("/api/task?phone="+encodeURIComponent(ph),{headers:loadHdrs});
       var j=await r.json().catch(function(){return{};});
       if(gen!==loadGen)return; // a newer request superseded this one
-      if(!r.ok)throw new Error(j.error||"Could not load profile");
+      if(!r.ok||typeof j.premium!=="boolean")throw new Error(j.error||"Could not load profile"); // only a clear yes or no counts
       if(explicit){ // user claimed this number: it becomes their own
         if(ph!==currentPhone)accountGen++;
         viewOnly=false;currentPhone=ph;changeMode=false;phoneDirty=false;
@@ -462,7 +463,12 @@ img,video{max-width:100%}
     load(ph,true);
   });
 
+  $("profile-retry").addEventListener("click",function(){load(currentPhone,!viewOnly);});
   $("change-account").addEventListener("click",function(){
+    // The number before is no longer this phone's number, also after a reload.
+    // Its key stays until the login exists: a verified member needs it to come back.
+    try{localStorage.removeItem("bitplug-my-phone");localStorage.removeItem("bitplug-my-name");}catch(e){}
+    try{document.cookie="tbc-my-phone=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}
     loadGen++;queuedLoad=null;accountGen++;
     viewOnly=false;currentPhone="";changeMode=true;phoneDirty=false;
     try{history.replaceState(null,"",location.pathname);}catch(e){}
@@ -470,7 +476,10 @@ img,video{max-width:100%}
     $("signin-form").hidden=false;$("change-account").hidden=true;
     $("profile-phone").value="";$("profile-phone").focus();
   });
-  $("profile-phone").addEventListener("input",function(){phoneDirty=true;});
+  // Typing stops the refresh only while another number stands in the box.
+  function dirtyNow(){var v=$("profile-phone").value.trim();return v!==currentPhone&&(!normalizePhone(v)||normalizePhone(v)!==currentPhone);}
+  $("profile-phone").addEventListener("input",function(){phoneDirty=dirtyNow();});
+  $("profile-phone").addEventListener("blur",function(){phoneDirty=!!$("profile-phone").value.trim()&&dirtyNow();});
   $("profile-phone").addEventListener("change",function(){
     var ph=normalizePhone($("profile-phone").value);
     if(ph&&ph!==currentPhone){accountGen++;clearAccountDom();load(ph,true);}
@@ -536,11 +545,12 @@ img,video{max-width:100%}
     var stage="read";
     try{
       if(f.type&&!/^image\//.test(f.type))throw new Error("not-image");
+      if(f.size>15*1024*1024)throw new Error("too-big"); // before it is opened: a huge one can stop the phone
       // createImageBitmap with EXIF orientation where supported; older
       // Safari/Android fall back to Image + object URL (round2-41).
       var bmp=null,imgUrl="";
       if(typeof createImageBitmap==="function"){
-        try{bmp=await createImageBitmap(f,{imageOrientation:"from-image"});}
+        try{bmp=await createImageBitmap(f,{imageOrientation:"from-image",resizeWidth:1024});}
         catch(e1){try{bmp=await createImageBitmap(f);}catch(e2){bmp=null;}}
       }
       if(!bmp){
@@ -588,7 +598,7 @@ img,video{max-width:100%}
     }catch(e){if(ag===accountGen&&ph===currentPhone){$("photo-status").hidden=false;
       $("photo-status").textContent=stage==="upload"
         ?("Picture upload failed: "+(e&&e.message&&e.message!=="upload"?e.message:"check your connection and try again."))
-        :"Could not read that picture — try a JPG or PNG photo.";}}
+        :e&&e.message==="too-big"?"That picture is too big (max 15MB). Choose a smaller one.":"Could not read that picture — try a JPG or PNG photo.";}}
   });
   // LOCKED (owner 2026-12-27): same words as every share on the site, on the
   // clipboard AND in the phone's own "where to share" choice, in one tap.
@@ -622,7 +632,7 @@ img,video{max-width:100%}
       var r=await fetch("/api/contacts",{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify(Object.assign({action:"set-gender",phone:ph,gender:g},needState?{city:sv}:{}))});
       var j=await r.json().catch(function(){return{};});
-      if(!r.ok)throw new Error(j.error||"save");
+      if(!r.ok){var se=new Error("save");se.words=j.message||(r.status<500&&j.error)||"";throw se;}
       // Account switched mid-save: never touch the new account's settings.
       if(ag!==accountGen||ph!==currentPhone)return;
       st.textContent="Profile saved ✅ You can download contacts now.";
@@ -630,7 +640,7 @@ img,video{max-width:100%}
       var gw=$("gender-settings");if(gw)gw.hidden=true;load();
     }catch(e){
       if(ag===accountGen&&ph===currentPhone)
-        st.textContent="Could not save. Check your connection and try again.";
+        st.textContent=e&&e.words?"Could not save: "+e.words:"Could not save. Check your connection and try again.";
     }finally{
       if(seq===genderSaveSeq)btn.disabled=false;
     }
