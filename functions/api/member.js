@@ -1,17 +1,13 @@
 // /api/member: what makes Premium ⭐ worth having (owner 2026-12-27).
-//  GET ?phone=          -> my views (Premium only), my business line, Premium of the day
-//  GET ?phone=&find=x   -> members with a business line; every logged-in person may search
-//  POST {phone,business}-> save my business line (Premium only; empty = take it off)
+//  GET ?phone=          -> my views (Premium only) and Premium of the day
 // Only for a phone that is logged in, like every private place.
 import {normalizePhone,ensureTables,isPremium,contactName} from "./contacts.js";
-import {rateLimited,adminSession} from "./security.js";
-import {parseJsonCapped} from "./paystack-init.js";
+import {adminSession} from "./security.js";
 import {loggedIn,NEED_LOGIN} from "./device-token.js";
 import {ensureOnce} from "./ensure-cache.js";
 import {getSettings,dropTimesFrom,OPENED_AT} from "./settings.js";
 import {notifyUserEvent} from "./verified.js";
 const OWNER="+2347069260719";
-const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 
 const ready=new WeakMap();
@@ -19,21 +15,9 @@ export const ensureMember=db=>ensureOnce(ready,db,async d=>{
   await d.prepare("CREATE TABLE IF NOT EXISTS spotlight (day TEXT PRIMARY KEY, phone TEXT NOT NULL)").run();
 });
 
-// ---- One line that says what a member sells ----
-export const BUSINESS_MAX=60;
-export function businessLine(raw){
-  const text=String(raw??"").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff<>]/g," ").replace(/\s+/g," ").trim();
-  if(!text)return {text:""};
-  if([...text].length>BUSINESS_MAX)return {error:"Make it shorter: "+BUSINESS_MAX+" letters or less."};
-  if([...text].length<3)return {error:"Write what you sell, e.g. I sell shoes, Lagos."};
-  if(/https?:|www\.|wa\.me|t\.me|@|\.(com|ng|net|org|co|me|link|shop|store|dev|app)\b/i.test(text)||/\d(?:[\s().+-]*\d){6}/.test(text))
-    return {error:"No links and no numbers here. People reach you with the WhatsApp button."};
-  return {text};
-}
-
 // ---- Premium of the day: one member each day from 8am, everybody gets a turn ----
 export const spotlightDay=(now=Date.now())=>new Date(now-7*3600000).toISOString().slice(0,10); // 8am Lagos = 7am UTC
-const TODAY=`SELECT s.phone,c.name,c.city,c.business FROM spotlight s JOIN premium p ON p.phone=s.phone JOIN contacts c ON c.phone=s.phone WHERE s.day=?`;
+const TODAY=`SELECT s.phone,c.name,c.city FROM spotlight s JOIN premium p ON p.phone=s.phone JOIN contacts c ON c.phone=s.phone WHERE s.day=?`;
 export async function todaysMember(env,now=Date.now()){
   const db=env.DB,day=spotlightDay(now);
   await ensureTables(db);await ensureMember(db);
@@ -65,7 +49,7 @@ export async function skipToday(env,now=Date.now()){
 export async function spotlightView(env,me){
   const m=await todaysMember(env);if(!m)return null;
   const pic=await env.DB.prepare("SELECT updated_at FROM profile_photos WHERE phone=?").bind(m.phone).first().catch(()=>null);
-  return {name:contactName(m.name,m.phone,true),phone:m.phone,city:m.city==="Unknown"?"":m.city||"",business:m.business||"",
+  return {name:contactName(m.name,m.phone,true),phone:m.phone,city:m.city==="Unknown"?"":m.city||"",
     photo:pic?String(pic.updated_at||"1"):"",you:m.phone===me};
 }
 
@@ -124,41 +108,19 @@ async function downloads(env,ctx){
   return rows;
 }
 
-const like=q=>"%"+q.replace(/[\\%_]/g,"\\$&")+"%";
 export async function onRequest(ctx){
   const {request,env}=ctx;
   if(!env.DB)return json({error:"database not bound yet"},503);
   try{
     const db=env.DB;await ensureTables(db);await ensureMember(db);
-    const q=new URL(request.url).searchParams;let body={};
-    if(request.method==="POST"){
-      const got=await parseJsonCapped(request,4096);if(got.error)return json({error:got.error},got.status);
-      if(!isPlainObject(got.body))return json({error:"bad json"},400);body=got.body;
-    }else if(request.method!=="GET")return json({error:"method not allowed"},405);
-    const phone=normalizePhone(request.method==="POST"?body.phone:q.get("phone")||"");
+    if(request.method!=="GET")return json({error:"method not allowed"},405);
+    const phone=normalizePhone(new URL(request.url).searchParams.get("phone")||"");
     if(!phone)return json({error:"bad phone"},400);
-    if(!(await loggedIn(db,request,phone,body))&&!(phone===OWNER&&await adminSession(env,request)))return json(NEED_LOGIN,401);
+    if(!(await loggedIn(db,request,phone))&&!(phone===OWNER&&await adminSession(env,request)))return json(NEED_LOGIN,401);
     const premium=await isPremium(db,phone);
-
-    if(request.method==="POST"){
-      if(!premium)return json({error:"premium only",message:"The business line is for Premium ⭐ members."},403);
-      if(await rateLimited(env,request,"business",300,3600))return json({error:"too many",message:"Too many changes from this connection. Try again later."},429);
-      const line=businessLine(body.business);if(line.error)return json({error:"bad line",message:line.error},400);
-      const saved=await db.prepare("UPDATE contacts SET business=? WHERE phone=? RETURNING business").bind(line.text||null,phone).first();
-      if(!saved)return json({error:"not saved",message:"Save your contact first."},404);
-      return json({ok:true,business:saved.business||""});
-    }
-    if(q.has("find")){
-      if(await rateLimited(env,request,"find-business",600,3600))return json({error:"too many",message:"Too many searches from this connection. Try again later."},429);
-      const words=(q.get("find")||"").trim().slice(0,40).split(/\s+/).filter(Boolean).slice(0,4);
-      const cond=words.map(()=>"AND (c.business LIKE ? ESCAPE '\\' OR c.city LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')").join(" ");
-      const {results}=await db.prepare(`SELECT c.name,c.phone,c.city,c.business FROM premium p JOIN contacts c ON c.phone=p.phone
-        WHERE c.business IS NOT NULL AND c.business<>'' ${cond} ORDER BY RANDOM() LIMIT 30`).bind(...words.flatMap(w=>[like(w),like(w),like(w)])).all();
-      return json({ok:true,members:results.map(c=>({name:contactName(c.name,c.phone,true),phone:c.phone,city:c.city==="Unknown"?"":c.city,business:c.business}))});
-    }
-    const me=await db.prepare("SELECT c.phone,c.city,c.gender,c.created_at,c.business,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first();
+    const me=await db.prepare("SELECT c.phone,c.city,c.gender,c.created_at,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first();
     // A free member hears only that the number is there, never the number.
     const views=!premium?{locked:true}:me?countViews(me,await downloads(env,ctx),await getSettings(db)):{week:0,all:0};
-    return json({ok:true,premium,views,business:premium&&me?.business||"",spotlight:await spotlightView(env,phone)});
+    return json({ok:true,premium,views,spotlight:await spotlightView(env,phone)});
   }catch(e){console.error("member",e);return json({error:"server error"},500);}
 }

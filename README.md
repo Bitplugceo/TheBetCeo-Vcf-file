@@ -23,7 +23,7 @@ Premium (one-time, forever — no subscription; it belongs to the account):
 - Specific-state downloads and Male / Female gender filters
 - Whole-file download anytime
 - Premium members are told the moment a new file drops (notifications stay ON)
-- Premium members see how many people downloaded their number, take turns as Premium of the day, write what they sell, and are in the free file at once
+- Premium members see how many people downloaded their number, take turns as Premium of the day, and are in the free file at once
 - Verified ✅ badge after the name (profile card and downloaded vCards),
   with priority/verified listing
 - Apply for Sponsored ⭐ (top 5 only) as a verified member

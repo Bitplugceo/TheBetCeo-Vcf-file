@@ -80,7 +80,6 @@ async function ensureTablesOnce(db){
   // Issue 55: a self-registration is unproven until the owner proves the
   // number (or Diana approves a correction). Existing rows default 0.
   try{await db.prepare("ALTER TABLE contacts ADD COLUMN proven INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
-  try{await db.prepare("ALTER TABLE contacts ADD COLUMN business TEXT").run();}catch(e){} // what a Premium member sells
   await db.prepare("CREATE TABLE IF NOT EXISTS premium (phone TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0, method TEXT, activated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   // D1 rows_read emergency (2026-12-26): covering indexes so count /
   // by-state / waiting / digest range scans touch index entries for the
@@ -427,11 +426,11 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const q=(url.searchParams.get("q")||"").trim().slice(0,40);
         const like="%"+q.replace(/[\\%_]/g,"\\$&")+"%";
         const {results}=await env.DB.prepare(
-          `SELECT contacts.name,contacts.phone,contacts.city,contacts.gender,contacts.business
+          `SELECT contacts.name,contacts.phone,contacts.city,contacts.gender
            FROM premium JOIN contacts ON contacts.phone=premium.phone
-           WHERE (?='' OR contacts.name LIKE ? ESCAPE '\\' OR contacts.phone LIKE ? ESCAPE '\\' OR contacts.city LIKE ? ESCAPE '\\' OR contacts.business LIKE ? ESCAPE '\\')
-           ORDER BY contacts.id ASC LIMIT 50`).bind(q,like,like,like,like).all();
-        return json({members:results.map(c=>({name:contactName(c.name,c.phone,true),phone:c.phone,city:c.city,gender:c.gender,business:c.business||""})),...meta});
+           WHERE (?='' OR contacts.name LIKE ? ESCAPE '\\' OR contacts.phone LIKE ? ESCAPE '\\' OR contacts.city LIKE ? ESCAPE '\\')
+           ORDER BY contacts.id ASC LIMIT 50`).bind(q,like,like,like).all();
+        return json({members:results.map(c=>({name:contactName(c.name,c.phone,true),phone:c.phone,city:c.city,gender:c.gender})),...meta});
       }
       // free: only released contacts (created_at<=cutoff)
       const gfilter=gender==="all"?"":" AND contacts.gender='"+gender+"'";

@@ -1,8 +1,8 @@
 // What makes Premium worth having (owner 2026-12-27): my views, Premium of
-// the day, the business line, and a Premium number in the free file at once.
+// the day, and a Premium number in the free file at once.
 import assert from "node:assert/strict";
 import {mockDB,ownerPhone,logIn,sqlTime,validJpegBytes,readPage} from "./helpers.test.mjs";
-import {onRequest as member,businessLine,countViews,spotlightDay,AT_ONCE_FROM} from "../functions/api/member.js";
+import {onRequest as member,countViews,spotlightDay,AT_ONCE_FROM} from "../functions/api/member.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
 import {onRequest as photo} from "../functions/api/profile-photo.js";
 import {onRequest as admin} from "../functions/api/admin.js";
@@ -14,11 +14,10 @@ const KEY={};
 for(const [p,n,c,g] of [[ADE,"Ade","Lagos","male"],[BOB,"Bob","Kano","male"],[CHI,"Chi","Oyo","female"],[DAN,"Dan","Lagos","male"]])
   KEY[p]=await logIn(env,p,{name:n,city:c,gender:g});
 const get=async(p,q="",key=KEY[p])=>{const r=await member({request:new Request("https://x/api/member?phone="+encodeURIComponent(p)+q,{headers:key?{"x-device-token":key}:{}}),env});return {status:r.status,...await r.json()};};
-const say=async(p,business,key=KEY[p])=>{const r=await member({request:new Request("https://x/api/member",{method:"POST",headers:{"content-type":"application/json",...(key?{"x-device-token":key}:{})},body:JSON.stringify({phone:p,business})}),env});return {status:r.status,...await r.json()};};
 const premium=(p,at="2026-12-20 10:00:00")=>db.prepare("INSERT INTO premium (phone,method,activated_at) VALUES (?,'paystack',?)").run(p,at);
 
 // ---- only for who is logged in, as that person ----
-for(const key of ["","f".repeat(64),KEY[BOB]]){assert.strictEqual((await get(ADE,"",key)).status,401);assert.strictEqual((await say(ADE,"I sell shoes",key)).status,401);}
+for(const key of ["","f".repeat(64),KEY[BOB]]){assert.strictEqual((await get(ADE,"",key)).status,401);}
 assert.strictEqual((await member({request:new Request("https://x/api/member?phone=x"),env})).status,400);
 
 // ---- views: hand-counted ----
@@ -55,34 +54,18 @@ assert.strictEqual((await member({request:new Request("https://x/api/member?phon
   assert.deepStrictEqual((await get(ADE)).views,{week:2,all:3},"Bob and one phone without a number this week, Chi before");
   const free=JSON.stringify(await get(BOB));assert.ok(!/"week"|"all"/.test(free),"the server does not send the number to a free member");
 }
-// ---- the business line ----
-assert.deepStrictEqual(businessLine("  I sell\n shoes,\u202e  Lagos <b> "),{text:"I sell shoes, Lagos b"});
-assert.deepStrictEqual(businessLine("  "),{text:""});assert.deepStrictEqual(businessLine(null),{text:""});
-for(const good of ["Shoes 2 for 5,000","Hair & lashes 💅","24/7 data, MTN and Glo","Rice 50kg 78000 naira"])assert.ok(businessLine(good).text,good);
-for(const bad of ["ab","x".repeat(61),"see wa.me/abc","www.x","shop.com","me@mail","call 0803 123 4567","08031234567","http://x"])assert.ok(businessLine(bad).error,bad);
-assert.strictEqual((await say(BOB,"I sell shoes")).status,403,"Premium only");
-assert.strictEqual((await say(ADE,"call 08031234567")).status,400);
-assert.deepStrictEqual(await say(ADE,"I sell shoes 100%, Lagos"),{status:200,ok:true,business:"I sell shoes 100%, Lagos"});
-assert.strictEqual((await get(ADE)).business,"I sell shoes 100%, Lagos");
-// Everybody who is logged in finds it; only members who are Premium now are found.
-const found=async q=>(await get(BOB,"&find="+encodeURIComponent(q))).members.map(m=>m.name+"|"+m.phone+"|"+m.business);
-const adeRow="Ade ⭐️|"+ADE+"|I sell shoes 100%, Lagos";
-for(const q of ["","shoes","LAGOS shoes","ade","100%"])assert.deepStrictEqual(await found(q),[adeRow],"find "+q);
-for(const q of ["hair","shoes Kano","100_"])assert.deepStrictEqual(await found(q),[],"find "+q);
-assert.strictEqual((await get(BOB,"&find=shoes","")).status,401);
-db.prepare("UPDATE contacts SET business='I sell phones' WHERE phone=?").run(BOB);
-assert.deepStrictEqual(await found("phones"),[],"not Premium: not found");assert.strictEqual((await get(BOB)).business,"");
-// The Premium directory finds and shows it too.
-{const r=await contacts({request:new Request("https://x/api/contacts?action=directory&q=shoes&phone="+encodeURIComponent(ADE),{headers:{"x-device-token":KEY[ADE]}}),env});
-  assert.deepStrictEqual((await r.json()).members.map(m=>m.business),["I sell shoes 100%, Lagos"]);}
-assert.strictEqual((await say(ADE,"")).business,"");assert.deepStrictEqual(await found("shoes"),[]);
-
+// ---- the business line is gone (owner 2026-12-27): nothing saves it, finds it or shows it ----
+{
+  assert.strictEqual((await member({request:new Request("https://x/api/member",{method:"POST",headers:{"content-type":"application/json","x-device-token":KEY[ADE]},body:JSON.stringify({phone:ADE,business:"I sell shoes"})}),env})).status,405);
+  assert.ok(!/business|members/.test(JSON.stringify(await get(ADE,"&find=shoes"))));
+  for(const f of ["index.html","profile.html","admin-panel.html"])assert.ok(!/Find a business|My business|Your business 🛍|find-biz|biz-box|What they sell/.test(readPage(f)),f);
+}
 // ---- Premium of the day ----
 assert.strictEqual(spotlightDay(Date.parse("2026-12-28T06:59:59Z")),"2026-12-27");assert.strictEqual(spotlightDay(Date.parse("2026-12-28T07:00:00Z")),"2026-12-28","8am in Lagos");
 {
   const turn=()=>db.prepare("SELECT phone FROM spotlight WHERE day=?").get(spotlightDay())?.phone;
   let s=(await get(BOB)).spotlight;
-  assert.deepStrictEqual(s,{name:"Ade ⭐️",phone:ADE,city:"Lagos",business:"",photo:"",you:false});assert.strictEqual((await get(ADE)).spotlight.you,true);
+  assert.deepStrictEqual(s,{name:"Ade ⭐️",phone:ADE,city:"Lagos",photo:"",you:false});assert.strictEqual((await get(ADE)).spotlight.you,true);
   premium(CHI,"2026-12-21 10:00:00");premium(DAN,"2026-12-22 10:00:00");premium(ownerPhone(),"2026-12-01 10:00:00");
   assert.strictEqual((await get(BOB)).spotlight.phone,ADE,"the whole day the same one");
   const order=[];for(let i=0;i<7;i++){ // seven days: everybody gets a turn, then again from the start, never the owner
@@ -109,11 +92,6 @@ assert.strictEqual(spotlightDay(Date.parse("2026-12-28T06:59:59Z")),"2026-12-27"
   assert.strictEqual((await B({action:"spotlight"})).spotlight.phone,today);
   assert.strictEqual((await B({action:"spotlight-next"})).spotlight.phone,other);assert.strictEqual((await get(BOB)).spotlight.phone,other);
   assert.strictEqual((await B({action:"spotlight-next"})).spotlight.phone,today,"who was taken off waits in the line");
-  // Admin corrects or removes a business line.
-  assert.strictEqual((await B({action:"edit-contact",phone:ADE,business:"I sell bags"})).contact.business,"I sell bags");
-  assert.strictEqual((await B({action:"members",query:"Ade"})).members[0].business,"I sell bags");
-  assert.strictEqual((await B({action:"edit-contact",phone:ADE,name:"Ade"})).contact.business,"I sell bags","another change leaves it");
-  assert.strictEqual((await B({action:"edit-contact",phone:ADE,business:""})).contact.business,null);
   db.prepare("DELETE FROM premium").run();assert.strictEqual((await get(BOB)).spotlight,null,"no Premium member: no card");
 }
 // ---- a Premium number is in the free file at once, and never twice ----
@@ -139,8 +117,8 @@ assert.strictEqual(spotlightDay(Date.parse("2026-12-28T06:59:59Z")),"2026-12-27"
   const page=readPage("index.html"),mine=readPage("profile.html");
   assert.match(page,/Take the screenshot|take the screenshot\.<\/b> It must show your post with its time, and the clock at the top of your phone: <b>10 minutes or more between the two/);
   assert.match(page,/x\.lastModified<opensAt-60000/,"a picture made too early is asked about");
-  for(const id of ["premium-top","spot","views","find-biz"])assert.ok(page.includes('id="'+id+'"'),id);
-  assert.match(page,/Premium of the day: for one day, everybody who is logged in sees their name, profile picture, state, business line and WhatsApp button/);
-  assert.match(mine,/id="biz-open"/);assert.match(mine,/id="my-views"/);
+  for(const id of ["premium-top","spot","views"])assert.ok(page.includes('id="'+id+'"'),id);
+  assert.match(page,/Premium of the day: for one day, everybody who is logged in sees their name, profile picture, state and WhatsApp button\./);
+  assert.match(mine,/id="my-views"/);
 }
 console.log("member.test.mjs OK");

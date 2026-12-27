@@ -1188,7 +1188,6 @@ function openEdit(row,m){
   box.innerHTML=`<div style="width:100%"><label>Name<input data-e="name" maxlength="80" value="${esc(String(m.name||"").replace(/(\s*\.TBC|\s*⭐️?)+$/u,""))}"></label>
     <label>State<select data-e="city"><option value="">Not known yet</option>${stateNames.map(s=>`<option${s===m.city?" selected":""}>${esc(s)}</option>`).join("")}</select></label>
     <label>Gender<select data-e="gender"><option value="">Not known yet</option><option value="male"${m.gender==="male"?" selected":""}>Male</option><option value="female"${m.gender==="female"?" selected":""}>Female</option></select></label>
-    ${m.method?`<label>🛍 What they sell (empty = nothing)<input data-e="business" maxlength="80" value="${esc(m.business||"")}"></label>`:""}
     <button class="small" type="button">Save changes ✅</button></div>`;
   row.after(box);
   const save=box.querySelector("button"),val=k=>box.querySelector('[data-e="'+k+'"]').value.trim();
@@ -1196,7 +1195,6 @@ function openEdit(row,m){
     const send={action:"edit-contact",phone:m.phone,name:val("name")};
     if(val("city"))send.city=val("city");
     if(val("gender"))send.gender=val("gender");
-    if(m.method&&val("business")!==String(m.business||""))send.business=val("business");
     const j=await api(send);
     alert("Saved ✅ "+j.contact.name+" · "+(j.contact.city||"")+" "+(j.contact.gender||""));
     await searchMembers();
@@ -1220,7 +1218,7 @@ async function searchMembers(){
   $("member-results").innerHTML=lastMembers.length?lastMembers.map(m=>
     `<div class="row"><div><b>${esc(m.name)}${m.method?" ⭐":""}</b>
      <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"} · joined ${esc(String(m.created_at||"").slice(0,10))}</small>
-     <small>${m.has_login?"Has a login ✅":"No login yet — can be verified after they create it"}${m.pin_locked?" · PIN locked 🔒":""}${m.was_verified&&!m.method?" · Was verified before ⭐":""}${m.has_login&&m.old_name?" · Was saved as “"+esc(m.old_name)+"”":""}</small>${m.business?`<small>🛍 ${esc(m.business)}</small>`:""}</div>
+     <small>${m.has_login?"Has a login ✅":"No login yet — can be verified after they create it"}${m.pin_locked?" · PIN locked 🔒":""}${m.was_verified&&!m.method?" · Was verified before ⭐":""}${m.has_login&&m.old_name?" · Was saved as “"+esc(m.old_name)+"”":""}</small></div>
      <span style="display:flex;flex-direction:column;gap:6px">${m.method?`<button class="small ghost" data-member-remove="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}">Remove Premium</button>`:
      `<button class="small" data-member-activate="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}"${m.has_login?"":" disabled"}>Verify ⭐</button>`}
      ${m.has_login?`<button class="small ghost" data-member-pin="${esc(m.phone)}">Reset PIN</button>`:""}
@@ -1246,7 +1244,7 @@ async function searchMembers(){
 $("member-search-btn").onclick=guard($("member-search-btn"),searchMembers);
 async function showSpotlight(next){
   const j=await api({action:next?"spotlight-next":"spotlight"}),s=j.spotlight;
-  $("spotlight-now").textContent=s?s.name+" · 0"+String(s.phone).slice(4)+(s.business?" · 🛍 "+s.business:""):"No Premium member yet.";
+  $("spotlight-now").textContent=s?s.name+" · 0"+String(s.phone).slice(4):"No Premium member yet.";
 }
 $("spotlight-next").onclick=guard($("spotlight-next"),async()=>{
   if(!confirm("Take today's member off the top of the site and show the next one?"))return;

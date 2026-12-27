@@ -106,11 +106,6 @@ header{padding-top:calc(clamp(8px,calc(8px + (var(--s) - 560px)*0.0923),32px) + 
 .share-box h3{margin:0;font-size:1.05rem}
 .share-box .btn{margin-top:clamp(5px,calc(5px + (var(--s) - 560px)*0.0154),9px);padding:clamp(8px,calc(8px + (var(--s) - 560px)*0.0154),12px)}
 .settings:has(> #gender-settings[hidden]){display:none}
-.line-btn{background:none;border:0;padding:0;margin:0;font:inherit;font-weight:900;color:#0a7a5c;text-align:right;cursor:pointer;max-width:56vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
-#biz-box{position:fixed;inset:0;z-index:90;background:rgba(4,47,42,.72);display:flex;align-items:center;justify-content:center;padding:22px}
-#biz-box[hidden]{display:none}
-.biz-card{background:#fff;color:#10201c;border-radius:22px;padding:20px;width:100%;max-width:420px}
-.biz-card h2{margin:0}
 img,video{max-width:100%}
 </style>
 </head>
@@ -138,17 +133,6 @@ img,video{max-width:100%}
     <a class="btn" href="/#download">Download contacts now 📲</a>
     <button type="button" class="btn ghost" id="verified-close">Close</button>
   </div>
-</div>
-
-<div id="biz-box" hidden role="dialog" aria-modal="true" aria-label="My business">
-  <form class="biz-card" id="biz-form">
-    <h2>🛍 What do you sell?</h2>
-    <p class="note">One short line. People find you with it on the home page, and it shows when you are Premium of the day ⭐</p>
-    <input id="biz-text" type="text" maxlength="60" autocomplete="off" aria-label="What I sell" placeholder="e.g. I sell shoes, Lagos">
-    <p class="note" id="biz-say" role="status"></p>
-    <button type="submit" class="btn" id="biz-save">Save ✅</button>
-    <button type="button" class="btn ghost" id="biz-close">Close</button>
-  </form>
 </div>
 
 <main>
@@ -296,7 +280,7 @@ img,video{max-width:100%}
   $("verified-close").addEventListener("click",function(){
     $("verified-banner").hidden=true;markVerifiedSeen(me);});
 
-  // ---- My views and my business line (/api/member) ----
+  // ---- My views (/api/member) ----
   var memberData=null,memberFor=null;
   function viewsWords(premium){
     if(!premium)return "🔒 Premium only";
@@ -309,27 +293,9 @@ img,video{max-width:100%}
       var r=await fetch("/api/member?phone="+encodeURIComponent(me),{headers:keyHeader()}),j=await r.json();
       if(!r.ok||!j.ok)throw new Error("member");
       memberData=j;keepMember();if(lastData)render(lastData,me);
-    }catch(e){memberFor=null;var b=$("my-views");if(b)b.textContent="Try again later";if($("biz-open"))$("biz-open").textContent="Try again later";}
+    }catch(e){memberFor=null;var b=$("my-views");if(b)b.textContent="Try again later";}
   }
   function keepMember(){try{localStorage.setItem("tbc-member-"+me,JSON.stringify({at:Date.now(),data:memberData}));}catch(e){}}
-  function openBusiness(){
-    if(!memberData)return;
-    $("biz-text").value=memberData.business||"";$("biz-say").textContent="";$("biz-box").hidden=false;
-    try{$("biz-text").focus();}catch(e){}
-  }
-  $("biz-close").addEventListener("click",function(){$("biz-box").hidden=true;});
-  $("biz-form").addEventListener("submit",async function(e){
-    e.preventDefault();var btn=$("biz-save"),say=$("biz-say");if(btn.disabled)return;
-    btn.disabled=true;say.textContent="Saving… ⏳";
-    try{
-      var r=await fetch("/api/member",{method:"POST",headers:Object.assign({"content-type":"application/json"},keyHeader()),body:JSON.stringify({phone:me,business:$("biz-text").value})});
-      var j=await r.json().catch(function(){return{};});
-      if(needLogin(r,j))return;
-      if(!r.ok){say.textContent=j.message||"Could not save. Try again.";return;}
-      memberData.business=j.business;keepMember();$("biz-box").hidden=true;if(lastData)render(lastData,me);
-    }catch(x){say.textContent="Could not save. Check your connection and try again.";}
-    finally{btn.disabled=false;}
-  });
 
   function render(j,ph){
     var pr=j.profile||{};
@@ -350,11 +316,9 @@ img,video{max-width:100%}
       '<div class="row"><span>State</span><b>'+esc(pr.city||"—")+'</b></div>'+
       '<div class="row"><span>Gender</span><b>'+esc(pr.gender||"—")+'</b></div>'+
       '<div class="row"><span>👀 Got my number</span><b id="my-views">'+viewsWords(!!pr.premium)+'</b></div>'+
-      '<div class="row"><span>🛍 My business</span><b>'+(pr.premium?'<button type="button" class="line-btn" id="biz-open">'+(memberData?"✏️ "+esc(memberData.business||"Write what I sell"):"…")+'</button>':"🔒 Premium only")+'</b></div>'+
 
       (pr.premium?'<div class="row"><span>How you got it</span><b>'+esc(method)+'</b></div>':"")+
       (pr.since?'<div class="row"><span>'+(pr.premium?"Premium since":"Verified since")+'</span><b>'+esc(String(pr.since).slice(0,10))+'</b></div>':"");
-    if($("biz-open"))$("biz-open").addEventListener("click",openBusiness);
     if(pr.registered&&memberFor!==!!pr.premium)loadMember(!!pr.premium);
     var gs=$("settings-gender");if(gs&&document.activeElement!==gs)gs.value=(pr.gender==="male"||pr.gender==="female")?pr.gender:"";
     // Gender and state once saved = never asked again. Only what the SERVER

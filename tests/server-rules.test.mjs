@@ -162,8 +162,8 @@ const newEnv=()=>({DB:mockDB(),ADMIN_KEY:PIN,SEND_SECRET:"made-up-secret",...pus
   r=await post(admin,env,{action:"activate",phone:"08035550001"},H);assert.strictEqual(r.status,200);
   // The owner corrects a name, state and gender.
   r=await post(admin,env,{action:"edit-contact",phone:"08031234567",name:"Ada Obi ⭐️",city:"Oyo",gender:"female"},H);
-  assert.deepStrictEqual((await r.json()).contact,{name:"Ada Obi.TBC",phone:"+2348031234567",city:"Oyo",gender:"female",business:null});
-  for(const b of [{business:"wa.me/x"},{city:"Paris"},{gender:"x"},{name:" "}])assert.strictEqual((await post(admin,env,{action:"edit-contact",phone:"08031234567",...b},H)).status,400);
+  assert.deepStrictEqual((await r.json()).contact,{name:"Ada Obi.TBC",phone:"+2348031234567",city:"Oyo",gender:"female"});
+  for(const b of [{city:"Paris"},{gender:"x"},{name:" "}])assert.strictEqual((await post(admin,env,{action:"edit-contact",phone:"08031234567",...b},H)).status,400);
   assert.strictEqual((await post(admin,env,{action:"edit-contact",phone:"08039990001",name:"No"},H)).status,404);
   assert.strictEqual((await post(admin,env,{action:"edit-contact",phone:"08031234567",name:"Thief"})).status,401);
 }
