@@ -413,7 +413,7 @@ export async function onRequest({request,env}){
       // Issue 96: only an ADMIN ban token works here; an activation
       // token is refused unconsumed, never "you can log in now".
       const r=await useUnlockToken(env,body.token,"admin");
-      return r.ok?json({ok:true,kind:r.kind,message:"Admin ban lifted ✅ You can log in now."})
+      return r.ok?json({ok:true,kind:r.kind,message:"All Admin bans lifted ✅ You can log in now."})
         :json({error:"link expired, already used, or not an admin unlock link"},403);
     }
     if(body.action==="login"){

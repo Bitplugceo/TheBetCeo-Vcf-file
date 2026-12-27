@@ -135,6 +135,31 @@ try{
   assert.strictEqual(r.status,429,"IP hard-locked after 10 failures");
   r=await login("SecretPin9","7.7.7.7","clean-device");
   assert.strictEqual(r.status,200,"clean device on another IP unaffected");
+  // Owner 2026-12-27: two devices banned within one hour. Only the first
+  // ban sends a link (alert cap), so that one link must open BOTH, and the
+  // next ban after it must send a new link at once.
+  {
+    env.DB._db.exec("DELETE FROM security_attempts; DELETE FROM security_alert_claims;");
+    const mails=()=>stub.calls.filter(c=>c.url.includes("api.resend.com")).map(c=>JSON.parse(c.body).text.match(/unlock=([0-9a-f]+)/)[1]);
+    const ban=async(ip,d)=>{await login("wrong1",ip,d);return (await login("wrong2",ip,d)).json();};
+    const before=mails().length;
+    assert.strictEqual((await ban("21.0.0.1","first")).locked,true);
+    assert.strictEqual((await ban("22.0.0.1","second")).locked,true);
+    assert.strictEqual(mails().length,before+1,"one alert per hour is kept");
+    // one wrong try elsewhere is not a ban: the lift must not wipe its count
+    await login("wrong1","23.0.0.1","third");
+    const lift=token=>admin({request:req({action:"unlock-link",token},"24.0.0.1"),env});
+    assert.strictEqual((await login("SecretPin9","22.0.0.1","second")).status,429);
+    assert.strictEqual((await lift("0".repeat(64))).status,403);
+    assert.strictEqual((await login("SecretPin9","22.0.0.1","second")).status,429,"a wrong link lifts nothing");
+    assert.strictEqual((await lift(mails().at(-1))).status,200);
+    assert.strictEqual((await login("SecretPin9","21.0.0.1","first")).status,200,"first device open");
+    assert.strictEqual((await login("SecretPin9","22.0.0.1","second")).status,200,"second device open too");
+    assert.strictEqual((await (await login("wrong2","23.0.0.1","third")).json()).locked,true,"other device keeps its first wrong try");
+    assert.strictEqual(mails().length,before+2,"next ban sends a new link at once");
+    assert.strictEqual((await lift(mails().at(-1))).status,200);
+    assert.strictEqual((await login("SecretPin9","23.0.0.1","third")).status,200);
+  }
   // Alert rows logged.
   const alertRows=env.DB._db.prepare(
     "SELECT kind,detail FROM security_events WHERE detail LIKE 'alert%'").all();

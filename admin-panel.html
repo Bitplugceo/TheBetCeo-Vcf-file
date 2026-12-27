@@ -809,12 +809,12 @@ async function doLogin(auto){
     // A failed AUTO-submit at the stored length may be a stale length
     // from before a PIN change on another phone (round2-32): forget it
     // so it can never burn the second trial the same way. The next try
-    // submits after the 300ms pause with the full PIN.
+    // waits for the Unlock button (or the full 8 digits).
     if(auto){
       let stored=0;try{stored=+localStorage.getItem("tbc-admin-code-len")||0;}catch(_){}
       if(stored&&stored===code.length){
         try{localStorage.removeItem("tbc-admin-code-len");}catch(_){}
-        text+=" PIN length may have changed \u2014 type your full PIN; it will submit after a short pause.";
+        text+=" PIN length may have changed \u2014 type your full PIN, then tap Unlock.";
       }
     }
     msg(text);$("owner-code").value="";
@@ -827,17 +827,17 @@ function closeAdmin(){
   try{parent.document.getElementById("admin-close").click();}catch(e){location.href="/owner";}
 }
 $("lock-close").onclick=closeAdmin;
-// Instant unlock like the engines: known PIN length fires on the last digit;
-// unknown length fires itself after a 300ms typing pause (any PIN of 4+ digits),
-// so the Unlock button never has to be pressed.
+// A PIN is sent by itself only when it is COMPLETE: at the length this phone
+// saved after a good unlock, or at the box's full 8 digits. Anything shorter
+// waits for the Unlock button. LOCKED (owner 2026-12-27): never send on a
+// typing pause - a slow or remote keyboard then sends half a PIN, and two
+// halves are a 24-hour ban.
 // PIN-AUTO-BEGIN
-let pinAutoTimer=null;
+const PIN_FULL_LENGTH=8;
 function schedulePinAutoSubmit(){
-  if(pinAutoTimer)clearTimeout(pinAutoTimer);
   const value=$("owner-code").value.trim();
-  let len=0;try{len=+localStorage.getItem("tbc-admin-code-len")||0;}catch(e){} if(len<4||len>8)len=0;
-  if(len&&value.length>=len){pinAutoTimer=null;doLogin(true);return;}
-  if(value.length>=4){pinAutoTimer=setTimeout(()=>{pinAutoTimer=null;if($("owner-code").value.trim().length>=4)doLogin(true);},300);}
+  let len=0;try{len=+localStorage.getItem("tbc-admin-code-len")||0;}catch(e){} if(len<4||len>PIN_FULL_LENGTH)len=0;
+  if(value.length>=(len||PIN_FULL_LENGTH))doLogin(true);
 }
 // PIN-AUTO-END
 $("owner-code").addEventListener("input",()=>{

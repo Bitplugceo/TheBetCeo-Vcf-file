@@ -126,7 +126,7 @@ export async function securityStatus(env,request,kind,deviceId){
 async function alertOwner(env,kind,detail,unlockUrl){
   const title="🚨 TheBetCeo security alert";
   const body="🚨 Security alert\n"+(kind==="admin"?"Someone is guessing your ADMIN password.":"Someone is guessing a security proof.")
-    +" They are banned for 24 hours."+(unlockUrl?" Tap to lift the ban if it was you.":"");
+    +" They are banned for 24 hours."+(unlockUrl?" Tap to lift every Admin ban if it was you.":"");
   let email="not-configured",push=0;
   if(env.RESEND_API_KEY){
     try{
@@ -134,7 +134,7 @@ async function alertOwner(env,kind,detail,unlockUrl){
         headers:{authorization:"Bearer "+env.RESEND_API_KEY,"content-type":"application/json"},
         body:JSON.stringify({from:env.ALERT_FROM_EMAIL||"TheBetCeo <onboarding@resend.dev>",
           to:[OWNER_EMAIL],subject:title,
-          text:body+"\n\n"+(detail||"")+(unlockUrl?"\n\nLift this ban immediately (link works once, 24h):\n"+unlockUrl:"")}),
+          text:body+"\n\n"+(detail||"")+(unlockUrl?"\n\nLift every Admin ban now (link works once, 24h):\n"+unlockUrl:"")}),
         // Round-2 Issue 101: a hanging Resend must not hang the
         // wrong-PIN reply that awaits this alert.
         signal:AbortSignal.timeout(5000)});
@@ -312,7 +312,16 @@ export async function useUnlockToken(env,token,expectedKind){
   let keys=[];try{keys=JSON.parse(row.keys)||[];}catch(e){}
   for(const k of keys)
     await env.DB.prepare("DELETE FROM security_attempts WHERE kind=? AND key_hash=?").bind(row.kind,k).run();
-  await env.DB.prepare("INSERT INTO security_events (kind,detail) VALUES (?,?)").bind(row.kind,"ban lifted by Diana via secure link").run();
+  if(row.kind==="admin"){
+    // LOCKED (owner 2026-12-27): one link lifts EVERY admin ban that is
+    // running now. Alerts are capped at one per hour, so a second banned
+    // device gets no link of its own; the link the owner holds must open it.
+    await env.DB.prepare("DELETE FROM security_attempts WHERE kind='admin' AND locked_until IS NOT NULL").run();
+    // The link is now spent, so the next ban must send a new one at once
+    // instead of waiting for the rest of the hour.
+    await env.DB.prepare("DELETE FROM security_alert_claims WHERE kind='admin'").run();
+  }
+  await env.DB.prepare("INSERT INTO security_events (kind,detail) VALUES (?,?)").bind(row.kind,row.kind==="admin"?"all admin bans lifted by Diana via secure link":"ban lifted by Diana via secure link").run();
   return {ok:true,kind:row.kind};
 }
 export async function securityOverview(db){

@@ -1,10 +1,8 @@
 // Proves VCF admin PIN auto-submit: known length = instant on last digit,
-// unknown length = auto-submit after a 300ms typing pause for any PIN >= 4,
+// unknown length = only at the full 8 digits (shorter PINs: Unlock button),
 // and the top Close button is half its old size (10px/18px/16px -> 5/9/8).
 // Issue 149: the harness is strict — a wrong element id or storage key
-// in production code throws here instead of silently passing, timers
-// are really fired/cancelled, and shortening the PIN before the pause
-// elapses must not submit.
+// in production code throws here instead of silently passing.
 import assert from "node:assert/strict";
 import {readPage} from "./helpers.test.mjs";
 
@@ -44,59 +42,26 @@ h.schedule();
 assert.strictEqual(h.logins,1,"known length submits instantly");
 assert.strictEqual(h.pending.length,0,"known length sets no pause timer");
 
-// Known length not yet reached: no instant submit, pause fallback armed.
-h=harness({value:"12345",knownLen:6});
-h.schedule();
-assert.strictEqual(h.logins,0);
-assert.strictEqual(h.pending.length,1);
-assert.strictEqual(h.pending[0].ms,300);
-h.el.value="123456";h.schedule(); // last digit arrives
-assert.strictEqual(h.logins,1,"reaching known length submits instantly");
-assert.strictEqual(h.pending.length,0,"stale pause timer cancelled on instant submit");
-h.fireTimers();
-assert.strictEqual(h.logins,1,"exactly one login, timer cannot double-submit");
-
-// Unknown length, 4 digits: auto-submit after exactly 300ms pause.
-h=harness({value:"9876",knownLen:0});
-h.schedule();
-assert.strictEqual(h.logins,0,"does not submit before the pause");
-assert.strictEqual(h.pending[0].ms,300,"pause is 300ms");
-h.fireTimers();
-assert.strictEqual(h.logins,1,"pause fires the login by itself");
-
-// Unknown length, longer PIN (6 digits) also auto-submits on pause.
-h=harness({value:"987654",knownLen:0});
-h.schedule();
-h.fireTimers();
-assert.strictEqual(h.logins,1);
-
-// Under 4 digits: never auto-submits.
-h=harness({value:"987",knownLen:0});
-h.schedule();
-assert.strictEqual(h.logins,0);
-assert.strictEqual(h.pending.length,0);
-
-// Continued typing resets the pause: only the last timer survives,
-// so exactly one login fires (149 double-login proof).
-h=harness({value:"9876",knownLen:0});
-h.schedule();h.el.value="98765";h.schedule();h.el.value="987654";h.schedule();
-assert.strictEqual(h.pending.length,1,"each keystroke cancels the previous pause");
-h.fireTimers();
-assert.strictEqual(h.logins,1,"one login after typing stops");
-
-// Stale shorter PIN: deleting below 4 digits before the pause elapses
-// must NOT submit the shortened value.
-h=harness({value:"9876",knownLen:0});
-h.schedule();
-h.el.value="98"; // user deletes two digits during the pause
-h.fireTimers();
-assert.strictEqual(h.logins,0,"shortened PIN does not auto-submit");
-// Known length but value shrank below it before timer: no submit either.
-h=harness({value:"12345",knownLen:6});
-h.schedule();
-h.el.value="123";
-h.fireTimers();
-assert.strictEqual(h.logins,0,"below known length after delete: no submit");
+// LOCKED (owner 2026-12-27): an incomplete PIN is never sent by itself. A slow
+// or remote keyboard used to send half a PIN after a 300ms pause; two halves
+// are a 24-hour ban. No typing pause may ever submit: no timer is armed at all.
+for(const knownLen of [0,6,8])for(let n=0;n<(knownLen||8);n++){
+  h=harness({value:"12345678".slice(0,n),knownLen});
+  h.schedule();h.fireTimers();
+  assert.strictEqual(h.logins,0,`${n} digits with saved length ${knownLen} must wait`);
+  assert.strictEqual(h.pending.length,0,"no pause timer");
+}
+// New phone: typed one digit at a time, only the full 8 digits send, once.
+h=harness({value:"",knownLen:0});
+for(const d of "98765432"){h.el.value+=d;h.schedule();h.fireTimers();}
+assert.strictEqual(h.logins,1,"full length sends exactly once");
+// Saved length: instant on that digit, never before.
+h=harness({value:"",knownLen:6});
+for(const d of "987654"){assert.strictEqual(h.logins,0);h.el.value+=d;h.schedule();}
+assert.strictEqual(h.logins,1,"saved length sends on its last digit");
+// A nonsense saved length is ignored.
+for(const knownLen of [1,3,9,99]){h=harness({value:"9876",knownLen});h.schedule();h.fireTimers();
+  assert.strictEqual(h.logins,0,"saved length "+knownLen+" ignored");}
 
 // Harness strictness self-check: wrong selector/key would throw.
 assert.throws(()=>new Function("$","localStorage","doLogin","setTimeout","clearTimeout",
@@ -168,7 +133,7 @@ assert.match(admin,/id="owner-code"[^>]*inputmode="numeric"/);
   let h2=harness({value:"12345",knownLen:storedLen});
   h2.schedule();
   assert.strictEqual(h2.logins,0,"one digit short of stored length: no instant");
-  assert.strictEqual(h2.pending.length,1,"pause fallback armed");
+  assert.strictEqual(h2.pending.length,0,"no pause timer");
   h2.el.value="123456";h2.schedule();
   assert.strictEqual(h2.logins,1,"stored length reached: instant submit");
   assert.strictEqual(h2.pending.length,0);
