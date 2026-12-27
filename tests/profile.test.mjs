@@ -690,4 +690,58 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   assert.strictEqual(jw.contacts.length,0,"watermark New list: no duplicates");
   assert.strictEqual(jw.noNewContacts,true);
 }
+
+// ---- Sign-in by TYPING a fresh number must fetch the profile ----
+// Regression: the load() wrapper used to drop its arguments, so an
+// explicit "Show my profile" (and the input/change handlers) became a
+// non-explicit poll that bails out while phoneDirty is true (the user
+// just typed). Result: the page never logged in. This types a brand
+// new number into an empty session and asserts /api/task is fetched
+// for THAT number — it fails if the wrapper drops (ph, explicit).
+{
+  const profile=readPage("profile.html");
+  const doc=makeDocument(profile);
+  const storage=makeStorage({}); // no saved number: a true fresh sign-in
+  const calls=[];
+  const fetchStub=async(url,opts={})=>{
+    calls.push(String(url));
+    if(String(url).startsWith("/api/task"))
+      return new Response(JSON.stringify({premium:false,status:"none",proofCode:null,
+        profile:{name:"Rubby.TBC",phone:"+2349167656276",city:"Ogun",gender:"male",
+          premium:false,verified:false,method:null,since:null,registered:true}}),
+        {status:200,headers:{"content-type":"application/json"}});
+    return new Response(JSON.stringify({ok:true}),
+      {status:200,headers:{"content-type":"application/json"}});
+  };
+  const script=[...profile.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map(m=>m[1]).sort((x,y)=>y.length-x.length)[0];
+  new Function("document","localStorage","location","history","window",
+    "navigator","fetch","setInterval","setTimeout","requestAnimationFrame",
+    "Image","FileReader",script)(
+    doc,storage,{search:"",pathname:"/profile"},
+    {replaceState(){}},
+    {__tbcSetCookie(){},addEventListener(){},prompt(){}},
+    {share:async()=>{},clipboard:{writeText:async()=>{}}},
+    fetchStub,()=>1,()=>1,fn=>fn(),
+    class{set src(v){this._src=v;if(this.onload)this.onload();}},
+    class{readAsDataURL(){}});
+  await flush();
+  // Nothing fetched yet: empty session has no number to load.
+  assert.ok(!calls.some(u=>u.startsWith("/api/task")),
+    "fresh session with no saved number does not auto-fetch a profile");
+  // User types their number, then taps Show my profile.
+  const input=doc.getElementById("profile-phone");
+  input.value="+2349167656276";
+  await input.dispatch("input"); // marks phoneDirty=true, as a real keystroke does
+  await doc.getElementById("profile-check").click();
+  await flush();
+  const signInCall=calls.find(u=>u.startsWith("/api/task")
+    &&u.includes(encodeURIComponent("+2349167656276")));
+  assert.ok(signInCall,
+    "Show my profile must fetch /api/task for the typed number (sign-in not dropped)");
+  // The profile actually rendered (logged in), not stuck on the hint.
+  assert.match(doc.getElementById("name-row").innerHTML,/Rubby\.TBC/,
+    "typed sign-in renders the member's profile");
+}
+
 console.log("profile.test.mjs all pass");

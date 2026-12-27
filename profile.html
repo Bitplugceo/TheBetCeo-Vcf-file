@@ -602,7 +602,12 @@ img,video{max-width:100%}
   // Free/pending: check every 15s. Premium: slower 60s check too, so a
   // revocation while the page stays open is noticed without reopening.
   var lastProfileLoad=Date.now();
-  var origLoad=load; load=function(){lastProfileLoad=Date.now();return origLoad();};
+  // Wrapper must forward (ph, explicit): a bare origLoad() turned every
+  // explicit sign-in — "Show my profile", the input/change handlers — into
+  // a non-explicit poll, which bails out while phoneDirty is true (the user
+  // just typed their number), so sign-in never fetched and the page never
+  // logged in. (LOCKED NOTE: forward arguments here, do not drop them.)
+  var origLoad=load; load=function(){lastProfileLoad=Date.now();return origLoad.apply(this,arguments);};
   setInterval(function(){if(document.visibilityState!=="visible")return;
     if(lastPremium!==true)load();
     else if(Date.now()-lastProfileLoad>=300000)load();},15000); // D1 survival: visible-only, premium 5min
