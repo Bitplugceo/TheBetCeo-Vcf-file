@@ -283,16 +283,51 @@ async function computeCount(env,state,gender,premium,cutoff,states=[],premiumOnl
   }
   return {count:row?.n??0,waitingCount:waiting};
 }
-// Download payload cache (D1 survival, Diana 2026-12-27): the ordered
-// contact rows for one filter are edge+isolate cached 60s (internal
-// fake-host key, never a public URL), so a busy launch minute costs
-// ONE contacts scan per colo/filter instead of 2,166 rows per
-// download. Seen/duplicate filtering is applied in memory per user
-// AFTER the cache, so no-duplicates is unchanged; free payloads are
-// stripped of city/gender/id on serve exactly as before. A contact
-// who joins/changes may take <=60s to appear in a file. Mock DBs in
-// tests bypass the edge cache (fresh reads, exact assertions).
+// Download payload in R2 + edge cache (Diana 2026-12-27, no paid
+// upgrade): D1 is joins/premium/seen/settings only. The ordered
+// contact rows for one filter live in a PRIVATE R2 object (binding
+// CONTACTS_R2, bucket thebetceo-vcf-contacts; PROOFS accepted as a
+// fallback binding), refreshed from D1 at most once per 60s per
+// filter GLOBALLY, then edge+isolate cached 60s (internal fake-host
+// key, never a public URL). A busy launch therefore costs ~one
+// contacts scan per minute per filter instead of 2,166 rows per
+// download, and downloads normally touch D1 only for the small
+// premium/identity/seen/budget rows. Seen/duplicate filtering is
+// applied in memory per user AFTER R2/cache, so no-duplicates is
+// unchanged; premium strictness and the launch lock are checked
+// BEFORE this loader is reached; free payloads are stripped of
+// city/gender/id on serve exactly as before. A contact who
+// joins/changes may take <=60s to appear in a file. If R2 is not
+// bound yet, edge cache alone still serves (D1 scan <=1/min/colo).
+// Mock DBs in tests bypass the edge cache (fresh reads, exact
+// assertions) unless a fake R2 binding is supplied.
 const listMemo=new Map();
+const contactsR2=env=>{
+  const b=env.CONTACTS_R2||env.PROOFS;
+  return b&&typeof b.get==="function"&&typeof b.put==="function"?b:null;
+};
+async function r2ListRows(env,cacheId){
+  const bucket=contactsR2(env);if(!bucket)return null;
+  try{
+    const key="contacts-payload/v1/"+await sha256(cacheId)+".json";
+    const obj=await bucket.get(key);
+    if(!obj)return null;
+    const generatedAt=Number(obj.customMetadata?.generatedAt||0);
+    if(!generatedAt||Date.now()-generatedAt>=60000)return null; // stale: refresh from D1
+    const payload=await obj.json();
+    return Array.isArray(payload?.rows)?payload.rows:null;
+  }catch(e){return null;}
+}
+async function r2PutListRows(env,ctx,cacheId,rows){
+  const bucket=contactsR2(env);if(!bucket||rows.length>20000)return;
+  const put=(async()=>{
+    const key="contacts-payload/v1/"+await sha256(cacheId)+".json";
+    await bucket.put(key,JSON.stringify({rows}),{
+      httpMetadata:{contentType:"application/json"},
+      customMetadata:{generatedAt:String(Date.now())}});
+  })().catch(()=>{});
+  if(ctx&&ctx.waitUntil)ctx.waitUntil(put);else await put;
+}
 async function loadListRows(env,ctx,where,binds,cacheId){
   const bucket=Math.floor(Date.now()/60000);
   const key=aggKey("list",cacheId,"",false,"",String(bucket));
@@ -304,6 +339,12 @@ async function loadListRows(env,ctx,where,binds,cacheId){
     listMemo.set(key.url,{at:Date.now(),rows:cached.rows});
     return cached.rows;
   }
+  const r2rows=await r2ListRows(env,cacheId);
+  if(r2rows){
+    if(cacheable)listMemo.set(key.url,{at:Date.now(),rows:r2rows});
+    if(r2rows.length<=20000)await aggPut(env,ctx,key,{rows:r2rows});
+    return r2rows;
+  }
   const {results}=await env.DB.prepare(
     `SELECT contacts.id,contacts.name,contacts.phone,contacts.city,contacts.gender,contacts.created_at,
      EXISTS(SELECT 1 FROM premium p WHERE p.phone=contacts.phone) AS is_premium
@@ -314,6 +355,7 @@ async function loadListRows(env,ctx,where,binds,cacheId){
   if(cacheable)listMemo.set(key.url,{at:Date.now(),rows});
   if(listMemo.size>64)listMemo.delete(listMemo.keys().next().value);
   if(rows.length<=20000)await aggPut(env,ctx,key,{rows});
+  await r2PutListRows(env,ctx,cacheId,rows);
   return rows;
 }
 const downloadEventsEnsured=new WeakMap();

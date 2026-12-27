@@ -198,6 +198,16 @@ profile photo/tag-push once per session. Count may lag <=5min after a
 join (drop/launch cutoff in key switches on time); premium fresh. Do NOT re-add per-load
 aggregate scans or per-poll writes without checking rows_read cost.
 No paid Workers upgrade was used.
+R2 PAYLOAD (Diana 2026-12-27): download rows live in a PRIVATE R2
+object per filter (binding CONTACTS_R2, bucket
+thebetceo-vcf-contacts; PROOFS fallback binding), refreshed from D1
+at most once/60s/filter globally, then edge+isolate cache 60s. D1 =
+joins/premium/seen/settings only; strict Premium + launch lock are
+checked BEFORE the payload loader; seen/duplicates filtered in
+memory after R2. Bucket must stay private (no public access/custom
+domain) — it contains phone numbers. `shortAmountNote` in
+openFile() must stay declared (`let shortAmountNote = "";`) —
+undeclared it threw ReferenceError and broke every download.
 
 # LOCKED DESIGN CHOICE — picture upload AUTOMATIC, no proof prompt (Diana, 2026-12-26)
 Profile picture add/change works automatically for owner and users —

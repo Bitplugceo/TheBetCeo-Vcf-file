@@ -595,6 +595,49 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   delete globalThis.caches;
 }
 
+// R2 download payload (Diana 2026-12-27): a fresh private R2 object
+// serves the file with ZERO D1 contacts scan; D1 stays joins/premium/
+// seen only. Distinct filter (Lagos) so the isolate memo above cannot
+// mask the R2 path.
+{
+  const rawR=mockDB();let scansR=0;
+  const wrappedR={prepare:sql=>{if(sql.includes("ORDER BY is_premium"))scansR++;
+      return rawR.prepare(sql);},
+    batch:rawR.batch.bind(rawR),exec:rawR.exec.bind(rawR)};
+  const storeR=new Map();
+  const fakeR2={
+    async get(k){const v=storeR.get(k);if(!v)return null;
+      return {customMetadata:v.customMetadata,
+        async json(){return JSON.parse(v.body);}};},
+    async put(k,body,opts){storeR.set(k,{body,customMetadata:opts?.customMetadata||{}});}};
+  const envR={DB:wrappedR,CONTACTS_R2:fakeR2};
+  const postR=(body)=>contacts({request:new Request("https://x/api/contacts",
+    {method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"6.6.6.6"},
+     body:JSON.stringify(body)}),env:envR});
+  let rr2=await postR({name:"R2 Ada",phone:"08031110011",city:"Lagos",gender:"female"});
+  const tokR=(await rr2.json()).deviceToken;
+  rawR._db.prepare("INSERT INTO premium (phone,method) VALUES ('+2348031110011','test')").run();
+  // Pre-fill R2 exactly as the refresh path writes it (hashed filter key).
+  const cacheIdR=["Lagos","","all",0,""].join("|");
+  const hashR=[...new Uint8Array(await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode(cacheIdR)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  await fakeR2.put("contacts-payload/v1/"+hashR+".json",
+    JSON.stringify({rows:[{id:1,name:"R2 Ada",phone:"+2348031110011",city:"Lagos",
+      gender:"female",created_at:"2026-12-20 00:00:00",is_premium:1}]}),
+    {customMetadata:{generatedAt:String(Date.now())}});
+  rr2=await contacts({request:new Request(
+    "https://x/api/contacts?action=list&state=Lagos&phone=08031110011",
+    {headers:{"cf-connecting-ip":"6.6.6.6","x-device-token":tokR}}),env:envR});
+  assert.strictEqual(rr2.status,200,"R2 payload download ok for strict Premium identity");
+  const jr=await rr2.json();
+  assert.deepStrictEqual(jr.contacts.map(c=>c.phone),["+2348031110011"],
+    "file rows come from R2 payload");
+  assert.strictEqual(scansR,0,"fresh R2 payload = zero D1 contacts scan");
+  const pageR=readPage("index.html");
+  assert.ok(pageR.includes('let shortAmountNote = "";'),
+    "shortAmountNote declared before download (ReferenceError fix)");
+}
+
 // Owner download via Admin session cookie (no device token): Diana
 // unlocked Admin on this device = identity proof for OWNER only.
 {
