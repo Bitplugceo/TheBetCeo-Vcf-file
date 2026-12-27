@@ -620,4 +620,31 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
   assert.strictEqual(jo.premium,true);
   assert.ok(jo.contacts.length>=1,"premium-only file returned for owner");
 }
+
+// Watermark mark-seen writes ONE row, not the whole file (writes cap),
+// and New list still excludes everything up to the cutoff.
+{
+  const raw3=mockDB();const envW={DB:raw3};
+  await contacts({request:new Request("https://x/api/contacts?action=count"),env:envW});
+  const postW=(body)=>contacts({request:new Request("https://x/api/contacts",
+    {method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"7.7.7.7"},
+     body:JSON.stringify(body)}),env:envW});
+  let rw=await postW({name:"Wm Ada",phone:"08032220001",city:"Lagos",gender:"female"});
+  const tokW=(await rw.json()).deviceToken;
+  await postW({name:"Wm Bob",phone:"08032220002",city:"Oyo",gender:"male"});
+  raw3._db.prepare("UPDATE contacts SET created_at='2026-12-20 00:00:00'").run();
+  rw=await postW({action:"mark-seen",phone:"08032220001",
+    phones:["+2348032220001","+2348032220002"],deviceToken:tokW,
+    watermark:{filter:"all||all|0",cutoff:"2026-12-25T19:00:00.000Z",total:2}});
+  assert.strictEqual((await rw.json()).watermark,true);
+  assert.strictEqual(raw3._db.prepare(
+    "SELECT COUNT(*) AS n FROM download_seen WHERE phone='+2348032220001'").get().n,0,
+    "watermark download writes no per-contact seen rows");
+  rw=await contacts({request:new Request(
+    "https://x/api/contacts?action=list&mode=new&phone=08032220001",
+    {headers:{"cf-connecting-ip":"7.7.7.7","x-device-token":tokW}}),env:envW});
+  const jw=await rw.json();
+  assert.strictEqual(jw.contacts.length,0,"watermark New list: no duplicates");
+  assert.strictEqual(jw.noNewContacts,true);
+}
 console.log("profile.test.mjs all pass");

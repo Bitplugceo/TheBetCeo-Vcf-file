@@ -185,7 +185,8 @@ contacts). Fixes that must stay: count/by-state aggregates edge-cached
 edge+isolate cached 60s per filter (internal key; seen/duplicates
 filtered in memory per user after cache; <=60s to appear in file),
 unseen count = cached total - seen intersection (full-download
-watermark shortcut, no per-load contacts scan), delta-only seen sync,
+watermark shortcut, no per-load contacts scan; full-file download
+marks ONE watermark row, never 2,166 seen rows — writes cap 100k/day), delta-only seen sync,
 count+waiting, covering indexes (contacts created/city+gender+created,
 premium hidden/activated, task phone+id, sponsored status+ends,
 push phone, status indexes), settings/sponsored-settings isolate

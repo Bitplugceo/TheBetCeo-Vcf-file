@@ -305,7 +305,7 @@ async function loadListRows(env,ctx,where,binds,cacheId){
     return cached.rows;
   }
   const {results}=await env.DB.prepare(
-    `SELECT contacts.id,contacts.name,contacts.phone,contacts.city,contacts.gender,
+    `SELECT contacts.id,contacts.name,contacts.phone,contacts.city,contacts.gender,contacts.created_at,
      EXISTS(SELECT 1 FROM premium p WHERE p.phone=contacts.phone) AS is_premium
      FROM contacts WHERE ${where}
      ORDER BY is_premium DESC, contacts.id ASC LIMIT 50000`)
@@ -504,6 +504,19 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const total=rows.length;
         const serverSeen=(mode==="new"||amount>0)&&await seenIdentity(env,request,phone);
         const seen=serverSeen?await loadSeen(env,phone):new Set();
+        // Full-file watermark: contacts released up to its cutoff are
+        // already downloaded — no 2,166 seen rows written per user
+        // (rows_written free cap is only 100k/day).
+        let wmCutoff=null;
+        if(serverSeen){
+          const wm=await env.DB.prepare(
+            "SELECT cutoff FROM download_watermark WHERE phone=? AND filter=?")
+            .bind(phone,[state,states.join(","),gender,premiumOnly?1:0].join("|"))
+            .first().catch(()=>null);
+          if(wm?.cutoff)wmCutoff=String(wm.cutoff).replace("T"," ").slice(0,19);
+        }
+        const isSeen=c=>seen.has(c.phone)||
+          (wmCutoff&&c.created_at&&String(c.created_at)<=wmCutoff);
         const want=amount||limit;
         let results,exhausted,scanned;
         if(!serverSeen&&!amount){
@@ -517,7 +530,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
           results=[];scanned=0;exhausted=true;
           for(let i=offset;i<rows.length;i++){
             scanned++;
-            if(seen.has(rows[i].phone))continue;
+            if(isSeen(rows[i]))continue;
             results.push(rows[i]);
             if(results.length>=want){exhausted=i>=rows.length-1;break;}
           }
@@ -578,6 +591,18 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         }
         const phones=[...new Set((Array.isArray(body.phones)?body.phones:[])
           .slice(0,50000).map(phoneKey).filter(Boolean))];
+        const wmIn=body.watermark;
+        const wmValid=wmIn&&typeof wmIn.filter==="string"&&wmIn.filter.length<=200&&
+          Number.isInteger(wmIn.total)&&wmIn.total>=0&&wmIn.total<=50000&&
+          typeof wmIn.cutoff==="string"&&wmIn.cutoff;
+        if(wmValid){
+          await env.DB.prepare(
+            "INSERT INTO download_watermark (phone,filter,cutoff,total) VALUES (?,?,?,?) "+
+            "ON CONFLICT(phone,filter) DO UPDATE SET cutoff=excluded.cutoff,total=excluded.total")
+            .bind(phone,wmIn.filter,wmIn.cutoff.slice(0,30),wmIn.total).run().catch(()=>{});
+          for(const k of [...newCountMemo.keys()])if(k.startsWith(phone+"|"))newCountMemo.delete(k);
+          return json({ok:true,marked:phones.length,watermark:true});
+        }
         // Batched INSERT OR IGNORE (100/statement): re-marking is a
         // no-op, variants of one number collapse to one seen row.
         for(let i=0;i<phones.length;i+=100){

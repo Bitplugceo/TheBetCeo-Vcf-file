@@ -1570,12 +1570,12 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
           store.set("tbc-download-history",JSON.stringify(h.slice(0,20)));renderHistory();}catch(e){}
         const okSeen = markSeen(current);
         try{const m=window.__tbcLastListMeta,snap=currentSnapshot;
-          if(snap&&snap.tab==="new"&&snap.state==="all"&&snap.gender==="all"&&!snap.tools.states.length&&!snap.tools.premiumOnly&&!typedAmount(snap.tools)&&m&&typeof m.total==="number"){
+          if(snap&&(snap.tab==="new"||snap.tab==="whole")&&!isPremiumLocal()&&snap.state==="all"&&snap.gender==="all"&&!snap.tools.states.length&&!snap.tools.premiumOnly&&!typedAmount(snap.tools)&&m&&typeof m.total==="number"){
             const filter=[snap.state,(snap.tools.states||[]).join(","),snap.gender,snap.tools.premiumOnly?1:0].join("|");
             // total at download = seen-before + this file; unseen
             // count later = new total - this watermark total.
             const seenBefore=Math.max(0,(seenSet().size)-current.length);
-            store.set("tbc-seen-watermark",JSON.stringify({filter,cutoff:m.lastDrop||null,total:seenBefore+current.length}));
+            store.set("tbc-seen-watermark",JSON.stringify({filter,cutoff:m.lastDrop||null,total:Math.min(m.total,seenBefore+current.length)}));
           }else if(snap&&typedAmount(snap.tools)){store.set("tbc-seen-watermark","null");}
         }catch(e){}
         syncSeenToServer(current.map((c)=>c.phone)); // server seen too: New never repeats, any device
