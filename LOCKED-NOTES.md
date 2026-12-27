@@ -780,3 +780,8 @@ Preserved: Premium ₦1,000 default (settings `premiumPriceNgn`, default 1000 �
 - `task.test.mjs` fails at line 62 only (Issue 95 behaviour change above — test update needed, not edited per scope).
 - `profile.test.mjs` / `sponsored.test.mjs` failures are in files other agents were editing concurrently (profile-photo.js, sponsored.js), not in this scope.
 - Own verification scripts (in /tmp, not committed): parts A–E covering 79–106 behaviours above — all pass, including parallel counters/uploads/slot race, webhook retry, claim-token verify, removal confirm, analytics cap, middleware rewrite.
+
+## Owner download identity (2026-12-27)
+- Owner app shows Premium tools, but server Premium still needs Diana's device identity token. Owner partition with no stored phone now sends the OWNER number; a Premium number with no valid token gets a clear "identity required" message (owner: open ⭐ Admin, unlock once, download again) — never generic "check your connection".
+- Device tokens kept: newest 50 per number (10 let test-browser Admin logins prune Diana's phone token).
+- Download errors show the server's real message; 429/500 have their own clear wording.

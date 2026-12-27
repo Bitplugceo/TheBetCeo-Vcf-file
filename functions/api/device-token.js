@@ -26,12 +26,14 @@ export async function issueDeviceToken(db,phone){
     .map(x=>x.toString(16).padStart(2,"0")).join("");
   await db.prepare("INSERT INTO device_tokens (token_hash,phone) VALUES (?,?)")
     .bind(await sha256(token),phone).run();
-  // Bound growth: keep the newest 10 devices per number.
+  // Bound growth: keep the newest 50 devices per number. (10 was too
+  // few: repeated Admin logins in test browsers pruned Diana's own
+  // phone token, so her owner download lost its identity.)
   // Never prune the token just issued (same-second timestamps tie).
   const hash=await sha256(token);
   await db.prepare(`DELETE FROM device_tokens WHERE phone=? AND token_hash<>? AND token_hash NOT IN
     (SELECT token_hash FROM device_tokens WHERE phone=?
-     ORDER BY last_seen_at DESC,created_at DESC LIMIT 9)`)
+     ORDER BY last_seen_at DESC,created_at DESC LIMIT 49)`)
     .bind(phone,hash,phone).run().catch(()=>{});
   return token;
 }

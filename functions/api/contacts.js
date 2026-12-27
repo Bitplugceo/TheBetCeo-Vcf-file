@@ -296,12 +296,19 @@ export async function onRequest(ctx){
       // a cache hit reads no contacts rows, so it cannot amplify D1.
       // STRICT (Diana 2026-12-27): Premium only with this number's
       // device identity token — typing a Premium number grants nothing.
-      const [premium,siteSettings]=await Promise.all([
-        (async()=>await isPremium(env.DB,phone)&&await seenIdentity(env,request,phone))(),
-        getSettings(env.DB)]);
+      const [premiumRow,identity,siteSettings]=await Promise.all([
+        isPremium(env.DB,phone),seenIdentity(env,request,phone),getSettings(env.DB)]);
+      const premium=premiumRow&&identity;
+      // Premium number on a device with no identity token (owner app
+      // partition that never unlocked Admin, or a pruned token): say
+      // exactly that — never a generic "check your connection".
+      const identityRequired=premiumRow&&!identity;
+      const identityMsg=phone===OWNER
+        ?"Owner identity not recognised on this device yet — open ⭐ Admin, unlock once, then come back and download again."
+        :"Premium is active on this number, but this device is not recognised yet — open your profile page once on this phone, then download again.";
       const {last,next}=dropTimesFrom(siteSettings);
       const LAUNCH=new Date("2026-12-26T08:15:00Z"); const cutoff=premium?null:sqlTime(last>LAUNCH?last:LAUNCH);
-      const meta={premium,nextDrop:next.toISOString(),lastDrop:last.toISOString(),
+      const meta={premium,identityRequired,nextDrop:next.toISOString(),lastDrop:last.toISOString(),
 waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance,downloadsOpen:!!siteSettings.downloadsOpen||Date.now()>=new Date(siteSettings.launchAt||0).getTime(),launchAt:siteSettings.launchAt}};
       const gender=(url.searchParams.get("gender")||"all").toLowerCase();
       if(!["all","male","female"].includes(gender)) return json({error:"bad gender"},400);
@@ -314,10 +321,12 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
       // At launch free opens for everybody (extra drop), then normal
       // Mon/Wed/Fri. New seen excludes Sunday downloads on Monday.
       const launchAt=new Date(siteSettings.launchAt||"2026-12-27T19:00:00.000Z");
+      if(action==="list"&&identityRequired&&(premiumOnly||amount||state!=="all"||states.length||gender!=="all"||Date.now()<launchAt.getTime()))
+        return json({error:"identity required",message:identityMsg,...meta},403);
       if(action==="list"&&!premium&&Date.now()<launchAt.getTime())
         return json({error:"downloads locked",message:"Downloads open Sunday 8pm Nigeria time 🔒 Premium ⭐ can download anytime.",...meta},403);
       if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||amount||action==="directory"))
-        return json({error:"premium batch",message:"Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: Premium-only file, multiple states, Male/Female filter, verified directory, download anytime, anyday.",...meta},403);
+        return json({error:identityRequired?"identity required":"premium batch",message:identityRequired?identityMsg:"Free is everybody together at Mon/Wed/Fri 8pm drop. Premium ₦1,000 one-time: Premium-only file, multiple states, Male/Female filter, verified directory, download anytime, anyday.",...meta},403);
       if(action==="directory"){
         // Verified members directory/search (Premium only). Reads the
         // small premium table joined by phone PK, capped 50, rate-limited

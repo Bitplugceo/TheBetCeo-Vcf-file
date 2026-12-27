@@ -1141,13 +1141,13 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
     async function api(path, opts) {
       // Device token proves this phone belongs to my number, so the
       // server can exclude/mark my seen contacts (no duplicates).
-      try{const ph=normalizePhone(store.get("bitplug-my-phone")||"");
+      try{const ph=normalizePhone(store.get("bitplug-my-phone")||"")||(window.__tbcOwner?OWNER:"");
         const dt=ph&&store.get("tbc-device-token-"+ph);
         if(dt){opts=opts||{};opts.headers={...(opts.headers||{}),"x-device-token":dt};}}catch(e){}
       const r = await (globalThis.__tbcFetch||fetch)("/api/contacts" + path, opts);
       if (!r.ok) { const j = await r.json().catch(()=>({}));
         const e = new Error(j.message || j.error || ("api " + r.status));
-        e.status = r.status; e.serverMessage = j.message || ""; throw e; }
+        e.status = r.status; e.serverMessage = j.message || j.error || ""; throw e; }
       return r.json();
     }
 
@@ -1199,7 +1199,7 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
       ].join("\r\n")).join("\r\n") + "\r\n";
     }
 
-    const myPhone = () => normalizePhone(store.get("bitplug-my-phone") || "");
+    const myPhone = () => normalizePhone(store.get("bitplug-my-phone") || "") || (window.__tbcOwner ? OWNER : "");
     // Stored ownership proof for a number (proof code / task claim / photo
     // token), only fields actually held. Server requires one of these to
     // tag push, apply/claim Sponsored, or label a review verified.
@@ -1527,6 +1527,8 @@ if (window.__tbcSetCookie&&k==="bitplug-my-phone") window.__tbcSetCookie("tbc-my
         window.scrollTo(0, 0);
       } catch (e) {
         if(e.status===403) notice("Premium ⭐ download", e.serverMessage || ("Free is everybody together at the "+window.__tbcDropShort()+" drop. Premium "+window.__tbcPrice()+" one-time: specific state, Male/Female filter, anytime. If you just paid or did the task, keep this page open a few seconds — approval switches Premium on by itself, then tap Download again."));
+        else if(e.status===429) notice("Too many downloads", e.serverMessage || "Too many downloads from this connection — wait a little, then try again.");
+        else if(e.status>=500) notice("Server error", (e.serverMessage&&e.serverMessage!=="server error"?e.serverMessage:"The server hit an error loading contacts — wait a few seconds and tap Download again. Your seen contacts are safe, no duplicates."));
         else notice("Couldn't load contacts", e.serverMessage || "Check your connection and try again.");
       } finally {
         btn.disabled = false;

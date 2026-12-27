@@ -533,6 +533,22 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),true),"TheBetCeo ⭐✅")
     "receipt approval clears pending task queue");
   assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM premium_requests WHERE phone=? AND status='pending'").get(ph).n,0,
     "activation clears pending receipt queue");
+  // OWNER premium-only amount=2 (Diana 2026-12-27): with her owner
+  // device cookie it downloads; without identity it says exactly why.
+  const own=ownerPhone();
+  await env.DB.prepare("INSERT OR IGNORE INTO contacts (name,phone,city,gender) VALUES ('TheBetCeo',?,'Ogun','female')").bind(own).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO premium (phone,method) VALUES (?,?)").bind(own,"owner").run();
+  rr=await contacts({request:new Request(
+    "https://x/api/contacts?action=list&mode=new&premiumOnly=1&amount=2&phone="+encodeURIComponent(own),
+    {headers:{cookie:"tbc-owner-device-token="+ownerTok}}),env});
+  assert.strictEqual(rr.status,200,"owner premium-only amount=2 downloads with owner cookie");
+  jj=await rr.json(); assert.strictEqual(jj.premium,true);
+  assert.ok(jj.contacts.length>=1&&jj.contacts.length<=2,"owner file has up to 2 premium contacts");
+  rr=await contacts({request:new Request(
+    "https://x/api/contacts?action=list&mode=new&premiumOnly=1&amount=2&phone="+encodeURIComponent(own)),env});
+  assert.strictEqual(rr.status,403,"owner number alone grants nothing");
+  jj=await rr.json(); assert.strictEqual(jj.identityRequired,true);
+  assert.match(jj.message,/unlock once/,"clear owner identity message, not check-connection");
   const page=readPage("index.html");
   assert.ok(page.includes("serverMessage"),"download error shows server message, not generic connection error");
   assert.ok(page.includes("__verifiedPollNow"),"identity refresh before premium download");
