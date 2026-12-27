@@ -19,15 +19,9 @@ const world=(fetchImpl,timers={})=>{const w={};
     assert.strictEqual(w.__tbcPayUrl(bad),"",String(bad));
   assert.doesNotMatch(html,/location\.href=j\.authorization_url/,"no page follows the raw address");
   assert.strictEqual((html.match(/location\.href=go;/g)||[]).length,2);
-  // 14: launch words follow the launch itself.
-  assert.deepStrictEqual(w.__tbcLaunchWords(),{day:"Sunday",hour:"8pm",both:"Sunday 8pm"});
-  w.__tbcSiteSettings.launchAt="2026-12-29T17:30:00.000Z";
-  assert.strictEqual(w.__tbcLaunchWords().both,"Tuesday 6:30pm");
-  w.__tbcSiteSettings.launchAt="2026-12-29T23:00:00.000Z";
-  assert.strictEqual(w.__tbcLaunchWords().both,"Wednesday 12am");
-  w.__tbcSiteSettings.launchAt="nonsense";assert.strictEqual(w.__tbcLaunchWords(),null);
+  // 14: the words about the drops follow Settings.
   const scripts=blocks.join("\n");
-  for(const id of ["free-when","premium-free-drop","faq-when"])assert.ok(scripts.includes('setT("'+id+'"'),id+" follows the launch");
+  for(const id of ["free-when","premium-free-drop","faq-when"])assert.ok(scripts.includes('setT("'+id+'"'),id+" follows Settings");
   assert.doesNotMatch(scripts,/Sunday 8pm|Launch Sunday/,"no fixed launch words in the code");
 }
 { // 45: the limit holds until the body is read, and ends after it.
@@ -94,5 +88,27 @@ assert.match(profile,/Last known/);assert.match(profile,/localStorage\.removeIte
     for(const c of controls)assert.ok(!(/notif/i.test(c)&&/\boff\b|disable-|unsub|mute|turn[- ]?off/i.test(c)),name+": "+c);
     assert.doesNotMatch(src,/pushManager[\s\S]{0,40}unsubscribe|action:"unsubscribe"/);
   }
+}
+{ // Owner's list of 27 December: profile page.
+  const card=profile.slice(profile.indexOf('<section class="card"'),profile.indexOf("</section>"));
+  assert.ok(card.indexOf('id="share-box"')>card.indexOf('id="gender-settings"')&&card.indexOf('id="share-box"')>card.indexOf('id="task-link"'),"sharing is the last thing");
+  assert.match(card,/<\/div>\s*<div class="share-box"[^\n]*\n\s*$/,"nothing stands behind it");
+  assert.doesNotMatch(profile,/share-fixed|share-box\{position:fixed/);
+  // The page stays on the part it was opened for while the rest loads.
+  const land=blocks.find(b=>b.includes("landOnPart"));
+  const run=(hash,touch)=>{let n=0;const timers=[],on={};
+    new Function("location","document","window","setTimeout",land)({hash},{getElementById:i=>i==="download"?{scrollIntoView(){n++;}}:null},
+      {addEventListener:(k,f)=>{on[k]=f;}},f=>timers.push(f));
+    timers.forEach((f,i)=>{if(touch&&i===2)on.touchstart();f();});return n;};
+  assert.strictEqual(run("#download"),7);assert.strictEqual(run("#download",true),2,"a touch ends it");
+  for(const h of ["","#","#nothing","#%zz","#<img>"])assert.strictEqual(run(h),0,h);
+  // Nobody is told how to have a number removed.
+  assert.doesNotMatch(html+profile,/remove (my|your) number/i);
+  // The number box of the complaint form is empty, only its example stands there.
+  assert.match(html,/id="review-phone"[^>]*placeholder="e\.g\. /);
+  assert.doesNotMatch(html,/getElementById\("review-phone"\)\.value=ph/);
+  // No number on this phone, or something missing: the profile page at once.
+  assert.match(html,/if\(tab!=="again"&&!myPhone\(\)&&!window\.__tbcPreviewUnverified\)\{location\.href="\/profile\?complete=1";return;\}/);
+  assert.match(html,/needProfile\)\{location\.href="\/profile\?complete=1";return;\}/);
 }
 console.log("page-rules.test.mjs: all assertions passed");

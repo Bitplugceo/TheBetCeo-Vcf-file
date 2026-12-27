@@ -214,7 +214,7 @@ export async function onRequest({request,env}){
       // the number sees free, never Premium before login.
       const premium=premiumOnNumber&&!!deviceToken;
       profile.premium=premium;profile.verified=premium;
-      if(premium)profile.name=contactName(profile.name,phone,true);
+      if(premium)profile.name=contactName(profile.name,phone,true).replace(/\s*⭐️?$/u,""); // the blue badge says it; the star is only for the saved file (owner 2026-12-27)
       profile.method=premium?prof?.method||null:null;
       profile.since=premium?prof?.activated_at||null:null;
       const resp=json({premium,deviceToken,status:mine?sub.status:"none",

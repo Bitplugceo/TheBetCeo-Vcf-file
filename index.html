@@ -24,7 +24,7 @@
   // Shared helpers: site settings (Admin Settings = source of truth),
   // fetch timeout, copy/share fallback. Defined in head so every script
   // on the page (review, main, earn, sponsored, settings) can use them.
-  window.__tbcSiteSettings={premiumPriceNgn:1000,dropDays:[1,3,5],dropHourLagos:20,registrationOpen:true,premiumSalesOpen:true,taskOpen:true,sponsoredOpen:true,downloadsOpen:false,launchAt:"2026-12-27T19:00:00.000Z",maintenance:false,announcement:""};
+  window.__tbcSiteSettings={premiumPriceNgn:1000,dropDays:[1,3,5],dropHourLagos:20,registrationOpen:true,premiumSalesOpen:true,taskOpen:true,sponsoredOpen:true,maintenance:false,announcement:""};
   window.__tbcPrice=function(){var n=Number((window.__tbcSiteSettings||{}).premiumPriceNgn)||1000;return "\u20a6"+n.toLocaleString("en-NG");};
   window.__tbcHourLabel=function(h){h=((Number(h)%24)+24)%24;if(h===0)return "12am";if(h===12)return "12pm";return h<12?h+"am":(h-12)+"pm";};
   window.__tbcDropDays=function(){var d=(window.__tbcSiteSettings||{}).dropDays;if(typeof d==="string")d=d.split(",").map(Number);d=(d||[1,3,5]).filter(function(x){return x>=0&&x<=6;});return d.length?d:[1,3,5];};
@@ -34,11 +34,6 @@
   window.__tbcDropLong=function(){var names=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],d=window.__tbcDropDays().map(function(x){return names[x];});
     var days=d.length>1?d.slice(0,-1).join(", ")+" and "+d[d.length-1]:d[0];
     return days+" at "+window.__tbcHourLabel((window.__tbcSiteSettings||{}).dropHourLagos==null?20:window.__tbcSiteSettings.dropHourLagos);};
-  // The launch in words: its own day and hour, never fixed ones.
-  window.__tbcLaunchWords=function(){var d=new Date((window.__tbcSiteSettings||{}).launchAt||"");if(isNaN(d.getTime()))return null;
-    var l=new Date(d.getTime()+3600000),day=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][l.getUTCDay()],hour=window.__tbcHourLabel(l.getUTCHours()),m=l.getUTCMinutes();
-    if(m)hour=hour.replace(/(am|pm)$/,":"+String(m).padStart(2,"0")+"$1");
-    return {day:day,hour:hour,both:day+" "+hour};};
   // The page only goes to Paystack itself to pay, never to another address.
   window.__tbcPayUrl=function(u){try{var x=new URL(String(u||""));
     return x.protocol==="https:"&&(x.hostname==="paystack.com"||/\.paystack\.com$/.test(x.hostname))?x.href:"";}catch(e){return "";}};
@@ -544,11 +539,11 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       <button type="button" class="btn step-link" data-go="add">Save my contact</button>
       <button type="button" class="btn ghost step-link" data-go="download">Download contacts</button>
     </div>
-    <p class="trust-line" id="trust-line">Free to join · Sorted by state · Launch Sunday 8pm, then Mon, Wed &amp; Fri 8pm</p>
+    <p class="trust-line" id="trust-line">Free to join · Sorted by state · New contacts Mon, Wed &amp; Fri 8pm</p>
     <div class="stat-strip" aria-label="TheBetCeo contact gain at a glance">
       <div class="stat"><b id="stat-contacts">…</b><span id="stat-contacts-label">Contacts saved</span></div>
       <div class="stat"><b>37</b><span>States + FCT covered</span></div>
-      <div class="stat"><b id="stat-drop-when">Sunday launch</b><span id="stat-drop-label">Downloads open Sunday 8pm Nigeria time</span></div>
+      <div class="stat"><b id="stat-drop-when">Mon · Wed · Fri</b><span id="stat-drop-label">Next drops at 8pm Nigeria time</span></div>
     </div>
     <div class="countdown">
       <div class="kicker">NEXT CONTACT DROP</div>
@@ -598,7 +593,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         <p class="helper">So people can download Females or Males batch.</p>
         <div class="actions"><button class="btn big" id="save-btn" type="submit" hidden>Save my contact</button></div>
         <p class="helper" id="save-status" role="status" aria-live="polite" hidden></p>
-        <p class="privacy">By saving, your name, number, state and gender go into the contact file that other people download and save (Premium can download by state and Male/Female batch) — that is how the views grow. Only save a number you are happy to share. To remove your number later, message the owner.</p>
+        <p class="privacy">By saving, your name, number, state and gender go into the contact file that other people download and save (Premium can download by state and Male/Female batch) — that is how the views grow. Only save a number you are happy to share.</p>
       </form>
     </div>
   </section>
@@ -618,7 +613,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         </div>
         <label for="pick">State</label>
         <select id="pick" aria-describedby="pick-note"></select><p class="helper" id="pick-note" aria-live="polite"></p>
-        <p class="helper" id="download-free-note">Free: <b>everybody together</b> — <span id="free-when">launch Sunday 8pm, then Mon/Wed/Fri 8pm drops</span>. Premium ⭐: download anytime, anyday, Premium-only file, multiple states, Male/Female, exact amount, verified directory.</p>
+        <p class="helper" id="download-free-note">Free: <b>everybody together</b> — <span id="free-when">new contacts Mon, Wed &amp; Fri 8pm</span>. Premium ⭐: download anytime, anyday, Premium-only file, multiple states, Male/Female, exact amount, verified directory.</p>
         <label for="pick-gender">Gender</label>
         <select id="pick-gender" aria-describedby="pick-gender-note"><option value="all">All</option><option value="female">Females only ⭐</option><option value="male">Males only ⭐</option></select><p class="helper" id="pick-gender-note" aria-live="polite"></p>
         <div id="premium-tools" hidden style="border:2px solid #d4af37;border-radius:16px;padding:14px;margin:12px 0;background:linear-gradient(160deg,#fff8e1,#e9f9ef)">
@@ -640,7 +635,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         <p class="count" id="count">Checking contacts…</p>
         <button type="button" class="btn ghost retry" id="retry-btn">Try again</button>
         <div class="warnbox" id="whole-warn">⚠️ Whole file includes people you may already have saved. Saving it twice creates duplicates on your phone. Only use it if you lost your contacts.</div>
-        <div class="actions"><button class="btn big" id="dl-btn" type="button" disabled aria-describedby="dl-reason">Next download On Sunday 8pm 🔒</button><p class="helper disabled-reason" id="dl-reason" aria-live="polite">Free downloads open Sunday 8pm Nigeria time. Premium ⭐ can download anytime.</p></div>
+        <div class="actions"><button class="btn big" id="dl-btn" type="button" aria-describedby="dl-reason">Download this .vcf</button><p class="helper disabled-reason" id="dl-reason" aria-live="polite">Free download is open. New contacts drop Mon, Wed &amp; Fri 8pm.</p></div>
         <p class="viral">Come back for NEW contacts 😎<br>New people join every day 🤝</p>
       </div>
     </div>
@@ -653,7 +648,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       <h2 id="premium-title">Premium — ₦1,000 one-time</h2>
       <p class="copy" id="premium-intro">Pay once, keep it forever. No monthly payment.</p>
       <div id="premium-compare" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
-        <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li id="premium-free-drop">Download at launch: <b>Sunday 8pm</b>, then Mon, Wed &amp; Fri 8pm</li><li>Everybody together in one file</li><li>Drop reminder</li></ul></div>
+        <div style="background:#f2f7f4;border-radius:16px;padding:14px"><b>Free</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Save your contact</li><li id="premium-free-drop">New contacts: Mon, Wed &amp; Fri 8pm</li><li>Everybody together in one file</li><li>Drop reminder</li></ul></div>
         <div style="background:linear-gradient(160deg,#fff8e1,#e9f9ef);border:1px solid #d4af37;border-radius:16px;padding:14px"><b>Premium ⭐ ₦1,000 once</b><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li><b>Download anytime, anyday</b> — no waiting for drop</li><li><b>New-contacts count</b> on drop days (Mon, Wed &amp; Fri) — no spam for every joiner</li><li><b>Premium-only file</b> — only verified Premium members</li><li><b>Multiple states together</b> + Male/Female/All + Whole file anytime</li><li><b>Exact amount</b> — type any amount of new contacts, or all</li><li><b>Verified directory search</b> ⭐</li><li><b>Download history + no duplicates</b> — New never repeats people</li><li><b>Priority listing ⭐️</b> — your name first in the file, saved as “Ade ⭐️”</li><li>No install prompt</li><li><b>Post Sponsored ads</b> at the very top ⭐</li></ul></div>
       </div>
       <p class="copy" id="premium-status">Enter your WhatsApp number, then pay by bank transfer or Paystack.</p>
@@ -810,8 +805,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       <details class="faq"><summary>Will I get spam?</summary><p>Your number goes into the contact file other members download, so only save a number you are happy to share. Saving contacts does not send anybody a message by itself.</p></details>
       <details class="faq"><summary>Will people save me back?</summary><p>That is the idea: save your contact first, then download and save everybody else. The more people save, the more status views everybody gets.</p></details>
       <details class="faq"><summary>How do I save the contacts on iPhone or Android?</summary><p>Use the picture guides above. Choose iPhone or Android once — both guides follow your choice, and you can slide each picture to the next one.</p></details>
-      <details class="faq"><summary>When do new contacts drop?</summary><p id="faq-drop-answer"><span id="faq-when">Launch is Sunday at 8pm Nigeria time — everybody downloads then. After launch, new contacts drop Monday, Wednesday and Friday at 8pm Nigeria time.</span> “New contacts” gives you everything you missed since your last download, not just today.</p></details>
-      <details class="faq"><summary>How do I remove my number?</summary><p>Message the owner with the number you saved and ask for it to be removed from future files. Contacts already saved on other people’s phones cannot be pulled back.</p></details>
+      <details class="faq"><summary>When do new contacts drop?</summary><p id="faq-drop-answer"><span id="faq-when">New contacts drop Monday, Wednesday and Friday at 8pm Nigeria time.</span> “New contacts” gives you everything you missed since your last download, not just today.</p></details>
     </div>
   </section>
 
@@ -868,10 +862,9 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       if(!d)return;e.preventDefault();var n=stars[Math.max(0,Math.min(stars.length-1,i+d))];
       rating=+n.dataset.star;paint();n.focus();});});
   paint();
-  // Name/phone auto from this device
+  // The name comes from this device. The number box stays empty with its
+  // example only (owner 2026-12-27).
   try{
-    var ph=localStorage.getItem("bitplug-my-phone")||"";
-    if(ph&&!document.getElementById("review-phone").value)document.getElementById("review-phone").value=ph;
     var nm=localStorage.getItem("bitplug-my-name")||"";
     if(nm&&!document.getElementById("review-name").value)document.getElementById("review-name").value=nm;
   }catch(e){}
@@ -892,6 +885,9 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
   }
   document.getElementById("review-send").addEventListener("click",async function(){
     var st=document.getElementById("review-status");
+    // A problem without a number can not be answered on WhatsApp.
+    if(["complaint","issue"].indexOf(document.getElementById("review-category").value)>=0&&document.getElementById("review-phone").value.replace(/\D/g,"").length<10){
+      st.textContent="Type your WhatsApp number, so TheBetCeo can reply to you.";document.getElementById("review-phone").focus();return;}
     var msg=document.getElementById("review-message").value.trim();
     if(msg.length<3){st.textContent="Write a short message first.";return;}
     if(rating<1&&["complaint","issue"].indexOf(document.getElementById("review-category").value)<0){st.textContent="Tap a star to rate first ⭐";return;}
@@ -921,12 +917,12 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       <button type="button" class="btn ghost" id="share-btn">Share this page</button>
       <a class="btn ghost" href="https://wa.me/2347069260719">Contact owner</a>
     </div>
-    <p class="privacy">WhatsApp Channel “WhatsApp contact gain” announces new drops and how to use them. Contacts are only on this site. To remove your number, message the owner.</p>
+    <p class="privacy">WhatsApp Channel “WhatsApp contact gain” announces new drops and how to use them. Contacts are only on this site.</p>
     <nav class="legal" aria-label="Legal and contact">
       <a href="https://whatsapp.com/channel/0029VbEiqzl0bIdfB6yzwA1E" target="_blank" rel="noopener">WhatsApp Channel</a><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="https://wa.me/2347069260719">Contact</a>
     </nav>
     <details class="legal-box" id="privacy"><summary>Privacy</summary><p>When you save your contact, your name, WhatsApp number, state and gender go into the contact file other people download and save — Premium members can download a specific state and a Male/Female batch, so your gender decides which gender batch your number appears in. Only save a number you are happy to share. If you send a review, your rating, message, name and number go to TheBetCeo. Task proof screenshots are private to TheBetCeo and deleted after review. A Sponsored ad picture you upload is shown publicly at the top of this page while your ad is live. If you turn on notifications, your phone's push subscription is stored so drop, Sponsored and slot alerts can reach you. This page keeps your download choices on your own phone so “New contacts” can skip people you already downloaded.</p></details>
-    <details class="legal-box" id="terms"><summary>Terms</summary><p>Use the contacts respectfully for WhatsApp status views and genuine business networking. Do not use them for scams, harassment or bulk spam. To remove your number from future files, message the owner.</p></details>
+    <details class="legal-box" id="terms"><summary>Terms</summary><p>Use the contacts respectfully for WhatsApp status views and genuine business networking. Do not use them for scams, harassment or bulk spam.</p></details>
     <div class="actions" aria-label="Text size"><span class="privacy">Text size:</span> <button type="button" class="link" id="size-down" aria-label="Smaller text" style="font-size:calc(15px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800">A−</button><span class="privacy" id="size-value">100%</span><button type="button" class="link" id="size-up" aria-label="Bigger text" style="font-size:calc(20px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800">A+</button></div>
     <div class="actions"><button type="button" class="link" id="reset-btn">Reset my downloads</button></div>
   <script>(function(){var d=document.getElementById("size-down"),u=document.getElementById("size-up"),v=document.getElementById("size-value");function mark(){var z=window.__tbcPageSize||1;if(v)v.textContent=Math.round(z*100)+"%";if(d)d.disabled=z<=0.85;if(u)u.disabled=z>=1.25;}if(d)d.addEventListener("click",function(){window.__tbcStepPageSize(-1);mark();});if(u)u.addEventListener("click",function(){window.__tbcStepPageSize(1);mark();});mark();})();</script>
@@ -1452,14 +1448,13 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         if (dropMeta && dropMeta.premium) msg += " · Premium ⭐ download anytime, anyday";
         else if (dropMeta && dropMeta.nextDrop) {
           const when = new Date(dropMeta.nextDrop).toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"short",hour:"numeric",minute:"2-digit"});
-          msg += (launchLocked() ? " · Free downloads open " : " · Free: released contacts download now, new ones at ") + when + " Lagos" + (dropMeta.waitingCount ? " · " + dropMeta.waitingCount + " new waiting 🔒 Premium gets them now" : "");
+          msg += " · Free: released contacts download now, new ones at " + when + " Lagos" + (dropMeta.waitingCount ? " · " + dropMeta.waitingCount + " new waiting 🔒 Premium gets them now" : "");
         }
         if(res.stale)msg+=" · last known count — reconnecting…";
         $("count").textContent = msg;
       }
     }
 
-    function launchLocked(){const t=Date.parse(window.__tbcSiteSettings.launchAt||"");return Number.isFinite(t)&&Date.now()<t;}
     let pillChoice = null;
     function syncPills() {
       const chosen = pillChoice || city.value || pick.value;
@@ -1579,7 +1574,10 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
 
     async function openFile() {
       const btn = $("dl-btn");
-      const launchAt=new Date(window.__tbcSiteSettings.launchAt||"2026-12-27T19:00:00.000Z"); if (!isPremiumLocal()&&Date.now()<launchAt.getTime()){const w=launchAt.toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"long",hour:"numeric",minute:"2-digit"});notice("Downloads open "+w+" 🔒","Launch is "+w+" Nigeria time — everybody downloads then. Premium ⭐ can download anytime.");return;} if(btn.disabled)return;
+      if(btn.disabled)return;
+      // A phone with no number yet is also somebody from the owner's list:
+      // number, gender and state first, then back here (owner 2026-12-27).
+      if(tab!=="again"&&!myPhone()&&!window.__tbcPreviewUnverified){location.href="/profile?complete=1";return;}
       // Snapshot at tap time: changing tab/pickers during the load can no
       // longer mislabel or mis-filter the file (Issue 8).
       const snap = { tab, state: pick.value, gender: ($("pick-gender")||{}).value || "all", tools: premiumToolState() };
@@ -1627,7 +1625,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         $("filebox").classList.add("show");
         window.scrollTo(0, 0);
       } catch (e) {
-        if(e.body&&e.body.needProfile){notice("One small thing first 👤",e.serverMessage,"Opening your profile page…");setTimeout(()=>{location.href="/profile?complete=1";},1200);return;}
+        if(e.body&&e.body.needProfile){location.href="/profile?complete=1";return;} // at once: gender and state first, then back here
         if(e.status===403) notice("Premium ⭐ download", e.serverMessage || ("Free is everybody together at the "+window.__tbcDropShort()+" drop. Premium "+window.__tbcPrice()+" one-time: specific state, Male/Female filter, anytime. If you just paid or did the task, keep this page open a few seconds — approval switches Premium on by itself, then tap Download again."));
         else if(e.status===429) notice("Too many downloads", e.serverMessage || "Too many downloads from this connection — wait a little, then try again.");
         else if(e.status>=500) notice("Server error", (e.serverMessage&&e.serverMessage!=="server error"?e.serverMessage:"The server hit an error loading contacts — wait a few seconds and tap Download again. Your seen contacts are safe, no duplicates."));
@@ -1901,7 +1899,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         return null;
       }
       if(n>0 && (isReminderTime() || fromButton)){
-        banner.textContent="🔔 "+n+" new contact"+(n===1?"":"s")+" waiting since your last download. "+(launchLocked()&&!isPremiumLocal()?"Free downloads open "+((window.__tbcLaunchWords()||{}).both||"soon")+".":"Tap New contacts above to get everything you missed.");
+        banner.textContent="🔔 "+n+" new contact"+(n===1?"":"s")+" waiting since your last download. "+"Tap New contacts above to get everything you missed.";
         banner.classList.add("show");
         if("Notification" in window && Notification.permission==="granted" && isReminderTime()){
           const lagosDate=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -2403,9 +2401,8 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         // Lagos = UTC+1, so Lagos hour H is UTC hour H-1 (may wrap the day).
         return new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate()+offsetDays, hour-1, 0, 0));
       }
-      function launchDate(){const d=new Date(window.__tbcSiteSettings.launchAt||"2026-12-27T19:00:00.000Z");return Number.isFinite(d.getTime())?d:null;}
       function nextDrop(now){
-        const launch=launchDate(); let best=(launch&&launch>now)?launch:null;
+        let best=null;
         for (let add=-1; add<9; add++){
           const c = dropCandidate(now, add);
           const lagosDay = new Date(c.getTime()+60*60*1000).getUTCDay();
@@ -2414,7 +2411,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         return best;
       }
       function prevDrop(now){
-        const launch=launchDate(); let best=(launch&&launch<=now)?launch:null;
+        let best=null;
         for (let sub=-1; sub<9; sub++){
           const c = dropCandidate(now, -sub);
           const lagosDay = new Date(c.getTime()+60*60*1000).getUTCDay();
@@ -2428,33 +2425,27 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
         if(!when || !count) return;
         const now=new Date(), next=nextDrop(now), prev=prevDrop(now);
         if(!next) return;
-        const isLaunch=!!(launchDate()&&next.getTime()===launchDate().getTime()), lw=window.__tbcLaunchWords()||{day:"",both:"",hour:""};
         const lagosNext = new Date(next.getTime()+60*60*1000);
-        when.textContent = dayNames[lagosNext.getUTCDay()] + " · " + (isLaunch?window.__tbcLaunchWords().hour:window.__tbcHourLabel(lagosNext.getUTCHours())) + " Nigeria time";
+        when.textContent = dayNames[lagosNext.getUTCDay()] + " · " + window.__tbcHourLabel(lagosNext.getUTCHours()) + " Nigeria time";
         let ms = next - now;
         const dd=Math.floor(ms/86400000); ms%=86400000;
         const hh=Math.floor(ms/3600000); ms%=3600000;
         const mm=Math.floor(ms/60000), ss=Math.floor((ms%60000)/1000);
-        const kicker=document.querySelector(".countdown .kicker"); if(kicker)kicker.textContent=isLaunch?"🚀 LAUNCH — DOWNLOADS OPEN":"NEXT CONTACT DROP";
+        const kicker=document.querySelector(".countdown .kicker"); if(kicker)kicker.textContent="NEXT CONTACT DROP";
         const setT=(id,t)=>{const e=$id(id);if(e&&e.textContent!==t)e.textContent=t;};
-        if(isLaunch){setT("trust-line","Free to join · Sorted by state · Launch "+lw.both+", then "+window.__tbcDropShort());setT("stat-drop-when",lw.day+" launch");setT("stat-drop-label","Downloads open "+lw.both+" Nigeria time");}
-        else{setT("trust-line","Free to join · Sorted by state · New contacts "+window.__tbcDropShort());setT("stat-drop-when",window.__tbcDropDays().map(d=>["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d]).join(" · "));setT("stat-drop-label","Next drops at "+window.__tbcHourLabel(window.__tbcSiteSettings.dropHourLagos==null?20:window.__tbcSiteSettings.dropHourLagos)+" Nigeria time");}
-        // Every other sentence about the launch: before it, and after it.
+        setT("trust-line","Free to join · Sorted by state · New contacts "+window.__tbcDropShort());setT("stat-drop-when",window.__tbcDropDays().map(d=>["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d]).join(" · "));setT("stat-drop-label","Next drops at "+window.__tbcHourLabel(window.__tbcSiteSettings.dropHourLagos==null?20:window.__tbcSiteSettings.dropHourLagos)+" Nigeria time");
+        // Every other sentence about the drops.
         const drops=window.__tbcDropShort();
-        setT("free-when",isLaunch?"launch "+lw.both+", then "+drops+" drops":"new contacts "+drops);
-        setT("premium-free-drop",isLaunch?"Download at launch: "+lw.both+", then "+drops:"New contacts: "+drops);
-        setT("faq-when",(isLaunch?"Launch is "+lw.both+" Nigeria time — everybody downloads then. After launch, new":"New")+" contacts drop "+window.__tbcDropLong()+" Nigeria time.");
+        setT("free-when","new contacts "+drops);
+        setT("premium-free-drop","New contacts: "+drops);
+        setT("faq-when","New contacts drop "+window.__tbcDropLong()+" Nigeria time.");
         const dl=$id("dl-btn");
         const premiumNow=!!(window.__tbcIsPremiumLocal&&window.__tbcIsPremiumLocal());
         const tools=$id("premium-tools"); if(tools)tools.hidden=!premiumNow; // Premium tools: verified Premium only, hidden entirely for free/normal
         if(dl&&dl.textContent!=="Loading…"){
-          const lockedFree=isLaunch&&!premiumNow;
-          dl.disabled=!!lockedFree;
-          if(lockedFree)dl.innerHTML="Next download On "+lw.both+" 🔒<br><small style=\"font-size:12px;font-weight:700;opacity:.9\">"+(dd?dd+"d ":"")+hh+"h "+String(mm).padStart(2,"0")+"m "+String(ss).padStart(2,"0")+"s</small>";
-          else dl.textContent="Download this .vcf";
-          setT("dl-reason",lockedFree?"Free downloads open "+lw.both+" Nigeria time. Premium ⭐ can download anytime.":premiumNow?"Premium ⭐ — download anytime, anyday.":"Free download is open. New contacts drop "+window.__tbcDropShort()+".");
+          setT("dl-reason",premiumNow?"Premium ⭐ — download anytime, anyday.":"Free download is open. New contacts drop "+window.__tbcDropShort()+".");
         }
-        count.textContent = (isLaunch?"Launch downloads open in ":"Next new contacts in ") + (dd?dd+"d ":"") + hh+"h "+String(mm).padStart(2,"0")+"m "+String(ss).padStart(2,"0")+"s — save your contact before then so nobody misses you.";
+        count.textContent = "Next new contacts in " + (dd?dd+"d ":"") + hh+"h "+String(mm).padStart(2,"0")+"m "+String(ss).padStart(2,"0")+"s — save your contact before then so nobody misses you.";
         if(fill && prev) fill.style.width = Math.min(100, Math.max(0,(now-prev)/(next-prev)*100)) + "%";
       }
       tickDrop();
@@ -3187,8 +3178,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
       premiumSalesOpen:raw.premiumSalesOpen!==false,
       taskOpen:raw.taskOpen!==false,
       sponsoredOpen:raw.sponsoredOpen!==false,
-      downloadsOpen:raw.downloadsOpen===true,
-      launchAt:raw.launchAt||"2026-12-27T19:00:00.000Z",
       maintenance:!!raw.maintenance,
       announcement:raw.announcement||""
     };
@@ -3204,7 +3193,6 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
     setClosed(["paystack-pay","premium-request"],m||!st.premiumSalesOpen,"Premium sales paused \u23f8\ufe0f");
     setClosed(["earn-upload"],m||!st.taskOpen,"Earn-by-task paused \u23f8\ufe0f");
     setClosed(["sponsored-apply","sponsored-paid","sponsored-paystack"],m||!st.sponsoredOpen,"Sponsored paused \u23f8\ufe0f");
-    /* dl-btn lock owned by tickDrop: free locked till launch, Premium anytime */
     try{document.dispatchEvent(new CustomEvent("tbc-settings",{detail:st}));}catch(e){}
   }
   function loadSettings(){
@@ -3221,6 +3209,18 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
   const again=()=>{ if(Date.now()-askedAt<15000)return; askedAt=Date.now(); loadSettings(); };
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible")again(); });
   document.addEventListener("tbc-foreground-refresh",again);
+})();
+</script>
+<script>
+// Coming back from the profile page (/#download) or any other link to a part
+// of this page: ads and counts above it load later and push it down. Stay on
+// that part until everything stands, or until the person touches the page.
+(function landOnPart(){
+  var id="";try{id=decodeURIComponent((location.hash||"").slice(1));}catch(e){}
+  var part=/^[a-z][a-z0-9-]*$/.test(id)?document.getElementById(id):null;if(!part)return;
+  var touched=false;
+  ["touchstart","wheel","keydown","mousedown"].forEach(function(n){window.addEventListener(n,function(){touched=true;},{passive:true,once:true});});
+  [0,300,700,1200,2000,3000,4500].forEach(function(ms){setTimeout(function(){if(!touched)part.scrollIntoView({behavior:"instant",block:"start"});},ms);});
 })();
 </script>
 <script>(function(){if(!window.__tbcPreviewUnverified)return;var b=document.createElement("div");b.textContent="👁 PREVIEW — this is what an unverified user sees (only you, the admin, can see this)";b.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#b8860b;color:#fff;font-weight:800;text-align:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom));font-size:14px";document.body.appendChild(b);})();</script>

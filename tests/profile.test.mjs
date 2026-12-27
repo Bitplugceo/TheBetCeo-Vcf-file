@@ -355,7 +355,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   assert.doesNotMatch(doc.getElementById("name-row").innerHTML,/blue-badge/,
     "free user has no verified badge");
   assert.match(doc.getElementById("profile-pills").innerHTML,/Free account/);
-  assert.strictEqual(doc.getElementById("share-box").hidden,true,"first the missing gender, then the share part");
+  assert.strictEqual(doc.getElementById("share-box").hidden,false,"share stands at the end for everybody");
   assert.strictEqual(doc.getElementById("task-link").hidden,false,"earn link shown for free");
   assert.strictEqual(doc.getElementById("gender-settings").hidden,false,
     "gender settings shown until saved");
@@ -368,10 +368,10 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   assert.deepStrictEqual(genderCall.body,
     {action:"set-gender",phone:"+2348031234567",gender:"female"});
   assert.strictEqual(storage.data["tbc-gender-saved-+2348031234567"],undefined,"only the server says it is saved");
+  assert.strictEqual(doc.getElementById("gender-settings").hidden,true,"the questions leave at once");
   await doc.getElementById("profile-check").click();await flush();
   assert.strictEqual(doc.getElementById("gender-settings").hidden,true,"answered: never asked again");
   assert.strictEqual(doc.getElementById("share-box").hidden,false,"share is there for everybody (owner 2026-12-27)");
-  assert.ok(!doc.body.classList.contains("share-fixed"),"only Premium has it fixed at the bottom");
   // Becomes premium: poll/check re-renders verified state
   premiumNow=true;
   await doc.getElementById("profile-check").click();await flush();

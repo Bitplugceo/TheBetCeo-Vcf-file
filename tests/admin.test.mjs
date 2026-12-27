@@ -69,7 +69,7 @@ assert.ok(a.states.some(s=>s.city==="Lagos"&&s.n===2));
 // pair changes the saved object; asserted whole, then round-tripped.
 const savedSettings={premiumPriceNgn:1500,dropDays:"2,4",dropHourLagos:21,
   registrationOpen:false,premiumSalesOpen:true,taskOpen:false,
-  sponsoredOpen:true,downloadsOpen:true,launchAt:"2026-12-20T19:00:00.000Z",maintenance:false,announcement:"Hello 🔥"};
+  sponsoredOpen:true,maintenance:false,announcement:"Hello 🔥"};
 r=await admin({request:req({action:"settings-save",settings:savedSettings},H),env});
 let j=await r.json();
 assert.ok(Date.parse(j.settings.dropChangedAt)>0,"new days are remembered with their time");
@@ -552,7 +552,7 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   assert.deepStrictEqual(saveCall.settings,{
     premiumPriceNgn:2000,dropHourLagos:21,dropDays:"1,3,6",
     announcement:"Hello",registrationOpen:false,premiumSalesOpen:true,
-    taskOpen:false,downloadsOpen:false,maintenance:false},
+    taskOpen:false,maintenance:false},
     "settings-save sends the exact inverse-pattern object + full dropDays");
   // Broadcast sends exact text/audience and reports the result.
   doc.getElementById("broadcast-text").value="New contacts tonight";

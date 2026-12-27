@@ -10,13 +10,17 @@ export const SETTING_DEFAULTS={
   premiumSalesOpen:true,
   taskOpen:true,
   sponsoredOpen:true,
-  dropChangedAt:"",              // when days, hour or launch were changed last (set by the server)
-  downloadsOpen:false,           // pre-launch lock; launchAt auto-opens free downloads
-  launchAt:"2026-12-27T19:00:00.000Z", // Sunday 8pm Lagos launch (extra drop)
+  dropChangedAt:"",              // when days or hour were changed last (set by the server)
   announcement:"",               // optional banner text (empty = none)
   maintenance:false,             // maintenance banner + blocks registration/premium/task/sponsored
 };
-const BOOLS=["registrationOpen","premiumSalesOpen","taskOpen","sponsoredOpen","downloadsOpen","maintenance"];
+const BOOLS=["registrationOpen","premiumSalesOpen","taskOpen","sponsoredOpen","maintenance"];
+// LOCKED (owner 2026-12-27): there is no launch any more. Downloads are open
+// for everybody; everyone saved before this moment is in the free file, who
+// joins after it comes with the next normal drop (first one Monday 8pm).
+export const OPENED_AT=new Date("2026-12-27T11:04:00Z");
+export const releasedAt=last=>last>OPENED_AT?last:OPENED_AT;
+const RETIRED=["downloadsOpen","launchAt"]; // an Admin page opened before may still send them
 const settingsEnsured=new WeakMap();
 export function ensureSettings(db){
   return ensureOnce(settingsEnsured,db,()=>
@@ -97,7 +101,7 @@ function validateSetting(key,v){
     return b===null?undefined:b;
   }
   if(key==="announcement")return cleanAnnouncement(v);
-  if(key==="launchAt"||key==="dropChangedAt"){const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():undefined;}
+  if(key==="dropChangedAt"){const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():undefined;}
   return undefined;
 }
 export async function saveSettings(db,patch){
@@ -106,7 +110,7 @@ export async function saveSettings(db,patch){
   if(!patch||typeof patch!=="object"||Array.isArray(patch))
     throw new Error("Settings must be an object");
   // A setting nobody knows is a mistake, and 99.6 is not 100.
-  const odd=Object.keys(patch).find(k=>!(k in SETTING_DEFAULTS)||k==="dropChangedAt");
+  const odd=Object.keys(patch).find(k=>!RETIRED.includes(k)&&(!(k in SETTING_DEFAULTS)||k==="dropChangedAt"));
   if(odd)throw new Error("Unknown setting: "+String(odd).slice(0,40));
   await ensureSettings(db);
   // Round-2 114: validate into ONLY the patched keys and batch-write
@@ -138,7 +142,6 @@ export async function saveSettings(db,patch){
     if(b===null)throw new Error(k+" must be true or false");
     entries[k]=b;
   }
-  if(patch.launchAt!=null){const d=new Date(patch.launchAt);if(!Number.isFinite(d.getTime()))throw new Error("launchAt must be a date");entries.launchAt=d.toISOString();}
   if(patch.announcement!=null){
     const a=cleanAnnouncement(patch.announcement);
     if(a===undefined)throw new Error("Announcement must be text");
@@ -146,9 +149,9 @@ export async function saveSettings(db,patch){
   }
   // New days or a new hour count from now: no drop is told that only the
   // new days would have had in the past.
-  if("dropDays" in entries||"dropHourLagos" in entries||"launchAt" in entries){
+  if("dropDays" in entries||"dropHourLagos" in entries){
     const was=await getSettings(db);
-    if(["dropDays","dropHourLagos","launchAt"].some(k=>k in entries&&String(entries[k])!==String(was[k])))
+    if(["dropDays","dropHourLagos"].some(k=>k in entries&&String(entries[k])!==String(was[k])))
       entries.dropChangedAt=new Date().toISOString();
   }
   // Issue 123: one atomic batch — a failure applies NONE of the patched
@@ -179,8 +182,6 @@ export function dropTimesFrom(settings,now=new Date()){
     const lagosDay=new Date(d.getTime()+3600000).getUTCDay();
     if(days.includes(lagosDay))drops.push(d);
   }
-  const launch=settings?.launchAt?new Date(settings.launchAt):null;
-  if(launch&&Number.isFinite(launch.getTime())&&!drops.some(d=>d.getTime()===launch.getTime()))drops.push(launch);
   drops.sort((a,b)=>a-b);
   const last=[...drops].reverse().find(d=>d<=now)||drops[0];
   const next=drops.find(d=>d>now);
@@ -189,6 +190,8 @@ export function dropTimesFrom(settings,now=new Date()){
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:"database not bound yet"},503);
   if(request.method!=="GET")return json({error:"method not allowed"},405);
-  try{return json({settings:await getSettings(env.DB)});}
+  // launchAt: only for a page that was opened before the launch went away;
+  // it opens its download button. Nothing on the server reads it.
+  try{return json({settings:{...await getSettings(env.DB),launchAt:OPENED_AT.toISOString()}});}
   catch(e){return json({error:"server error"},500);}
 }

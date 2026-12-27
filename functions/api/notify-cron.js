@@ -5,9 +5,9 @@
 // Issue 128: each section runs in its own try/catch; one failing section
 // can never silence the drop/digest/slot events behind it.
 import {notifyBroadcast,notifyPhone,claimEvent,ensureNotifyTables,retryFailedEvents,cleanNotifyRecords} from "./notify.js";
-import {getSettings,dropTimesFrom} from "./settings.js";
+import {getSettings,dropTimesFrom,releasedAt} from "./settings.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired} from "./sponsored.js";
-import {ensureTables,lagosWhen,hourWords} from "./contacts.js";
+import {ensureTables,hourWords} from "./contacts.js";
 import {secretMatches,secretGuessLimited} from "./send-push.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const sql=d=>d.toISOString().slice(0,19).replace("T"," ");
@@ -97,13 +97,13 @@ export async function notifyTick(env,now=new Date()){
     if(next&&next-now>0&&next-now<=3600e3)
       fired.push({event:"drop-reminder",...(await notifyBroadcast(env,{
         key:`drop-reminder:${next.toISOString()}`,audience:"all",
-        body:(settings.launchAt&&next.toISOString()===new Date(settings.launchAt).toISOString()?"Launch drops in 1 hour 🚀\n"+lagosWhen(next)+" — downloads open for everybody. Save your contact now!":"New contacts drop in 1 hour ⏰\nSave your contact now so you are inside the file when it opens!"),url:"/#download"}))});
+        body:"New contacts drop in 1 hour ⏰\nSave your contact now so you are inside the file when it opens!",url:"/#download"}))});
     // A drop that never was (the days were changed after it) is not told.
     const changed=settings.dropChangedAt?new Date(settings.dropChangedAt):null;
     if(last&&now-last>=0&&now-last<=24*3600e3&&!(changed&&changed>last))
       fired.push({event:"drop-live",...(await notifyBroadcast(env,{
         key:`drop-live:${last.toISOString()}`,audience:"all",
-        body:(settings.launchAt&&last.toISOString()===new Date(settings.launchAt).toISOString()?"We are LIVE 🚀\nDownloads are now open for everyone — download your contacts now!":"New contacts are ready\nDownload is now available for everyone"),url:"/#download"}))});
+        body:"New contacts are ready\nDownload is now available for everyone",url:"/#download"}))});
   });
   // 5) Premium new-contacts COUNT — drop days only (Diana 2026-12-26:
   //    no push for every new joiner, no hourly digest spam). Once on
@@ -123,7 +123,7 @@ export async function notifyTick(env,now=new Date()){
     if(!last)return;
     const nc=await env.DB.prepare(
       "SELECT COUNT(*) AS n FROM contacts WHERE created_at>=? AND city<>'Unknown'") // a list put in by the owner is not new people
-      .bind(sql(last)).first();
+      .bind(sql(releasedAt(last))).first();
     const n=nc?.n||0;
     const dayKey=lagos.toISOString().slice(0,10);
     if(!n){await claimEvent(env,`premium-drop-digest:${dayKey}`,"premium","","/");return;}

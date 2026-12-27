@@ -39,7 +39,8 @@ Price and drop schedule are controlled live from Admin → Settings
 If Settings has been changed since, the live site follows Settings,
 not these defaults — quote the price/schedule shown on the site.
 
-Launch: Sunday 2026-12-27 8pm Lagos.
+Downloads have been open for everybody since Sunday 2026-12-27 (owner);
+there is no launch time any more, only the normal drops.
 
 To remove a number the member messages the owner; the owner removes it in
 Admin → Members.

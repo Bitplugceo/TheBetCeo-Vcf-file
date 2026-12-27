@@ -93,8 +93,9 @@ assert.match(panel,/data-tab="reviews"/);assert.match(panel,/Reply WhatsApp/);
     async(url,opts)=>{calls.push({url:String(url),body:JSON.parse(opts.body)});
       return new Response(JSON.stringify({ok:true}),
         {status:201,headers:{"content-type":"application/json"}});});
-  assert.strictEqual(doc.getElementById("review-phone").value,"+2348031234567",
-    "phone auto-filled from device");
+  assert.strictEqual(doc.getElementById("review-phone").value,"",
+    "the number box shows only its example");
+  doc.getElementById("review-phone").value="+2348031234567";
   doc.getElementById("review-message").value="Great site, more states please";
   doc.getElementById("review-category").value="idea";
   doc.getElementById("review-name").value="Ada";
@@ -111,6 +112,12 @@ assert.match(panel,/data-tab="reviews"/);assert.match(panel,/Reply WhatsApp/);
   assert.match(doc.getElementById("review-status").textContent,/Thank you/);
   assert.strictEqual(doc.getElementById("review-message").value,"","message cleared");
   assert.strictEqual(storage.data["bitplug-my-name"],"Ada","name remembered");
+  // A problem needs a number, or nobody can reply; an idea does not.
+  doc.getElementById("review-phone").value="";doc.getElementById("review-category").value="issue";
+  doc.getElementById("review-message").value="I paid and see nothing";
+  await doc.getElementById("review-send").click();await flush();
+  assert.strictEqual(calls.length,1);assert.match(doc.getElementById("review-status").textContent,/number/);
+  doc.getElementById("review-category").value="idea";
   // Empty message blocked client-side too
   doc.getElementById("review-message").value="x";
   await stars[4].click();

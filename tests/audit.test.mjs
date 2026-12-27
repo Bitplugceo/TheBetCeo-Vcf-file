@@ -258,8 +258,8 @@ assert.strictEqual(premiumRow("+2348036660001"),undefined,"old key granted no pr
   const env2={DB:mockDB()};
   const now=new Date();
   const drops=dropTimes(now);
-  const LAUNCH=new Date("2026-12-26T08:15:00Z");
-  const cutoff=drops.last>LAUNCH?drops.last:LAUNCH;
+  const {releasedAt}=await import("../functions/api/settings.js");
+  const cutoff=releasedAt(drops.last);
   const released=sqlTime(new Date(cutoff.getTime()-3600e3));
   const waiting=sqlTime(new Date(drops.next.getTime()-3600e3));
   // ensure tables exist
@@ -383,41 +383,41 @@ assert.strictEqual(r.status,201,"different number can still be added");
 {const src=await import("node:fs").then(fs=>fs.readFileSync(new URL("../functions/api/contacts.js",import.meta.url),"utf8"));
  assert.match(src,/contacts-count",600/,"carrier-NAT-safe anonymous count limit");
  assert.doesNotMatch(src,/contacts-count",120/,"old 120/hr count limit gone");}
-// Sunday launch: free locked till launch, opens at launch; Premium anytime (server gate is !premium).
+// No launch any more (owner 2026-12-27): free downloads are open, the countdown
+// is the next normal drop, and an old launch time in the database locks nothing.
 {
+  const {dropTimesFrom,OPENED_AT,releasedAt,getSettings,onRequest:settingsApi}=await import("../functions/api/settings.js");
   const env3={DB:mockDB()};
-  await saveSettings(env3.DB,{downloadsOpen:false,launchAt:new Date(Date.now()+3600e3).toISOString()});
+  await getSettings(env3.DB);
+  env3.DB._db.prepare("INSERT OR REPLACE INTO site_settings (key,value) VALUES ('launchAt',?),('downloadsOpen','false')")
+    .run(JSON.stringify(new Date(Date.now()+3600e3).toISOString()));
   let rr=await contacts({request:get("https://x/api?action=list&state=all"),env:env3});
-  assert.strictEqual(rr.status,403,"pre-launch free: no file");
-  assert.match((await rr.json()).message,/open (Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day \d+(:\d\d)?[ap]m Nigeria time/);
-  rr=await contacts({request:get("https://x/api?action=count"),env:env3});
-  assert.strictEqual(rr.status,200,"count still shows pre-launch");
-  const src=await import("node:fs").then(fs=>fs.readFileSync(new URL("../functions/api/contacts.js",import.meta.url),"utf8"));
-  assert.match(src,/!premium&&Date\.now\(\)<launchAt/,"Premium bypasses launch lock");
-  await saveSettings(env3.DB,{launchAt:new Date(Date.now()-1000).toISOString()});
-  rr=await contacts({request:get("https://x/api?action=list&state=all"),env:env3});
-  assert.strictEqual(rr.status,200,"at/after launch free downloads open");
-  const {dropTimesFrom}=await import("../functions/api/settings.js");
-  const sun=dropTimesFrom({dropDays:"1,3,5",dropHourLagos:20,launchAt:"2026-12-27T19:00:00.000Z"},new Date("2026-12-27T00:00:00Z"));
-  assert.strictEqual(sun.next.toISOString(),"2026-12-27T19:00:00.000Z","countdown targets Sunday launch");
-  const mon=dropTimesFrom({dropDays:"1,3,5",dropHourLagos:20,launchAt:"2026-12-27T19:00:00.000Z"},new Date("2026-12-28T20:00:00Z"));
-  assert.strictEqual(mon.last.toISOString(),"2026-12-28T19:00:00.000Z","Monday normal drop after launch");
+  assert.strictEqual(rr.status,200,"free downloads are open");
+  const next=dropTimesFrom({dropDays:"1,3,5",dropHourLagos:20},new Date("2026-12-27T12:00:00Z")).next;
+  assert.strictEqual(next.toISOString(),"2026-12-28T19:00:00.000Z","Sunday's countdown goes to Monday 8pm Lagos");
+  // Everybody saved before the opening is in the file; later ones wait for the drop.
+  assert.strictEqual(releasedAt(new Date("2026-12-25T19:00:00Z")),OPENED_AT);
+  const mon=new Date("2026-12-28T19:00:00Z");assert.strictEqual(releasedAt(mon),mon);
+  // Saving with an Admin page that was opened before does not fail, and stores nothing of it.
+  const saved=await saveSettings(env3.DB,{downloadsOpen:false,launchAt:"2027-01-01T00:00:00Z",premiumPriceNgn:1200});
+  assert.strictEqual(saved.premiumPriceNgn,1200);assert.ok(!("launchAt" in saved)&&!("downloadsOpen" in saved));
+  // A main page that was opened before gets a time that has passed.
+  const st=(await (await settingsApi({request:get("https://x/api/settings"),env:env3})).json()).settings;
+  assert.strictEqual(st.launchAt,OPENED_AT.toISOString());
   const html=readPage("index.html"),panel=readPage("admin-panel.html");
-  assert.match(html,/LAUNCH — DOWNLOADS OPEN/,"launch countdown label");
-  assert.match(panel,/Opens by itself at the launch time/,"Admin launch wording");
+  assert.doesNotMatch(html,/LaunchWords|launchAt|Sunday 8pm|Sunday launch|Launch is|LAUNCH —|Downloads open Sunday/);
+  assert.doesNotMatch(panel,/launch time|downloadsOpen/);
 }
 {const html=readPage("index.html");
  assert.match(html,/id="premium-tools" hidden/,"premium tools hidden free");
  assert.match(html,/tools\.hidden=!premiumNow/,"premium tools verified only");
- assert.match(html,/Next download On Sunday 8pm/,"dl button next download");
- assert.match(html,/font-size:12px[^"]*">.*dd/,"tiny countdown inside dl button");}
+ assert.match(html,/id="dl-btn" type="button" aria-describedby="dl-reason">Download this \.vcf</,"the download button is open");}
 {const src=await import("node:fs").then(fs=>fs.readFileSync(new URL("../functions/api/contacts.js",import.meta.url),"utf8"));
  assert.match(src,/ORDER BY is_premium DESC, contacts\.id ASC/,"amount file premium first, then others");}
 // Browser QA 1-8 (install prompt every website load stays, Diana locked)
 {const html=readPage("index.html");
  assert.match(html,/EVERY website open, NEVER standalone/,"install prompt locked design kept");
  assert.match(html,/--muted:#435c53/,"hero contrast darker muted");
- assert.match(html,/Launch "\+lw\.both\+", then "\+window\.__tbcDropShort\(\)/,"launch copy");
  assert.match(html,/id="phone-error"/,"inline validation phone");
  assert.match(html,/fieldError\(city,"Select your state\."\)/,"inline validation state");
  assert.match(html,/id="batch-choice"/,"batch chooser status");

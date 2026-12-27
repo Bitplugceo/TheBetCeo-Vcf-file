@@ -3,7 +3,7 @@
 export const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
 const OWNER="+2347069260719";
 import {rateLimited,writeGuard,sha256,securityStatus,recordFail,isSignedAdminSessionToken} from "./security.js";
-import {getSettings,dropTimesFrom} from "./settings.js";
+import {getSettings,dropTimesFrom,releasedAt} from "./settings.js";
 import {maybeNotifyTick} from "./notify-cron.js";
 import {issueDeviceToken,deviceCookie,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 import {ensureOnce,cacheGet,cacheSet,ensureCodes} from "./ensure-cache.js";
@@ -267,7 +267,7 @@ async function aggPut(env,ctx,key,payload){
 // Aggregates edge-cached 300s: a 60s TTL still rescans ~2,166 rows
 // every minute per colo all day (~3.1M rows/day/colo at steady
 // traffic). Count may lag <=5min after a join; the drop cutoff is in
-// the cache key so launch/drop counts switch exactly on time, and
+// the cache key so drop counts switch exactly on time, and
 // downloads use the 60s payload cache below.
 async function computeCount(env,state,gender,premium,cutoff,states=[],premiumOnly=false){
   const conds=[],binds=[];
@@ -295,12 +295,12 @@ async function computeCount(env,state,gender,premium,cutoff,states=[],premiumOnl
 // CONTACTS_R2, bucket thebetceo-vcf-contacts; PROOFS accepted as a
 // fallback binding), refreshed from D1 at most once per 60s per
 // filter GLOBALLY, then edge+isolate cached 60s (internal fake-host
-// key, never a public URL). A busy launch therefore costs ~one
+// key, never a public URL). A busy hour therefore costs ~one
 // contacts scan per minute per filter instead of 2,166 rows per
 // download, and downloads normally touch D1 only for the small
 // premium/identity/seen/budget rows. Seen/duplicate filtering is
 // applied in memory per user AFTER R2/cache, so no-duplicates is
-// unchanged; premium strictness and the launch lock are checked
+// unchanged; premium strictness and the profile rule are checked
 // BEFORE this loader is reached; free payloads are stripped of
 // city/gender/id on serve exactly as before. A contact who
 // joins/changes may take <=60s to appear in a file. If R2 is not
@@ -369,11 +369,6 @@ export function dropWords(s){
   const names=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
   const d=String(s.dropDays).split(",").map(Number).filter(n=>n>=0&&n<=6);
   return d.map(n=>names[n]).join("/")+" "+hourWords(+s.dropHourLagos);
-}
-export function lagosWhen(d){
-  const l=new Date(new Date(d).getTime()+3600e3),m=l.getUTCMinutes();
-  return ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][l.getUTCDay()]+" "+
-    (m?(l.getUTCHours()%12||12)+":"+String(m).padStart(2,"0")+(l.getUTCHours()<12?"am":"pm"):hourWords(l.getUTCHours()));
 }
 const ownerMemo=new WeakMap();
 async function ownerContact(env){
@@ -468,24 +463,17 @@ export async function onRequest(ctx){
         ?"Owner identity not recognised on this device yet — open ⭐ Admin, unlock once, then come back and download again."
         :"Premium is active on this number, but this device is not recognised yet — open your profile page once on this phone, then download again.";
       const {last,next}=dropTimesFrom(siteSettings);
-      const LAUNCH=new Date("2026-12-26T08:15:00Z"); const cutoff=premium?null:sqlTime(last>LAUNCH?last:LAUNCH);
-      const meta={premium,identityRequired,nextDrop:next.toISOString(),lastDrop:last.toISOString(),
-waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance,downloadsOpen:!!siteSettings.downloadsOpen||Date.now()>=new Date(siteSettings.launchAt||0).getTime(),launchAt:siteSettings.launchAt}};
+      const released=releasedAt(last), cutoff=premium?null:sqlTime(released);
+      const meta={premium,identityRequired,nextDrop:next.toISOString(),lastDrop:released.toISOString(),
+waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance}};
       const gender=(url.searchParams.get("gender")||"all").toLowerCase();
       if(!["all","male","female"].includes(gender)) return json({error:"bad gender"},400);
       // Free: everyone (all states, all gender) but only contacts released at Mon/Wed/Fri 8pm drop.
       // Premium: anytime + specific state + gender filter.
       // Same rule for list, count AND by-state (Issue 89): filtered
       // counts are part of the Premium value, not a free leak.
-      // LAUNCH (Diana 2026-12-27): free downloads locked until Sunday
-      // 2026-12-27 20:00 Lagos; Premium downloads anytime, always.
-      // At launch free opens for everybody (extra drop), then normal
-      // Mon/Wed/Fri. New seen excludes Sunday downloads on Monday.
-      const launchAt=new Date(siteSettings.launchAt||"2026-12-27T19:00:00.000Z");
-      if(action==="list"&&identityRequired&&(premiumOnly||amount||state!=="all"||states.length||gender!=="all"||Date.now()<launchAt.getTime()))
+      if(action==="list"&&identityRequired&&(premiumOnly||amount||state!=="all"||states.length||gender!=="all"))
         return json({error:"identity required",message:identityMsg,...meta},403);
-      if(action==="list"&&!premium&&Date.now()<launchAt.getTime())
-        return json({error:"downloads locked",message:"Downloads open "+lagosWhen(launchAt)+" Nigeria time 🔒 Premium ⭐ can download anytime.",...meta},403);
       if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||amount||action==="directory"))
         return json({error:identityRequired?"identity required":"premium batch",message:identityRequired?identityMsg:"Free is everybody together at the "+dropWords(siteSettings)+" drop. Premium ₦"+Number(siteSettings.premiumPriceNgn||1000).toLocaleString("en-NG")+" one-time: Premium-only file, multiple states, Male/Female filter, verified directory, download anytime, anyday.",...meta},403);
       // LOCKED (owner 2026-12-27): no gender or state saved for this number

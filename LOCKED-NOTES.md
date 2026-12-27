@@ -884,3 +884,15 @@ Where an older note above says something else, THIS section counts.
 ## Two people at the same moment (2026-12-27)
 - `tests/two-at-once.test.mjs` runs Save, wrong PINs, Verify, first gender, Paystack, Extend and the last ad place twice at once on a slow database (`slowDB` in the helpers). A new action that changes something gets its case there.
 - **Extend** counts from the end that stands in the row at that moment, so two extensions at once both count. The same tap sent twice still counts once.
+
+## Downloads open, clean profile page (2026-12-27, owner's request)
+Where an older note above says something else, THIS section counts.
+- **There is no launch any more.** Downloads are open for everybody. The settings `launchAt` and `downloadsOpen`, the launch words, the launch pushes and the Admin switch are gone; an old value in the database locks nothing. `OPENED_AT` (settings.js) is the moment of opening: everybody saved before it is in the free file, who joins later comes with the next normal drop. The countdown goes to the next normal drop (first one Monday 8pm). /api/settings still sends `launchAt` with that passed moment, only for pages that were open before. Replaces every "launch Sunday 8pm" and `__tbcLaunchWords`.
+- **No ⭐ behind the name on the profile.** The blue badge says it. The star is only in the saved file.
+- **Sharing is the last thing on the profile page**, for everybody, never fixed over the page. Replaces "fixed at the bottom for Premium".
+- **Gender and state leave the page at once** when they are saved.
+- **Download without them goes to the profile page at once**, also on a phone that has no number yet (people from the owner's list never typed one here). After saving, or when nothing is missing, the page goes back to the download by itself. A number that is not saved gets "Save my contact first".
+- **A link to a part of the main page stays on that part** while the rest loads (`landOnPart`), until the person touches the page.
+- **The number box of the complaint form is empty**, only its example shows. A complaint or a problem needs a number, or nobody can reply.
+- **The site does not say how to have a number removed** (owner). LOCKED: do not write it again.
+- Tests: audit, admin, page-rules, profile, reviews.
