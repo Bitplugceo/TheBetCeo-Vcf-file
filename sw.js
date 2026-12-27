@@ -27,7 +27,7 @@ self.addEventListener('push', (e) => {
     body: typeof data.body === 'string' && data.body
       ? data.body
       : 'You have a new message. Open to see it.',
-    icon: '/api/icon?size=192',
+    icon: '/icons/192.png',
     tag: typeof data.tag === 'string' && data.tag ? data.tag : ('tbc-' + Date.now()),
     data: { url: safePath(data.url) }
   };

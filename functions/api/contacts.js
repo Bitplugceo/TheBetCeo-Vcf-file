@@ -203,11 +203,11 @@ async function aggGet(env,key){
     aggMemo.set(key.url,{at:Date.now(),payload});
     return payload;}catch(e){return null;}
 }
-async function aggPut(env,ctx,key,payload){
+async function aggPut(env,ctx,key,payload,ttl=300000){
   const c=aggCache(env);if(!c)return;
   aggMemo.set(key.url,{at:Date.now(),payload});
   const put=c.put(key,new Response(JSON.stringify(payload),
-    {headers:{"content-type":"application/json","cache-control":"public, max-age=300"}}))
+    {headers:{"content-type":"application/json","cache-control":"public, max-age="+ttl/1000}}))
     .catch(()=>{});
   if(ctx&&ctx.waitUntil)ctx.waitUntil(put);else await put;
 }
@@ -263,43 +263,59 @@ const contactsR2=env=>{
   const b=env.CONTACTS_R2||env.PROOFS;
   return b&&typeof b.get==="function"&&typeof b.put==="function"?b:null;
 };
-async function r2ListRows(env,cacheId){
+async function r2ListRows(env,cacheId,ttl,stamp){
   const bucket=contactsR2(env);if(!bucket)return null;
   try{
     const key="contacts-payload/v1/"+await sha256(cacheId)+".json";
     const obj=await bucket.get(key);
     if(!obj)return null;
     const generatedAt=Number(obj.customMetadata?.generatedAt||0);
-    if(!generatedAt||Date.now()-generatedAt>=60000)return null; // stale: refresh from D1
+    if(!generatedAt||Date.now()-generatedAt>=ttl||(obj.customMetadata?.stamp||"")!==stamp)return null; // stale: refresh from D1
     const payload=await obj.json();
     return Array.isArray(payload?.rows)?payload.rows:null;
   }catch(e){return null;}
 }
-async function r2PutListRows(env,ctx,cacheId,rows){
+async function r2PutListRows(env,ctx,cacheId,rows,stamp){
   const bucket=contactsR2(env);if(!bucket||rows.length>20000)return;
   const put=(async()=>{
     const key="contacts-payload/v1/"+await sha256(cacheId)+".json";
     await bucket.put(key,JSON.stringify({rows}),{
       httpMetadata:{contentType:"application/json"},
-      customMetadata:{generatedAt:String(Date.now())}});
+      customMetadata:{generatedAt:String(Date.now()),stamp}});
   })().catch(()=>{});
   if(ctx&&ctx.waitUntil)ctx.waitUntil(put);else await put;
 }
-async function loadListRows(env,ctx,where,binds,cacheId){
-  const bucket=Math.floor(Date.now()/60000);
-  const key=aggKey("list",cacheId,"",false,"",String(bucket));
+// LOCKED (owner 2026-12-27): the free file does not change between two
+// drops, except when somebody becomes Premium or loses it. So it is kept 10
+// minutes, and the stamp (how many Premium, the newest one) makes a new one
+// at once. The drop time is part of cacheId: 8pm always starts a new list.
+// Premium files follow every new person, so they stay at one minute.
+const FREE_LIST_MS=600000,PREMIUM_LIST_MS=60000;
+const stampMemo=new WeakMap();
+async function premiumStamp(env){
+  const hit=cacheGet(stampMemo,env.DB);
+  if(hit&&aggCache(env)&&Date.now()-hit.at<60000)return hit.stamp;
+  const r=await env.DB.prepare("SELECT COUNT(*) AS n,MAX(activated_at) AS m FROM premium").first();
+  const stamp=(r?.n||0)+"|"+(r?.m||"");
+  cacheSet(stampMemo,env.DB,{at:Date.now(),stamp});
+  return stamp;
+}
+async function loadListRows(env,ctx,where,binds,cacheId,free){
+  const ttl=free?FREE_LIST_MS:PREMIUM_LIST_MS,stamp=free?await premiumStamp(env):"";
+  const bucket=Math.floor(Date.now()/ttl);
+  const key=aggKey("list",cacheId,"",false,"",bucket+(free?"|free|"+stamp:""));
   const cacheable=!!aggCache(env); // mock DBs: always fresh
   const memo=cacheable?listMemo.get(key.url):null;
-  if(memo&&Date.now()-memo.at<60000)return memo.rows;
+  if(memo&&Date.now()-memo.at<ttl)return memo.rows;
   const cached=await aggGet(env,key);
   if(cached&&Array.isArray(cached.rows)){
     listMemo.set(key.url,{at:Date.now(),rows:cached.rows});
     return cached.rows;
   }
-  const r2rows=await r2ListRows(env,cacheId);
+  const r2rows=await r2ListRows(env,cacheId,ttl,stamp);
   if(r2rows){
     if(cacheable)listMemo.set(key.url,{at:Date.now(),rows:r2rows});
-    if(r2rows.length<=20000)await aggPut(env,ctx,key,{rows:r2rows});
+    if(r2rows.length<=20000)await aggPut(env,ctx,key,{rows:r2rows},ttl);
     return r2rows;
   }
   const {results}=await env.DB.prepare(
@@ -311,8 +327,8 @@ async function loadListRows(env,ctx,where,binds,cacheId){
   const rows=dedupeContacts(results);
   if(cacheable)listMemo.set(key.url,{at:Date.now(),rows});
   if(listMemo.size>64)listMemo.delete(listMemo.keys().next().value);
-  if(rows.length<=20000)await aggPut(env,ctx,key,{rows});
-  await r2PutListRows(env,ctx,cacheId,rows);
+  if(rows.length<=20000)await aggPut(env,ctx,key,{rows},ttl);
+  await r2PutListRows(env,ctx,cacheId,rows,stamp);
   return rows;
 }
 export const hourWords=h=>(h%12||12)+(h<12?"am":"pm");
@@ -514,7 +530,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         // filter per minute); seen filtered in memory per user, so
         // duplicates battle is exact and downloads cost ~0 D1 rows.
         const found=await loadListRows(env,ctx,where,binds,
-          [state,states.join(","),gender,premiumOnly?1:0,cutoff||""].join("|"));
+          [state,states.join(","),gender,premiumOnly?1:0,cutoff||""].join("|"),!!cutoff);
         // LOCKED (owner 2026-12-27): the owner's contact is number 1 in
         // every file, whatever state, gender or amount was asked. It counts
         // inside a typed amount, and New contacts leaves it out for a phone

@@ -938,3 +938,14 @@ Where an older note above says something else, THIS section counts.
 - Admin, Overview, "Show user view" opens the site over the whole screen with "✕ Cancel" always on top (no more small box with "Hide user view"). The page inside is made new each time and taken away on Cancel or log out.
 - Free and Premium stand in one table: 15 short lines with ✅, ❌ or two words. A tap on a line opens its full words, one at a time. A new Premium thing gets one line here, never a long sentence.
 - Tests: page-rules, profile.
+
+## Lighter site and bigger days (2026-12-27, owner said yes to all five)
+Measured for one new person (open, account, download, profile): 34 requests before, 15 after.
+- **`_routes.json`:** plain pages no longer reach the server code, so they do not count. `/api/*`, `/owner`, `/admin` and every address that `functions/_middleware.js` hides must stay in it. No rule may lie inside another one, or Cloudflare refuses the whole publish.
+- **`/icons/*.png`** are plain files. `/api/icon` stays for phones that installed the app before; both give the same pictures.
+- **Behind the login** the page asks only `/api/account`. Counts, settings and Sponsored come after the login, which always starts the page again.
+- **Task status:** the per-connection limit counts strangers only. A member's own page writes nothing.
+- **Free file list** is kept 10 minutes. A new drop, and anybody becoming or losing Premium, makes a new one (Premium within about a minute). Premium lists stay at one minute. A name corrected or a number taken out by the Admin can stand up to 10 minutes longer in the free file.
+- **Limits for one connection in one hour** (many phones share one MTN or Airtel address): new accounts 3,000, number checks 6,000, task proofs 60. Still one waiting proof for each account.
+- **Owner alert** "More than 500 new accounts in one hour", once an hour at most.
+- Tests: lighter, owner-link, audit.

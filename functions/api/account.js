@@ -11,6 +11,7 @@ import {rateLimited,writeGuard,sha256,clientIp} from "./security.js";
 import {parseJsonCapped} from "./paystack-init.js";
 import {issueDeviceToken,ensureDeviceTokens,revokeDeviceTokens,deviceCookie,presentedTokens,phoneOfToken,loggedIn} from "./device-token.js";
 import {ensureOnce} from "./ensure-cache.js";
+import {notifyOwner} from "./notify.js";
 const OWNER="+2347069260719";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
 const WRONG_PER_HOUR=100; // one connection (a whole street can share one)
@@ -89,6 +90,18 @@ async function tooManyWrong(env,request){
     .bind(await sha256("ip:"+clientIp(request))).first();
   return (row?.fails||0)>=WRONG_PER_HOUR;
 }
+// The owner hears it when 500 or more new accounts came within one hour: a
+// big day, or somebody making false ones. Looked at once per 50 accounts and
+// with one row read, told once per hour, and it never stops a login.
+export const MANY_NEW=500;
+async function manyNew(env,row){
+  if(!row||row%50)return;
+  try{
+    const back=await env.DB.prepare("SELECT created_at>datetime('now','-1 hour') AS fresh FROM login_accounts WHERE rowid<=? ORDER BY rowid DESC LIMIT 1").bind(row-MANY_NEW+1).first();
+    if(back?.fresh)await notifyOwner(env,{key:"many-new:"+new Date().toISOString().slice(0,13),url:"/owner",
+      body:"More than "+MANY_NEW+" new accounts in one hour 🔥 If you did not post the link, open the Admin and look at Members."});
+  }catch(e){console.error("many-new",e);}
+}
 const busy=()=>json({error:"too many",message:"Too many tries from this connection. Wait a little, then try again."},429);
 
 export async function onRequest({request,env}){
@@ -119,13 +132,13 @@ export async function onRequest({request,env}){
       return json({error:"bad phone",message:"Check your number, e.g. 08031234567."},400);
     if(phone===OWNER)return json({error:"owner",owner:true,message:"This is TheBetCeo's number. Open the Admin page and use the Admin PIN."},403);
     if(body.action==="check"){
-      if(await rateLimited(env,request,"account-check",600,3600))return busy();
+      if(await rateLimited(env,request,"account-check",6000,3600))return busy();
       return json({ok:true,phone,hasLogin:await hasLogin(db,phone)});
     }
     const pin=String(body.pin??"");
     if(!PIN.test(pin))return json({error:"bad pin",message:"Your PIN is 4 numbers."},400);
     if(body.action==="create"){
-      if(await rateLimited(env,request,"account-create",300,3600))return busy();
+      if(await rateLimited(env,request,"account-create",3000,3600))return busy();
       const base=cleanNameBase(body.name),city=String(body.city||"").trim(),gender=String(body.gender||"").toLowerCase();
       if(!base)return json({error:"bad name",message:"Write your name."},400);
       if(!STATES.includes(city))return json({error:"bad state",message:"Choose your state."},400);
@@ -138,12 +151,13 @@ export async function onRequest({request,env}){
       const salt=newSalt(),hash=await hashPin(pin,salt);
       // The account and the saved number come together, or neither does.
       // What stood there before is kept: Admin shows it, to check the person.
-      try{await db.batch([
+      let made;try{made=await db.batch([
         db.prepare("INSERT INTO login_accounts (phone,salt,hash,old_name,old_city,old_gender,last_login_at) VALUES (?,?,?,?,?,?,datetime('now'))")
           .bind(phone,salt,hash,old?.name??null,old?.city??null,old?.gender??null),
         db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES (?,?,?,?) ON CONFLICT(phone) DO UPDATE SET name=excluded.name,city=excluded.city,gender=excluded.gender")
           .bind(contactName(base,phone,false),phone,city,gender)]);}
       catch(e){if(await hasLogin(db,phone))return taken();throw e;}
+      await manyNew(env,made?.[0]?.meta?.last_row_id);
       return await welcome(db,phone,{created:true});
     }
     // login. The try is counted BEFORE the PIN is looked at, in one command,

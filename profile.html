@@ -9,9 +9,9 @@
 <meta name="apple-mobile-web-app-title" content="TheBetCeo 📲">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="apple-touch-icon" sizes="180x180" href="/api/icon?size=180">
-<link rel="icon" type="image/png" sizes="32x32" href="/api/icon?size=32">
-  <link rel="icon" type="image/png" sizes="192x192" href="/api/icon?size=192">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/192.png">
 <link rel="manifest" href="manifest.json">
 <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};var lg=null;try{lg=localStorage.getItem("tbc-login");}catch(e){}lg=lg||cookie("tbc-login");if(!lg){location.replace("/?next=profile"+(/[?&]complete=1(&|$)/.test(location.search)?"&complete=1":""));window.__tbcLeaving=true;}else{window.__tbcSetCookie("tbc-login",lg);window.__tbcSetCookie("tbc-my-phone",lg);try{localStorage.setItem("tbc-login",lg);localStorage.setItem("bitplug-my-phone",lg);}catch(e){}}try{var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);try{localStorage.removeItem("bitplug-premium");document.cookie="tbc-premium=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}}catch(e){}})();</script>
 <script>(function(){var STEPS=[0.85,0.925,1,1.075,1.15,1.25];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.85||v>1.25)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-font-scale",String(v));document.documentElement.dataset.fontScale=String(v);window.__tbcPageSize=v;window.__tbcFontScale=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-font-scale"));}catch(e){}apply(chosen===null?1:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-font-scale",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-font-scale",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=2;i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
@@ -111,7 +111,7 @@ img,video{max-width:100%}
 </head>
 <body>
 <div id="tbc-splash" role="status" aria-label="Loading TheBetCeo" style="position:fixed;inset:0;z-index:2147483647;background:linear-gradient(160deg,#04231f,#063f3a 55%,#0a7a5c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;padding:24px">
-<img src="/api/icon?size=192" alt="Contact Gain logo" width="112" height="112" style="width:112px;height:112px;border-radius:28px;box-shadow:0 18px 50px rgba(0,0,0,.35)">
+<img src="/icons/192.png" alt="Contact Gain logo" width="112" height="112" style="width:112px;height:112px;border-radius:28px;box-shadow:0 18px 50px rgba(0,0,0,.35)">
 <div style="font-size:26px;font-weight:900">TheBetCeo 📲</div>
 <div aria-hidden="true" style="width:38px;height:38px;border-radius:50%;border:4px solid rgba(255,255,255,.28);border-top-color:#f5c542;animation:tbc-splash-spin .8s linear infinite"></div>
 <div style="font-size:16px;font-weight:800;opacity:.92">Loading…</div>

@@ -335,7 +335,7 @@ assert.strictEqual(premiumRow("+2348036660001"),undefined,"old key granted no pr
   for(const f of ["index.html","profile.html","owner.html"]){
     const h=fs.readFileSync(new URL("../"+f,import.meta.url),"utf8");
     assert.ok(h.includes('id="tbc-splash"'),f+" splash");
-    assert.ok(h.includes('/api/icon?size=192'),f+" logo");
+    assert.ok(h.includes('/icons/192.png'),f+" logo");
     assert.ok(h.includes('tbc-splash-spin'),f+" spinner");
     assert.ok(h.includes('sessionStorage.getItem("tbc-splash-shown")'),f+" splash first-entry only");
     assert.ok(h.includes('DOMContentLoaded'),f+" hide ready");

@@ -10,9 +10,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" sizes="180x180" href="/api/icon?size=180">
-<link rel="icon" type="image/png" sizes="32x32" href="/api/icon?size=32">
-  <link rel="icon" type="image/png" sizes="192x192" href="/api/icon?size=192">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/192.png">
 <link rel="manifest" href="manifest-admin.json">
 <script>
 (function(){
@@ -46,7 +46,7 @@
 </head>
 <body>
 <div id="tbc-splash" role="status" aria-label="Loading TheBetCeo" style="position:fixed;inset:0;z-index:2147483647;background:linear-gradient(160deg,#04231f,#063f3a 55%,#0a7a5c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;padding:24px">
-<img src="/api/icon?size=192" alt="Contact Gain logo" width="112" height="112" style="width:112px;height:112px;border-radius:28px;box-shadow:0 18px 50px rgba(0,0,0,.35)">
+<img src="/icons/192.png" alt="Contact Gain logo" width="112" height="112" style="width:112px;height:112px;border-radius:28px;box-shadow:0 18px 50px rgba(0,0,0,.35)">
 <div style="font-size:26px;font-weight:900">TheBetCeo 📲</div>
 <div aria-hidden="true" style="width:38px;height:38px;border-radius:50%;border:4px solid rgba(255,255,255,.28);border-top-color:#f5c542;animation:tbc-splash-spin .8s linear infinite"></div>
 <div style="font-size:16px;font-weight:800;opacity:.92">Loading…</div>
@@ -56,7 +56,7 @@
 <script>(function(){try{if(sessionStorage.getItem("tbc-splash-shown")==="1"){var s0=document.getElementById("tbc-splash");if(s0)s0.remove();return;}sessionStorage.setItem("tbc-splash-shown","1");}catch(e){}var start=Date.now(),done=false,ready=false;function hide(){if(done)return;done=true;var s=document.getElementById("tbc-splash");if(s)s.remove();}function maybe(){if(!ready||done)return;var wait=2000-(Date.now()-start);if(wait>0)setTimeout(maybe,wait);else hide();}function onReady(){ready=true;maybe();}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",onReady,{once:true});else onReady();setTimeout(onReady,4000);})();</script>
 
 <main class="card">
-  <img src="/api/icon?size=192" alt="Contact Gain logo">
+  <img src="/icons/192.png" alt="Contact Gain logo">
   <h1>TheBetCeo ⭐ Admin</h1>
   <p>Your personal owner app — the full site, with <b>⭐ Admin</b> at the top instead of Contact owner.</p>
   <p><b>To install:</b> first open the owner app below, then Share → Add to Home Screen <b>from the /owner page</b> (do not install from this instructions page):</p>

@@ -181,11 +181,14 @@ export async function onRequest({request,env}){
       const q=new URL(request.url).searchParams;
       const phone=normalizePhone(q.get("phone")||"");
       if(!phone)return json({error:"bad phone"},400);
-      if(await rateLimited(env,request,"task-read",1200,3600))
-        return json({error:"too many requests, try again later"},429);
       // LOCKED (owner 2026-12-27): the profile is for the person who is
       // logged in with this number. A typed number shows nothing.
-      if(!(await loggedIn(env.DB,request,phone)))return json(NEED_LOGIN,401);
+      // The limit counts strangers only: a member's own page writes nothing.
+      if(!(await loggedIn(env.DB,request,phone))){
+        if(await rateLimited(env,request,"task-read",1200,3600))
+          return json({error:"too many requests, try again later"},429);
+        return json(NEED_LOGIN,401);
+      }
       const [prof,sub,start]=await Promise.all([
         env.DB.prepare("SELECT c.name,c.city,c.gender,p.phone AS prem,p.method,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first(),
         env.DB.prepare("SELECT kind,status,created_at FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first(),
@@ -201,7 +204,9 @@ export async function onRequest({request,env}){
     if(request.method!=="POST")return json({error:"method not allowed"},405);
     const paused=await writeGuard(env,"task");if(paused)return json({error:paused},403);
     if(/^application\/json/i.test(request.headers.get("content-type")||""))return await startTask(env,request);
-    if(await rateLimited(env,request,"task-upload",5,3600))
+    // Many phones share one MTN or Airtel address. It is still one waiting proof
+    // for each account, and the owner looks at every one.
+    if(await rateLimited(env,request,"task-upload",60,3600))
       return json({error:"Too many uploads from this connection. Try again later."},429);
     // Issue 101: reject oversized uploads from Content-Length BEFORE
     // formData buffers the whole multipart body (15MB file + overhead).

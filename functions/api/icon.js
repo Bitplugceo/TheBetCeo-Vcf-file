@@ -1,3 +1,5 @@
+// The pages use the plain files in /icons now (they cost nothing). This stays
+// for phones that installed the app before and still ask here. Same pictures.
 // Contact Gain logo icon endpoint. Binary PNGs cannot be pushed through
 // the GitHub connector, so the converted PNG sizes live here as base64
 // and are served as real image/png responses.

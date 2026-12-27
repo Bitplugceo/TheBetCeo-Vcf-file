@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import vm from "node:vm";
+import {readFileSync} from "node:fs";
 import {readPage,siteDomain} from "./helpers.test.mjs";
 import {onRequest as middleware} from "../functions/_middleware.js";
 import {onRequestGet as icon} from "../functions/api/icon.js";
@@ -110,14 +111,16 @@ assert.strictEqual(manifest.short_name,"TheBetCeo ⭐ Admin");
 assert.strictEqual(manifest.display,"standalone");
 assert.deepStrictEqual(manifest.icons.map(i=>i.sizes).sort(),
   ["192x192","512x512","512x512"],"admin icon sizes");
-assert.ok(manifest.icons.every(i=>i.type==="image/png"&&i.src.startsWith("/api/icon")));
+assert.ok(manifest.icons.every(i=>i.type==="image/png"&&i.src.startsWith("/icons/")));
 // Round-2 issue 149: manifest icon sizes are FETCHED from the real
 // icon handler and the served PNG IHDR dimensions asserted exactly —
 // a 32px payload served as 192/512 fails here. Owner + normal
 // manifests, maskable included, plus ETag/304 and unknown-size 404.
 for(const [name,man] of [["owner",manifest],["normal",normal]]){
   assert.ok(man.icons.length>=2,name+" manifest has icons");
-  for(const entry of man.icons){
+  for(const file of man.icons){
+    // The plain file is the same picture as the old address, which installed phones still ask.
+    const size=file.src.match(/^\/icons\/(\w+)\.png$/)[1],entry={...file,src:"/api/icon?size="+size};
     const [w,h]=entry.sizes.split("x").map(Number);
     const res=await icon({request:new Request("https://x"+entry.src)});
     assert.strictEqual(res.status,200,name+" icon "+entry.src+" served");
@@ -132,6 +135,7 @@ for(const [name,man] of [["owner",manifest],["normal",normal]]){
     assert.deepStrictEqual([...bytes.slice(0,8)],
       [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a],
       name+" icon "+entry.sizes+" is a real PNG");
+    assert.ok(readFileSync(new URL("../icons/"+size+".png",import.meta.url)).equals(Buffer.from(bytes)),size+": file and old address give the same picture");
     assert.strictEqual(new TextDecoder().decode(bytes.slice(12,16)),"IHDR");
     const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     assert.strictEqual(view.getUint32(16),w,
