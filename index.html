@@ -765,6 +765,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   <!-- LOCKED (owner 2026-12-28): the page of who has Premium: member card, tools one tap away, what works for them. -->
   <section id="premium-home" aria-label="Your Premium">
     <style>
+      /* LOCKED (owner 2026-12-28): every word about ads shows only while the owner's switch shows the Sponsored section. */
+      html:not(.ads-on) .ads-only,html:not(.ads-room) .ads-room-only{display:none!important}
       #premium-home{display:none;padding:18px 6vw 10px;background:none}
       html.new-look.verified-member[data-page="premium"] #premium-home{display:block}
       html.new-look.verified-member[data-page="premium"] :is(#premium-top,#premium){display:none!important}
@@ -800,7 +802,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       <button type="button" id="ph-go">Get my new contacts ⬇️</button>
     </div>
     <h3>Your tools</h3>
-    <div id="ph-tools"><button type="button" data-tool="only"><span>⭐</span>Premium-only file<small>Only verified members</small></button><button type="button" data-tool="states"><span>🗺️</span>Many states<small>In one file</small></button><button type="button" data-tool="gender"><span>👥</span>Male or Female<small>Pick who you want</small></button><button type="button" data-tool="amount"><span>🔢</span>Exact amount<small>Type any number</small></button><button type="button" data-tool="find"><span>🔎</span>Find a member<small>Name, state or number</small></button><button type="button" data-tool="history"><span>🕘</span>My downloads<small>What you took before</small></button><button type="button" data-tool="ad"><span>📣</span>Post an ad<small>At the top of the site</small></button></div>
+    <div id="ph-tools"><button type="button" data-tool="only"><span>⭐</span>Premium-only file<small>Only verified members</small></button><button type="button" data-tool="states"><span>🗺️</span>Many states<small>In one file</small></button><button type="button" data-tool="gender"><span>👥</span>Male or Female<small>Pick who you want</small></button><button type="button" data-tool="amount"><span>🔢</span>Exact amount<small>Type any number</small></button><button type="button" data-tool="find"><span>🔎</span>Find a member<small>Name, state or number</small></button><button type="button" data-tool="history"><span>🕘</span>My downloads<small>What you took before</small></button><button type="button" data-tool="ad" class="ads-room-only"><span>📣</span>Post an ad<small>At the top of the site</small></button></div>
     <h3>Always working for you</h3>
     <ul id="ph-on">
       <li><span>🥇</span><div>You are <b>first in the file</b>. People save you as <b id="ph-saved">your name ⭐️</b></div></li>
@@ -834,7 +836,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       who();};
     function face(src){var img=new Image();img.alt="";img.onload=function(){$("ph-face").textContent="";$("ph-face").appendChild(img);};img.src=src;}
     function paint(){
-      who();$("ph-tools").querySelector('[data-tool="ad"]').hidden=!$("sponsored")||$("sponsored").hidden;
+      who();
       var n=Number(window.__tbcNewCount)||0;
       $("ph-go").textContent=n>0?"Get my "+n.toLocaleString("en-NG")+" new contact"+(n===1?"":"s")+" ⬇️":"Get my new contacts ⬇️";
       if(asked||!me())return;asked=true;
@@ -1118,7 +1120,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         <details name="cmp"><summary class="cmp-row"><span>Member search 🔎</span><b>❌</b><b>✅</b></summary><p>Search the verified directory.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>History, no repeats</span><b>❌</b><b>✅</b></summary><p>See your past downloads, and no duplicates: New never gives you the same person two times.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>First in the file</span><b>❌</b><b>✅</b></summary><p>Your name comes first in the file, saved as “Ade ⭐️”.</p></details>
-        <details name="cmp"><summary class="cmp-row"><span>Post Sponsored ads</span><b>❌</b><b>✅</b></summary><p>Your ad at the very top of the site.</p></details>
+        <details name="cmp" class="ads-only"><summary class="cmp-row"><span>Post Sponsored ads</span><b>❌</b><b>✅</b></summary><p>Your ad at the very top of the site.</p></details>
       </div></div>
       <div id="pay-rejected" class="not-ok" role="status" hidden></div>
       <p class="copy" id="premium-status">Pay by bank transfer or Paystack. Premium goes to the number you are logged in with.</p>
@@ -1539,7 +1541,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     <div class="kicker">QUESTIONS</div>
     <h2>Before you download</h2>
     <div class="faq-list">
-      <details class="faq"><summary>Is it free?</summary><p>Yes — joining is free. Save your contact, download the file, and save the contacts to your phone. Premium ⭐ and Sponsored ⭐ are optional paid extras if you want them.</p></details>
+      <details class="faq"><summary>Is it free?</summary><p>Yes — joining is free. Save your contact, download the file, and save the contacts to your phone. Premium ⭐<span class="ads-only"> and Sponsored ⭐</span> is optional, only if you want it.</p></details>
       <details class="faq"><summary>Will I get spam?</summary><p>Your number goes into the contact file other members download, so only save a number you are happy to share. Saving contacts does not send anybody a message by itself.</p></details>
       <details class="faq"><summary>Will people save me back?</summary><p>That is the idea: save your contact first, then download and save everybody else. The more people save, the more status views everybody gets.</p></details>
       <details class="faq"><summary>How do I save the contacts on iPhone or Android?</summary><p>Use the picture guide under Download. Choose iPhone or Android once — both guides follow your choice, and you can slide each picture to the next one.</p></details>
@@ -3779,6 +3781,9 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     var sponsoredVisible=(j.visible!=null?!!j.visible:(_ads.length>0||_ex.length>0));
     if($("sponsored"))$("sponsored").hidden=!sponsoredVisible;
     if($("nav-sponsored"))$("nav-sponsored").hidden=!sponsoredVisible;
+    // ads-on: the section is shown. ads-room: and there is still a free place to buy.
+    document.documentElement.classList.toggle("ads-on",sponsoredVisible);
+    document.documentElement.classList.toggle("ads-room",sponsoredVisible&&(j.slotsLeft==null||Number(j.slotsLeft)>0));
     if(!sponsoredVisible){if(countdownTimer){clearInterval(countdownTimer);countdownTimer=null;}return;}
     var durationText=settings.days===7?"a week":settings.days%7===0?(settings.days/7)+" weeks":settings.days+" days";
     $("sponsored-price").textContent=priceText()+" for "+durationText;

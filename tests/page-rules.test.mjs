@@ -124,7 +124,7 @@ assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","b
 }
 { // Free and Premium side by side: one short line for each thing, the full words one tap away.
   const page=readPage("index.html"),table=page.slice(page.indexOf('<div id="premium-compare">'),page.indexOf('id="premium-status"'));
-  const rows=[...table.matchAll(/<details name="cmp"><summary class="cmp-row"><span>([^<]+)<\/span><b>([^<]+)<\/b><b>([^<]+)<\/b><\/summary><p>(.{15,}?)<\/p><\/details>/g)];
+  const rows=[...table.matchAll(/<details name="cmp"(?: class="ads-only")?><summary class="cmp-row"><span>([^<]+)<\/span><b>([^<]+)<\/b><b>([^<]+)<\/b><\/summary><p>(.{15,}?)<\/p><\/details>/g)];
   assert.strictEqual(rows.length,14);assert.strictEqual((table.match(/<details/g)||[]).length,14,"no line without its words");
   for(const r of rows){assert.ok(r[1].length<=24,"short: "+r[1]);assert.notStrictEqual(r[3],"❌",r[1]);}
   for(const w of ["New contacts","Your number goes out","Choose your file","See your views","Premium of the day","Drop notification","New-contacts count",
@@ -153,6 +153,10 @@ assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","b
   const holds=pages.slice(pages.indexOf("var HOLDS="),pages.indexOf("};",pages.indexOf("var HOLDS=")));
   for(const [,id] of html.matchAll(/<section id="([a-z-]+)"/g))if(!["app-guide","final-cta"].includes(id))assert.ok(new RegExp('[{,\\s"]'+id+'"?:"(home|download|premium|help)"').test(holds),"every part has a page: "+id);
   assert.strictEqual((html.match(/data-tab-page="/g)||[]).length,4);
+  // Ads hidden by the owner: every word that sells ads outside the Sponsored section waits for the switch.
+  assert.match(html,/html:not\(\.ads-on\) \.ads-only,html:not\(\.ads-room\) \.ads-room-only\{display:none!important\}/);
+  assert.match(html,/data-tool="ad" class="ads-room-only"/);assert.match(html,/class="ads-only"><summary class="cmp-row"><span>Post Sponsored ads/);
+  assert.match(html,/<span class="ads-only"> and Sponsored ⭐<\/span>/);assert.match(html,/classList\.toggle\("ads-on",sponsoredVisible\)/);
   // The page of a Premium member: only for them, every tool leads to a part that is really there.
   assert.match(html,/#premium-home\{display:none;/);assert.match(html,/html\.new-look\.verified-member\[data-page="premium"\] #premium-home\{display:block\}/);
   const hub=all.find(b=>b.includes("(function premiumHome(){")),tools=new Function("return "+hub.match(/var TOOLS=(\{[^}]+\})/)[1])();
