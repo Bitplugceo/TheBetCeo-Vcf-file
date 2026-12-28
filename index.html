@@ -3812,7 +3812,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     $("views").hidden=false;$("views-btn").hidden=!free;$("views-week").className=free?"num ask":"num";
     if(free){$("views-week").textContent="🔒 How many people have saved my number?";$("views-text").textContent="People are downloading your number. Premium ⭐ members see how many.";}
     // LOCKED (owner 2026-12-28): who tapped "Yes, I have saved it" counts, not the downloads.
-    else if(v.all){$("views-week").textContent=people(v.all);$("views-text").textContent=(v.all===1?"has":"have")+" saved your number 🔥";}
+    else if(v.all){$("views-week").textContent=people(v.all);$("views-text").textContent=(v.all===1?"has":"have")+" saved your number 🔥"+(v.thisWeek?" "+people(v.thisWeek)+" this week.":"");}
     else{$("views-week").textContent="Nobody yet";$("views-text").textContent="Your number is in the file now. Look here again after the next downloads.";}
   }
   var old=null;try{old=JSON.parse(get(key)||"null");}catch(e){}

@@ -306,8 +306,8 @@ async function analyticsFresh(env){
        (SELECT COUNT(*) FROM login_accounts WHERE app_at IS NOT NULL) AS apps,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events WHERE ${SAVED_SQL} IS NOT NULL) AS savedPeople,
        (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at IS NOT NULL) AS tappedPeople,
-       (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at>=?) AS tappedToday,
-       (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at>=?) AS tappedWeek,
+       (SELECT COUNT(*) FROM (SELECT MIN(saved_at) AS t FROM download_events GROUP BY phone) WHERE t>=?) AS tappedToday,
+       (SELECT COUNT(*) FROM (SELECT MIN(saved_at) AS t FROM download_events GROUP BY phone) WHERE t>=?) AS tappedWeek,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events) AS downloadPeople,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events WHERE created_at>=?) AS downloadPeopleToday,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events WHERE created_at>=?) AS downloadPeopleWeek,
@@ -361,10 +361,11 @@ async function analyticsFresh(env){
   }
   const recentPremium=await all(`SELECT p.phone,p.method,p.activated_at,c.name,c.city FROM premium p LEFT JOIN contacts c ON c.phone=p.phone ORDER BY p.activated_at DESC LIMIT 10`);
   const recentContacts=await all("SELECT name,phone,city,gender,created_at FROM contacts ORDER BY id DESC LIMIT 10");
-  // Every phone with notifications on, in four groups that add up to all of them.
-  Object.assign(counts,{pushOwner:0,pushWithApp:0,pushNoApp:0,pushNobody:0});
+  // Every phone with notifications on, in five groups that add up to all of them.
+  Object.assign(counts,{pushOwner:0,pushWithApp:0,pushNoAppApple:0,pushNoApp:0,pushNobody:0});
   for(const r of await all(`SELECT CASE WHEN s.owner=1 OR s.phone=? THEN 'pushOwner' WHEN s.phone IS NULL THEN 'pushNobody'
-      WHEN EXISTS (SELECT 1 FROM login_accounts a WHERE a.phone=s.phone AND a.app_at IS NOT NULL) THEN 'pushWithApp' ELSE 'pushNoApp' END AS k,COUNT(*) AS n
+      WHEN EXISTS (SELECT 1 FROM login_accounts a WHERE a.phone=s.phone AND a.app_at IS NOT NULL) THEN 'pushWithApp'
+      WHEN s.endpoint LIKE 'https://web.push.apple.com/%' THEN 'pushNoAppApple' ELSE 'pushNoApp' END AS k,COUNT(*) AS n
       FROM push_subscriptions s GROUP BY k`,OWNER_NUMBER))counts[r.k]=r.n;
   return {settings,premiumPriceNgn:price,revenue,byMethod,adByMethod,
     paystack:{payments:paystack.n||0,totalNgn:paystack.total||0},

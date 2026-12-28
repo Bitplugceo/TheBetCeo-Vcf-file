@@ -119,10 +119,11 @@ try{
   for(const key of [other,"",null,"%"])assert.strictEqual((await A({action:"broadcast-delete",key})).status,400);
   assert.strictEqual(events(),all-1);assert.strictEqual(stub.calls.length,calls,"deleting sends nothing");
 
-  // Phones in four groups that add up to all of them.
+  // Phones in five groups that add up to all of them.
   db.prepare("UPDATE login_accounts SET app_at='2027-01-01 00:00:00' WHERE phone=?").run(ADA);
+  await push.seedSub(env,"https://web.push.apple.com/x",recs.bob,BOB);
   const c=(await A({action:"analytics",fresh:true})).analytics.counts;
-  assert.deepStrictEqual([c.pushSubs,c.pushWithApp,c.pushNoApp,c.pushOwner,c.pushNobody],[4,1,1,1,1]);
+  assert.deepStrictEqual([c.pushSubs,c.pushWithApp,c.pushNoAppApple,c.pushNoApp,c.pushOwner,c.pushNobody],[5,1,1,1,1,1]);
 }finally{stub.restore();}
 
 // ---- the pages ----

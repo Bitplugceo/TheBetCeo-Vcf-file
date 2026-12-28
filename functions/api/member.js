@@ -65,15 +65,16 @@ export async function spotlightView(env,me){
 // because nobody can say who was in it. So the count never says too much.
 export const AT_ONCE_FROM=new Date("2026-12-27T14:42:00Z"); // from here a Premium number is in the free file at once
 const ms=t=>Date.parse(String(t||"").replace(" ","T").replace(/Z?$/,"Z"));
+const weekStart=now=>{const d=new Date(now+3600000);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()-(d.getUTCDay()+6)%7)-3600000;}; // Monday 00:00 Lagos, as in the Admin
 export function countViews(me,events,settings,now=Date.now()){
   const saved=ms(me.created_at),owner=me.phone===OWNER;
-  if(!Number.isFinite(saved))return {week:0,all:0};
+  if(!Number.isFinite(saved))return {thisWeek:0,all:0};
   const anytime=saved+60000; // the list may be a minute old
   let free=saved<=OPENED_AT.getTime()?anytime:dropTimesFrom(settings,new Date(saved)).next.getTime();
   const prem=ms(me.activated_at);
   if(Number.isFinite(prem))free=Math.min(free,Math.max(prem,AT_ONCE_FROM.getTime(),saved)+60000);
-  const first=new Map();
-  for(const [w,premium,state,gender,min,said] of events.rows){
+  const all=new Set(),first=new Map();
+  for(const [w,premium,state,gender,min,said,tapped] of events.rows){
     const at=min*60000,who=events.who[w];
     if(who===me.phone||(!owner&&at<(premium?anytime:free)))continue;
     if(!owner){
@@ -83,15 +84,17 @@ export function countViews(me,events,settings,now=Date.now()){
       if(gender!=="all"&&gender!==me.gender)continue;
     }
     if(!said)continue;
-    const tap=said*60000,had=first.get(who);if(had===undefined||tap<had)first.set(who,tap);
+    all.add(who);if(!tapped)continue;
+    const tap=tapped*60000,had=first.get(who);if(had===undefined||tap<had)first.set(who,tap);
   }
-  let week=0;for(const at of first.values())if(at>=now-7*86400000)week++;
-  return {week,all:first.size};
+  // This week: only real taps, each person in the week of the first one.
+  const from=weekStart(now);let thisWeek=0;for(const at of first.values())if(at>=from)thisWeek++;
+  return {thisWeek,all:all.size};
 }
 // One read for everybody, kept one hour: the count does not cost a table
 // read per person.
 let memo={at:0,rows:null,db:null};
-const HOUR=3600000,KEY=()=>new Request("https://agg-cache.thebetceo.internal/downloads-v3");
+const HOUR=3600000,KEY=()=>new Request("https://agg-cache.thebetceo.internal/downloads-v4");
 async function downloads(env,ctx){
   const live=!!env.DB&&!env.DB._db; // test databases are always read fresh
   if(live&&memo.rows&&memo.db===env.DB&&Date.now()-memo.at<HOUR)return memo.rows;
@@ -100,13 +103,13 @@ async function downloads(env,ctx){
   // The first file of each person, and everything of the last 40 days: that
   // keeps the list small when the site is old, and the week stays right.
   const {results}=await env.DB.prepare(`WITH e AS (SELECT COALESCE(NULLIF(phone,''),'ip:'||ip_hash) AS who,premium,COALESCE(state,'all') AS state,COALESCE(gender,'all') AS gender,
-      CAST(strftime('%s',created_at) AS INTEGER)/60 AS m,CAST(strftime('%s',${SAVED_SQL}) AS INTEGER)/60 AS said FROM download_events WHERE COALESCE(truncated,0)=0 AND n>1)
-    SELECT who,premium,state,gender,MIN(m) AS m,MIN(said) AS said FROM e WHERE who IS NOT NULL GROUP BY who,premium,state,gender,said IS NULL,
+      CAST(strftime('%s',created_at) AS INTEGER)/60 AS m,CAST(strftime('%s',${SAVED_SQL}) AS INTEGER)/60 AS said,CAST(strftime('%s',saved_at) AS INTEGER)/60 AS tap FROM download_events WHERE COALESCE(truncated,0)=0 AND n>1)
+    SELECT who,premium,state,gender,MIN(m) AS m,MIN(said) AS said,MIN(tap) AS tap FROM e WHERE who IS NOT NULL GROUP BY who,premium,state,gender,said IS NULL,
       CASE WHEN m>CAST(strftime('%s','now','-40 days') AS INTEGER)/60 THEN m ELSE 0 END ORDER BY 5 DESC LIMIT 80000`).all()
     .catch(e=>{if(/no such (table|column)/i.test(String(e?.message||e)))return {results:[]};throw e;});
   const num=new Map(),who=[];
   const rows={who,rows:results.map(r=>{if(!num.has(r.who)){num.set(r.who,who.length);who.push(r.who);}
-    return [num.get(r.who),r.premium?1:0,r.state,r.gender,r.m,r.said||0];})};
+    return [num.get(r.who),r.premium?1:0,r.state,r.gender,r.m,r.said||0,r.tap||0];})};
   if(cache){memo={at:Date.now(),rows,db:env.DB};
     const put=cache.put(KEY(),new Response(JSON.stringify(rows),{headers:{"content-type":"application/json","cache-control":"public, max-age=3600"}})).catch(()=>{});
     if(ctx?.waitUntil)ctx.waitUntil(put);else await put;}
@@ -125,7 +128,7 @@ export async function onRequest(ctx){
     const premium=await isPremium(db,phone);
     const me=await db.prepare("SELECT c.phone,c.city,c.gender,c.created_at,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first();
     // A free member hears only that the number is there, never the number.
-    const views=!premium?{locked:true}:me?countViews(me,await downloads(env,ctx),await getSettings(db)):{week:0,all:0};
+    const views=!premium?{locked:true}:me?countViews(me,await downloads(env,ctx),await getSettings(db)):{thisWeek:0,all:0};
     return json({ok:true,premium,views,spotlight:await spotlightView(env,phone)});
   }catch(e){console.error("member",e);return json({error:"server error"},500);}
 }
