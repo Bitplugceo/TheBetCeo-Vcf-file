@@ -1,5 +1,5 @@
-// The app first (owner 2026-12-28): who is logged in opens the site from the
-// Home Screen. A browser shows only the guide, never to who has the app.
+// No download without the app (owner 2026-12-28): the site is open, but in a
+// browser every Download button jumps to the guide, never for who has the app.
 import assert from "node:assert/strict";
 import {mockDB,readPage,logIn,ownerPhone,makeDocument,makeStorage,flush,TEST_PIN} from "./helpers.test.mjs";
 import {onRequest as account,resetPin} from "../functions/api/account.js";
@@ -57,27 +57,24 @@ const head=(page,{store={},cookie="",app=false,win={},search="",login=true}={})=
 };
 {
   const shut=o=>head(html,o).shut;
-  assert.strictEqual(shut(),true,"logged in, in a browser: the screen");
+  assert.strictEqual(shut(),true,"logged in, in a browser: no downloads yet");
   assert.strictEqual(shut({login:false}),false,"before the login: the login");
   assert.strictEqual(shut({app:true}),false,"never in the app");
   assert.strictEqual(shut({store:{"tbc-has-app":"1"}}),false,"never on a phone that has the app");
   assert.strictEqual(shut({cookie:"tbc-has-app=1"}),false,"also when only the cookie is left");
   assert.strictEqual(shut({store:{"tbc-has-app":A}}),false);assert.strictEqual(shut({store:{"tbc-has-app":B}}),true,"another account on this phone does not count");
   assert.strictEqual(shut({win:{__tbcOwner:true}}),false);assert.strictEqual(shut({win:{__tbcPreviewUnverified:true}}),false);
-  assert.strictEqual(shut({search:"?premium=paid&reference=x"}),false,"a payment that comes back is always checked");
-  assert.strictEqual(shut({search:"?sponsored=paid&trxref=x"}),false);
+  assert.strictEqual(shut({search:"?premium=paid&reference=x"}),true,"an address is no way around it");
   assert.strictEqual(head(html,{app:true}).st.getItem("tbc-has-app"),"1","the app marks the phone");
   const asks=o=>head(html,o).window.__tbcAskInstall;
   assert.strictEqual(asks({login:false}),true);assert.strictEqual(asks({login:false,store:{"tbc-has-app":"1"}}),false);assert.strictEqual(asks(),false);
-  // The profile page is no way around it.
-  assert.deepStrictEqual(head(profile).went,["/"]);assert.deepStrictEqual(head(profile,{app:true}).went,[]);
-  assert.deepStrictEqual(head(profile,{store:{"tbc-has-app":"1"}}).went,[]);
-  assert.deepStrictEqual(head(profile,{win:{__tbcLeaving:true}}).went,[],"on its way to the login already");
+  assert.doesNotMatch(profile,/need-app|tbc-has-app/,"the profile page is open");
 }
-// ---- the screen itself, run for real ----
+// ---- the guide itself, run for real ----
 const IPHONE="Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Version/18.5 Mobile Safari/604.1",ANDROID="Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36";
 const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),store={},app=false,let:open=false,apps,events=true}={})=>{
   const doc=makeDocument(html),st=makeStorage({"tbc-login":A,["tbc-device-token-"+A]:"k",...store}),sent=[],went=[],on={},classes=new Set(app||open?[]:["need-app"]);
+  for(const id of ["app-guide","download"])doc.getElementById(id).scrollIntoView=()=>went.push(id);
   const help=doc.getElementById("getapp-help");help.href=html.match(/id="getapp-help"[^>]*href="([^"]+)"/)[1];
   const window={__tbcIsApp:()=>app,__tbcHasApp:()=>["1",A].includes(st.getItem("tbc-has-app")),__tbcSetHasApp:v=>st.setItem("tbc-has-app",v),
     __tbcFetch:async(u,o)=>{const b=JSON.parse(o.body);sent.push(b);return new Response(JSON.stringify(answer(b)),{status:200});},
@@ -89,19 +86,21 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
     {userAgent:ua,platform:"",maxTouchPoints:5,...(apps?{getInstalledRelatedApps:async()=>apps}:{})},f=>setImmediate(f));
   await flush();
   const el=id=>doc.getElementById(id);
-  return {el,sent,went,on,st,classes,tap:async id=>{await el(id).dispatch("click");await flush(40);},steps:()=>el("getapp-steps").innerHTML,bad:()=>el("getapp-bad").textContent};
+  return {el,sent,went,on,st,classes,window,tap:async id=>{await el(id).dispatch("click");await flush(40);},steps:()=>el("getapp-steps").innerHTML,bad:()=>el("getapp-bad").textContent};
 };
 {
   let s=await screen();
   assert.deepStrictEqual(s.sent.map(b=>b.action),["me"],"one question to the server, no more");assert.deepStrictEqual(s.went,[]);
-  assert.match(s.steps(),/Share[\s\S]*Add to Home Screen[\s\S]*Open as Web App[\s\S]*Home Screen and tap/);assert.match(s.steps(),/08031234567/);
-  assert.strictEqual((s.steps().match(/data-shot/g)||[]).length,3,"the owner's three real screenshots");
+  assert.match(s.steps(),/^$/);assert.match(s.el("getapp-last").innerHTML,/Home Screen and tap[\s\S]*08031234567/);
+  assert.ok(s.classes.has("app-pictures")&&s.el("app-details").open,"the owner's three real pictures stand open");
+  assert.strictEqual(s.window.__tbcAppFirst(),true);await flush(40);assert.ok(s.went.length>0&&s.went.every(x=>x==="app-guide"),"Download jumps to the guide");s.went.length=0;
   const wa=new URL(s.el("getapp-help").href);assert.strictEqual(wa.origin+wa.pathname,"https://wa.me/"+ownerPhone().slice(1),"straight to the owner");
   assert.match(wa.searchParams.get("text"),/problem adding the app.*08031234567.*iPhone/);
-  await s.tap("getapp-have");assert.match(s.bad(),/do not see it yet/);assert.deepStrictEqual(s.went,[],"saying so is not enough");
+  await s.tap("getapp-have");assert.match(s.el("getapp-note").textContent,/do not see it yet/);assert.deepStrictEqual(s.went,[],"saying so is not enough");
   // An iPhone member who has the app and opens a link in Safari.
-  s=await screen({answer:()=>({ok:true,loggedIn:true,app:true})});assert.deepStrictEqual(s.went,["reload"]);assert.strictEqual(s.st.getItem("tbc-has-app"),A);
-  s=await screen({answer:()=>({ok:true,loggedIn:false})});assert.deepStrictEqual(s.went,["login"]);assert.ok(!s.classes.has("need-app"),"the login is not covered");
+  s=await screen({answer:()=>({ok:true,loggedIn:true,app:true})});assert.deepStrictEqual(s.went,[],"no new start, no jump");assert.strictEqual(s.st.getItem("tbc-has-app"),A);
+  assert.ok(!s.classes.has("need-app"));assert.strictEqual(s.window.__tbcAppFirst(),false,"downloads are open");
+  s=await screen({answer:()=>({ok:true,loggedIn:false})});assert.deepStrictEqual(s.went,["login"]);
   s=await screen({answer:()=>({error:"server error"})});assert.deepStrictEqual(s.went,[],"a busy server lets nobody in and puts nobody out");
   assert.match((await screen({ua:IPHONE+" Instagram 330"})).el("getapp-title").textContent,/Safari first/);
   // Android: the install box of the phone.
@@ -109,11 +108,12 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
     s=await screen({ua:ANDROID});assert.strictEqual(s.el("getapp-install").hidden,false);assert.match(s.steps(),/Create shortcut/);
     s.on.beforeinstallprompt({preventDefault(){},prompt:async()=>{},userChoice:Promise.resolve({outcome})});
     await s.tap("getapp-install");
-    if(outcome==="accepted"){assert.strictEqual(s.st.getItem("tbc-has-app"),"1");assert.match(s.el("getapp-title").textContent,/open TheBetCeo 📲 from your Home Screen/);assert.strictEqual(s.el("getapp-open").hidden,false);}
-    else{assert.strictEqual(s.st.getItem("tbc-has-app"),null);assert.match(s.bad(),/not added yet/);}
+    if(outcome==="accepted"){assert.strictEqual(s.st.getItem("tbc-has-app"),"1");assert.match(s.el("getapp-say").textContent,/open TheBetCeo 📲 from your Home Screen/);assert.strictEqual(s.el("getapp-open").hidden,false);
+      await s.tap("getapp-open");assert.ok(!s.classes.has("need-app"));assert.ok(s.went.length>0&&s.went.every(x=>x==="download"));}
+    else{assert.strictEqual(s.st.getItem("tbc-has-app"),null);assert.ok(s.classes.has("need-app"));assert.match(s.bad(),/not added yet/);}
   }
   s=await screen({ua:ANDROID});await s.tap("getapp-install");assert.match(s.bad(),/did not open the box/);
-  s=await screen({ua:ANDROID,apps:[{platform:"webapp"}]});assert.deepStrictEqual(s.went,["reload"],"Android itself says that the app is there");
+  s=await screen({ua:ANDROID,apps:[{platform:"webapp"}]});assert.ok(!s.classes.has("need-app"),"Android itself says that the app is there");
   for(const ua of [ANDROID+" OPR/80",ANDROID.replace("14)","14; wv)"),ANDROID+" [FB_IAB/FB4A;FBAV/450]"]){
     s=await screen({ua});assert.strictEqual(s.el("getapp-chrome").hidden,false);assert.match(s.el("getapp-chrome").href,/^intent:\/\/site\.example\/#Intent;scheme=https;package=com\.android\.chrome;end$/);assert.strictEqual(s.el("getapp-install").hidden,true);}
   // In the app: told once.
@@ -125,13 +125,18 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
   const open=async(store,app)=>{const s=await screen({let:true,store,answer:()=>({ok:true,loggedIn:true,app})});return [s.sent.length,s.went.length,s.st.getItem("tbc-has-app")];};
   assert.deepStrictEqual(await open({"tbc-has-app":A},true),[1,0,A]);
   assert.deepStrictEqual(await open({"tbc-has-app":A,"tbc-app-asked":String(Date.now())},false),[0,0,A],"not on every open");
-  assert.deepStrictEqual(await open({"tbc-has-app":A},false),[1,1,"0"],"taken back: the screen comes again");
+  assert.deepStrictEqual(await open({"tbc-has-app":A},false),[1,1,"0"],"taken back: downloads close again");
   assert.deepStrictEqual(await open({"tbc-has-app":"1"},false),[0,0,"1"],"a phone with the app is never asked");
 }
-// ---- no way to close it ----
+// ---- every way to a download asks first, and nothing else is held back ----
 {
-  const box=html.slice(html.indexOf('<div id="getapp"'),html.indexOf("(function getapp(){"));
-  assert.doesNotMatch(box,/×|Maybe later|Skip|Close/);assert.match(html,/\["getapp",""\]/);
-  assert.match(box,/Having problems adding it\?/);
+  assert.match(html,/async function openFile\(\) \{\n[^\n]*\n[^\n]*\n\s*if\(window\.__tbcAppFirst&&window\.__tbcAppFirst\(\)\)return;/,"before anything is loaded");
+  assert.match(html,/b\.dataset\.go==="download"&&window\.__tbcAppFirst&&window\.__tbcAppFirst\(\)\)return;/);
+  assert.match(html,/\$\("verified-download"\)\.addEventListener\([^\n]*__tbcAppFirst\(\)\)return;/);
+  assert.strictEqual((html.match(/a\.download = /g)||[]).length,1);
+  const code=scripts(html).filter(b=>!b.includes("(function getapp(){")&&!b.includes("__tbcIsApp=function")).join("\n");
+  assert.doesNotMatch(code,/need-app/,"the rest of the page does not know the lock");assert.doesNotMatch(html,/html\.need-app body\{overflow/);
+  const part=html.slice(html.indexOf('<section id="app-guide">'),html.indexOf("(function getapp(){"));
+  assert.match(part,/id="getapp"[\s\S]*id="app-iphone"[\s\S]*id="getapp-foot"/);assert.match(part,/Having problems adding it\?/);
 }
 console.log("app-first.test.mjs OK");

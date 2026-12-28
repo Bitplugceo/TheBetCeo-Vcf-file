@@ -17,9 +17,10 @@ Creating the account also saves the number. A second number can be added
 without its own account. Forgotten PIN: Admin → Members → Reset PIN, then
 send the new PIN to that number on WhatsApp.
 
-The app first: after the login the site opens only from the Home Screen app.
-In a browser a guide for that phone stands in front of it, with a WhatsApp
-button to the owner. Who has the app already never sees it.
+No download without the app: after the login the whole site is open, but in a
+browser every Download button jumps to the guide "Add to Home Screen as an
+app", with a WhatsApp button to the owner. Who has the app already downloads
+in the browser too.
 
 Premium (one-time, forever — no subscription; it belongs to the account):
 

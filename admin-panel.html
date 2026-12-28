@@ -1262,9 +1262,9 @@ function showNewPin(row,m,pin){
 // Let in: the words to tell that person stand ready.
 function showLetIn(row,m){
   const open=row.nextElementSibling;if(open&&open.classList.contains("edit-box"))open.remove();
-  const text="Hello "+String(m.name||"").replace(/(\s*\.TBC|\s*⭐️?)+$/u,"")+", TheBetCeo 📲 is open for you now without the app. Close the page and open it again: "+location.origin;
+  const text="Hello "+String(m.name||"").replace(/(\s*\.TBC|\s*⭐️?)+$/u,"")+", you can download on TheBetCeo 📲 now without the app. Close the page and open it again: "+location.origin;
   const box=document.createElement("div");box.className="row edit-box";
-  box.innerHTML=`<div style="width:100%"><b>The site is open for ${esc(m.phone)} ✅</b>
+  box.innerHTML=`<div style="width:100%"><b>Downloads are open for ${esc(m.phone)} ✅</b>
     <p class="sub">They close the page and open it again, in the same browser as before.</p>
     <a class="small" style="display:block;text-align:center;text-decoration:none;border-radius:11px;padding:12px;background:#0a7a5c;color:#fff;font-weight:800" target="_blank" rel="noopener" href="https://wa.me/${esc(String(m.phone).replace(/\D/g,""))}?text=${encodeURIComponent(text)}">Tell them on WhatsApp 💬</a></div>`;
   row.after(box);
@@ -1294,8 +1294,8 @@ async function searchMembers(){
   document.querySelectorAll("[data-member-letin]").forEach(b=>b.onclick=guard(b,async()=>{
     const m=lastMembers.find(x=>x.phone===b.dataset.memberLetin);if(!m)return;
     const on=!m.let_in;
-    if(!confirm(on?"Let "+m.name+" "+m.phone+" use the site without the app? Only do this when you have seen that their phone really can not add it."
-      :"Ask "+m.name+" "+m.phone+" for the app again? The site closes in their browser within a day."))return;
+    if(!confirm(on?"Let "+m.name+" "+m.phone+" download without the app? Only do this when you have seen that their phone really can not add it."
+      :"Ask "+m.name+" "+m.phone+" for the app again? Downloads close in their browser within a day."))return;
     await api({action:"let-in",phone:m.phone,on});await searchMembers();
     const now=[...document.querySelectorAll("[data-member-letin]")].find(x=>x.dataset.memberLetin===m.phone);
     if(on&&now)showLetIn(now.closest(".row"),m);}));
