@@ -250,8 +250,6 @@ button:disabled{opacity:.55;cursor:wait}
       <div><label>Drop days</label><div id="set-drop-days" style="display:flex;gap:4px;flex-wrap:wrap"></div></div>
     </div>
     <div id="set-switches"></div>
-    <label for="set-announcement">Announcement banner (empty = none)</label>
-    <input id="set-announcement" type="text" maxlength="200" placeholder="e.g. New contacts drop tonight 8pm 🔥">
     <button id="settings-save" class="gold" type="button">Save settings ✅</button>
     <p class="sub" id="settings-status"></p></div>
 </section>
@@ -271,6 +269,14 @@ button:disabled{opacity:.55;cursor:wait}
     <textarea id="broadcast-text" rows="3" maxlength="180" placeholder="New contacts are ready 🔥"></textarea>
     <button id="broadcast-send" type="button">Send notification 📲</button>
     <p class="sub" id="broadcast-status" role="status"></p></div>
+  <div class="card"><h2>📌 Announcement on the page <span class="pill off" id="announce-state">Off</span></h2>
+    <p class="sub">A card at the top of the site for everybody who opens it. It does not ring on any phone.</p>
+    <label for="announce-text">Announcement</label>
+    <textarea id="announce-text" rows="4" placeholder="New contacts drop tonight 8pm 🔥"></textarea>
+    <p class="sub" id="announce-count" style="margin:4px 0 0;text-align:right">0 of 300</p>
+    <button id="announce-save" class="gold" type="button">Save announcement ✅</button>
+    <button id="announce-off" class="ghost" type="button" hidden>Take it off the page</button>
+    <p class="sub" id="announce-status" role="status"></p></div>
   <div class="card"><h2>🕘 Your last messages</h2><p class="sub">Swipe a message to the left to delete it from this list.</p><div id="broadcast-list"></div></div>
   <div class="card"><h2>🤖 The site sends these by itself</h2>
     <p class="sub">Tap one to change the words, the day and the time, or to switch it off. Nigeria time. It goes out within some minutes of the time, as soon as somebody is on the site.</p>
@@ -394,7 +400,7 @@ function lockPanel(reason){
     {const el=$(id);if(el)el.innerHTML="";}
   for(const id of ["buyer-phone","new-owner-code","new-owner-code-confirm",
     "broadcast-text","member-search","contact-search","remove-list",
-    "set-announcement","sponsored-price","sponsored-days","sponsored-slots",
+    "announce-text","sponsored-price","sponsored-days","sponsored-slots",
     "set-premium-price","set-drop-hour"])
     {const el=$(id);if(el)el.value="";}
   for(const id of ["stat-premium","stat-contacts"]){const el=$(id);if(el)el.textContent="–";}
@@ -403,11 +409,11 @@ function lockPanel(reason){
     {const el=$(id);if(el)el.hidden=true;}
   // Dirty flags reset with the cleared inputs (round2-31), or both forms
   // stay blank and unrefreshable after re-login. Statuses cleared too.
-  settingsDirty=false;sponsoredDirty=false;priceKnown=false;lastPendingTotal=null;
+  settingsDirty=false;sponsoredDirty=false;announceDirty=false;priceKnown=false;lastPendingTotal=null;
   closePreview();closeReject();
   listGen++;analyticsGen++;memberGen++;contactGen++;
   for(const id of ["settings-status","broadcast-status","owner-push-status",
-    "remove-status","rev-note","sponsored-example-state","sponsored-open-state","pin-source","to-all-n","to-premium-n","to-free-n","to-other","auto-status"])
+    "remove-status","rev-note","sponsored-example-state","sponsored-open-state","pin-source","to-all-n","to-premium-n","to-free-n","to-other","auto-status","announce-status"])
     {const el=$(id);if(el)el.textContent="";}
   const ac=$("activate-collected");if(ac)ac.checked=false;
   const aa=$("activate-amount");if(aa)aa.value="";
@@ -595,7 +601,7 @@ function restorePayInputs(snap){
     if(a&&v.amount!==""&&!v.wasDefault)a.value=v.amount;
   }
 }
-let settingsDirty=false,sponsoredDirty=false;
+let settingsDirty=false,sponsoredDirty=false,announceDirty=false;
 async function loadList(){
   const gen=++listGen;
   if(sponsoredObserver){try{sponsoredObserver.disconnect();}catch(e){}sponsoredObserver=null;}
@@ -1213,6 +1219,7 @@ function renderSettings(s){
   if(!s)return;
   // Something was typed before the switches were built: build them, and keep
   // what was typed.
+  drawAnnounce(s.announcement||"");
   const built=!!$("set-registrationOpen"),typed=settingsDirty;
   if(settingsDirty&&built){
     $("settings-status").textContent="Unsaved settings kept — tap Save settings to apply them.";
@@ -1220,7 +1227,6 @@ function renderSettings(s){
   }
   if(!typed&&document.activeElement?.id?.indexOf("set-")!==0){
     $("set-premium-price").value=s.premiumPriceNgn;$("set-drop-hour").value=s.dropHourLagos;
-    $("set-announcement").value=s.announcement||"";
   }
   const days=new Set(String(s.dropDays).split(",").map(Number));
   $("set-drop-days").innerHTML=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d,i)=>
@@ -1233,7 +1239,7 @@ function renderSettings(s){
   document.querySelectorAll("#set-switches input").forEach(i=>
     i.addEventListener("change",()=>{settingsDirty=true;}));
 }
-for(const id of ["set-premium-price","set-drop-hour","set-announcement"])
+for(const id of ["set-premium-price","set-drop-hour"])
   $(id).addEventListener("input",()=>{settingsDirty=true;});
 $("settings-save").onclick=guard($("settings-save"),async()=>{
   if(SWITCHES.some(([k])=>!$("set-"+k)))throw new Error("The settings are still loading. Tap Refresh, then save again.");
@@ -1246,13 +1252,42 @@ $("settings-save").onclick=guard($("settings-save"),async()=>{
     throw new Error("Drop hour must be 0–23 (Lagos time).");
   if(!days)throw new Error("Pick at least one drop day.");
   const settings={premiumPriceNgn:Math.round(price),dropHourLagos:hour,
-    dropDays:days,announcement:$("set-announcement").value};
+    dropDays:days};
   for(const [k] of SWITCHES)settings[k]=$("set-"+k).checked;
   const j=await api({action:"settings-save",settings});
   settingsDirty=false;
   applyPremiumPrice(j.settings.premiumPriceNgn);
   $("settings-status").textContent="Saved ✅ Premium "+ngn(j.settings.premiumPriceNgn)+" · drops "+j.settings.dropDays+" at "+j.settings.dropHourLagos+":00 Lagos.";
   await loadAnalytics();await loadList();
+});
+// The announcement is saved alone, never with the settings (owner 2026-12-28).
+const ANNOUNCE_MAX=300;
+function countAnnounce(){
+  const n=$("announce-text").value.trim().length,over=n>ANNOUNCE_MAX;
+  $("announce-count").textContent=over?n+" of "+ANNOUNCE_MAX+": "+(n-ANNOUNCE_MAX)+" too many":n+" of "+ANNOUNCE_MAX;
+  $("announce-count").style.color=over?"#c0392b":"";
+}
+function drawAnnounce(live){
+  $("announce-state").textContent=live?"On the page":"Off";$("announce-state").className="pill"+(live?"":" off");
+  $("announce-off").hidden=!live;
+  if(!announceDirty&&document.activeElement!==$("announce-text"))$("announce-text").value=live;
+  countAnnounce();
+}
+async function saveAnnounce(text,words){
+  const j=await api({action:"settings-save",settings:{announcement:text}});
+  announceDirty=false;$("announce-text").value=j.settings.announcement;drawAnnounce(j.settings.announcement);
+  $("announce-status").textContent=words;
+}
+$("announce-text").addEventListener("input",()=>{announceDirty=true;$("announce-status").textContent="";countAnnounce();});
+$("announce-save").onclick=guard($("announce-save"),async()=>{
+  const text=$("announce-text").value.trim();
+  if(!text)throw new Error("Write the announcement first.");
+  if(text.length>ANNOUNCE_MAX)throw new Error("The announcement is too long: "+ANNOUNCE_MAX+" letters at most.");
+  await saveAnnounce(text,"Saved ✅ It is on the page within 2 minutes.");
+});
+$("announce-off").onclick=guard($("announce-off"),async()=>{
+  if(!confirm("Take the announcement off the page?"))return;
+  await saveAnnounce("","Taken off ✅");
 });
 for(const id of ["owner-push-btn","owner-alert-on"])$(id).onclick=guard($(id),()=>ensureOwnerPush(true));
 $("owner-push-only").onclick=guard($("owner-push-only"),async()=>{

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {mockDB,makeDocument,makeElement,makeStorage,flush,readPage,cssRules,winningDeclaration,logIn} from "./helpers.test.mjs";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
-import {getSettings,dropTimesFrom} from "../functions/api/settings.js";
+import {getSettings,saveSettings,dropTimesFrom} from "../functions/api/settings.js";
 import {ensureSponsoredTables} from "../functions/api/sponsored.js";
 const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9"};
 const req=(body,headers={})=>new Request("https://x/api",{method:"POST",
@@ -77,6 +77,9 @@ delete j.settings.dropChangedAt;
 assert.deepStrictEqual(j.settings,savedSettings,
   "settings-save returns the exact distinct-pattern object");
 const s=await getSettings(env.DB);assert.strictEqual(s.announcement,"Hello 🔥");
+await saveSettings(env.DB,{announcement:"  One\r\n\n\n\nTwo\u0007 "});assert.strictEqual((await getSettings(env.DB)).announcement,"One\n\nTwo");
+await assert.rejects(saveSettings(env.DB,{announcement:"x".repeat(301)}),/too long/);assert.strictEqual((await getSettings(env.DB)).announcement,"One\n\nTwo","never cut without a word");
+await saveSettings(env.DB,{announcement:"Hello 🔥"});
 assert.strictEqual(s.premiumPriceNgn,1500,"settings reread from DB, not just response");
 r=await admin({request:req({action:"settings-get"},H),env});
 j=await r.json();
@@ -543,7 +546,7 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   }
   doc.getElementById("set-premium-price").value="2000";
   doc.getElementById("set-drop-hour").value="21";
-  doc.getElementById("set-announcement").value="Hello";
+  doc.getElementById("announce-text").value="Hello\nyou";
   for(const [k,v] of [["registrationOpen",false],["premiumSalesOpen",true],
       ["taskOpen",false],["maintenance",false]])
     doc.getElementById("set-"+k).checked=v;
@@ -552,9 +555,16 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   assert.ok(saveCall,"settings-save fetch sent (dead handler would fail)");
   assert.deepStrictEqual(saveCall.settings,{
     premiumPriceNgn:2000,dropHourLagos:21,dropDays:"1,3,6",
-    announcement:"Hello",registrationOpen:false,premiumSalesOpen:true,
+    registrationOpen:false,premiumSalesOpen:true,
     taskOpen:false,maintenance:false},
     "settings-save sends the exact inverse-pattern object + full dropDays");
+  // The announcement is saved alone, and a too long one is not sent.
+  const said=()=>calls.filter(c=>c.action==="settings-save").map(c=>c.settings);
+  doc.getElementById("announce-text").value="Hello\nyou";
+  await doc.getElementById("announce-save").click();await flush();
+  assert.deepStrictEqual(said().slice(1),[{announcement:"Hello\nyou"}]);
+  doc.getElementById("announce-text").value="x".repeat(301);
+  await doc.getElementById("announce-save").click();await flush();assert.strictEqual(said().length,2);
   // Broadcast sends exact text/audience and reports the result.
   doc.getElementById("broadcast-text").value="New contacts tonight";
   doc.getElementById("to-premium").checked=true;

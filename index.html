@@ -706,7 +706,21 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     </div>
   </div>
 
-  <div id="site-announcement" hidden role="status" style="background:linear-gradient(90deg,#b8860b,#f5c542);color:#063f3a;font-weight:900;text-align:center;padding:10px 16px"></div>
+  <!-- LOCKED (owner 2026-12-28): the announcement is a card like the ones under it, never a loud bar. -->
+  <style>
+    #site-announcement{display:flex;gap:12px;align-items:flex-start;margin:16px 6vw 0;padding:14px;border:2px solid #bfe3d3;border-radius:18px;background:linear-gradient(160deg,#fff,#e9f9ef);color:#10201c}
+    #site-announcement[hidden]{display:none}
+    #ann-icon{width:42px;height:42px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:20px;background:linear-gradient(160deg,#063f3a,#0a7a5c)}
+    #site-announcement>div{min-width:0;flex:1}
+    #ann-text{margin:4px 0 0;font-size:.98rem;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+    #ann-text.short{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+    #ann-more{margin:0 0 -8px;padding:0;min-height:40px;border:0;background:none;color:#0a7a5c;font:inherit;font-size:.92rem;font-weight:800;cursor:pointer}
+    #site-announcement:not([hidden])+#premium-top{padding-top:12px}
+    body.dark #site-announcement{background:#12241f;border-color:#2c5a4b;color:#eef7f2}body.dark #ann-more{color:#7ee2ae}
+  </style>
+  <div id="site-announcement" hidden role="status"><span id="ann-icon" aria-hidden="true">📣</span><div>
+    <div class="kicker" id="ann-kicker">ANNOUNCEMENT</div><p id="ann-text" class="short"></p>
+    <button type="button" id="ann-more" aria-expanded="false" aria-controls="ann-text" hidden>Read more</button></div></div>
   <!-- Premium ⭐ (owner 2026-12-27): member of the day, my views. Shown when the server answers. -->
   <section id="premium-top" hidden aria-label="Premium members">
     <style>
@@ -3739,6 +3753,15 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       }
     });
   }
+  // "Read more" stands there only when the text really does not fit.
+  function fitNews(){
+    const t=document.getElementById("ann-text"),more=document.getElementById("ann-more");if(!t||!more)return;
+    if(t.classList.contains("short"))more.hidden=!(t.scrollHeight>t.clientHeight+2);
+  }
+  { const more=document.getElementById("ann-more");
+    if(more)more.addEventListener("click",()=>{const open=document.getElementById("ann-text").classList.toggle("short")===false;
+      more.setAttribute("aria-expanded",String(open));more.textContent=open?"Show less":"Read more";});
+    window.addEventListener("resize",fitNews); }
   function apply(raw){
     const prev=window.__tbcSiteSettings||{};
     const st={
@@ -3757,8 +3780,15 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     window.__tbcMaintenance=st.maintenance;
     replaceInRoots(Object.keys(nv).map(k=>[pv[k],nv[k]]));
     const b=document.getElementById("site-announcement");
-    const text=st.maintenance?"\u23f8\ufe0f Maintenance \u2014 registration & payments are paused for a short time. Downloads still work.":st.announcement;
-    if(b){ b.textContent=text||""; b.hidden=!text; }
+    const text=st.maintenance?"Maintenance \u2014 registration & payments are paused for a short time. Downloads still work.":st.announcement;
+    if(b){
+      const t=document.getElementById("ann-text"),more=document.getElementById("ann-more");
+      b.hidden=!text;
+      if(t.textContent!==(text||"")){t.textContent=text||"";t.classList.add("short");more.setAttribute("aria-expanded","false");more.textContent="Read more";}
+      document.getElementById("ann-icon").textContent=st.maintenance?"\u23f8\ufe0f":"\ud83d\udce3";
+      document.getElementById("ann-kicker").textContent=st.maintenance?"SHORT BREAK":"ANNOUNCEMENT";
+      fitNews();
+    }
     const m=st.maintenance;
     setClosed(["save-btn"],m||!st.registrationOpen,"Registration paused \u23f8\ufe0f");
     setClosed(["paystack-pay","premium-request"],m||!st.premiumSalesOpen,"Premium sales paused \u23f8\ufe0f");

@@ -75,8 +75,9 @@ function strictNumber(v){
   if(typeof v==="string"&&/^-?\d+(\.\d+)?$/.test(v.trim()))return +v.trim();
   return null;
 }
-const cleanAnnouncement=v=>typeof v==="string"
-  ?v.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,200):undefined;
+export const ANNOUNCEMENT_MAX=300;
+const tidyAnnouncement=v=>v.replace(/\r\n?/g,"\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g," ").replace(/\n\s*\n\s*/g,"\n\n").trim();
+const cleanAnnouncement=v=>typeof v==="string"?tidyAnnouncement(v).slice(0,ANNOUNCEMENT_MAX):undefined;
 // Validated value for one key, or undefined when the stored value is
 // corrupt and the default must stand. Used by getSettings (read path).
 function validateSetting(key,v){
@@ -145,6 +146,8 @@ export async function saveSettings(db,patch){
   if(patch.announcement!=null){
     const a=cleanAnnouncement(patch.announcement);
     if(a===undefined)throw new Error("Announcement must be text");
+    if(tidyAnnouncement(patch.announcement).length>ANNOUNCEMENT_MAX) // never cut in the middle of a word without a word
+      throw new Error("The announcement is too long: "+ANNOUNCEMENT_MAX+" letters at most.");
     entries.announcement=a;
   }
   // New days or a new hour count from now: no drop is told that only the
