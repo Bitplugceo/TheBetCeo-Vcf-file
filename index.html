@@ -29,6 +29,10 @@
     // iOS 26: behind ••• at the bottom right. Before, and in the layouts Bottom and Top of 26 and 27: at the bottom. iPad and Chrome: at the top.
     document.documentElement.setAttribute("data-ios",pad||/CriOS|FxiOS|EdgiOS/.test(u)?"top":/iPhone|iPod/.test(u)&&v?(+v[1]>26?"page":+v[1]<26?"old":"new"):"new");})();</script>
   <script>(function(){window.__tbcIsApp=function(){try{return navigator.standalone===true||!!(window.matchMedia&&(window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: minimal-ui)").matches));}catch(e){return false;}};window.__tbcSetHasApp=function(v){try{localStorage.setItem("tbc-has-app",v);}catch(e){}window.__tbcSetCookie("tbc-has-app",v);};window.__tbcHasApp=function(){function read(k){var v=null;try{v=localStorage.getItem(k);}catch(e){}return v||window.__tbcCookie(k)||"";}var v=read("tbc-has-app");return v==="1"||(!!v&&v===read("tbc-login"));};window.__tbcSetLetIn=function(v){try{localStorage.setItem("tbc-let-in",v);}catch(e){}window.__tbcSetCookie("tbc-let-in",v);};window.__tbcLetIn=function(){function read(k){var v=null;try{v=localStorage.getItem(k);}catch(e){}return v||window.__tbcCookie(k)||"";}var v=read("tbc-let-in");return !!v&&v===read("tbc-login");};if(window.__tbcIsApp())window.__tbcSetHasApp("1");var root=document.documentElement,out=root.classList.contains("need-login");window.__tbcAskInstall=out&&!window.__tbcHasApp();if(out||window.__tbcOwner||window.__tbcPreviewUnverified||window.__tbcIsApp()||window.__tbcLetIn())return;root.classList.add("need-app");})();</script>
+  <!-- LOCKED (owner 2026-12-28): the new layout, four pages with a menu at the bottom. Only the owner
+       sees it, from the Admin, until the owner says that it goes live: then LIVE becomes true. -->
+  <script>(function(){var LIVE=false,on=LIVE;try{on=on||(sessionStorage.getItem("tbc-admin-preview")==="1"&&sessionStorage.getItem("tbc-new-look")==="1");}catch(e){}
+    if(on){var h=(location.hash||"").slice(1);document.documentElement.classList.add("new-look");document.documentElement.setAttribute("data-page",["download","premium","help"].indexOf(h)>=0?h:"home");}})();</script>
   <script>(function(){var STEPS=[0.85,0.925,1,1.075,1.15,1.25];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.85||v>1.25)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-font-scale",String(v));document.documentElement.dataset.fontScale=String(v);window.__tbcPageSize=v;window.__tbcFontScale=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-font-scale"));}catch(e){}apply(chosen===null?1:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-font-scale",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-font-scale",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=2;i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
   <script>
   // Shared helpers: site settings (Admin Settings = source of truth),
@@ -809,6 +813,64 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   <nav class="section-nav" aria-label="Page sections">
     <a href="#sponsored" id="nav-sponsored" hidden>⭐ Sponsored</a><a href="#add">1 · Save</a><a href="#download">2 · Download</a><a href="#save-guide">3 · Save to phone</a><a href="#app-guide">App</a><a href="#notify">Reminders</a><a href="#premium" id="nav-premium">Premium ⭐</a><a href="#batches-section">Batches</a><a href="#channel">Channel</a><a href="#faq">FAQ</a>
   </nav>
+  <style>
+    #tabbar,#help-top{display:none}
+    html.new-look #tabbar{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #dbe9e2;box-shadow:0 -6px 24px rgba(6,63,58,.08)}
+    html.new-look.need-login #tabbar{display:none}
+    #tabbar button{border:0;background:none;color:#5b6f68;font:inherit;font-size:12px;font-weight:700;line-height:1.2;padding:3px 0;min-height:48px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+    #tabbar svg{display:block;width:26px;height:26px;margin:0 auto 3px;padding:3px 15px;box-sizing:content-box;border-radius:999px;fill:none;stroke:currentColor;stroke-width:1.900;stroke-linecap:round;stroke-linejoin:round}
+    #tabbar svg{width:22px;height:22px}
+    #tabbar button[aria-current="page"]{color:#075e54}#tabbar button[aria-current="page"] svg{background:#d9f3e4}
+    body.dark #tabbar{background:#0f1f1a;border-color:#234239}body.dark #tabbar button{color:#a9c0b7}
+    body.dark #tabbar button[aria-current="page"]{color:#7ee2ae}body.dark #tabbar button[aria-current="page"] svg{background:#1b3b30}
+    html.new-look body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+    html.new-look .section-nav,html.new-look #final-cta,html.new-look .hero :is(.proof-strip,.pills-wrap,.steps,.viral),html.new-look:not(.owner-mode) #header-owner{display:none!important}
+    html.new-look .setup-resume,html.new-look #tap-here{bottom:calc(84px + env(safe-area-inset-bottom))}
+    html.new-look:not([data-page="home"]) :is(.hero,#add,#share-section,#site-announcement),
+    html.new-look:not([data-page="home"]):not([data-page="premium"]) :is(#premium-top,#sponsored),
+    html.new-look[data-page="home"] :is(#sponsored-apply-box,#sponsored-verify-first,#views),
+    html.new-look[data-page="premium"] #spot,html.new-look #app-guide p.app-plain,
+    html.new-look:not([data-page="download"]) :is(#download,#save-guide,#batches-section),
+    html.new-look.need-app :is(#download,#save-guide,#batches-section),
+    html.new-look:not([data-page="premium"]) #premium,
+    html.new-look:not([data-page="help"]) :is(#notify,#channel,#faq,#review,footer),
+    html.new-look:not(.need-app):not([data-page="help"]) #app-guide,
+    html.new-look.need-app:not([data-page="download"]) #app-guide{display:none!important}
+    html.new-look[data-page="help"] #help-top{display:block}
+    #help-top .g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+    #help-top a{display:block;background:#fff;border:1px solid #dbe9e2;border-radius:18px;padding:14px;color:inherit;text-decoration:none;font-weight:800;line-height:1.3}
+    #help-top a span{display:block;font-size:24px;margin-bottom:6px}#help-top a small{display:block;font-weight:500;opacity:.75;margin-top:2px}
+    body.dark #help-top a{background:#12241f;border-color:#234239}
+  </style>
+  <nav id="tabbar" aria-label="Pages"><button type="button" data-tab-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 11 12 3.800l8.500 7.200M5.500 9.500V20h13V9.500M9.800 20v-5.500h4.400V20"/></svg>Home</button><button type="button" data-tab-page="download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500v11.500M7.500 11l4.500 4.500 4.500-4.500M4 16.500V20h16v-3.500"/></svg>Download</button><button type="button" data-tab-page="premium"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.300 2.700 5.500 6 .9-4.350 4.250 1.030 6L12 17.100l-5.380 2.850 1.030-6L3.300 9.700l6-.9z"/></svg>Premium</button><button type="button" data-tab-page="help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11.500H11L6.500 20.500V16.500H4zM9.700 9.200a2.300 2.300 0 1 1 3.300 2.100c-.7.35-1 .7-1 1.400M12 14.400v.1"/></svg>Help</button></nav>
+  <script>
+  // The pages of the new layout. Every way to a part of the site (buttons, notifications, links,
+  // the profile page) ends in scrollIntoView: so the page that holds the part opens by itself.
+  (function pages(){
+    var root=document.documentElement;if(!root.classList.contains("new-look"))return;
+    var HOLDS={add:"home","share-section":"home",download:"download","save-guide":"download","batches-section":"download",
+      premium:"premium",sponsored:"premium","premium-top":"premium","help-top":"help",notify:"help",channel:"help",faq:"help",review:"help"};
+    var tabs=[].slice.call(document.querySelectorAll("#tabbar button")),frame=window.parent!==window;
+    function now(){return root.getAttribute("data-page");}
+    function show(p){root.setAttribute("data-page",p);tabs.forEach(function(b){if(b.getAttribute("data-tab-page")===p)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});}
+    function pageOf(el){
+      if(el.closest("footer"))return "help";if(el.closest(".hero"))return "home";
+      var part=el.closest("section[id]");if(!part)return "";
+      return part.id==="app-guide"?(root.classList.contains("need-app")?"download":"help"):HOLDS[part.id]||"";
+    }
+    var plain=Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView=function(how){var p=pageOf(this);if(p&&p!==now())show(p);return plain.call(this,how);};
+    function open(p){show(p);window.scrollTo(0,0);if(p==="download"&&window.__tbcAppFirst)window.__tbcAppFirst();}
+    tabs.forEach(function(b){b.addEventListener("click",function(){var p=b.getAttribute("data-tab-page");
+      if(p!==now())try{history[frame?"replaceState":"pushState"](null,"",location.pathname+location.search+"#"+p);}catch(e){}
+      open(p);});});
+    window.addEventListener("popstate",function(){var id=(location.hash||"").slice(1);
+      if(!id||["home","download","premium","help"].indexOf(id)>=0){show(id||"home");window.scrollTo(0,0);}});
+    document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]'),id=a&&a.getAttribute("href").slice(1),t=id&&document.getElementById(id);
+      if(!t)return;e.preventDefault();if(t.tagName==="DETAILS")t.open=true;t.scrollIntoView({behavior:"smooth",block:"start"});});
+    show(now());
+  })();
+  </script>
 
   <section class="hero">
     <div class="hero-badge"><i></i> WHATSAPP CONTACT GAIN · NIGERIA</div>
@@ -1091,6 +1153,16 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   body.dark #getapp-foot .help,html.need-app body.dark #dl-app{background:#0b1714;color:#c7ddd2}body.dark #getapp-foot .help b{color:#eef7f2}body.dark #getapp-foot .help p{color:#c7ddd2}
   body.dark #getapp .bad,body.dark #getapp-foot .bad{background:#3a2f12;color:#ffe3a1}
   </style>
+  <section id="help-top">
+    <div class="kicker">HELP</div>
+    <h2>What do you need?</h2>
+    <div class="g">
+      <a href="https://wa.me/2347069260719" target="_blank" rel="noopener"><span>💬</span>Message TheBetCeo<small>Chat on WhatsApp</small></a>
+      <a href="#app-guide"><span>📲</span>Add the app<small>With pictures</small></a>
+      <a href="#faq"><span>❓</span>Questions<small>Quick answers</small></a>
+      <a href="#review"><span>🚨</span>Complaint or idea<small>We read every one</small></a>
+    </div>
+  </section>
   <section id="app-guide">
     <div class="kicker">APP</div>
     <h2 id="app-h2">Add to Home Screen as an app</h2>
@@ -1163,11 +1235,12 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     if(window.__tbcLetIn()){root.classList.remove("need-app");return false;}
     if(window.__tbcHasApp()&&!gone)have(); // added or opened on this phone meanwhile
     jump("app-guide");
+    if(install)install(); // Android: the install box of the phone at once, in the same tap
     return true;
   };
   // Straight there, no gliding: pictures on the way load late and push the part
   // down. Stay on it for a moment, or until the person touches the page.
-  var hop=0,TOUCH=["touchstart","wheel","keydown","mousedown"];
+  var install=null,hop=0,TOUCH=["touchstart","wheel","keydown","mousedown"];
   function jump(id){
     var n=++hop,stop=function(){if(hop===n)hop++;};
     function go(){if(hop===n)try{$(id).scrollIntoView({behavior:"instant",block:"start"});}catch(e){}}
@@ -1277,7 +1350,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();box=e;if(W.install)btn.hidden=false;
     if(android&&root.classList.contains("have-app")){gone=true;guide();}}); // the phone itself says: the app is not here (any more)
   btn.hidden=!(W.install&&can&&android);
-  btn.addEventListener("click",async function(){
+  async function showBox(){
     if(btn.disabled)return;say("");
     var words=btn.textContent;btn.disabled=true;btn.textContent="Opening…";
     for(var i=0;i<12&&!box;i++)await new Promise(function(r){setTimeout(r,200);});
@@ -1286,7 +1359,9 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     var b=box;box=null;
     try{await b.prompt();var c=await b.userChoice;if(c&&c.outcome==="accepted")return added();}catch(e){}
     say("It is not added yet. Tap the button again, or follow the steps below 👇");
-  });
+  }
+  btn.addEventListener("click",showBox);
+  install=function(){if(android&&W.install&&box&&!root.classList.contains("have-app"))showBox();};
   function added(){
     window.__tbcSetHasApp("1");say("");gone=false;have("App added ✅");
   }
@@ -1341,7 +1416,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     <div class="stack"><div class="card">
       <div class="kicker">WHATSAPP CHANNEL</div>
       <h2>WhatsApp contact gain</h2>
-      <p class="copy">The channel announces new drops and shows what to do, step by step. Contacts themselves stay here on the site — download them above, then save them to your phone.</p>
+      <p class="copy">The channel announces new drops and shows what to do, step by step. Contacts themselves stay here on the site — download them here, then save them to your phone.</p>
       <div class="qr-card">
         <div class="qr-wrap"><svg class="qr-code" role="img" aria-label="QR code for thebetceo-vcf-file.pages.dev" xmlns="http://www.w3.org/2000/svg" width="132" height="132"><path transform="scale(4)" class="qrline" stroke="#075e54" d="M2 2.5h7m4 0h2m2 0h1m2 0h3m1 0h7m-29 1h1m5 0h1m3 0h2m3 0h1m1 0h1m2 0h1m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h3m1 0h1m3 0h1m1 0h1m1 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h2m5 0h3m1 0h1m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m3 0h2m2 0h4m2 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m1 0h3m2 0h4m1 0h1m3 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-21 1h1m1 0h1m1 0h2m1 0h2m2 0h2m-21 1h1m1 0h5m3 0h1m1 0h1m1 0h2m1 0h1m4 0h5m-26 1h1m2 0h1m2 0h1m1 0h1m6 0h9m3 0h1m-27 1h1m1 0h5m2 0h2m2 0h1m4 0h1m-20 1h3m4 0h3m1 0h1m1 0h3m1 0h2m4 0h2m1 0h1m-27 1h1m1 0h4m1 0h1m3 0h1m2 0h1m1 0h1m7 0h2m-27 1h4m1 0h1m1 0h1m2 0h1m2 0h2m1 0h1m1 0h3m1 0h3m3 0h1m-29 1h2m1 0h1m1 0h2m1 0h8m7 0h4m-27 1h1m1 0h4m3 0h1m3 0h1m2 0h1m2 0h3m1 0h2m2 0h1m-28 1h1m1 0h1m2 0h2m1 0h1m5 0h1m2 0h2m1 0h1m4 0h2m-27 1h3m1 0h1m2 0h1m1 0h2m6 0h8m1 0h1m1 0h1m-29 1h1m1 0h1m3 0h1m1 0h1m2 0h1m3 0h3m2 0h2m2 0h1m1 0h1m-27 1h1m2 0h1m1 0h1m2 0h1m3 0h1m1 0h1m3 0h1m1 0h1m1 0h1m4 0h1m-28 1h1m2 0h4m2 0h2m1 0h1m2 0h3m1 0h6m1 0h3m-21 1h3m1 0h3m1 0h1m3 0h1m3 0h5m-29 1h7m2 0h1m1 0h6m1 0h3m1 0h1m1 0h3m-27 1h1m5 0h1m1 0h1m2 0h3m1 0h2m1 0h1m1 0h1m3 0h1m2 0h1m-28 1h1m1 0h3m1 0h1m1 0h1m1 0h1m3 0h2m1 0h1m2 0h5m1 0h1m-27 1h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h1m2 0h1m1 0h3m4 0h4m-29 1h1m1 0h3m1 0h1m1 0h2m1 0h3m1 0h2m1 0h10m-28 1h1m5 0h1m5 0h1m3 0h1m3 0h1m3 0h2m1 0h1m-28 1h7m1 0h6m1 0h1m1 0h1m1 0h1m3 0h4"/></svg></div>
         <div>
@@ -1363,7 +1438,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       <details class="faq"><summary>Is it free?</summary><p>Yes — joining is free. Save your contact, download the file, and save the contacts to your phone. Premium ⭐ and Sponsored ⭐ are optional paid extras if you want them.</p></details>
       <details class="faq"><summary>Will I get spam?</summary><p>Your number goes into the contact file other members download, so only save a number you are happy to share. Saving contacts does not send anybody a message by itself.</p></details>
       <details class="faq"><summary>Will people save me back?</summary><p>That is the idea: save your contact first, then download and save everybody else. The more people save, the more status views everybody gets.</p></details>
-      <details class="faq"><summary>How do I save the contacts on iPhone or Android?</summary><p>Use the picture guides above. Choose iPhone or Android once — both guides follow your choice, and you can slide each picture to the next one.</p></details>
+      <details class="faq"><summary>How do I save the contacts on iPhone or Android?</summary><p>Use the picture guide under Download. Choose iPhone or Android once — both guides follow your choice, and you can slide each picture to the next one.</p></details>
       <details class="faq"><summary>When do new contacts drop?</summary><p id="faq-drop-answer"><span id="faq-when">New contacts drop Monday and Thursday at 8pm to 8am Nigeria time.</span> “New contacts” gives you everything you missed since your last download, not just today.</p></details>
     </div>
   </section>
@@ -3975,6 +4050,10 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
 // that part until everything stands, or until the person touches the page.
 (function landOnPart(){
   var id="";try{id=decodeURIComponent((location.hash||"").slice(1));}catch(e){}
+  // LOCKED (owner 2026-12-28): who comes to the app guide sees the pictures at once, nothing to open first.
+  function openGuide(){var d=document.getElementById("app-details");if(d)d.open=true;}
+  document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest('a[href="#app-guide"]'))openGuide();},true);
+  if(id==="app-guide")openGuide();
   var part=/^[a-z][a-z0-9-]*$/.test(id)?document.getElementById(id):null;if(!part)return;
   var touched=false;
   ["touchstart","wheel","keydown","mousedown"].forEach(function(n){window.addEventListener(n,function(){touched=true;},{passive:true,once:true});});

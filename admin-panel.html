@@ -134,6 +134,11 @@ button:disabled{opacity:.55;cursor:wait}
     <p class="sub">Show the full page exactly as people who are not verified see it — Premium ⭐, perform-task and verification sections included. Only you (admin) can open this preview; normal users never see it.</p>
     <button id="preview-toggle" class="gold" type="button">👁 Show user view</button>
   </div>
+  <div class="card" style="border:2px solid #d4af37"><h2>✨ New layout, only you see it</h2>
+    <p class="sub">Home, Download, Premium and Help, with a menu at the bottom. Members still see the old page. Look at it, then say if it goes live.</p>
+    <button id="look-free" type="button">👁 See it as a normal member</button>
+    <button id="look-premium" class="gold" type="button" style="margin-top:10px">⭐ See it as a Premium member</button>
+  </div>
   <div class="card"><h2>💰 Money made</h2><p class="sub" id="rev-note">Loading analytics…</p>
     <div class="kpis" id="rev-kpis"></div>
     <div style="overflow-x:auto"><table id="rev-table"></table></div></div>
@@ -1077,20 +1082,24 @@ $("admin-refresh-top").onclick=guard($("admin-refresh-top"),async()=>{
 // It covers the whole screen; Cancel brings the Admin back at the same
 // place. The frame is new each time, so nothing of it stays behind.
 function closePreview(){
-  try{sessionStorage.removeItem("tbc-admin-preview");}catch(e){}
+  try{sessionStorage.removeItem("tbc-admin-preview");sessionStorage.removeItem("tbc-new-look");}catch(e){}
   const box=$("preview-full");if(!box||box.hidden)return;
   box.hidden=true;box.querySelector("iframe")?.remove();
   document.documentElement.style.overflow="";$("preview-toggle").focus({preventScroll:true});
 }
-$("preview-toggle").onclick=()=>{
+function openPreview(src,newLook){
   const box=$("preview-full");if(!box.hidden)return;
-  try{sessionStorage.setItem("tbc-admin-preview","1");}catch(e){}
+  try{sessionStorage.setItem("tbc-admin-preview","1");if(newLook)sessionStorage.setItem("tbc-new-look","1");}catch(e){}
   const fr=document.createElement("iframe");
-  fr.title="The site as an unverified user sees it";fr.src="/?preview=unverified";
+  fr.title="The site as a user sees it";fr.src=src;
   box.appendChild(fr);box.hidden=false;
   document.documentElement.style.overflow="hidden";$("preview-close").focus({preventScroll:true});
-};
+}
+$("preview-toggle").onclick=()=>openPreview("/?preview=unverified");
 $("preview-close").onclick=closePreview;
+// The new layout (owner 2026-12-28): the owner looks at it here before it goes live.
+$("look-free").onclick=()=>openPreview("/?preview=unverified",true);
+$("look-premium").onclick=()=>openPreview("/owner",true);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){closePreview();closeReject();}});
 // ❌ Reject with a reason (owner 2026-12-27): the reason goes to that one
 // member alone, as a notification and on their own page. A tap on a ready

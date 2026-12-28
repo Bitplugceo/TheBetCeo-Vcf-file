@@ -134,6 +134,10 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
     else{assert.strictEqual(s.st.getItem("tbc-has-app"),null);assert.ok(s.classes.has("need-app"));assert.match(s.bad(),/not added yet/);}
   }
   s=await screen({ua:ANDROID});await s.tap("getapp-install");assert.match(s.bad(),/did not open the box/);
+  // Download on Android opens the box of the phone in the same tap; without a box only the guide.
+  s=await screen({ua:ANDROID});let boxes=0;s.window.__tbcAppFirst();await flush(40);assert.strictEqual(s.bad(),"","no box yet: no complaint");
+  s.on.beforeinstallprompt({preventDefault(){},prompt:async()=>{boxes++;},userChoice:Promise.resolve({outcome:"accepted"})});
+  assert.strictEqual(s.window.__tbcAppFirst(),true);await flush(40);assert.strictEqual(boxes,1);assert.match(s.el("getapp-title").textContent,/App added ✅/);
   s=await screen({ua:ANDROID,apps:[{platform:"webapp"}]});assert.ok(s.classes.has("need-app")&&s.classes.has("have-app"),"Android itself says that the app is there");
   s=await screen({ua:ANDROID,store:{"tbc-has-app":"1"}});assert.ok(s.classes.has("have-app"));s.on.beforeinstallprompt({preventDefault(){}});assert.ok(!s.classes.has("have-app"),"taken off the phone: the guide again");
   for(const ua of [ANDROID+" OPR/80",ANDROID.replace("14)","14; wv)"),ANDROID+" [FB_IAB/FB4A;FBAV/450]"]){
@@ -156,7 +160,7 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
   assert.match(html,/b\.dataset\.go==="download"&&window\.__tbcAppFirst&&window\.__tbcAppFirst\(\)\)return;/);
   assert.match(html,/\$\("verified-download"\)\.addEventListener\([^\n]*__tbcAppFirst\(\)\)return;/);
   assert.strictEqual((html.match(/a\.download = /g)||[]).length,1);
-  const code=scripts(html).filter(b=>!b.includes("(function getapp(){")&&!b.includes("__tbcIsApp=function")).join("\n");
+  const code=scripts(html).filter(b=>!b.includes("(function getapp(){")&&!b.includes("__tbcIsApp=function")&&!b.includes("(function pages(){")).join("\n");
   assert.doesNotMatch(code,/need-app/,"the rest of the page does not know the lock");assert.doesNotMatch(html,/html\.need-app body\{overflow/);
   const part=html.slice(html.indexOf('<section id="app-guide">'),html.indexOf("(function getapp(){"));
   assert.match(part,/id="getapp"[\s\S]*id="app-iphone"[\s\S]*id="getapp-foot"/);assert.match(part,/Having problems adding it\?/);
