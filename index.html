@@ -1857,7 +1857,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
 (function tour(){
   var $=function(id){return document.getElementById(id);},video=$("tour-video"),os="",part="start";
   // Where each part begins, in seconds (from the program that made the videos).
-  var PARTS=/*TOUR*/{"v":1,"iphone":[["start","Start",0],["app","Add the app",12.9],["join","Log in / Sign up",33.0],["home","Look around",65.6],["download","Get contacts",74.1],["save","Save to phone",88.9],["premium","Premium ⭐",115.3],["help","Profile & Help",132.4]],"android":[["start","Start",0],["app","Add the app",12.9],["join","Log in / Sign up",25.7],["home","Look around",58.3],["download","Get contacts",66.8],["save","Save to phone",81.6],["premium","Premium ⭐",107.1],["help","Profile & Help",124.1]]}/*TOUR*/;
+  var PARTS=/*TOUR*/{"v":2,"iphone":[["start","Start",0],["app","Add the app",12.0],["join","Log in / Sign up",34.2],["home","Look around",69.2],["download","Get contacts",78.4],["save","Save to phone",94.4],["premium","Premium ⭐",122.5],["help","Profile & Help",149.8]],"android":[["start","Start",0],["app","Add the app",12.0],["join","Log in / Sign up",25.7],["home","Look around",60.7],["download","Get contacts",69.9],["save","Save to phone",85.9],["premium","Premium ⭐",113.3],["help","Profile & Help",140.5]]}/*TOUR*/;
   function mark(){var now=video.currentTime+.3,at="";(PARTS[os]||[]).forEach(function(p){if(p[2]<=now)at=p[0];});
     [].forEach.call($("tour-parts").children,function(b){var on=b.dataset.part===at;if(on!==(b.getAttribute("aria-pressed")==="true")){b.setAttribute("aria-pressed",String(on));
       if(on)$("tour-parts").scrollLeft=b.offsetLeft-$("tour-parts").offsetLeft-20;}});}
