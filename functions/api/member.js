@@ -5,6 +5,7 @@ import {normalizePhone,ensureTables,ensureDownloadEvents,isPremium,contactName} 
 import {adminSession} from "./security.js";
 import {loggedIn,NEED_LOGIN} from "./device-token.js";
 import {ensureOnce} from "./ensure-cache.js";
+import {SAVED_SQL} from "./save-reminder.js";
 import {getSettings,dropTimesFrom,OPENED_AT} from "./settings.js";
 import {notifyUserEvent} from "./verified.js";
 const OWNER="+2347069260719";
@@ -55,8 +56,9 @@ export async function spotlightView(env,me){
 
 // ---- How many people saved a number ----
 // LOCKED (owner 2026-12-28): a person counts when they tapped "Yes, I have saved it"
-// for a file that held the number, one time, however many files they took. "got"
-// is everybody who downloaded such a file, saved or not.
+// for a file that held the number, or took such a file before that tap was the count
+// (SAVED_SQL), one time, however many files they took. How many only downloaded is
+// for the Admin and never sent to a member.
 // download_events says who took which file and when. A number was in a file
 // when it fits the file's state and gender and was out at that moment. Every
 // person counts ONE time. The week goes by the day of the tap. A file cut short by a typed amount is left out,
@@ -65,12 +67,12 @@ export const AT_ONCE_FROM=new Date("2026-12-27T14:42:00Z"); // from here a Premi
 const ms=t=>Date.parse(String(t||"").replace(" ","T").replace(/Z?$/,"Z"));
 export function countViews(me,events,settings,now=Date.now()){
   const saved=ms(me.created_at),owner=me.phone===OWNER;
-  if(!Number.isFinite(saved))return {week:0,all:0,got:0};
+  if(!Number.isFinite(saved))return {week:0,all:0};
   const anytime=saved+60000; // the list may be a minute old
   let free=saved<=OPENED_AT.getTime()?anytime:dropTimesFrom(settings,new Date(saved)).next.getTime();
   const prem=ms(me.activated_at);
   if(Number.isFinite(prem))free=Math.min(free,Math.max(prem,AT_ONCE_FROM.getTime(),saved)+60000);
-  const got=new Set(),first=new Map();
+  const first=new Map();
   for(const [w,premium,state,gender,min,said] of events.rows){
     const at=min*60000,who=events.who[w];
     if(who===me.phone||(!owner&&at<(premium?anytime:free)))continue;
@@ -80,16 +82,16 @@ export function countViews(me,events,settings,now=Date.now()){
       if(st!=="all"&&!st.split(",").includes(me.city))continue;
       if(gender!=="all"&&gender!==me.gender)continue;
     }
-    got.add(who);if(!said)continue;
+    if(!said)continue;
     const tap=said*60000,had=first.get(who);if(had===undefined||tap<had)first.set(who,tap);
   }
   let week=0;for(const at of first.values())if(at>=now-7*86400000)week++;
-  return {week,all:first.size,got:got.size};
+  return {week,all:first.size};
 }
 // One read for everybody, kept one hour: the count does not cost a table
 // read per person.
 let memo={at:0,rows:null,db:null};
-const HOUR=3600000,KEY=()=>new Request("https://agg-cache.thebetceo.internal/downloads-v2");
+const HOUR=3600000,KEY=()=>new Request("https://agg-cache.thebetceo.internal/downloads-v3");
 async function downloads(env,ctx){
   const live=!!env.DB&&!env.DB._db; // test databases are always read fresh
   if(live&&memo.rows&&memo.db===env.DB&&Date.now()-memo.at<HOUR)return memo.rows;
@@ -98,7 +100,7 @@ async function downloads(env,ctx){
   // The first file of each person, and everything of the last 40 days: that
   // keeps the list small when the site is old, and the week stays right.
   const {results}=await env.DB.prepare(`WITH e AS (SELECT COALESCE(NULLIF(phone,''),'ip:'||ip_hash) AS who,premium,COALESCE(state,'all') AS state,COALESCE(gender,'all') AS gender,
-      CAST(strftime('%s',created_at) AS INTEGER)/60 AS m,CAST(strftime('%s',saved_at) AS INTEGER)/60 AS said FROM download_events WHERE COALESCE(truncated,0)=0 AND n>1)
+      CAST(strftime('%s',created_at) AS INTEGER)/60 AS m,CAST(strftime('%s',${SAVED_SQL}) AS INTEGER)/60 AS said FROM download_events WHERE COALESCE(truncated,0)=0 AND n>1)
     SELECT who,premium,state,gender,MIN(m) AS m,MIN(said) AS said FROM e WHERE who IS NOT NULL GROUP BY who,premium,state,gender,said IS NULL,
       CASE WHEN m>CAST(strftime('%s','now','-40 days') AS INTEGER)/60 THEN m ELSE 0 END ORDER BY 5 DESC LIMIT 80000`).all()
     .catch(e=>{if(/no such (table|column)/i.test(String(e?.message||e)))return {results:[]};throw e;});
@@ -123,7 +125,7 @@ export async function onRequest(ctx){
     const premium=await isPremium(db,phone);
     const me=await db.prepare("SELECT c.phone,c.city,c.gender,c.created_at,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first();
     // A free member hears only that the number is there, never the number.
-    const views=!premium?{locked:true}:me?countViews(me,await downloads(env,ctx),await getSettings(db)):{week:0,all:0,got:0};
+    const views=!premium?{locked:true}:me?countViews(me,await downloads(env,ctx),await getSettings(db)):{week:0,all:0};
     return json({ok:true,premium,views,spotlight:await spotlightView(env,phone)});
   }catch(e){console.error("member",e);return json({error:"server error"},500);}
 }

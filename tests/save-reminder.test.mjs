@@ -70,9 +70,9 @@ try{
   // The numbers.
   db.prepare("UPDATE login_accounts SET app_at='2027-01-01 00:00:00' WHERE phone IN (?,?)").run(ADA,BOB);
   const {analytics:a}=await A({action:"analytics",fresh:true});
-  const {pushSubs,pushPremium,pushFree,apps,savedPeople,downloadPeople,downloads}=a.counts;
-  assert.deepStrictEqual({pushSubs,pushPremium,pushFree,apps,savedPeople,downloadPeople,downloads},
-    {pushSubs:5,pushPremium:1,pushFree:2,apps:2,savedPeople:1,downloadPeople:4,downloads:6},"6 files, but 4 people");
+  const {pushSubs,pushPremium,pushFree,apps,savedPeople,tappedPeople,downloadPeople,downloads}=a.counts;
+  assert.deepStrictEqual({pushSubs,pushPremium,pushFree,apps,savedPeople,tappedPeople,downloadPeople,downloads},
+    {pushSubs:5,pushPremium:1,pushFree:2,apps:2,savedPeople:2,tappedPeople:1,downloadPeople:4,downloads:6},"6 files, but 4 people; Ada took hers before the button, Carol tapped");
   assert.deepStrictEqual((await A({action:"notes"})).messages.map(m=>m.audience).sort(),["all","free","premium","premium"]);
   assert.deepStrictEqual((await A({action:"members",query:"",filter:"app"})).members.map(m=>m.phone).sort(),[ADA,BOB].sort());
 }finally{stub.restore();}

@@ -3812,11 +3812,10 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     $("views").hidden=false;$("views-btn").hidden=!free;$("views-week").className=free?"num ask":"num";
     if(free){$("views-week").textContent="🔒 How many people have saved my number?";$("views-text").textContent="People are downloading your number. Premium ⭐ members see how many.";}
     // LOCKED (owner 2026-12-28): who tapped "Yes, I have saved it" counts, not the downloads.
-    else if(v.all){$("views-week").textContent=people(v.all);$("views-text").textContent="saved your number 🔥 "+(v.week?people(v.week)+" this week. ":"")+(v.got>v.all?people(v.got)+" downloaded it.":"");}
-    else{$("views-week").textContent="Nobody yet";$("views-text").textContent=v.got?people(v.got)+" downloaded your number. They count here when they tap \"Yes, I have saved it ✅\".":"Your number is in the file now. Look here again after the next downloads.";}
+    else if(v.all){$("views-week").textContent=people(v.all);$("views-text").textContent=(v.all===1?"has":"have")+" saved your number 🔥";}
+    else{$("views-week").textContent="Nobody yet";$("views-text").textContent="Your number is in the file now. Look here again after the next downloads.";}
   }
   var old=null;try{old=JSON.parse(get(key)||"null");}catch(e){}
-  if(old&&old.data&&old.data.views&&!old.data.views.locked&&old.data.views.got===undefined)old=null; // kept from when downloads were the count
   var fresh=old&&old.data&&Date.now()-old.at<600000&&Date.now()>=old.at;
   if(old&&old.data&&Date.now()-old.at<7200000)show(old.data);
   var loading=false;

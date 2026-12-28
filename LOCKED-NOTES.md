@@ -997,8 +997,8 @@ Where an older note above gives a fixed time or group for one of these messages,
 
 ## "Saved my number" counts the confirmation (2026-12-28, owner's request)
 Where an older note above counts downloads as saves, THIS section counts.
-- **One person counts one time, when they tap "Yes, I have saved it ✅"**, however many files they take. The tap is written on their files so far (`download_events.saved_at`). A download alone never counts as saved.
-- The member's card and the profile ("Saved my number") show who saved, this week by the day of the tap, and beside it how many downloaded (`views` = `all`, `week`, `got` in `functions/api/member.js`). State, gender, drop time and "Premium only" must still fit; a file cut by a typed amount and one's own files do not count.
-- Admin → Overview has "Saved to phone ✅" (people, today, this week) before "Downloads".
+- **One person counts one time, when they tap "Yes, I have saved it ✅"**, however many files they take. The tap is written on their files so far (`download_events.saved_at`). **Who downloaded before 28 December 2026, 8:50pm Lagos counts as saved** (`SAVED_SQL` in `functions/api/save-reminder.js`): the button was not the count yet. A later download alone never counts.
+- The member's card says only "99 people have saved your number", the profile the same number. **How many downloaded is never shown or sent to a member**, it is for the Admin. State, gender, drop time and "Premium only" must still fit; a file cut by a typed amount and one's own files do not count.
+- Admin → Overview has "Saved to phone ✅" (people who saved, and who really tapped: all, today, this week) before "Downloads".
 - Taps from before this change are kept.
 - Tests: member, save-reminder, admin.

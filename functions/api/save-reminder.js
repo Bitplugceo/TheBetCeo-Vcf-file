@@ -6,6 +6,10 @@
 // owner set (10am) until 9pm, or 3 hours for a later time, on the days the owner set.
 import {ensureOnce} from "./ensure-cache.js";
 const sql=d=>d.toISOString().slice(0,19).replace("T"," ");
+// LOCKED (owner 2026-12-28): who downloaded before the tap was the count could not
+// say it, so that file counts as saved. From here on only the tap counts.
+export const TAP_COUNTS_FROM="2026-12-28 19:50:00";
+export const SAVED_SQL=`COALESCE(saved_at,CASE WHEN created_at<'${TAP_COUNTS_FROM}' THEN created_at END)`;
 const ready=new WeakMap();
 export const ensureSaveReminders=db=>ensureOnce(ready,db,async d=>{
   await d.prepare("CREATE TABLE IF NOT EXISTS save_reminders (phone TEXT PRIMARY KEY, saved_at TEXT, told_at TEXT)").run();

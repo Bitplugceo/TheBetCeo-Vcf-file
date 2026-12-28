@@ -5,7 +5,7 @@
 // After login returns a 12h session token; send it as header x-admin-token.
 import {skipToday,spotlightView} from "./member.js";
 import {normalizePhone,ensureTables,ensureDownloadEvents,contactName,isPremium} from "./contacts.js";
-import {ensureSaveReminders} from "./save-reminder.js";
+import {ensureSaveReminders,SAVED_SQL} from "./save-reminder.js";
 import {autoMessages,saveAuto,deleteAuto,lastSent} from "./auto-messages.js";
 import {sha256 as sha256Hex,TRIALS,securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan,signedAdminSessionToken,isSignedAdminSessionToken} from "./security.js";
 import {ensureTaskTables,deleteProof,PROOF_MIME,unpackScreenshots} from "./task.js";
@@ -304,9 +304,10 @@ async function analyticsFresh(env){
        (SELECT COUNT(*) FROM push_subscriptions s ${PUSH_GROUPS.premium}) AS pushPremium,
        (SELECT COUNT(*) FROM push_subscriptions s ${PUSH_GROUPS.free}) AS pushFree,
        (SELECT COUNT(*) FROM login_accounts WHERE app_at IS NOT NULL) AS apps,
-       (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at IS NOT NULL) AS savedPeople,
-       (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at>=?) AS savedPeopleToday,
-       (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at>=?) AS savedPeopleWeek,
+       (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events WHERE ${SAVED_SQL} IS NOT NULL) AS savedPeople,
+       (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at IS NOT NULL) AS tappedPeople,
+       (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at>=?) AS tappedToday,
+       (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at>=?) AS tappedWeek,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events) AS downloadPeople,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events WHERE created_at>=?) AS downloadPeopleToday,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events WHERE created_at>=?) AS downloadPeopleWeek,

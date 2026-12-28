@@ -1182,8 +1182,8 @@ async function loadAnalytics(fresh){
     ["Male",c.male],["Female",c.female],["Gender unknown",c.genderUnknown],["Paystack payments",a.paystack.payments+" ("+ngn(a.paystack.totalNgn)+")"]])
    +group("App and notifications",(c.pushSubs===1?"The 1 phone":"The "+num(c.pushSubs,"phone"))+" with notifications on: "+[[c.pushWithApp,"with people who have the app"],[c.pushNoApp,"with people not seen in the app yet"],[c.pushOwner,"your own"],[c.pushNobody,"not logged in"]].filter(x=>x[0]).map(x=>x[0]+" "+x[1]).join(", ")+". The app is counted since 28 December 2026, when a person opens it. One person can have two phones, and Android can have notifications without the app.",[
     ["People with the app 📲",c.apps],["Phones with notifications 🔔",c.pushSubs]])
-   +group("Saved to phone ✅","This is the real count: people who tapped \"Yes, I have saved it ✅\". Everybody counts one time, however many files they download. The button is there since 28 December 2026.",[
-    ["People who saved",c.savedPeople],["Saved today",c.savedPeopleToday],["Saved this week",c.savedPeopleWeek]])
+   +group("Saved to phone ✅","Everybody counts one time, however many files they download. \"People who saved\" is what members see too: who downloaded before the button came (28 December 2026, 8:50pm) counts as saved, after that only who tapped \"Yes, I have saved it ✅\".",[
+    ["People who saved",c.savedPeople],["Tapped the button",c.tappedPeople],["Tapped today",c.tappedToday],["Tapped this week",c.tappedWeek]])
    +group("Downloads",(Number(c.downloadPeople)||0).toLocaleString()+(c.downloadPeople===1?" person":" people")+" took "+num(c.downloads,"file")+", because one person can download many times. A download alone is not a save.",[
     ["People who downloaded",c.downloadPeople],["People today",c.downloadPeopleToday],["People this week",c.downloadPeopleWeek],
     ["Files downloaded",c.downloads],["Files today",c.downloadsToday],["Files this week",c.downloadsWeek]]);

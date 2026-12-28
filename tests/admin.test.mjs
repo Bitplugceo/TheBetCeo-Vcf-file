@@ -339,7 +339,7 @@ async function countsScenario(){
     premium:5,
     premiumWeek:since(premiumAts,starts.week),
     premiumMonth:since(premiumAts,starts.month),male:2,female:2,genderUnknown:1,
-    pushSubs:3,pushPremium:2,pushFree:0,apps:0,savedPeople:0,savedPeopleToday:0,savedPeopleWeek:0,downloadPeople:1,downloadPeopleToday:1,downloadPeopleWeek:1,downloads:4,
+    pushSubs:3,pushPremium:2,pushFree:0,apps:0,savedPeople:downloadAts.some(at=>at<new Date("2026-12-28T19:50:00Z"))?1:0,tappedPeople:0,tappedToday:0,tappedWeek:0,downloadPeople:1,downloadPeopleToday:1,downloadPeopleWeek:1,downloads:4,
     pushOwner:0,pushWithApp:0,pushNoApp:2,pushNobody:1,
     downloadsToday:since(downloadAts,starts.today),
     downloadsWeek:since(downloadAts,starts.week),

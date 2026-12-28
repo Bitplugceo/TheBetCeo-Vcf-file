@@ -25,7 +25,7 @@ assert.strictEqual((await member({request:new Request("https://x/api/member?phon
   const settings={dropDays:"1,3,5",dropHourLagos:20},now=Date.parse("2027-01-08T12:00:00Z"); // Friday
   const at=t=>Date.parse(t)/60000,E=(...rows)=>({who:["a","b","c","d",ADE],rows:rows.map(r=>r.length>5?r:[...r,r[4]+1])}); // saved one minute after the file
   const me={phone:ADE,city:"Lagos",gender:"male",created_at:"2026-12-29 10:00:00",activated_at:null}; // Tuesday; free drop Wednesday 30 December 19:00 UTC
-  const n=(rows,extra={})=>{const {week,all,got}=countViews({...me,...extra},E(...rows),settings,now);assert.strictEqual(got,all,"all of them said it");return {week,all};};
+  const n=(rows,extra={})=>countViews({...me,...extra},E(...rows),settings,now);
   assert.deepStrictEqual(n([]),{week:0,all:0});
   assert.deepStrictEqual(n([[0,0,"all","all",at("2026-12-30T18:59:00Z")]]),{week:0,all:0},"before the drop it was not in the free file");
   assert.deepStrictEqual(n([[0,0,"all","all",at("2026-12-30T19:00:00Z")]]),{week:0,all:1},"in the file, nine days ago");
@@ -36,11 +36,11 @@ assert.strictEqual((await member({request:new Request("https://x/api/member?phon
   assert.deepStrictEqual(n([[0,1,"Kano","all",at("2027-01-06T20:00:00Z")],[1,1,"Lagos,Oyo","all",at("2027-01-06T20:00:00Z")],[2,1,"all","female",at("2027-01-06T20:00:00Z")],[3,1,"Lagos","male",at("2027-01-06T20:00:00Z")]]),{week:2,all:2},"state and gender must fit");
   const only=[[0,1,"all|premium-only","all",at("2027-01-06T20:00:00Z")]];
   assert.strictEqual(n(only).all,0);assert.strictEqual(n(only,{activated_at:"2027-01-05 10:00:00"}).all,1);assert.strictEqual(n(only,{activated_at:"2027-01-07 10:00:00"}).all,0,"not Premium yet at that moment");
-  // Only who tapped "I have saved it" counts; the others are "got".
+  // Only who tapped "I have saved it" counts.
   const v=rows=>countViews(me,E(...rows),settings,now),d5=at("2027-01-05T20:00:00Z");
-  assert.deepStrictEqual(v([[0,0,"all","all",d5,0],[1,0,"all","all",d5,d5+3],[1,0,"Lagos","all",d5+9,0]]),{week:1,all:1,got:2});
-  assert.deepStrictEqual(v([[0,0,"all","all",at("2026-12-30T20:00:00Z"),d5]]),{week:1,all:1,got:1},"the week goes by the tap");
-  assert.deepStrictEqual(v([[0,0,"Kano","all",d5,d5+1],[0,0,"all","all",d5,0]]),{week:0,all:0,got:1},"saved a file without me");
+  assert.deepStrictEqual(v([[0,0,"all","all",d5,0],[1,0,"all","all",d5,d5+3],[1,0,"Lagos","all",d5+9,0]]),{week:1,all:1});
+  assert.deepStrictEqual(v([[0,0,"all","all",at("2026-12-30T20:00:00Z"),d5]]),{week:1,all:1},"the week goes by the tap");
+  assert.deepStrictEqual(v([[0,0,"Kano","all",d5,d5+1],[0,0,"all","all",d5,0]]),{week:0,all:0},"saved a file without me");
   // A Premium number is in the free file from the minute after it became Premium.
   const early=[[0,0,"all","all",at("2026-12-29T15:00:00Z")]];
   assert.strictEqual(n(early).all,0);assert.strictEqual(n(early,{activated_at:"2026-12-29 14:00:00"}).all,1);assert.strictEqual(n(early,{activated_at:"2026-12-29 14:59:30"}).all,0);
@@ -49,19 +49,23 @@ assert.strictEqual((await member({request:new Request("https://x/api/member?phon
 }
 // From the database: a typed amount (cut short) and a file of one person say nothing.
 {
-  const ago=d=>sqlTime(Date.now()-d*86400000),ev=(p,ip,d,o={})=>db.prepare("INSERT INTO download_events (phone,premium,state,gender,n,created_at,ip_hash,truncated) VALUES (?,?,?,?,?,?,?,?)").run(p,o.premium??1,o.state||"all","all",o.n??100,ago(d),ip,o.cut?1:0);
+  const ev=(p,ip,at,o={})=>db.prepare("INSERT INTO download_events (phone,premium,state,gender,n,created_at,ip_hash,truncated) VALUES (?,?,?,?,?,?,?,?)").run(p,o.premium??1,o.state||"all","all",o.n??100,at,ip,o.cut?1:0);
   assert.deepStrictEqual((await get(BOB)).views,{locked:true},"free: no number, only that it is there");
-  premium(ADE);assert.deepStrictEqual((await get(ADE)).views,{week:0,all:0,got:0},"no download was ever made: no error");
+  premium(ADE);assert.deepStrictEqual((await get(ADE)).views,{week:0,all:0},"no download was ever made: no error");
   // The list of downloads is made by the first download.
   await contacts({request:new Request("https://x/api/contacts?action=list&phone="+encodeURIComponent(ADE),{headers:{"x-device-token":KEY[ADE]}}),env});
-  db.prepare("DELETE FROM download_events").run();db.prepare("UPDATE contacts SET created_at=?").run(ago(30));
-  ev(BOB,"i1",2);ev(BOB,"i1",1);ev(CHI,"i2",20);ev(null,"i3",3);ev(DAN,"i4",1,{cut:true});ev(DAN,"i4",1,{n:1});ev(ADE,"i5",1);ev(DAN,"i4",1,{state:"Kano"});
-  assert.deepStrictEqual((await get(ADE)).views,{week:0,all:0,got:3},"three people took it, nobody said it is saved");
+  db.prepare("DELETE FROM download_events").run();db.prepare("UPDATE contacts SET created_at='2026-12-01 10:00:00'").run();
+  const EARLY="2026-12-28 19:49:59",LATER="2026-12-28 19:50:00",D=EARLY,all=async()=>(await get(ADE)).views.all;
+  ev(DAN,"i4",D,{cut:true});ev(DAN,"i4",D,{n:1});ev(ADE,"i5",D);ev(DAN,"i4",D,{state:"Kano"});
+  assert.strictEqual(await all(),0,"cut short, one person, my own, another state");
+  ev(BOB,"i1",LATER);ev(BOB,"i1","2026-12-28 20:10:00");assert.strictEqual(await all(),0,"from the button on, a download alone is no save");
+  ev(CHI,"i2",EARLY);ev(CHI,"i2","2026-12-20 10:00:00");ev(null,"i3",EARLY);assert.strictEqual(await all(),2,"Chi (two files) and a phone without a number were there before the button: saved");
   const tap=(p,k=KEY[p])=>contacts({request:new Request("https://x/api/contacts",{method:"POST",headers:{"content-type":"application/json","x-device-token":k||""},body:JSON.stringify({action:"file-saved",phone:p})}),env});
-  assert.strictEqual((await tap(BOB,"wrong")).status,401);assert.strictEqual((await get(ADE)).views.all,0);
+  assert.strictEqual((await tap(BOB,"wrong")).status,401);assert.strictEqual(await all(),2);
   assert.strictEqual((await tap(BOB)).status,200);assert.strictEqual((await tap(BOB)).status,200);
-  assert.deepStrictEqual((await get(ADE)).views,{week:1,all:1,got:3},"Bob took two files and tapped twice: one person");
-  ev(BOB,"i1",0);assert.deepStrictEqual((await get(ADE)).views,{week:1,all:1,got:3},"a new file not saved yet changes nothing");
+  assert.strictEqual(await all(),3,"Bob took two files and tapped twice: one person");
+  await tap(CHI);assert.strictEqual(await all(),3,"an early one who taps too is still one person");
+  assert.deepStrictEqual(Object.keys((await get(ADE)).views).sort(),["all","week"],"how many only downloaded is for the Admin");
   const free=JSON.stringify(await get(BOB));assert.ok(!/"week"|"all"/.test(free),"the server does not send the number to a free member");
 }
 // ---- the business line is gone (owner 2026-12-27): nothing saves it, finds it or shows it ----
@@ -130,5 +134,6 @@ assert.strictEqual(spotlightDay(Date.parse("2026-12-28T06:59:59Z")),"2026-12-27"
   for(const id of ["premium-top","spot","views"])assert.ok(page.includes('id="'+id+'"'),id);
   assert.match(page,/Premium of the day: for one day, everybody who is logged in sees their name, profile picture, state and WhatsApp button\./);
   assert.match(mine,/id="my-views"/);
+  assert.match(page,/" saved your number 🔥"/);assert.doesNotMatch(page,/downloaded your number|downloaded it\./);
 }
 console.log("member.test.mjs OK");
