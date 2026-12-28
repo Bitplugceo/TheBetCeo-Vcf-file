@@ -1031,3 +1031,9 @@ Where an older note above counts downloads as saves, THIS section counts.
 - `fullFileFromLog` (contacts.js) reads `download_events`: a complete file of everybody together that counts as saved (`SAVED_SQL`: before the button, or "Yes" was tapped) means that the number has everybody of up to that drop (Premium: up to that minute). Count and file use it alike.
 - "Reset my downloads" writes the row `reset` in `download_watermark`: files of before it do not count any more.
 - Tests: new-count.
+
+## The iPhone guide shows the first tap (2026-12-28, owner's order)
+- Two members could not add the app: the pictures began with the menu already open. Now the first picture shows what opens it. The page looks at the phone (`data-ios`): `new` = iPhone Safari 26 and later, ••• at the bottom right, 4 pictures; `old` = the Share square at the bottom, 3 pictures; `top` = iPad and Chrome, Share at the top.
+- The first pictures are drawn (not real screenshots). The owner's own three stay as they are.
+- A red arrow moves at the bottom of the screen and points at the real button while the guide is seen. It never takes a tap. The words say that it is not in the App Store. The pop-up before the login has the same steps.
+- Tests: app-first.

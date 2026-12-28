@@ -156,5 +156,10 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
   assert.doesNotMatch(code,/need-app/,"the rest of the page does not know the lock");assert.doesNotMatch(html,/html\.need-app body\{overflow/);
   const part=html.slice(html.indexOf('<section id="app-guide">'),html.indexOf("(function getapp(){"));
   assert.match(part,/id="getapp"[\s\S]*id="app-iphone"[\s\S]*id="getapp-foot"/);assert.match(part,/Having problems adding it\?/);
+  assert.match(part,/<figure[^>]*class="ios-new"[^>]*aria-label="Tap the three dots at the bottom right"[\s\S]*<figure[^>]*class="ios-old"[^>]*aria-label="Tap the Share square at the bottom"[\s\S]*aria-label="Tap Share"[\s\S]*aria-label="Tap Add to Home Screen"[\s\S]*aria-label="Tap Add"/,"the first tap is shown, then the owner's three pictures");
+  {const code=readPage("index.html").match(/<script>(\(function\(\)\{var u=navigator\.userAgent,pad=[\s\S]*?)<\/script>/)[1];
+    const kind=(userAgent,platform="iPhone",maxTouchPoints=5)=>{let v;new Function("navigator","document",code)({userAgent,platform,maxTouchPoints},{documentElement:{setAttribute:(_,x)=>{v=x;}}});return v;};
+    const I="Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ";
+    assert.deepStrictEqual([kind(I+"Version/26.1 Mobile/15E148 Safari/604.1"),kind(I+"Version/18.5 Mobile/15E148 Safari/604.1"),kind(I+"CriOS/143.0 Mobile/15E148 Safari/604.1"),kind("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.0 Safari/605.1.15","MacIntel")],["new","old","top","top"]);}
 }
 console.log("app-first.test.mjs OK");
