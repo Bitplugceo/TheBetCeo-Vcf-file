@@ -1002,3 +1002,7 @@ Where an older note above counts downloads as saves, THIS section counts.
 - Admin → Overview has "Saved to phone ✅" (people who saved, and who really tapped: all, today, this week) before "Downloads".
 - Taps from before this change are kept.
 - Tests: member, save-reminder, admin.
+
+## "People with the app" began again at 0 (2026-12-28 evening, owner's request)
+- The Admin (Overview, the Members filter and line) counts who opened the app since then (`login_accounts.app_counted_at`), each person once, the next time they open it. `app_at` stays as it was: it only decides who sees "You have the app already" instead of the guide.
+- Tests: app-first.

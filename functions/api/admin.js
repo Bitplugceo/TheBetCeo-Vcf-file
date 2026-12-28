@@ -303,7 +303,7 @@ async function analyticsFresh(env){
     `SELECT (SELECT COUNT(*) FROM push_subscriptions) AS pushSubs,
        (SELECT COUNT(*) FROM push_subscriptions s ${PUSH_GROUPS.premium}) AS pushPremium,
        (SELECT COUNT(*) FROM push_subscriptions s ${PUSH_GROUPS.free}) AS pushFree,
-       (SELECT COUNT(*) FROM login_accounts WHERE app_at IS NOT NULL) AS apps,
+       (SELECT COUNT(*) FROM login_accounts WHERE app_counted_at IS NOT NULL) AS apps,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events WHERE ${SAVED_SQL} IS NOT NULL) AS savedPeople,
        (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at IS NOT NULL) AS tappedPeople,
        (SELECT COUNT(*) FROM (SELECT MIN(saved_at) AS t FROM download_events GROUP BY phone) WHERE t>=?) AS tappedToday,
@@ -364,7 +364,7 @@ async function analyticsFresh(env){
   // Every phone with notifications on, in five groups that add up to all of them.
   Object.assign(counts,{pushOwner:0,pushWithApp:0,pushNoAppApple:0,pushNoApp:0,pushNobody:0});
   for(const r of await all(`SELECT CASE WHEN s.owner=1 OR s.phone=? THEN 'pushOwner' WHEN s.phone IS NULL THEN 'pushNobody'
-      WHEN EXISTS (SELECT 1 FROM login_accounts a WHERE a.phone=s.phone AND a.app_at IS NOT NULL) THEN 'pushWithApp'
+      WHEN EXISTS (SELECT 1 FROM login_accounts a WHERE a.phone=s.phone AND a.app_counted_at IS NOT NULL) THEN 'pushWithApp'
       WHEN s.endpoint LIKE 'https://web.push.apple.com/%' THEN 'pushNoAppApple' ELSE 'pushNoApp' END AS k,COUNT(*) AS n
       FROM push_subscriptions s GROUP BY k`,OWNER_NUMBER))counts[r.k]=r.n;
   return {settings,premiumPriceNgn:price,revenue,byMethod,adByMethod,
@@ -684,7 +684,7 @@ export async function onRequest({request,env}){
       const pats=searchPatterns(body.query);
       const FILTERS={premium:"AND p.phone IS NOT NULL",free:"AND p.phone IS NULL",
         login:"AND a.phone IS NOT NULL AND p.phone IS NULL",before:"AND b.phone IS NOT NULL AND p.phone IS NULL",
-        noapp:"AND a.no_app_at IS NOT NULL",app:"AND a.app_at IS NOT NULL"};
+        noapp:"AND a.no_app_at IS NOT NULL",app:"AND a.app_counted_at IS NOT NULL"};
       const where=Object.hasOwn(FILTERS,body.filter)?FILTERS[body.filter]:"";
       const from="FROM contacts c LEFT JOIN premium p ON p.phone=c.phone LEFT JOIN login_accounts a ON a.phone=c.phone LEFT JOIN premium_before_login b ON b.phone=c.phone";
       const like=pats.map(()=>
@@ -699,7 +699,7 @@ export async function onRequest({request,env}){
           `SELECT c.name,c.phone,c.city,c.gender,c.created_at,p.method,p.activated_at,
              (a.phone IS NOT NULL) AS has_login,(b.phone IS NOT NULL) AS was_verified,
              (a.locked_until>datetime('now')) AS pin_locked,
-             (a.app_at IS NOT NULL) AS has_app,(a.no_app_at IS NOT NULL) AS let_in,
+             (a.app_counted_at IS NOT NULL) AS has_app,(a.no_app_at IS NOT NULL) AS let_in,
              CASE WHEN a.old_name<>c.name THEN a.old_name END AS old_name
            ${from}
            WHERE (${like}) ${where}

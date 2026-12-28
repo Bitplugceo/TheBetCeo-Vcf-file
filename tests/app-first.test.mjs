@@ -25,6 +25,13 @@ const scripts=p=>[...p.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   assert.strictEqual((await ask({action:"login",phone:A,pin:TEST_PIN})).app,true,"known at the next login on any phone");
   assert.strictEqual((await ask({action:"me",phone:B,deviceToken:other})).app,false);
   const at=env.DB._db.prepare("SELECT app_at FROM login_accounts WHERE phone=?").get(A).app_at;
+  // The count began again at 0: who had the app keeps it, and counts at the next opening, once.
+  const row=()=>({...env.DB._db.prepare("SELECT app_at,app_counted_at FROM login_accounts WHERE phone=?").get(A)});
+  env.DB._db.prepare("UPDATE login_accounts SET app_at='2026-12-28 12:00:00',app_counted_at=NULL WHERE phone=?").run(A);
+  assert.strictEqual((await ask({action:"me",phone:A,deviceToken:key})).app,true,"no guide again");assert.strictEqual(row().app_counted_at,null,"looking does not count");
+  await ask({action:"app",phone:A,deviceToken:key});assert.strictEqual(row().app_at,"2026-12-28 12:00:00");assert.ok(row().app_counted_at);
+  env.DB._db.prepare("UPDATE login_accounts SET app_at=?,app_counted_at='2026-12-29 08:00:00' WHERE phone=?").run(at,A);
+  await ask({action:"app",phone:A,deviceToken:key});assert.strictEqual(row().app_counted_at,"2026-12-29 08:00:00");
   await resetPin(env.DB,A);
   assert.strictEqual(env.DB._db.prepare("SELECT app_at FROM login_accounts WHERE phone=?").get(A).app_at,at,"a new PIN changes nothing here");
 }
@@ -129,7 +136,8 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
     s=await screen({ua});assert.strictEqual(s.el("getapp-chrome").hidden,false);assert.match(s.el("getapp-chrome").href,/^intent:\/\/site\.example\/#Intent;scheme=https;package=com\.android\.chrome;end$/);assert.strictEqual(s.el("getapp-install").hidden,true);}
   // In the app: told once.
   s=await screen({app:true,answer:()=>({ok:true,app:true})});assert.deepStrictEqual(s.sent.map(b=>b.action),["app"]);assert.deepStrictEqual(s.went,[]);
-  assert.deepStrictEqual((await screen({app:true,store:{"tbc-app-told":A}})).sent,[]);
+  assert.deepStrictEqual((await screen({app:true,store:{"tbc-app-told-2":A}})).sent,[]);
+  assert.strictEqual((await screen({app:true,store:{"tbc-app-told":A}})).sent.length,1,"told before the count began again: tells it once more");
 }
 // ---- open because the owner let them in: asked again once a day ----
 {

@@ -68,7 +68,7 @@ try{
   for(const audience of ["save:x","owner","",null,"Premium"])assert.deepStrictEqual(await send({audience}),[400,[]],"never everybody by accident");
 
   // The numbers.
-  db.prepare("UPDATE login_accounts SET app_at='2027-01-01 00:00:00' WHERE phone IN (?,?)").run(ADA,BOB);
+  db.prepare("UPDATE login_accounts SET app_counted_at='2027-01-01 00:00:00' WHERE phone IN (?,?)").run(ADA,BOB);
   const {analytics:a}=await A({action:"analytics",fresh:true});
   const {pushSubs,pushPremium,pushFree,apps,savedPeople,tappedPeople,downloadPeople,downloads}=a.counts;
   assert.deepStrictEqual({pushSubs,pushPremium,pushFree,apps,savedPeople,tappedPeople,downloadPeople,downloads},

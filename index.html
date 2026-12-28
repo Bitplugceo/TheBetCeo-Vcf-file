@@ -1107,10 +1107,10 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     var r=await (window.__tbcFetch||fetch)("/api/account",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:action,phone:me,deviceToken:get("tbc-device-token-"+me)||undefined})});
     var j=await r.json().catch(function(){return {};});j.ok=r.ok&&j.ok===true;return j;
   }
-  // In the app: tell the account once. On an iPhone the app and Safari share
+  // In the app: tell the account once (-2: once more after the count began again). On an iPhone the app and Safari share
   // nothing, so only the server can let the same person in there as well.
-  if(window.__tbcIsApp()&&me&&!window.__tbcOwner&&!window.__tbcPreviewUnverified&&get("tbc-app-told")!==me)
-    ask("app").then(function(j){if(j.ok&&j.app)try{localStorage.setItem("tbc-app-told",me);}catch(e){}}).catch(function(){});
+  if(window.__tbcIsApp()&&me&&!window.__tbcOwner&&!window.__tbcPreviewUnverified&&get("tbc-app-told-2")!==me)
+    ask("app").then(function(j){if(j.ok&&j.app)try{localStorage.setItem("tbc-app-told-2",me);}catch(e){}}).catch(function(){});
   // The one gate, asked by every Download button: true = not yet, and the person
   // stands in front of the guide already.
   window.__tbcAppFirst=function(){

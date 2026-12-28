@@ -28,6 +28,9 @@ export const ensureAccounts=db=>ensureOnce(accountsReady,db,async d=>{
     old_name TEXT, old_city TEXT, old_gender TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')), last_login_at TEXT)`).run();
   try{await d.prepare("ALTER TABLE login_accounts ADD COLUMN app_at TEXT").run();}catch(e){} // first time in the Home Screen app
+  // LOCKED (owner 2026-12-28): the count in the Admin began again at 0 that evening.
+  // It goes by this column; app_at stays, so nobody who has the app sees the guide again.
+  try{await d.prepare("ALTER TABLE login_accounts ADD COLUMN app_counted_at TEXT").run();}catch(e){}
   try{await d.prepare("ALTER TABLE login_accounts ADD COLUMN no_app_at TEXT").run();}catch(e){} // the owner let this one in without it
 });
 const hasApp=async(db,phone)=>{
@@ -139,7 +142,7 @@ export async function onRequest({request,env}){
       if(!phone)return json({ok:true,loggedIn:false});
       if(body.action==="app"){
         await ensureAccounts(db);
-        await db.prepare("UPDATE login_accounts SET app_at=datetime('now') WHERE phone=? AND app_at IS NULL").bind(phone).run();
+        await db.prepare("UPDATE login_accounts SET app_at=COALESCE(app_at,datetime('now')),app_counted_at=datetime('now') WHERE phone=? AND app_counted_at IS NULL").bind(phone).run();
         return json({ok:true,loggedIn:true,phone,app:true});
       }
       return json({ok:true,loggedIn:true,phone,me:await profileOf(db,phone),...await hasApp(db,phone)});
