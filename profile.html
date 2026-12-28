@@ -285,7 +285,7 @@ img,video{max-width:100%}
   function viewsWords(premium){
     if(!premium)return "🔒 Premium only";
     var v=memberData&&memberData.views;if(!v||v.locked)return "…";
-    return v.all?Number(v.week).toLocaleString("en-NG")+" this week":"Nobody yet";
+    return v.all?Number(v.all).toLocaleString("en-NG")+(v.all===1?" person":" people"):"Nobody yet";
   }
   async function loadMember(premium){
     memberFor=premium;if(!premium){memberData=null;return;}
@@ -315,7 +315,7 @@ img,video{max-width:100%}
       '<div class="row"><span>WhatsApp number</span><b>'+esc(ph)+'</b></div>'+
       '<div class="row"><span>State</span><b>'+esc(pr.city||"—")+'</b></div>'+
       '<div class="row"><span>Gender</span><b>'+esc(pr.gender||"—")+'</b></div>'+
-      '<div class="row"><span>👀 Got my number</span><b id="my-views">'+viewsWords(!!pr.premium)+'</b></div>'+
+      '<div class="row"><span>✅ Saved my number</span><b id="my-views">'+viewsWords(!!pr.premium)+'</b></div>'+
 
       (pr.premium?'<div class="row"><span>How you got it</span><b>'+esc(method)+'</b></div>':"")+
       (pr.since?'<div class="row"><span>'+(pr.premium?"Premium since":"Verified since")+'</span><b>'+esc(String(pr.since).slice(0,10))+'</b></div>':"");

@@ -7,7 +7,7 @@ import {getSettings,dropTimesFrom,releasedAt,freeDropState} from "./settings.js"
 import {maybeNotifyTick} from "./notify-cron.js";
 import {loggedIn,NEED_LOGIN} from "./device-token.js";
 import {startLogin} from "./account.js";
-import {markFileSaved} from "./save-reminder.js";
+import {markFileSaved,ensureSaveReminders} from "./save-reminder.js";
 import {autoMessages} from "./auto-messages.js";
 import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
@@ -364,6 +364,12 @@ export function ensureDownloadEvents(db){
       try{await db.prepare("ALTER TABLE download_events ADD COLUMN ip_hash TEXT").run();}catch(e){}
       try{await db.prepare("ALTER TABLE download_events ADD COLUMN truncated INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
       try{await db.prepare("ALTER TABLE download_events ADD COLUMN next_offset INTEGER").run();}catch(e){}
+      // When the person said "I have saved it to my phone" about this file. Who said
+      // it before this column was there keeps it.
+      try{await db.prepare("ALTER TABLE download_events ADD COLUMN saved_at TEXT").run();}catch(e){}
+      await ensureSaveReminders(db);
+      await db.prepare(`UPDATE download_events SET saved_at=(SELECT r.saved_at FROM save_reminders r WHERE r.phone=download_events.phone)
+        WHERE saved_at IS NULL AND created_at<=(SELECT r.saved_at FROM save_reminders r WHERE r.phone=download_events.phone)`).run();
       await db.prepare("CREATE INDEX IF NOT EXISTS idx_download_events_phone ON download_events(phone,created_at)").run();
   });
 }
@@ -634,7 +640,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
       if(body.action==="file-saved"){ // "I have saved it to my phone": no more reminders for this file
         if(!phone) return json({error:"bad phone"},400);
         if(!(await loggedIn(env.DB,request,phone,body))) return json(NEED_LOGIN,401);
-        await markFileSaved(env.DB,phone);
+        await ensureDownloadEvents(env.DB);await markFileSaved(env.DB,phone);
         return json({ok:true,saved:true});
       }
       if(body.action==="mark-seen"||body.action==="reset-seen"){

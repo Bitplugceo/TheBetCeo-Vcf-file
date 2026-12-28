@@ -46,6 +46,7 @@ try{
   assert.strictEqual((await saved(CAROL)).status,401);assert.strictEqual((await saved(CAROL,key[BOB])).status,401);
   assert.strictEqual((await saved(CAROL,key[CAROL])).status,200);
   db.prepare("UPDATE save_reminders SET saved_at='2027-01-13 10:05:00' WHERE phone=?").run(CAROL);
+  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM download_events WHERE saved_at IS NOT NULL AND phone=?").get(CAROL).n,1);
   assert.deepStrictEqual(await tick("2027-01-13T10:30:00Z"),[]);assert.deepStrictEqual(await tick("2027-01-14T10:30:00Z").then(x=>x.filter(n=>n==="carol")),[]);
   file(CAROL,"2027-01-15 10:00:00");
   assert.ok((await tick("2027-01-15T10:30:00Z")).includes("carol"),"a new file starts again");
@@ -84,6 +85,6 @@ try{
   const tab=n=>{const i=panel.indexOf('<section data-tab="'+n+'"');return panel.slice(i,panel.indexOf("</section>",i));};
   for(const id of ["to-all","to-premium","to-free","broadcast-text","broadcast-send","broadcast-list","owner-push-btn"]){
     assert.ok(tab("notifications").includes('id="'+id+'"'),id);assert.ok(!tab("settings").includes('id="'+id+'"'),id+" left Settings");}
-  for(const w of ["People with the app 📲","Phones with notifications 🔔","People who downloaded","Files downloaded"])assert.ok(panel.includes(w),w);
+  for(const w of ["People with the app 📲","Phones with notifications 🔔","People who saved","People who downloaded","Files downloaded"])assert.ok(panel.includes(w),w);
 }
 console.log("save-reminder.test.mjs OK");

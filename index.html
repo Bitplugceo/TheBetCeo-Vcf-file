@@ -693,7 +693,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   <a class="skip" href="#add">Skip to Save my contact</a>
   <header>
     <div class="brand"><img loading="lazy" decoding="async" src="/icons/192.png" alt="Contact Gain logo" width="42" height="42"><div><div class="logo">TheBetCeo 📲</div><small>WHATSAPP CONTACT GAIN</small></div></div>
-    <div class="header-actions"><a class="btn" id="header-profile" href="/profile" style="position:relative">👤 Profile</a><span class="theme-wrap"><button type="button" class="theme-btn" id="theme-btn" aria-label="Light or dark" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-menu">☀️</button><span class="theme-menu" id="theme-menu" role="menu" aria-label="Light or dark" hidden><button type="button" role="menuitemradio" data-theme="light" aria-checked="true">☀️ Light</button><button type="button" role="menuitemradio" data-theme="dark" aria-checked="false">🌙 Dark</button><button type="button" role="menuitemradio" data-theme="system" aria-checked="false">🌗 Match my phone</button></span></span><a class="btn" id="header-owner" href="https://wa.me/2347069260719" style="position:relative">Contact owner</a></div>
+    <div class="header-actions"><a class="btn" id="header-profile" href="/profile" style="position:relative">👤 Profile</a><span class="theme-wrap"><button type="button" class="theme-btn" id="theme-btn" aria-label="Light or dark" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-menu">☀️</button><span class="theme-menu" id="theme-menu" role="menu" aria-label="Light or dark" hidden><button type="button" role="menuitemradio" data-theme="light" aria-checked="true">☀️ Light</button><button type="button" role="menuitemradio" data-theme="dark" aria-checked="false">🌙 Dark</button><button type="button" role="menuitemradio" data-theme="system" aria-checked="false">🌗 Match system</button></span></span><a class="btn" id="header-owner" href="https://wa.me/2347069260719" style="position:relative">Contact owner</a></div>
   </header>
   <script>(function(){if(!window.__tbcOwner)return;var a=document.getElementById("header-owner");if(!a)return;a.textContent="⭐ Admin";var u=new URLSearchParams(location.search).get("unlock");a.href="/admin-panel.html"+(u?"?unlock="+encodeURIComponent(u):"");})();</script>
   <div id="verified-banner" hidden role="alert" style="position:fixed;inset:0;z-index:9998;background:rgba(4,47,42,.72);align-items:center;justify-content:center;padding:22px">
@@ -920,7 +920,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         <details name="cmp"><summary class="cmp-row"><span>New contacts</span><b>Drop days</b><b>Anytime</b></summary><p><span id="premium-free-drop">Free: Mon &amp; Thu 8pm-8am</span>. Download anytime, anyday with Premium, no waiting for the drop.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>Your number goes out</span><b>Next drop</b><b>At once</b></summary><p>Free: your number waits for the next drop. Premium: it is in the file at once.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>Choose your file</span><b>1 file</b><b>You pick</b></summary><p>Free: everybody together in one file. Premium: Multiple states together, Male, Female or All, or the whole file, anytime.</p></details>
-        <details name="cmp"><summary class="cmp-row"><span>See your views 👀</span><b>❌</b><b>✅</b></summary><p>How many people downloaded your number.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>See your views 👀</span><b>❌</b><b>✅</b></summary><p>How many people have saved your number.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>Premium of the day</span><b>❌</b><b>✅</b></summary><p>Your name, picture and WhatsApp button stand at the top of the site when it is your turn.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>Drop notification 🔔</span><b>❌</b><b>✅</b></summary><p>Premium: your phone rings when a new file drops. Free: check the site by yourself.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>New-contacts count</span><b>❌</b><b>✅</b></summary><p>How many new contacts came, on drop days. No spam for every joiner.</p></details>
@@ -2967,8 +2967,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       tickDrop();
       document.addEventListener("tbc-settings", tickDrop);
       const dropTimer = setInterval(tickDrop, 1000); if (dropTimer && dropTimer.unref) dropTimer.unref();
-      // LOCKED (owner 2026-12-28): Light, Dark, or Match my phone. Light stays the
-      // start. "Match my phone" follows the phone at once, also while the page is open.
+      // LOCKED (owner 2026-12-28): Light, Dark, or Match system. Light stays the
+      // start. "Match system" follows the phone at once, also while the page is open.
       const themeBtn=$id("theme-btn"),themeMenu=$id("theme-menu");
       const phoneDark=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;
       const themeNow=()=>{const t=store.get("bitplug-theme");return t==="dark"||t==="system"?t:"light";};
@@ -3811,10 +3811,12 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     }
     $("views").hidden=false;$("views-btn").hidden=!free;$("views-week").className=free?"num ask":"num";
     if(free){$("views-week").textContent="🔒 How many people have saved my number?";$("views-text").textContent="People are downloading your number. Premium ⭐ members see how many.";}
-    else if(v.all){$("views-week").textContent=people(v.week);$("views-text").textContent="got your number this week. "+people(v.all)+" in all 🔥";}
-    else{$("views-week").textContent="Nobody yet";$("views-text").textContent="Your number is in the file now. Look here again after the next downloads.";}
+    // LOCKED (owner 2026-12-28): who tapped "Yes, I have saved it" counts, not the downloads.
+    else if(v.all){$("views-week").textContent=people(v.all);$("views-text").textContent="saved your number 🔥 "+(v.week?people(v.week)+" this week. ":"")+(v.got>v.all?people(v.got)+" downloaded it.":"");}
+    else{$("views-week").textContent="Nobody yet";$("views-text").textContent=v.got?people(v.got)+" downloaded your number. They count here when they tap \"Yes, I have saved it ✅\".":"Your number is in the file now. Look here again after the next downloads.";}
   }
   var old=null;try{old=JSON.parse(get(key)||"null");}catch(e){}
+  if(old&&old.data&&old.data.views&&!old.data.views.locked&&old.data.views.got===undefined)old=null; // kept from when downloads were the count
   var fresh=old&&old.data&&Date.now()-old.at<600000&&Date.now()>=old.at;
   if(old&&old.data&&Date.now()-old.at<7200000)show(old.data);
   var loading=false;

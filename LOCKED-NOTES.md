@@ -992,5 +992,13 @@ Where an older note above gives a fixed time or group for one of these messages,
 - **"Your last messages":** swipe left to delete one (`broadcast-delete`, only `admin-broadcast:` rows). It does not come back from phones that got it.
 - **Overview:** people, phones and files stand in their own groups with the reason why they differ.
 - **"Latest activity" and "Premium members" are closed** each time the Admin opens, and open only by hand.
-- **Dark mode:** Light, Dark or Match my phone (`bitplug-theme` = light, dark, system). Light stays the start.
+- **Dark mode:** Light, Dark or Match system (`bitplug-theme` = light, dark, system). Light stays the start.
 - Tests: auto-messages, save-reminder, admin, page-rules.
+
+## "Saved my number" counts the confirmation (2026-12-28, owner's request)
+Where an older note above counts downloads as saves, THIS section counts.
+- **One person counts one time, when they tap "Yes, I have saved it ✅"**, however many files they take. The tap is written on their files so far (`download_events.saved_at`). A download alone never counts as saved.
+- The member's card and the profile ("Saved my number") show who saved, this week by the day of the tap, and beside it how many downloaded (`views` = `all`, `week`, `got` in `functions/api/member.js`). State, gender, drop time and "Premium only" must still fit; a file cut by a typed amount and one's own files do not count.
+- Admin → Overview has "Saved to phone ✅" (people, today, this week) before "Downloads".
+- Taps from before this change are kept.
+- Tests: member, save-reminder, admin.

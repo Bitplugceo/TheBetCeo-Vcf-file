@@ -12,7 +12,9 @@ export const ensureSaveReminders=db=>ensureOnce(ready,db,async d=>{
 });
 export async function markFileSaved(db,phone){
   await ensureSaveReminders(db);
-  await db.prepare("INSERT INTO save_reminders (phone,saved_at) VALUES (?,datetime('now')) ON CONFLICT(phone) DO UPDATE SET saved_at=excluded.saved_at").bind(phone).run();
+  // LOCKED (owner 2026-12-28): this tap is what counts as "saved my number" (member.js, Admin).
+  await db.batch([db.prepare("INSERT INTO save_reminders (phone,saved_at) VALUES (?,datetime('now')) ON CONFLICT(phone) DO UPDATE SET saved_at=excluded.saved_at").bind(phone),
+    db.prepare("UPDATE download_events SET saved_at=datetime('now') WHERE phone=? AND saved_at IS NULL").bind(phone)]);
 }
 // Writes down who is told now, in one command, so two runs at the same time
 // never tell somebody twice. Answers the audience of this run, or null.

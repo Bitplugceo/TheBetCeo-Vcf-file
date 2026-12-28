@@ -304,7 +304,9 @@ async function analyticsFresh(env){
        (SELECT COUNT(*) FROM push_subscriptions s ${PUSH_GROUPS.premium}) AS pushPremium,
        (SELECT COUNT(*) FROM push_subscriptions s ${PUSH_GROUPS.free}) AS pushFree,
        (SELECT COUNT(*) FROM login_accounts WHERE app_at IS NOT NULL) AS apps,
-       (SELECT COUNT(*) FROM save_reminders WHERE saved_at IS NOT NULL) AS savedPeople,
+       (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at IS NOT NULL) AS savedPeople,
+       (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at>=?) AS savedPeopleToday,
+       (SELECT COUNT(DISTINCT phone) FROM download_events WHERE saved_at>=?) AS savedPeopleWeek,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events) AS downloadPeople,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events WHERE created_at>=?) AS downloadPeopleToday,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events WHERE created_at>=?) AS downloadPeopleWeek,
@@ -313,7 +315,7 @@ async function analyticsFresh(env){
        (SELECT COUNT(*) FROM download_events WHERE created_at>=?) AS downloadsWeek,
        (SELECT COUNT(*) FROM premium_codes WHERE used_by IS NULL AND COALESCE(revoked,0)=0) AS unusedCodes,
        (SELECT COUNT(*) FROM premium_codes WHERE used_by IS NOT NULL) AS usedCodes`,
-    periods.today,periods.week,periods.today,periods.week);
+    periods.today,periods.week,periods.today,periods.week,periods.today,periods.week);
   const counts={...cRow,...pRow,...xRow};
   for(const k of Object.keys(counts))counts[k]=counts[k]||0;
   // Join-based populations (Issue 101): premium may include numbers
