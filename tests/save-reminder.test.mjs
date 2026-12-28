@@ -36,7 +36,7 @@ try{
   assert.deepStrictEqual(await tick("2027-01-06T08:59:00Z"),[],"before 10am");
   assert.deepStrictEqual(await tick("2027-01-06T09:00:00Z"),["bob"],"the next day at 10am");
   assert.deepStrictEqual(await tick("2027-01-06T15:00:00Z"),[],"once a day");
-  assert.deepStrictEqual((await Promise.all([tick("2027-01-08T10:00:00Z"),tick("2027-01-08T10:00:01Z")]))[0].length<=1,true);
+  await Promise.all([tick("2027-01-08T10:00:00Z"),tick("2027-01-08T10:00:01Z")]); // Ada gets the new file message of Thursday here
   assert.strictEqual(stub.calls.filter(c=>c.url.endsWith("/bob")).length,3,"two runs at once: one message");
   assert.deepStrictEqual(await tick("2027-01-13T10:00:00Z"),[],"a week later it stops");
 
@@ -72,7 +72,7 @@ try{
   const {pushSubs,pushPremium,pushFree,apps,savedPeople,downloadPeople,downloads}=a.counts;
   assert.deepStrictEqual({pushSubs,pushPremium,pushFree,apps,savedPeople,downloadPeople,downloads},
     {pushSubs:5,pushPremium:1,pushFree:2,apps:2,savedPeople:1,downloadPeople:4,downloads:6},"6 files, but 4 people");
-  assert.deepStrictEqual(a.messages.map(m=>m.audience).sort(),["all","free","premium","premium"]);
+  assert.deepStrictEqual((await A({action:"notes"})).messages.map(m=>m.audience).sort(),["all","free","premium","premium"]);
   assert.deepStrictEqual((await A({action:"members",query:"",filter:"app"})).members.map(m=>m.phone).sort(),[ADA,BOB].sort());
 }finally{stub.restore();}
 
@@ -84,6 +84,6 @@ try{
   const tab=n=>{const i=panel.indexOf('<section data-tab="'+n+'"');return panel.slice(i,panel.indexOf("</section>",i));};
   for(const id of ["to-all","to-premium","to-free","broadcast-text","broadcast-send","broadcast-list","owner-push-btn"]){
     assert.ok(tab("notifications").includes('id="'+id+'"'),id);assert.ok(!tab("settings").includes('id="'+id+'"'),id+" left Settings");}
-  for(const w of ["Have the app 📲","People who downloaded","Files downloaded"])assert.ok(panel.includes(w),w);
+  for(const w of ["People with the app 📲","Phones with notifications 🔔","People who downloaded","Files downloaded"])assert.ok(panel.includes(w),w);
 }
 console.log("save-reminder.test.mjs OK");

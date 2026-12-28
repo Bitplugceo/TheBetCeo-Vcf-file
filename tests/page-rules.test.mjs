@@ -58,7 +58,11 @@ assert.doesNotMatch(html,/loadBatchAll/);
 // 44: "tagged" only when the server said so.
 assert.match(html,/if\(a\.tagged===true\)taggedPhone=ph/);
 // 75: the dark choice stands before anything is drawn.
-assert.match(html,/<body>\n<script>try\{if\(localStorage\.getItem\("bitplug-theme"\)==="dark"\)/);
+const themeFirst=html.match(/<body>\n<script>(try\{var bpT=localStorage\.getItem\("bitplug-theme"\);.*?)<\/script>/)[1];
+for(const [saved,phoneDark,dark] of [["dark",false,true],["light",true,false],[null,true,false],["system",true,true],["system",false,false]]){
+  let on=false;new Function("localStorage","matchMedia","document",themeFirst)({getItem:()=>saved},()=>({matches:phoneDark}),{body:{classList:{add:()=>{on=true;}}}});
+  assert.strictEqual(on,dark,saved+" / phone dark "+phoneDark);}
+assert.deepStrictEqual([...html.matchAll(/role="menuitemradio" data-theme="(\w+)"/g)].map(m=>m[1]),["light","dark","system"]);
 // 80: nothing of the old Admin window or the unread notes is written.
 assert.doesNotMatch(html,/admin-overlay|store\.set\("bitplug-(setup-pending|app-installed)"/);
 // 73 + 74: a huge picture is refused before it is opened; Log out forgets the number.

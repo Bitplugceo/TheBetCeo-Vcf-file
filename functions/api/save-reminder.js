@@ -2,7 +2,8 @@
 // is not enough, so whoever downloaded a file is told to save it: the first time
 // some minutes after the file, then once a day, until they tap "I have saved it"
 // or the file is a week old. A new file starts again. Everybody, not only Premium.
-// Nobody is told twice on one day (Lagos), and the daily one comes from 10am to 9pm.
+// Nobody is told twice on one day (Lagos). The daily one comes from the time the
+// owner set (10am) until 9pm, or 3 hours for a later time, on the days the owner set.
 import {ensureOnce} from "./ensure-cache.js";
 const sql=d=>d.toISOString().slice(0,19).replace("T"," ");
 const ready=new WeakMap();
@@ -15,10 +16,14 @@ export async function markFileSaved(db,phone){
 }
 // Writes down who is told now, in one command, so two runs at the same time
 // never tell somebody twice. Answers the audience of this run, or null.
-export async function claimSaveReminders(db,now=new Date()){
+export async function claimSaveReminders(db,now=new Date(),set={on:true,days:"0,1,2,3,4,5,6",time:"10:00"}){
+  if(!set.on)return null;
   await ensureSaveReminders(db);
   const ago=ms=>sql(new Date(now.getTime()-ms)),lagos=new Date(now.getTime()+3600e3);
-  const stamp=sql(now),hour=lagos.getUTCHours(),day=hour>=10&&hour<21?1:0;
+  const from=+set.time.slice(0,2)*60+ +set.time.slice(3),min=lagos.getUTCHours()*60+lagos.getUTCMinutes();
+  const slot=sql(new Date(Date.parse(lagos.toISOString().slice(0,10)+"T"+set.time+":00Z")-3600e3)); // today's time
+  const stamp=sql(now),day=min>=from&&min<Math.max(1260,from+180)&&set.days.split(",").includes(String(lagos.getUTCDay()))&&
+    (!set.since||slot>=set.since.slice(0,16))?1:0;
   const {results}=await db.prepare(
     `INSERT INTO save_reminders (phone,told_at)
      SELECT d.phone,? FROM (SELECT p.phone,(SELECT MAX(e.created_at) FROM download_events e WHERE e.phone=p.phone) AS last

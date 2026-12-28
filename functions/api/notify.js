@@ -10,6 +10,7 @@ import {getSettings} from "./settings.js";
 import {sponsoredSettings} from "./sponsored.js";
 import {sendBroadcastPush,sendUserPushDetailed,sendOwnerPushDetailed} from "./send-push.js";
 import {ensureOnce} from "./ensure-cache.js";
+import {autoMessages} from "./auto-messages.js";
 export const NOTIFY_TITLE=""; // body-only push (Diana 2026-12-26)
 const sqlTime=d=>d.toISOString().slice(0,19).replace("T"," ");
 const MAX_ATTEMPTS=6;
@@ -214,8 +215,8 @@ export async function retryFailedEvents(env,limit=20){
 export async function canAnnounce(env){
   try{
     const [s,cfg]=await Promise.all([getSettings(env.DB),sponsoredSettings(env.DB)]);
-    const site=!s.maintenance;
-    return {site,sponsored:site&&s.sponsoredOpen!==false&&cfg.sectionVisible!==false};
+    const site=!s.maintenance,ads=(await autoMessages(env.DB,s)).ads.on; // the owner can switch the ad news off
+    return {site,sponsored:site&&ads&&s.sponsoredOpen!==false&&cfg.sectionVisible!==false};
   }catch(e){return {site:false,sponsored:false};}
 }
 // Old records go away: ticks after 7 days, everything finished after 90.

@@ -9,11 +9,15 @@ import {getSettings,dropTimesFrom,releasedAt} from "./settings.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired} from "./sponsored.js";
 import {ensureTables,ensureDownloadEvents,hourWords} from "./contacts.js";
 import {claimSaveReminders} from "./save-reminder.js";
+import {autoMessages,dueSlot,fill,isDropDay,LATE_MS} from "./auto-messages.js";
 import {secretMatches,secretGuessLimited} from "./send-push.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const sql=d=>d.toISOString().slice(0,19).replace("T"," ");
 const parseSql=s=>new Date(String(s).replace(" ","T")+"Z");
 
+// "1 hour", "30 minutes", "6 hours": how long it really is until the drop.
+const untilWords=ms=>{const m=Math.max(5,Math.round(ms/300e3)*5);
+  return m<55?m+" minutes":Math.round(m/60)===1?"1 hour":Math.round(m/60)+" hours";};
 export async function notifyTick(env,now=new Date()){
   const fired=[];const errors=[];
   if(!env.DB)return {fired,errors};
@@ -44,6 +48,9 @@ export async function notifyTick(env,now=new Date()){
   // Round-2 120: pause switches for public broadcasts.
   let siteSettings=null; // unreadable settings = fail closed for broadcasts
   await section("settings-read",async()=>{siteSettings=await getSettings(env.DB);});
+  // What the owner set for every message that goes out by itself. Not readable: none goes out.
+  let auto=null;
+  await section("auto-read",async()=>{auto=await autoMessages(env.DB,siteSettings);});
   // 2) Countdown ending: full slots, next opening within 24h / 1h.
   //    Suppressed while Diana has hidden the section (issue 108 spirit).
   await section("slot-countdown",async()=>{
@@ -51,7 +58,7 @@ export async function notifyTick(env,now=new Date()){
     // closed, or the site is in maintenance. (Advertiser expiry
     // warnings below are private to the ad owner and still go out.)
     if(!full||!nextSlotAt||cfg.sectionVisible===false||!siteSettings||
-       siteSettings.maintenance||siteSettings.sponsoredOpen===false)return;
+       siteSettings.maintenance||siteSettings.sponsoredOpen===false||!auto?.ads.on)return;
     const ms=parseSql(nextSlotAt)-now;
     if(ms>0&&ms<=3600e3)
       fired.push({event:"slot-countdown-1h",...(await notifyBroadcast(env,{
@@ -97,16 +104,19 @@ export async function notifyTick(env,now=new Date()){
     }
     const {last,next}=dropTimesFrom(settings,now);
     nextDrop=next?next.toISOString():null;
-    if(next&&next-now>0&&next-now<=3600e3)
+    if(!auto)return;
+    const soon=auto["drop-soon"],live=auto["drop-live"];
+    if(soon.on&&next&&next-now>0&&next-now<=soon.before*60e3)
       fired.push({event:"drop-reminder",...(await notifyBroadcast(env,{
-        key:`drop-reminder:${next.toISOString()}`,audience:"premium",
-        body:"New file drops in 1 hour ⏰\nYou are Premium ⭐, so we tell you first.",url:"/#download"}))});
+        key:`drop-reminder:${next.toISOString()}`,audience:soon.audience,
+        body:fill(soon.body,{time:untilWords(next-now)}),url:"/#download"}))});
     // A drop that never was (the days were changed after it) is not told.
     const changed=settings.dropChangedAt?new Date(settings.dropChangedAt):null;
-    if(last&&now-last>=0&&now-last<=24*3600e3&&!(changed&&changed>last))
+    const switched=live.since?parseSql(live.since):null; // switched on after the drop: the next one
+    if(live.on&&!(switched&&switched>last)&&last&&now-last>=0&&now-last<=24*3600e3&&!(changed&&changed>last))
       fired.push({event:"drop-live",...(await notifyBroadcast(env,{
-        key:`drop-live:${last.toISOString()}`,audience:"premium",
-        body:"New file just dropped 🔥\nOpen and download your new contacts now.",url:"/#download"}))});
+        key:`drop-live:${last.toISOString()}`,audience:live.audience,
+        body:live.body,url:"/#download"}))});
   });
   // 5) Premium new-contacts COUNT — drop days only (Diana 2026-12-26:
   //    no push for every new joiner, no hourly digest spam). Once on
@@ -116,32 +126,44 @@ export async function notifyTick(env,now=new Date()){
   await section("premium-drop-digest",async()=>{
     const settings=siteSettings;
     if(!settings||settings.maintenance)return;
-    const lagos=new Date(now.getTime()+3600e3); // Lagos = UTC+1
-    const days=String(settings.dropDays||"1,4").split(",").map(Number);
-    const dropHour=Number(settings.dropHourLagos??20);
-    if(!days.includes(lagos.getUTCDay()))return;
-    const hour=lagos.getUTCHours();
-    if(hour<12||hour>=dropHour)return;
+    const digest=auto?.digest;if(!digest?.on)return;
+    // Before a drop on the same day it may still go out until the drop.
+    const today=isDropDay(settings,now),dropHour=Number(settings.dropHourLagos??20);
+    const room=today?(dropHour-Number(digest.time.slice(0,2)))*3600e3-Number(digest.time.slice(3))*60e3:0;
+    const slot=dueSlot(digest,now,room>0?room:LATE_MS);if(!slot)return;
     const {last}=dropTimesFrom(settings,now);
     if(!last)return;
     const nc=await env.DB.prepare(
       "SELECT COUNT(*) AS n FROM contacts WHERE created_at>=? AND city<>'Unknown'") // a list put in by the owner is not new people
       .bind(sql(releasedAt(last))).first();
     const n=nc?.n||0;
-    const dayKey=lagos.toISOString().slice(0,10);
+    const dayKey=slot.key.slice(0,10);
     if(!n){await claimEvent(env,`premium-drop-digest:${dayKey}`,"premium","","/");return;}
     fired.push({event:"premium-drop-digest",...(await notifyBroadcast(env,{
-      key:`premium-drop-digest:${dayKey}`,audience:"premium",
-      body:`${n} new contact${n===1?"":"s"} since the last drop 🔥\nPremium ⭐ download anytime, anyday — free waits till ${hourWords(dropHour)}.`,
+      key:`premium-drop-digest:${dayKey}`,audience:digest.audience,
+      body:fill(digest.body,{n,drop:today?hourWords(dropHour):"the next drop"}),
       url:"/#download"}))});
   });
   // 6) "Save it to your phone": who downloaded and did not say it is saved.
   await section("save-reminder",async()=>{
     if(!siteSettings||siteSettings.maintenance)return;
     await ensureDownloadEvents(env.DB);
-    const due=await claimSaveReminders(env.DB,now);if(!due)return;
+    if(!auto)return;
+    const due=await claimSaveReminders(env.DB,now,auto.save);if(!due)return;
     fired.push({event:"save-reminder",...(await notifyBroadcast(env,{key:due.key,audience:due.audience,
-      body:"Did you save your contacts to your phone? 📲\nDownloading alone is not enough. Open the file and save everybody.",url:"/#save-guide"}))});
+      body:auto.save.body,url:"/#save-guide"}))});
+  });
+  // 7) The owner's own messages. Two in one run at most: the server may only
+  //    ask the database so often; the next run takes the rest.
+  await section("own-messages",async()=>{
+    if(!siteSettings||siteSettings.maintenance||!auto)return;
+    const due=auto.own.filter(m=>m.on).map(m=>({m,slot:dueSlot(m,now)})).filter(x=>x.slot)
+      .map(x=>({...x,key:"auto:"+x.m.id+":"+x.slot.key}));
+    if(!due.length)return;
+    const done=new Set((await env.DB.prepare("SELECT event_key FROM notify_events WHERE event_key IN (SELECT value FROM json_each(?))")
+      .bind(JSON.stringify(due.map(x=>x.key))).all()).results.map(r=>r.event_key));
+    for(const x of due.filter(x=>!done.has(x.key)).slice(0,2))
+      fired.push({event:"own-message",...(await notifyBroadcast(env,{key:x.key,audience:x.m.audience,body:x.m.body,url:"/"}))});
   });
   await section("clean",async()=>{ // once a day
     if(await claimEvent(env,"clean:"+now.toISOString().slice(0,10),"system","","/"))await cleanNotifyRecords(env);});

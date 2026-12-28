@@ -6,6 +6,7 @@
 import {skipToday,spotlightView} from "./member.js";
 import {normalizePhone,ensureTables,ensureDownloadEvents,contactName,isPremium} from "./contacts.js";
 import {ensureSaveReminders} from "./save-reminder.js";
+import {autoMessages,saveAuto,deleteAuto,lastSent} from "./auto-messages.js";
 import {sha256 as sha256Hex,TRIALS,securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan,signedAdminSessionToken,isSignedAdminSessionToken} from "./security.js";
 import {ensureTaskTables,deleteProof,PROOF_MIME,unpackScreenshots} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
@@ -305,12 +306,14 @@ async function analyticsFresh(env){
        (SELECT COUNT(*) FROM login_accounts WHERE app_at IS NOT NULL) AS apps,
        (SELECT COUNT(*) FROM save_reminders WHERE saved_at IS NOT NULL) AS savedPeople,
        (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events) AS downloadPeople,
+       (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events WHERE created_at>=?) AS downloadPeopleToday,
+       (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events WHERE created_at>=?) AS downloadPeopleWeek,
        (SELECT COUNT(*) FROM download_events) AS downloads,
        (SELECT COUNT(*) FROM download_events WHERE created_at>=?) AS downloadsToday,
        (SELECT COUNT(*) FROM download_events WHERE created_at>=?) AS downloadsWeek,
        (SELECT COUNT(*) FROM premium_codes WHERE used_by IS NULL AND COALESCE(revoked,0)=0) AS unusedCodes,
        (SELECT COUNT(*) FROM premium_codes WHERE used_by IS NOT NULL) AS usedCodes`,
-    periods.today,periods.week);
+    periods.today,periods.week,periods.today,periods.week);
   const counts={...cRow,...pRow,...xRow};
   for(const k of Object.keys(counts))counts[k]=counts[k]||0;
   // Join-based populations (Issue 101): premium may include numbers
@@ -355,8 +358,12 @@ async function analyticsFresh(env){
   }
   const recentPremium=await all(`SELECT p.phone,p.method,p.activated_at,c.name,c.city FROM premium p LEFT JOIN contacts c ON c.phone=p.phone ORDER BY p.activated_at DESC LIMIT 10`);
   const recentContacts=await all("SELECT name,phone,city,gender,created_at FROM contacts ORDER BY id DESC LIMIT 10");
-  const messages=await all("SELECT body,audience,sent,created_at FROM notify_events WHERE event_key LIKE 'admin-broadcast:%' ORDER BY created_at DESC LIMIT 10");
-  return {messages,settings,premiumPriceNgn:price,revenue,byMethod,adByMethod,
+  // Every phone with notifications on, in four groups that add up to all of them.
+  Object.assign(counts,{pushOwner:0,pushWithApp:0,pushNoApp:0,pushNobody:0});
+  for(const r of await all(`SELECT CASE WHEN s.owner=1 OR s.phone=? THEN 'pushOwner' WHEN s.phone IS NULL THEN 'pushNobody'
+      WHEN EXISTS (SELECT 1 FROM login_accounts a WHERE a.phone=s.phone AND a.app_at IS NOT NULL) THEN 'pushWithApp' ELSE 'pushNoApp' END AS k,COUNT(*) AS n
+      FROM push_subscriptions s GROUP BY k`,OWNER_NUMBER))counts[r.k]=r.n;
+  return {settings,premiumPriceNgn:price,revenue,byMethod,adByMethod,
     paystack:{payments:paystack.n||0,totalNgn:paystack.total||0},
     counts,states,tasks,ads,requests,daily,monthly,recentPremium,recentContacts,
     generatedAt:new Date().toISOString()};
@@ -738,6 +745,25 @@ export async function onRequest({request,env}){
       return json({ok:true,configured:!!(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY),
         subscriptions:results.map(r=>({host:(()=>{try{return new URL(r.endpoint).host}catch{return "bad"}})(),
           tagged:!!r.phone,owner:!!r.owner||r.phone==="+2347069260719",createdAt:r.created_at,lastSeen:r.last_seen||null}))});
+    }
+    // The Notifications tab: the owner's last messages and what goes out by itself.
+    if(["notes","broadcast-delete","auto-save","auto-delete"].includes(body.action)){
+      const settings=await getSettings(env.DB);let id=null;
+      if(body.action==="broadcast-delete"){ // out of the list; nothing more goes out of it either
+        if(!/^admin-broadcast:/.test(String(body.key||"")))return json({error:"This message is not there any more."},400);
+        await env.DB.prepare("DELETE FROM notify_events WHERE event_key=?").bind(body.key).run();
+      }
+      if(body.action==="auto-delete"&&!(await deleteAuto(env.DB,body.id)))return json({error:"This message is not there any more."},404);
+      if(body.action==="auto-save"){
+        if(!plainObject(body.item))return json({error:"Nothing to save"},400);
+        try{id=await saveAuto(env.DB,settings,body.item);}catch(e){if(!e.user)throw e;return json({error:e.message},400);}
+      }
+      const [{results:messages},auto,last]=await Promise.all([
+        env.DB.prepare("SELECT event_key AS key,body,audience,sent,created_at FROM notify_events WHERE event_key LIKE 'admin-broadcast:%' ORDER BY created_at DESC LIMIT 20").all(),
+        autoMessages(env.DB,settings),lastSent(env.DB)]);
+      const {own,...built}=auto;
+      return json({ok:true,id,messages,auto:[...Object.values(built),...own].map(m=>({...m,last:last[m.id]||null})),
+        drop:{days:settings.dropDays,hour:settings.dropHourLagos}});
     }
     if(body.action==="broadcast-push"){
       const text=String(body.text||"").trim().slice(0,180);

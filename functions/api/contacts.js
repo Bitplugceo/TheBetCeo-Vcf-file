@@ -8,6 +8,7 @@ import {maybeNotifyTick} from "./notify-cron.js";
 import {loggedIn,NEED_LOGIN} from "./device-token.js";
 import {startLogin} from "./account.js";
 import {markFileSaved} from "./save-reminder.js";
+import {autoMessages} from "./auto-messages.js";
 import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -474,7 +475,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const wantFresh=url.searchParams.get("fresh")==="1";
         const answer=hit&&Date.now()-hit.at<60000?hit:{at:Date.now()};
         const reply=()=>{newCountMemo.set(memoKey,answer);
-          return json({count:answer.count,...(wantFresh?{fresh:answer.fresh}:{}),serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});};
+          return json({count:answer.count,...(wantFresh?{fresh:answer.fresh,tell:answer.tell}:{}),serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});};
         if(answer.count!==undefined&&(!wantFresh||answer.fresh!==undefined))return reply();
         const {own:wm,all:wmAll}=await watermarks(env,phone,[state,states.join(","),gender,premiumOnly?1:0].join("|"));
         const cityCond2=states.length?" AND contacts.city IN ("+states.map(()=>"?").join(",")+")":(state==="all"?"":" AND contacts.city=?");
@@ -490,6 +491,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         // downloaded by this number yet. A list the owner put in is not new people.
         if(wantFresh){
           const before=sqlTime(releasedAt(dropTimesFrom(siteSettings,new Date(last.getTime()-1000)).last));
+          const news=(await autoMessages(env.DB,siteSettings))["drop-live"];answer.tell=news.on&&news.audience!=="free"; // the owner's switch
           answer.fresh=await later(full>before?full:before," AND contacts.city<>'Unknown'");
         }
         if(answer.count===undefined){

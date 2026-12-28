@@ -67,6 +67,16 @@ th{color:var(--mut);font-size:.78rem;letter-spacing:.05em}td.r,th.r{text-align:r
 .switch small{display:block;color:var(--mut);font-size:.82rem}
 .switch input{width:52px;height:30px;flex:0 0 auto;accent-color:var(--green)}
 .pill{display:inline-block;background:#e9f4f0;color:var(--teal);border-radius:999px;padding:2px 9px;font-size:.78rem;font-weight:800}
+details.fold>summary,details.auto>summary{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;list-style:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+details.fold>summary{font-size:1.05rem;font-weight:800}details>summary::-webkit-details-marker{display:none}
+details.fold>summary::after,details.auto>summary::after{content:"▾";color:var(--mut);font-size:1.1rem;transform:rotate(-90deg);transition:transform .18s}
+details.fold[open]>summary::after,details.auto[open]>summary::after{transform:none}details.fold[open]>summary{margin-bottom:8px}
+details.auto{border-bottom:1px solid #eef3f1;padding:4px 0}details.auto>summary>span:first-child{flex:1}details.auto small{display:block;color:var(--mut);font-size:.85rem;line-height:1.4}
+details.auto .form{padding:2px 0 14px}.pill.off{background:#f1e4e2;color:#8c1d18}.days{display:flex;gap:5px;flex-wrap:wrap}.days button{padding:8px 10px}
+.kgroup{margin:14px 0 6px;font-size:.95rem;font-weight:800}.kgroup:first-child{margin-top:0}
+.swipe{position:relative;overflow:hidden;border-bottom:1px solid #eef3f1}.swipe>.del{position:absolute;top:0;right:0;bottom:0;width:92px;margin:0;padding:0;border-radius:0;background:#c0392b}
+.swipe>.row{position:relative;background:#fff;border:0;touch-action:pan-y;user-select:none;-webkit-user-select:none;transition:transform .18s}.swipe.drag>.row{transition:none}
+.swipe:has(.del:focus-visible)>.row{transform:translateX(-92px)}
 section[data-tab]{display:none}section[data-tab].on{display:block}
 [hidden]{display:none!important}
 #panel-error{background:#fdecec;color:#8c1d18;border:2px solid #e02424;border-radius:14px;padding:12px 14px;font-weight:800;margin:0 0 12px}
@@ -129,13 +139,14 @@ button:disabled{opacity:.55;cursor:wait}
     <div style="overflow-x:auto"><table id="rev-table"></table></div></div>
   <div class="card"><h2>📈 Revenue — last 14 days</h2><div class="chart" id="chart-daily"></div><div class="chart-x" id="chart-daily-x"></div>
     <h2 style="margin-top:16px">🗓️ Revenue — last 12 months</h2><div class="chart" id="chart-monthly"></div><div class="chart-x" id="chart-monthly-x"></div></div>
-  <div class="card"><h2>👥 People &amp; growth</h2><div class="kpis" id="people-kpis"></div>
+  <div class="card"><h2>👥 People &amp; growth</h2><div id="people-kpis"></div>
     <div class="grid2" style="margin-top:10px"><div><h2>📍 Top states</h2><div id="states-list"></div></div>
-    <div><h2>🧾 By method / status</h2><div id="method-list"></div></div></div></div>
-  <div class="card"><h2>🕘 Latest activity</h2><div class="grid2">
-    <div><h2>⭐ New Premium</h2><div id="recent-premium"></div></div>
-    <div><h2>📲 New contacts</h2><div id="recent-contacts"></div></div></div>
+    <div><h2>🧾 By method / status</h2><div id="method-list"></div></div></div>
     <button class="ghost" id="export-analytics" type="button">⬇️ Export analytics (CSV)</button></div>
+  <!-- LOCKED (owner 2026-12-28): closed until the owner opens it, like the inputs of the engines. -->
+  <details class="card fold" id="activity-fold"><summary>🕘 Latest activity</summary><div class="grid2">
+    <div><h2>⭐ New Premium</h2><div id="recent-premium"></div></div>
+    <div><h2>📲 New contacts</h2><div id="recent-contacts"></div></div></div></details>
 </section>
 <section data-tab="approvals">
   <div class="card" id="pending-card">
@@ -191,11 +202,10 @@ button:disabled{opacity:.55;cursor:wait}
     </div>
   </div>
 
-  <div class="card">
-    <h2>Premium members</h2>
+  <details class="card fold" id="premium-fold"><summary>⭐ Premium members</summary>
     <div id="list"><p class="sub">Loading…</p></div>
     <button id="refresh" class="ghost">Refresh list</button>
-  </div>
+  </details>
 
   <div class="card"><h2>🔎 Search members</h2>
     <p class="sub">Everybody saved on the site — name, number, state, Premium or free.</p>
@@ -261,9 +271,13 @@ button:disabled{opacity:.55;cursor:wait}
     <textarea id="broadcast-text" rows="3" maxlength="180" placeholder="New contacts are ready 🔥"></textarea>
     <button id="broadcast-send" type="button">Send notification 📲</button>
     <p class="sub" id="broadcast-status" role="status"></p></div>
-  <div class="card"><h2>🕘 Your last messages</h2><div id="broadcast-list"></div></div>
+  <div class="card"><h2>🕘 Your last messages</h2><p class="sub">Swipe a message to the left to delete it from this list.</p><div id="broadcast-list"></div></div>
   <div class="card"><h2>🤖 The site sends these by itself</h2>
-    <p class="sub">Save to phone 📲: to whoever downloaded a file, once a day, until they tap "I have saved it" (a week at most).<br>New file 🔥: to Premium ⭐ members, on the drop days.<br>Approved, rejected and your ads: to that one person.</p></div>
+    <p class="sub">Tap one to change the words, the day and the time, or to switch it off. Nigeria time. It goes out within some minutes of the time, as soon as somebody is on the site.</p>
+    <div id="auto-list"><p class="sub">Loading…</p></div>
+    <button id="auto-new" class="ghost" type="button">➕ Add my own message</button>
+    <p class="sub" id="auto-status" role="status"></p>
+    <p class="sub">"Approved" and "rejected" always go to that one person.</p></div>
   <div class="card"><h2>🔔 My own alerts</h2>
     <p class="sub">New payment, task, review or ad: only your own phone rings. Normal users never get these.</p>
     <button id="owner-push-btn" class="ghost" type="button">🔔 Turn on my alerts on this phone</button>
@@ -376,7 +390,7 @@ function lockPanel(reason){
     "reviews-list","security-list","security-events","list","member-results",
     "contact-results","rev-kpis","rev-table","chart-daily","chart-daily-x",
     "chart-monthly","chart-monthly-x","people-kpis","states-list","method-list",
-    "recent-premium","recent-contacts","broadcast-list","set-switches","set-drop-days"])
+    "recent-premium","recent-contacts","broadcast-list","auto-list","set-switches","set-drop-days"])
     {const el=$(id);if(el)el.innerHTML="";}
   for(const id of ["buyer-phone","new-owner-code","new-owner-code-confirm",
     "broadcast-text","member-search","contact-search","remove-list",
@@ -393,11 +407,13 @@ function lockPanel(reason){
   closePreview();closeReject();
   listGen++;analyticsGen++;memberGen++;contactGen++;
   for(const id of ["settings-status","broadcast-status","owner-push-status",
-    "remove-status","rev-note","sponsored-example-state","sponsored-open-state","pin-source","to-all-n","to-premium-n","to-free-n","to-other"])
+    "remove-status","rev-note","sponsored-example-state","sponsored-open-state","pin-source","to-all-n","to-premium-n","to-free-n","to-other","auto-status"])
     {const el=$(id);if(el)el.textContent="";}
   const ac=$("activate-collected");if(ac)ac.checked=false;
   const aa=$("activate-amount");if(aa)aa.value="";
   $("to-all").checked=true;
+  for(const id of ["activity-fold","premium-fold"])$(id).open=false;
+  delete $("auto-list").dataset.on;autoItems=[];
   const opb=$("owner-push-btn");if(opb)opb.textContent="🔔 Turn on my alerts on this phone";
   $("owner-alert-card").hidden=true;$("owner-push-only").hidden=true;
   clearPanelError();
@@ -1038,6 +1054,7 @@ function goTab(name){
   tabBtns.forEach(b=>{const on=b.dataset.go===name;b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on));});
   document.querySelectorAll("section[data-tab]").forEach(sec=>sec.classList.toggle("on",sec.dataset.tab===name));
   try{history.replaceState(null,"","#"+name);}catch(e){}
+  if(name==="notifications"&&token)loadNotes().catch(e=>panelError(e.message));
   if(name==="members"&&token)showSpotlight(false).catch(()=>{$("spotlight-now").textContent="Could not load. Open this tab again.";});
   window.scrollTo({top:0});
 }
@@ -1047,7 +1064,7 @@ window.addEventListener("hashchange",()=>{const h=(location.hash||"").slice(1);
 $("pin-note-go").onclick=()=>{goTab("security");$("new-owner-code").focus();};
 $("admin-home").onclick=closeAdmin;
 $("admin-refresh-top").onclick=guard($("admin-refresh-top"),async()=>{
-  await Promise.all([loadList(),loadAnalytics(true)]);});
+  await Promise.all([loadList(),loadAnalytics(true),...($("auto-list").dataset.on?[loadNotes()]:[])]);});
 // 👁 Admin-only unverified-user preview: show/hide the full page.
 // The session flag is what unlocks preview mode in index.html; without
 // it ?preview=unverified does nothing for normal users.
@@ -1155,17 +1172,22 @@ async function loadAnalytics(fresh){
   bars($("chart-daily"),$("chart-daily-x"),a.daily,"revenueNgn","date");
   bars($("chart-monthly"),$("chart-monthly-x"),a.monthly,"revenueNgn","month");
   const c=a.counts;
-  $("people-kpis").innerHTML=[
+  const tile=([k,v])=>`<div class="kpi"><span>${esc(k.toUpperCase())}</span><b>${esc(typeof v==="number"?v.toLocaleString():v)}</b></div>`;
+  const num=(n,w)=>(Number(n)||0).toLocaleString()+" "+w+(Number(n)===1?"":"s"),group=(title,note,tiles)=>`<p class="kgroup">${title}</p><div class="kpis">${tiles.map(tile).join("")}</div>${note?`<p class="sub" style="margin-top:8px">${esc(note)}</p>`:""}`;
+  // LOCKED (owner 2026-12-28): people, phones and files are never mixed, and the
+  // words under them say why they are not the same number.
+  $("people-kpis").innerHTML=group("On the site","A week starts on Monday.",[
     ["Contacts",c.contacts],["New today",c.contactsToday],["New this week",c.contactsWeek],["New this month",c.contactsMonth],
     ["Premium ⭐",c.premium],["Free",c.free],["Conversion",c.conversionPct+"%"],
-    ["Male",c.male],["Female",c.female],["Gender unknown",c.genderUnknown],["Have the app 📲",c.apps],["Notifications on",c.pushSubs],
-    ["People who downloaded",c.downloadPeople],["Said it is saved ✅",c.savedPeople],["Files downloaded",c.downloads],["Files today",c.downloadsToday],["Files this week",c.downloadsWeek],
-["Paystack payments",a.paystack.payments+" ("+ngn(a.paystack.totalNgn)+")"],
-  ].map(([k,v])=>`<div class="kpi"><span>${esc(k.toUpperCase())}</span><b>${esc(typeof v==="number"?v.toLocaleString():v)}</b></div>`).join("");
+    ["Male",c.male],["Female",c.female],["Gender unknown",c.genderUnknown],["Paystack payments",a.paystack.payments+" ("+ngn(a.paystack.totalNgn)+")"]])
+   +group("App and notifications",(c.pushSubs===1?"The 1 phone":"The "+num(c.pushSubs,"phone"))+" with notifications on: "+[[c.pushWithApp,"with people who have the app"],[c.pushNoApp,"with people not seen in the app yet"],[c.pushOwner,"your own"],[c.pushNobody,"not logged in"]].filter(x=>x[0]).map(x=>x[0]+" "+x[1]).join(", ")+". The app is counted since 28 December 2026, when a person opens it. One person can have two phones, and Android can have notifications without the app.",[
+    ["People with the app 📲",c.apps],["Phones with notifications 🔔",c.pushSubs]])
+   +group("Downloads","One person can download many files: "+(Number(c.downloadPeople)||0).toLocaleString()+(c.downloadPeople===1?" person":" people")+" took "+num(c.downloads,"file")+". Files are not people, and nobody can see from here who saved them to the phone, only who tapped \"I have saved it\".",[
+    ["People who downloaded",c.downloadPeople],["People today",c.downloadPeopleToday],["People this week",c.downloadPeopleWeek],
+    ["Files downloaded",c.downloads],["Files today",c.downloadsToday],["Files this week",c.downloadsWeek],["Said it is saved ✅",c.savedPeople]]);
   const phones=n=>(Number(n)||0).toLocaleString()+(Number(n)===1?" phone":" phones"),others=c.pushSubs-c.pushPremium-c.pushFree;
   $("to-all-n").textContent=phones(c.pushSubs);$("to-premium-n").textContent=phones(c.pushPremium);$("to-free-n").textContent=phones(c.pushFree);
   $("to-other").textContent=others>0?phones(others)+" more: your own, or not logged in. Only \"Everybody\" reaches them.":"";
-  $("broadcast-list").innerHTML=(a.messages||[]).map(m=>`<div class="row"><div><b>${esc(m.body)}</b><small>${esc(GROUPS[m.audience]||m.audience)} · got it: ${phones(m.sent)} · ${esc(new Date(Date.parse(String(m.created_at).replace(" ","T")+"Z")+3600000).toISOString().slice(0,16).replace("T"," "))}</small></div></div>`).join("")||'<p class="sub">Nothing sent yet.</p>';
   $("states-list").innerHTML=(a.states||[]).map(s=>`<div class="row"><b>${esc(s.city)}</b><span class="pill">${(Number(s.n)||0).toLocaleString()}</span></div>`).join("")||'<p class="sub">No contacts yet.</p>';
   const statRows=(title,rows)=>`<div class="row"><div><b>${esc(title)}</b><small>${(rows||[]).map(r=>esc(r.status||r.method)+": "+(Number(r.n)||0)).join(" · ")||"none"}</small></div></div>`;
   $("method-list").innerHTML=
@@ -1245,7 +1267,87 @@ $("broadcast-send").onclick=guard($("broadcast-send"),async()=>{
   $("broadcast-status").textContent=!j.subscriptions?"Nobody in this group has notifications on, so nobody got it."
     :"Sent 📲 to "+j.sent+" of "+j.subscriptions+" phone(s)"+(j.left?" · "+j.left+" more follow by themselves in a few minutes":"")+(j.failed?" · "+j.failed+" failed"+(j.queuedRetry?", will try again by itself":""):"")+(j.removed?" · "+j.removed+" old phone(s) taken off":"")+". If a phone shows nothing, open the app on that phone once (subscription refreshes), check notifications are allowed for the app, then send again.";
   $("broadcast-text").value="";
-  loadAnalytics(true).catch(()=>{}); // the list of last messages
+  loadNotes().catch(()=>{}); // the list of last messages
+});
+// ---- Notifications tab: my last messages (swipe left = delete) and what goes out by itself ----
+const lagosAt=t=>new Date(Date.parse(String(t).replace(" ","T")+"Z")+3600000).toISOString().slice(0,16).replace("T"," ");
+const phoneCount=n=>(Number(n)||0).toLocaleString()+(Number(n)===1?" phone":" phones");
+let autoItems=[],autoDrop={days:"1,4",hour:20};
+async function loadNotes(){drawNotes(await api({action:"notes"}));}
+function drawNotes(j){
+  $("broadcast-list").innerHTML=(j.messages||[]).map(m=>`<div class="swipe" data-key="${esc(m.key)}"><button type="button" class="del" aria-label="Delete this message">Delete</button><div class="row"><div><b>${esc(m.body)}</b><small>${esc(GROUPS[m.audience]||m.audience)} · got it: ${phoneCount(m.sent)} · ${esc(lagosAt(m.created_at))}</small></div></div></div>`).join("")||'<p class="sub">Nothing sent yet.</p>';
+  if(document.querySelector("#auto-list details[open]"))return; // somebody is typing there
+  autoItems=j.auto||[];autoDrop=j.drop||autoDrop;$("auto-list").dataset.on="1";$("auto-list").innerHTML=autoItems.map(m=>autoHtml(m)).join("");
+}
+{ const box=$("broadcast-list");let s=null;
+  const wide=92,gone=async el=>{
+    el.querySelector(".row").style.transform="translateX(-100%)";
+    try{const j=await api({action:"broadcast-delete",key:el.dataset.key});el.remove();if(!(j.messages||[]).length)drawNotes(j);}
+    catch(e){el.querySelector(".row").style.transform="";panelError(e.message);}};
+  box.addEventListener("pointerdown",e=>{const el=e.target.closest&&e.target.closest(".swipe");
+    box.querySelectorAll(".swipe.open").forEach(x=>{if(x!==el){x.classList.remove("open");x.querySelector(".row").style.transform="";}});
+    if(!el||e.target.closest(".del"))return;s={el,row:el.querySelector(".row"),x:e.clientX,y:e.clientY,from:el.classList.contains("open")?-wide:0,dx:0,on:false};});
+  box.addEventListener("pointermove",e=>{if(!s)return;const dx=e.clientX-s.x,dy=e.clientY-s.y;
+    if(!s.on){if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy))return;s.on=true;s.el.classList.add("drag");try{box.setPointerCapture(e.pointerId);}catch(x){}}
+    s.dx=Math.min(0,s.from+dx);s.row.style.transform="translateX("+s.dx+"px)";});
+  const end=(e,stop)=>{if(!s)return;const m=s;s=null;m.el.classList.remove("drag");if(!m.on)return;
+    if(!stop&&m.dx<-m.el.offsetWidth*0.55)return void gone(m.el);
+    const open=!stop&&m.dx<-40;m.el.classList.toggle("open",open);m.row.style.transform=open?"translateX(-"+wide+"px)":"";};
+  box.addEventListener("pointerup",e=>end(e,false));box.addEventListener("pointercancel",e=>end(e,true));
+  box.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest(".del");if(b)gone(b.closest(".swipe"));});
+}
+const AUTO_NAMES={save:"Save it to your phone 📲","drop-soon":"New file comes soon ⏰","drop-live":"New file dropped 🔥",digest:"How many new contacts 👥",ads:"Sponsored ads news ⭐"};
+const DAY=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],BEFORE={30:"30 minutes",60:"1 hour",120:"2 hours",180:"3 hours",360:"6 hours",720:"12 hours",1440:"1 day"};
+const clock=t=>{const h=+t.slice(0,2);return (h%12||12)+":"+t.slice(3)+(h<12?"am":"pm");};
+const dayWords=d=>{const l=String(d).split(",").map(Number);return l.length===7?"Every day":"Every "+l.map(x=>DAY[x]).join(", ");};
+function autoWhen(m){
+  if(m.id==="save")return "Some minutes after a file, then "+dayWords(m.days).toLowerCase().replace(/\b(sun|mon|tue|wed|thu|fri|sat)\b/g,x=>x[0].toUpperCase()+x.slice(1))+" from "+clock(m.time)+" until they tap \"I have saved it\" (a week at most)";
+  if(m.id==="drop-soon")return BEFORE[m.before]+" before each file";
+  if(m.id==="drop-live")return "When the file drops: "+dayWords(autoDrop.days)+" "+clock(String(autoDrop.hour).padStart(2,"0")+":00")+" (change it in Settings)";
+  if(m.id==="ads")return "When a new ad is live, the slots are full or a slot opens. To everybody";
+  return (m.repeat==="once"?"One time, "+m.date:dayWords(m.days))+" at "+clock(m.time);
+}
+const pick=(k,list,v)=>`<select data-a="${k}">${list.map(([x,w])=>`<option value="${x}"${String(x)===String(v)?" selected":""}>${esc(w)}</option>`).join("")}</select>`;
+function autoForm(m){
+  const f=k=>m.built?m.fields.includes(k):k!=="before",days=new Set(String(m.days||"").split(",").filter(Boolean).map(Number));
+  return `<div class="form"><div class="switch"><div><b>Switched on</b></div><input type="checkbox" data-a="on" ${m.on?"checked":""} aria-label="Switched on"></div>
+   ${f("body")?`<label>Message<textarea data-a="body" rows="4" maxlength="180" placeholder="What should it say?">${esc(m.body||"")}</textarea></label>${m.id==="digest"?'<p class="sub">{n} = how many new contacts, {drop} = when the free file opens.</p>':m.id==="drop-soon"?'<p class="sub">{time} = how long until the file.</p>':""}`:""}
+   ${f("audience")?`<label>Who gets it${pick("audience",Object.entries(GROUPS),m.audience)}</label>`:""}
+   ${f("before")?`<label>How long before${pick("before",Object.entries(BEFORE),m.before)}</label>`:""}
+   ${m.built?"":`<label>How often${pick("repeat",[["daily","Every day"],["weekly","Every week, on the days I choose"],["once","One time only"]],m.repeat)}</label>`}
+   ${f("days")?`<div data-box="days"${!m.built&&m.repeat!=="weekly"?" hidden":""}><label>Days</label><div class="days">${DAY.map((d,i)=>`<button type="button" class="small ${days.has(i)?"":"ghost"}" data-day="${i}" aria-pressed="${days.has(i)}">${d}</button>`).join("")}</div></div>`:""}
+   ${m.built?"":`<div data-box="date"${m.repeat==="once"?"":" hidden"}><label>Day<input type="date" data-a="date" value="${esc(m.date||"")}"></label></div>`}
+   ${f("time")?`<label>Time (Nigeria)<input type="time" data-a="time" value="${esc(m.time||"")}"></label>`:""}
+   <button type="button" data-do="save">Save ✅</button>
+   ${m.id==="new"?'<button type="button" class="ghost" data-do="cancel">Cancel</button>':m.built?(m.changed?'<button type="button" class="ghost" data-do="reset">Put it back as it was</button>':""):'<button type="button" class="danger" data-do="delete">Delete this message</button>'}</div>`;
+}
+const autoHtml=(m,open)=>`<details class="auto" data-auto="${esc(m.id)}"${open?" open":""}><summary><span><b>${m.built?AUTO_NAMES[m.id]:m.id==="new"?"New message":esc(m.body)}</b><small>${m.id==="new"?"Write it and choose the time":esc(autoWhen(m))+(m.audience?" · "+esc(GROUPS[m.audience]):"")+(m.last?" · last: "+esc(lagosAt(m.last.at))+", "+phoneCount(m.last.sent):"")}</small></span><span class="pill${m.on?"":" off"}">${m.on?"On":"Off"}</span></summary>${autoForm(m)}</details>`;
+$("auto-new").onclick=()=>{
+  if(!$("auto-list").dataset.on||autoItems.some(m=>m.id==="new"))return;
+  const m={id:"new",built:false,on:true,body:"",audience:"all",repeat:"daily",days:"",time:"18:00",date:""};
+  autoItems.push(m);$("auto-list").insertAdjacentHTML("beforeend",autoHtml(m,true));
+};
+$("auto-list").addEventListener("change",e=>{const el=e.target;if(el.dataset?.a!=="repeat")return;const d=el.closest("details");
+  d.querySelector('[data-box="days"]').hidden=el.value!=="weekly";d.querySelector('[data-box="date"]').hidden=el.value!=="once";});
+$("auto-list").addEventListener("click",e=>{
+  const b=e.target.closest&&e.target.closest("button");if(!b)return;const d=b.closest("details"),id=d.dataset.auto,m=autoItems.find(x=>x.id===id);
+  if(b.dataset.day!==undefined){b.classList.toggle("ghost");b.setAttribute("aria-pressed",String(!b.classList.contains("ghost")));return;}
+  const what=b.dataset.do;if(!what||!m)return;
+  if(what==="cancel"){autoItems=autoItems.filter(x=>x!==m);d.remove();return;}
+  if(what==="delete"&&!confirm("Delete this message? It does not go out any more."))return;
+  guard(b,async()=>{
+    const v=k=>d.querySelector('[data-a="'+k+'"]');
+    const item={id,on:v("on").checked};
+    for(const k of ["body","audience","repeat","date","time"])if(v(k))item[k]=v(k).value;
+    if(v("before"))item.before=Number(v("before").value);
+    item.days=[...d.querySelectorAll("[data-day]")].filter(x=>!x.classList.contains("ghost")).map(x=>x.dataset.day).join(",");
+    const j=await api(what==="delete"?{action:"auto-delete",id}:{action:"auto-save",item:what==="reset"?{id,reset:true}:item});
+    // Only this one is drawn new: words typed in another open one stay.
+    const now=what==="delete"?null:(j.auto||[]).find(x=>x.id===(j.id||id));
+    autoItems=autoItems.map(x=>x===m?now:x).filter(Boolean);
+    if(now)d.outerHTML=autoHtml(now);else d.remove();
+    $("auto-status").textContent=what==="delete"?"Deleted ✅":what==="reset"?"Back as it was ✅":item.on?"Saved ✅":"Saved ✅ It is off now.";
+  })();
 });
 // The owner corrects a saved name, state or gender. The number stays.
 let stateNames=[];

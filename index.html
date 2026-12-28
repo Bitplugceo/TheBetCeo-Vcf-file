@@ -414,6 +414,10 @@ header{padding:calc(22px + env(safe-area-inset-top)) 4vw 12px;gap:8px}
 .header-actions{gap:5px}
 header .btn{padding:7px 9px;font-size:calc(13px*var(--tbc-font-scale,1));min-height:36px;display:inline-flex;align-items:center}
 .theme-btn{min-width:36px;min-height:36px;font-size:15px;padding:0}
+.theme-wrap{position:relative;display:inline-flex}.theme-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:90;display:flex;flex-direction:column;gap:2px;width:max-content;padding:6px;border-radius:14px;background:#fff;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+.theme-menu[hidden]{display:none}.theme-menu button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:none;color:#10201c;font:inherit;font-size:15px;font-weight:700;text-align:left;cursor:pointer}
+.theme-menu button[aria-checked="true"]{background:#d9f2e6}.theme-menu button[aria-checked="true"]::after{content:" ✓"}
+body.dark .theme-menu{background:#12241f}body.dark .theme-menu button{color:#e8f5f0}body.dark .theme-menu button[aria-checked="true"]{background:#1f4a3e}
 @media (max-width:430px){.brand small{display:none}.brand .logo{font-size:calc(15px*var(--tbc-font-scale,1))}}
 @media (max-width:350px){header{padding-left:3vw;padding-right:3vw}.brand img{width:28px;height:28px}.brand .logo{font-size:calc(13.5px*var(--tbc-font-scale,1))}header .btn{padding:6px 7px;font-size:calc(11.5px*var(--tbc-font-scale,1));min-height:34px}.theme-btn{min-width:32px;min-height:34px;font-size:13px}}
 /* Smaller buttons / padding everywhere */
@@ -477,7 +481,7 @@ body.dark details.guide>summary{background:#12241f;color:#7ee2ae;border-color:#2
 <link rel="prefetch" href="/profile">
 </head>
 <body>
-<script>try{if(localStorage.getItem("bitplug-theme")==="dark")document.body.classList.add("dark");}catch(e){}</script>
+<script>try{var bpT=localStorage.getItem("bitplug-theme");if(bpT==="dark"||(bpT==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))document.body.classList.add("dark");}catch(e){}</script>
 <div id="tbc-splash" role="status" aria-label="Loading TheBetCeo" style="position:fixed;inset:0;z-index:2147483647;background:linear-gradient(160deg,#04231f,#063f3a 55%,#0a7a5c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;padding:24px">
 <img src="/icons/192.png" alt="Contact Gain logo" width="112" height="112" style="width:112px;height:112px;border-radius:28px;box-shadow:0 18px 50px rgba(0,0,0,.35)">
 <div style="font-size:26px;font-weight:900">TheBetCeo 📲</div>
@@ -689,7 +693,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   <a class="skip" href="#add">Skip to Save my contact</a>
   <header>
     <div class="brand"><img loading="lazy" decoding="async" src="/icons/192.png" alt="Contact Gain logo" width="42" height="42"><div><div class="logo">TheBetCeo 📲</div><small>WHATSAPP CONTACT GAIN</small></div></div>
-    <div class="header-actions"><a class="btn" id="header-profile" href="/profile" style="position:relative">👤 Profile</a><button type="button" class="theme-btn" id="theme-btn" aria-label="Switch to dark mode" aria-pressed="false">🌙</button><a class="btn" id="header-owner" href="https://wa.me/2347069260719" style="position:relative">Contact owner</a></div>
+    <div class="header-actions"><a class="btn" id="header-profile" href="/profile" style="position:relative">👤 Profile</a><span class="theme-wrap"><button type="button" class="theme-btn" id="theme-btn" aria-label="Light or dark" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-menu">☀️</button><span class="theme-menu" id="theme-menu" role="menu" aria-label="Light or dark" hidden><button type="button" role="menuitemradio" data-theme="light" aria-checked="true">☀️ Light</button><button type="button" role="menuitemradio" data-theme="dark" aria-checked="false">🌙 Dark</button><button type="button" role="menuitemradio" data-theme="system" aria-checked="false">🌗 Match my phone</button></span></span><a class="btn" id="header-owner" href="https://wa.me/2347069260719" style="position:relative">Contact owner</a></div>
   </header>
   <script>(function(){if(!window.__tbcOwner)return;var a=document.getElementById("header-owner");if(!a)return;a.textContent="⭐ Admin";var u=new URLSearchParams(location.search).get("unlock");a.href="/admin-panel.html"+(u?"?unlock="+encodeURIComponent(u):"");})();</script>
   <div id="verified-banner" hidden role="alert" style="position:fixed;inset:0;z-index:9998;background:rgba(4,47,42,.72);align-items:center;justify-content:center;padding:22px">
@@ -2375,11 +2379,13 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     // Asks only for the number, never for the whole list. null = could not check.
     // LOCKED (owner 2026-12-28): "fresh" = people who joined since the drop before
     // and are not on this phone yet. Never the whole list again.
+    let tellNew=true;
     async function newSinceLast(){
       try{
         const ph=myPhone(), seen=seenSet();
         const known=!seen.size||await syncSeenToServer([...seen]); // the server knows what this phone has
         const j=await api("?action=count&state=all&gender=all&mode=new&fresh=1&phone="+encodeURIComponent(ph));
+        tellNew=j.tell!==false; // switched off in the Admin: only the line on the page
         return known&&Number.isFinite(j.fresh)?j.fresh:null;
       }catch(e){ return null; }
     }
@@ -2400,7 +2406,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         banner.textContent="🔔 "+n+" new contact"+(n===1?"":"s")+" in this drop. Tap New contacts above to download.";
         banner.classList.add("show");
         // LOCKED (owner 2026-12-27): the drop notification is for Premium members only.
-        if("Notification" in window && Notification.permission==="granted" && isReminderTime() && window.__serverPremium && window.__serverPremium()){
+        if(tellNew && "Notification" in window && Notification.permission==="granted" && isReminderTime() && window.__serverPremium && window.__serverPremium()){
           const lagosDate=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
           const key="bitplug-notified-"+lagosDate;
           if(!store.get(key)){
@@ -2961,13 +2967,29 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       tickDrop();
       document.addEventListener("tbc-settings", tickDrop);
       const dropTimer = setInterval(tickDrop, 1000); if (dropTimer && dropTimer.unref) dropTimer.unref();
-      // dark mode (persisted, Diana light design stays default)
-      const themeBtn=$id("theme-btn");
-      if (store.get("bitplug-theme")==="dark") document.body.classList.add("dark");
-      if (themeBtn){
-        const syncTheme=()=>{ const dark=document.body.classList.contains("dark"); themeBtn.textContent=dark?"☀️":"🌙"; themeBtn.setAttribute("aria-pressed",dark?"true":"false"); themeBtn.setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode"); };
-        syncTheme();
-        themeBtn.addEventListener("click",()=>{ document.body.classList.toggle("dark"); try{store.set("bitplug-theme",document.body.classList.contains("dark")?"dark":"light");}catch(e){} syncTheme(); });
+      // LOCKED (owner 2026-12-28): Light, Dark, or Match my phone. Light stays the
+      // start. "Match my phone" follows the phone at once, also while the page is open.
+      const themeBtn=$id("theme-btn"),themeMenu=$id("theme-menu");
+      const phoneDark=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;
+      const themeNow=()=>{const t=store.get("bitplug-theme");return t==="dark"||t==="system"?t:"light";};
+      const showTheme=()=>{
+        const t=themeNow();document.body.classList.toggle("dark",t==="dark"||(t==="system"&&!!phoneDark&&phoneDark.matches));
+        if(themeBtn)themeBtn.textContent=t==="system"?"🌗":t==="dark"?"🌙":"☀️";
+        if(themeMenu)themeMenu.querySelectorAll("[data-theme]").forEach(b=>b.setAttribute("aria-checked",String(b.dataset.theme===t)));
+      };
+      showTheme();
+      if(phoneDark&&phoneDark.addEventListener)phoneDark.addEventListener("change",showTheme);
+      else if(phoneDark&&phoneDark.addListener)phoneDark.addListener(showTheme);
+      if(themeBtn&&themeMenu){
+        const openMenu=on=>{themeMenu.hidden=!on;themeBtn.setAttribute("aria-expanded",String(on));};
+        themeBtn.addEventListener("click",()=>{const on=themeMenu.hidden;openMenu(on);if(on)themeMenu.querySelector('[aria-checked="true"]')?.focus();});
+        themeMenu.addEventListener("click",e=>{const b=e.target.closest("[data-theme]");if(!b)return;
+          try{store.set("bitplug-theme",b.dataset.theme);}catch(x){}showTheme();openMenu(false);themeBtn.focus();});
+        document.addEventListener("click",e=>{if(!themeMenu.hidden&&!e.target.closest(".theme-wrap"))openMenu(false);});
+        document.addEventListener("keydown",e=>{if(themeMenu.hidden)return;
+          if(e.key==="Escape"){openMenu(false);themeBtn.focus();}
+          if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();const l=[...themeMenu.querySelectorAll("[data-theme]")];
+            l[(l.indexOf(document.activeElement)+(e.key==="ArrowDown"?1:l.length-1))%l.length].focus();}});
       }
       // guide Show/Hide labels always truthful
       document.querySelectorAll("details.guide").forEach((d)=>{

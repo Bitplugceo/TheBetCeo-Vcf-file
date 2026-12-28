@@ -980,6 +980,17 @@ Where an older note above says something else, THIS section counts. It replaces 
 
 ## Save it to the phone, and the Notifications tab (2026-12-28, owner's request)
 - **Who downloaded is told to save the file to the phone**, everybody, not only Premium: a box on the page right after each file, and a notification 10 minutes or more after it, then once a day (10am to 9pm Lagos) until "Yes, I have saved it ✅" is tapped at the picture guide. It stops a week after the file; a new file starts again. Never two on one day. Nothing while the site is paused. (`save-reminder.js`, table `save_reminders`; `notify-cron` section "save-reminder"; `/api/contacts` action `file-saved`.)
-- **Admin has a tab "🔔 Notifications"**: the owner's message to Everybody, Premium only or Non-Premium only, each with its number of phones, the last 10 messages, and "My own alerts". They left Settings. Non-Premium = logged in and not Premium; the owner's phones and phones nobody is logged in on are reached by Everybody only. A group the server does not know is refused, never sent to everybody.
+- **Admin has a tab "🔔 Notifications"**: the owner's message to Everybody, Premium only or Non-Premium only, each with its number of phones, the last messages, and "My own alerts". They left Settings. Non-Premium = logged in and not Premium; the owner's phones and phones nobody is logged in on are reached by Everybody only. A group the server does not know is refused, never sent to everybody.
 - **Overview counts people and files apart:** "Files downloaded" is every file, "People who downloaded" each person once. "How many people have saved my number" counts people, too, so it is smaller than the files. New: "Have the app 📲" (opened it from the Home Screen at least once), also as a filter in Members, and "Said it is saved ✅".
 - Tests: save-reminder.
+
+## The owner sets what the site sends by itself; dark mode choice; closed lists (2026-12-28, owner's request)
+Where an older note above gives a fixed time or group for one of these messages, it is only the start value now.
+- **Admin → Notifications → "The site sends these by itself":** save it to your phone, new file comes soon, new file dropped, how many new contacts, sponsored ads news. Each can be switched off; words, group, days, time or "how long before" can be changed where it makes sense, and "Put it back as it was". Nothing saved = as before. "Approved / rejected" and an advertiser's own news are for one person and stay on. The day and hour of the drop itself are set in Settings.
+- **Own messages:** up to 10, every day, on chosen days, or one time on a date, to Everybody, Premium only or Non-Premium only.
+- All times are Lagos time. A message goes out with the first run after its time and at most 3 hours late (`LATE_MS`), once for each day (key `auto:<id>:<day and time>`). A new time counts from the moment it is saved. Nothing goes out while the site is paused. Code: `functions/api/auto-messages.js`, table `auto_messages`; the plan is never in the public `/api/settings`.
+- **"Your last messages":** swipe left to delete one (`broadcast-delete`, only `admin-broadcast:` rows). It does not come back from phones that got it.
+- **Overview:** people, phones and files stand in their own groups with the reason why they differ.
+- **"Latest activity" and "Premium members" are closed** each time the Admin opens, and open only by hand.
+- **Dark mode:** Light, Dark or Match my phone (`bitplug-theme` = light, dark, system). Light stays the start.
+- Tests: auto-messages, save-reminder, admin, page-rules.
