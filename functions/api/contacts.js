@@ -7,6 +7,7 @@ import {getSettings,dropTimesFrom,releasedAt,freeDropState} from "./settings.js"
 import {maybeNotifyTick} from "./notify-cron.js";
 import {loggedIn,NEED_LOGIN} from "./device-token.js";
 import {startLogin} from "./account.js";
+import {markFileSaved} from "./save-reminder.js";
 import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
 const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -356,12 +357,13 @@ async function watermarks(env,phone,filter){
     all:all?.cutoff?String(all.cutoff).replace("T"," ").slice(0,19):null};
 }
 const downloadEventsEnsured=new WeakMap();
-function ensureDownloadEvents(db){
+export function ensureDownloadEvents(db){
   return ensureOnce(downloadEventsEnsured,db,async()=>{
       await db.prepare("CREATE TABLE IF NOT EXISTS download_events (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, premium INTEGER NOT NULL DEFAULT 0, state TEXT, gender TEXT, n INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
       try{await db.prepare("ALTER TABLE download_events ADD COLUMN ip_hash TEXT").run();}catch(e){}
       try{await db.prepare("ALTER TABLE download_events ADD COLUMN truncated INTEGER NOT NULL DEFAULT 0").run();}catch(e){}
       try{await db.prepare("ALTER TABLE download_events ADD COLUMN next_offset INTEGER").run();}catch(e){}
+      await db.prepare("CREATE INDEX IF NOT EXISTS idx_download_events_phone ON download_events(phone,created_at)").run();
   });
 }
 export async function onRequest(ctx){
@@ -627,6 +629,12 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
       const phone=normalizePhone(body.phone);
       // Duplicate battle: mark/reset this number's server seen. Device
       // token required — nobody can mark/reset another number's seen.
+      if(body.action==="file-saved"){ // "I have saved it to my phone": no more reminders for this file
+        if(!phone) return json({error:"bad phone"},400);
+        if(!(await loggedIn(env.DB,request,phone,body))) return json(NEED_LOGIN,401);
+        await markFileSaved(env.DB,phone);
+        return json({ok:true,saved:true});
+      }
       if(body.action==="mark-seen"||body.action==="reset-seen"){
         if(!phone) return json({error:"bad phone"},400);
         if(await rateLimited(env,request,"mark-seen",600,3600))

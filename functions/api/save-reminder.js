@@ -1,0 +1,33 @@
+// "Did you save it to your phone?" LOCKED (owner 2026-12-28): downloading alone
+// is not enough, so whoever downloaded a file is told to save it: the first time
+// some minutes after the file, then once a day, until they tap "I have saved it"
+// or the file is a week old. A new file starts again. Everybody, not only Premium.
+// Nobody is told twice on one day (Lagos), and the daily one comes from 10am to 9pm.
+import {ensureOnce} from "./ensure-cache.js";
+const sql=d=>d.toISOString().slice(0,19).replace("T"," ");
+const ready=new WeakMap();
+export const ensureSaveReminders=db=>ensureOnce(ready,db,async d=>{
+  await d.prepare("CREATE TABLE IF NOT EXISTS save_reminders (phone TEXT PRIMARY KEY, saved_at TEXT, told_at TEXT)").run();
+});
+export async function markFileSaved(db,phone){
+  await ensureSaveReminders(db);
+  await db.prepare("INSERT INTO save_reminders (phone,saved_at) VALUES (?,datetime('now')) ON CONFLICT(phone) DO UPDATE SET saved_at=excluded.saved_at").bind(phone).run();
+}
+// Writes down who is told now, in one command, so two runs at the same time
+// never tell somebody twice. Answers the audience of this run, or null.
+export async function claimSaveReminders(db,now=new Date()){
+  await ensureSaveReminders(db);
+  const ago=ms=>sql(new Date(now.getTime()-ms)),lagos=new Date(now.getTime()+3600e3);
+  const stamp=sql(now),hour=lagos.getUTCHours(),day=hour>=10&&hour<21?1:0;
+  const {results}=await db.prepare(
+    `INSERT INTO save_reminders (phone,told_at)
+     SELECT d.phone,? FROM (SELECT p.phone,(SELECT MAX(e.created_at) FROM download_events e WHERE e.phone=p.phone) AS last
+         FROM (SELECT DISTINCT phone FROM push_subscriptions WHERE phone IS NOT NULL) p) d
+       LEFT JOIN save_reminders r ON r.phone=d.phone
+     WHERE d.last>=? AND d.last<=? AND (r.saved_at IS NULL OR r.saved_at<d.last)
+       AND (r.told_at IS NULL OR date(r.told_at,'+1 hour')<>?)
+       AND (?=1 OR (d.last>=? AND (r.told_at IS NULL OR r.told_at<d.last)))
+     ON CONFLICT(phone) DO UPDATE SET told_at=excluded.told_at RETURNING phone`)
+    .bind(stamp,ago(7*864e5),ago(10*60e3),lagos.toISOString().slice(0,10),day,ago(3*3600e3)).all();
+  return results.length?{audience:"save:"+stamp,key:"save-file:"+stamp,people:results.length}:null;
+}

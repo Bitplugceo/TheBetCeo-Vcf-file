@@ -978,6 +978,10 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   <section id="save-guide">
     <div class="kicker">SAVE IT</div>
     <h2>Download, then add to contacts.</h2>
+    <!-- LOCKED (owner 2026-12-28): downloading alone is not enough. Who downloaded gets one notification a day until this button is tapped. -->
+    <div class="card" id="saved-box" style="margin-bottom:14px"><b>Did you save the file to your phone?</b>
+      <p class="copy" id="saved-copy">Downloading alone is not enough. Open the file and save everybody to Contacts. The pictures below show how.</p>
+      <button type="button" class="btn" id="saved-btn">Yes, I have saved it ✅</button></div>
     <div class="os-toggle" role="tablist" aria-label="Phone type">
       <button type="button" class="pill on" data-os="iphone" role="tab" aria-selected="true">iPhone</button>
       <button type="button" class="pill" data-os="android" role="tab" aria-selected="false">Android</button>
@@ -2113,6 +2117,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         syncSeenToServer(current.map((c)=>c.phone)).then(()=>{window.__tbcInvalidateCounts();showCount();}); // server seen too: New never repeats, any device; the number on the page follows
         const okLast = store.set(perNumber("bitplug-last"), JSON.stringify(current));
         const okName = store.set(perNumber("bitplug-last-name"), currentName);
+        store.del(perNumber("tbc-file-saved")); showSaved(); // a new file has to be saved again
+        notice("Now save it to your phone 📲", "Downloading alone is not enough. Open the file and save everybody to Contacts: WhatsApp shows your status only to people you have saved.", "Close this box and the file to see the pictures. After that tap \"Yes, I have saved it ✅\".");
         if (!okSeen || !okLast || !okName)
           notice("Phone storage is full ⚠️", "Your contacts file was shared, but this phone could not remember it — New contacts may repeat people and Download again may not keep this file. Free some space, then download again.");
       };
@@ -2164,6 +2170,19 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           :"<p class=\"helper\">No verified member found. Try another name or state.</p>";
       }catch(e){box.innerHTML="<p class=\"helper\">"+(e.status===403?"Verified directory is Premium ⭐ only.":String(e.serverMessage||"").replace(/[<>&]/g,"")||"Search failed — check connection and try again.")+"</p>";}
     });
+    function showSaved() {
+      const done = store.get(perNumber("tbc-file-saved")) === "1";
+      $("saved-btn").hidden = done;
+      $("saved-copy").textContent = done ? "✅ Good. No more reminders until your next file." : "Downloading alone is not enough. Open the file and save everybody to Contacts. The pictures below show how.";
+    }
+    $("saved-btn").addEventListener("click", async () => {
+      const ph = myPhone(), btn = $("saved-btn"); if (!ph) { notice("Log in first", "Then tap it again."); return; }
+      btn.disabled = true;
+      try { await api("", {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"file-saved",phone:ph})}); store.set(perNumber("tbc-file-saved"), "1"); showSaved(); }
+      catch (e) { notice("Not sent", e.serverMessage || "Check your connection and tap it again."); }
+      finally { btn.disabled = false; }
+    });
+    showSaved();
     $("dl-btn").addEventListener("click", openFile);
     $("vcf-file").addEventListener("click", openShare);
     $("file-close").addEventListener("click", () => { $("filebox").classList.remove("show"); const d=$("save-details"); if(d) d.open=true; const t=$("save-guide"); if(t) t.scrollIntoView({behavior:"smooth"}); });

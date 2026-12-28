@@ -282,18 +282,25 @@ export async function sendOwnerPushDetailed(env,{title,body,url,tag,ttlSeconds,e
   return {...(await deliverAll(env,only?results.filter(r=>r.endpoint===only):results,
     buildPayload({title,body,url:url||"/admin",tag}),clampTtl(ttlSeconds,86400),eventKey)),configured:true};
 }
-// Broadcast to everyone (audience "all") or Premium members only
-// (audience "premium"). Returns {sent,failed,removed,subscriptions,...}.
+// Who is in a group. The owner's own phones are never "not Premium".
+export const PUSH_GROUPS={premium:"JOIN premium p ON p.phone=s.phone",
+  free:"LEFT JOIN premium p ON p.phone=s.phone WHERE p.phone IS NULL AND s.phone IS NOT NULL AND s.phone<>'+2347069260719' AND s.owner=0"};
+// Broadcast to everyone (audience "all"), Premium members only ("premium"),
+// logged-in people who are not Premium ("free"), or the people of one save
+// reminder ("save:<time>", see save-reminder.js). Returns {sent,failed,removed,subscriptions,...}.
 export async function sendBroadcastPush(env,{audience="all",title,body,url,tag,ttlSeconds,eventKey}={}){
   if(!env.DB||!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY)
     return {sent:0,failed:0,removed:0,subscriptions:0,statuses:[],statusCounts:{},configured:false};
-  if(audience!=="all"&&audience!=="premium")
+  const save=/^save:(.+)$/.exec(audience)?.[1];
+  if(!save&&!["all","premium","free"].includes(audience))
     return {sent:0,failed:0,removed:0,subscriptions:0,statuses:[],statusCounts:{},configured:true,error:"unknown audience"};
   await ensureSubsTable(env);
   let results;
-  if(audience==="premium"){
+  if(save){
+    ({results}=await env.DB.prepare("SELECT s.endpoint,s.p256dh,s.auth FROM push_subscriptions s JOIN save_reminders r ON r.phone=s.phone WHERE r.told_at=? AND (r.saved_at IS NULL OR r.saved_at<r.told_at) ORDER BY s.rowid DESC").bind(save).all());
+  }else if(audience!=="all"){
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS premium (phone TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0, method TEXT, activated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-    ({results}=await env.DB.prepare("SELECT s.endpoint,s.p256dh,s.auth FROM push_subscriptions s JOIN premium p ON p.phone=s.phone ORDER BY s.rowid DESC").all());
+    ({results}=await env.DB.prepare("SELECT s.endpoint,s.p256dh,s.auth FROM push_subscriptions s "+PUSH_GROUPS[audience]+" ORDER BY s.rowid DESC").all());
   }else{
     ({results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions ORDER BY rowid DESC").all());
   }

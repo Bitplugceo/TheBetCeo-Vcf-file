@@ -107,6 +107,7 @@ button:disabled{opacity:.55;cursor:wait}
 <button type="button" data-go="sponsored">⭐ Sponsored<span class="bdg" id="tab-sponsored-badge" hidden>0</span></button>
 <button type="button" data-go="members">👥 Members</button>
 <button type="button" data-go="reviews">💬 Reviews<span class="bdg" id="tab-reviews-badge" hidden>0</span></button>
+<button type="button" data-go="notifications">🔔 Notifications</button>
 <button type="button" data-go="settings">⚙️ Settings</button>
 <button type="button" data-go="security">🛡️ Security</button>
 </nav>
@@ -203,7 +204,7 @@ button:disabled{opacity:.55;cursor:wait}
       <div><label for="member-filter">Filter</label><select id="member-filter">
         <option value="all">All</option><option value="premium">Premium ⭐</option>
         <option value="free">Free</option><option value="login">Has a login ✅</option>
-        <option value="before">Was verified before ⭐</option><option value="noapp">Let in without the app 🔓</option></select></div>
+        <option value="before">Was verified before ⭐</option><option value="app">Has the app 📲</option><option value="noapp">Let in without the app 🔓</option></select></div>
       <button class="small" id="member-search-btn" type="button">Search</button></div>
     <div id="member-results" style="margin-top:8px"></div>
     <h3 style="margin:18px 0 4px">⭐ Premium of the day</h3>
@@ -243,15 +244,27 @@ button:disabled{opacity:.55;cursor:wait}
     <input id="set-announcement" type="text" maxlength="200" placeholder="e.g. New contacts drop tonight 8pm 🔥">
     <button id="settings-save" class="gold" type="button">Save settings ✅</button>
     <p class="sub" id="settings-status"></p></div>
-  <div class="card"><h2>📣 Send push notification</h2>
-    <p class="sub">Goes to everybody with notifications ON (or Premium only).</p>
+</section>
+<section data-tab="notifications">
+  <div class="card"><h2>📣 Send a notification</h2>
+    <p class="sub">It rings on every phone of the group that has notifications ON.</p>
+    <div role="radiogroup" aria-label="Who gets it">
+    <label class="row" for="to-all" style="cursor:pointer;margin:0"><span><b>Everybody</b><small id="to-all-n"></small></span>
+      <input type="radio" name="broadcast-to" id="to-all" value="all" style="width:22px;height:22px;margin:0" checked></label>
+    <label class="row" for="to-premium" style="cursor:pointer;margin:0"><span><b>Premium only ⭐</b><small id="to-premium-n"></small></span>
+      <input type="radio" name="broadcast-to" id="to-premium" value="premium" style="width:22px;height:22px;margin:0"></label>
+    <label class="row" for="to-free" style="cursor:pointer;margin:0"><span><b>Non-Premium only</b><small id="to-free-n"></small></span>
+      <input type="radio" name="broadcast-to" id="to-free" value="free" style="width:22px;height:22px;margin:0"></label>
+    </div>
+    <p class="sub" id="to-other"></p>
     <label for="broadcast-text">Message</label>
     <textarea id="broadcast-text" rows="3" maxlength="180" placeholder="New contacts are ready 🔥"></textarea>
-    <label style="display:flex;gap:8px;align-items:center;font-weight:600">
-      <input id="broadcast-premium" type="checkbox" style="width:auto"> Premium members only ⭐</label>
     <button id="broadcast-send" type="button">Send notification 📲</button>
-    <p class="sub" id="broadcast-status"></p>
-    <h2 style="margin-top:16px">🔔 My own alerts</h2>
+    <p class="sub" id="broadcast-status" role="status"></p></div>
+  <div class="card"><h2>🕘 Your last messages</h2><div id="broadcast-list"></div></div>
+  <div class="card"><h2>🤖 The site sends these by itself</h2>
+    <p class="sub">Save to phone 📲: to whoever downloaded a file, once a day, until they tap "I have saved it" (a week at most).<br>New file 🔥: to Premium ⭐ members, on the drop days.<br>Approved, rejected and your ads: to that one person.</p></div>
+  <div class="card"><h2>🔔 My own alerts</h2>
     <p class="sub">New payment, task, review or ad: only your own phone rings. Normal users never get these.</p>
     <button id="owner-push-btn" class="ghost" type="button">🔔 Turn on my alerts on this phone</button>
     <p class="sub" id="owner-push-status"></p>
@@ -363,7 +376,7 @@ function lockPanel(reason){
     "reviews-list","security-list","security-events","list","member-results",
     "contact-results","rev-kpis","rev-table","chart-daily","chart-daily-x",
     "chart-monthly","chart-monthly-x","people-kpis","states-list","method-list",
-    "recent-premium","recent-contacts","set-switches","set-drop-days"])
+    "recent-premium","recent-contacts","broadcast-list","set-switches","set-drop-days"])
     {const el=$(id);if(el)el.innerHTML="";}
   for(const id of ["buyer-phone","new-owner-code","new-owner-code-confirm",
     "broadcast-text","member-search","contact-search","remove-list",
@@ -380,11 +393,11 @@ function lockPanel(reason){
   closePreview();closeReject();
   listGen++;analyticsGen++;memberGen++;contactGen++;
   for(const id of ["settings-status","broadcast-status","owner-push-status",
-    "remove-status","rev-note","sponsored-example-state","sponsored-open-state","pin-source"])
+    "remove-status","rev-note","sponsored-example-state","sponsored-open-state","pin-source","to-all-n","to-premium-n","to-free-n","to-other"])
     {const el=$(id);if(el)el.textContent="";}
   const ac=$("activate-collected");if(ac)ac.checked=false;
   const aa=$("activate-amount");if(aa)aa.value="";
-  const bp=$("broadcast-premium");if(bp)bp.checked=false;
+  $("to-all").checked=true;
   const opb=$("owner-push-btn");if(opb)opb.textContent="🔔 Turn on my alerts on this phone";
   $("owner-alert-card").hidden=true;$("owner-push-only").hidden=true;
   clearPanelError();
@@ -1145,10 +1158,14 @@ async function loadAnalytics(fresh){
   $("people-kpis").innerHTML=[
     ["Contacts",c.contacts],["New today",c.contactsToday],["New this week",c.contactsWeek],["New this month",c.contactsMonth],
     ["Premium ⭐",c.premium],["Free",c.free],["Conversion",c.conversionPct+"%"],
-    ["Male",c.male],["Female",c.female],["Gender unknown",c.genderUnknown],["Push subscribers",c.pushSubs],
-    ["Downloads",c.downloads],["Downloads today",c.downloadsToday],["Downloads this week",c.downloadsWeek],
+    ["Male",c.male],["Female",c.female],["Gender unknown",c.genderUnknown],["Have the app 📲",c.apps],["Notifications on",c.pushSubs],
+    ["People who downloaded",c.downloadPeople],["Said it is saved ✅",c.savedPeople],["Files downloaded",c.downloads],["Files today",c.downloadsToday],["Files this week",c.downloadsWeek],
 ["Paystack payments",a.paystack.payments+" ("+ngn(a.paystack.totalNgn)+")"],
   ].map(([k,v])=>`<div class="kpi"><span>${esc(k.toUpperCase())}</span><b>${esc(typeof v==="number"?v.toLocaleString():v)}</b></div>`).join("");
+  const phones=n=>(Number(n)||0).toLocaleString()+(Number(n)===1?" phone":" phones"),others=c.pushSubs-c.pushPremium-c.pushFree;
+  $("to-all-n").textContent=phones(c.pushSubs);$("to-premium-n").textContent=phones(c.pushPremium);$("to-free-n").textContent=phones(c.pushFree);
+  $("to-other").textContent=others>0?phones(others)+" more: your own, or not logged in. Only \"Everybody\" reaches them.":"";
+  $("broadcast-list").innerHTML=(a.messages||[]).map(m=>`<div class="row"><div><b>${esc(m.body)}</b><small>${esc(GROUPS[m.audience]||m.audience)} · got it: ${phones(m.sent)} · ${esc(new Date(Date.parse(String(m.created_at).replace(" ","T")+"Z")+3600000).toISOString().slice(0,16).replace("T"," "))}</small></div></div>`).join("")||'<p class="sub">Nothing sent yet.</p>';
   $("states-list").innerHTML=(a.states||[]).map(s=>`<div class="row"><b>${esc(s.city)}</b><span class="pill">${(Number(s.n)||0).toLocaleString()}</span></div>`).join("")||'<p class="sub">No contacts yet.</p>';
   const statRows=(title,rows)=>`<div class="row"><div><b>${esc(title)}</b><small>${(rows||[]).map(r=>esc(r.status||r.method)+": "+(Number(r.n)||0)).join(" · ")||"none"}</small></div></div>`;
   $("method-list").innerHTML=
@@ -1161,6 +1178,7 @@ async function loadAnalytics(fresh){
     <small>${esc(p.phone)} · ${esc(p.city||"")} ${esc(p.gender||"")} · ${esc(String(p.created_at||"").slice(0,16))}</small></div></div>`).join("")||'<p class="sub">None yet.</p>';
   renderSettings(a.settings);
 }
+const GROUPS={all:"Everybody",premium:"Premium only ⭐",free:"Non-Premium only"};
 const SWITCHES=[
  ["registrationOpen","Registration open","New people can save their contact"],
  ["premiumSalesOpen","Premium sales open","Pay / request Premium ⭐"],
@@ -1221,11 +1239,13 @@ $("owner-push-only").onclick=guard($("owner-push-only"),async()=>{
 });
 $("broadcast-send").onclick=guard($("broadcast-send"),async()=>{
   const text=$("broadcast-text").value.trim();if(!text){alert("Write the message first.");return;}
-  if(!confirm("Send this push notification now?"))return;
-  const j=await api({action:"broadcast-push",text,premiumOnly:$("broadcast-premium").checked});
-  $("broadcast-status").textContent=!j.subscriptions?"Nobody has turned on notifications yet, so nobody got it."
+  const audience=["premium","free"].find(k=>$("to-"+k).checked)||"all";
+  if(!confirm("Send to: "+GROUPS[audience]+" ("+($("to-"+audience+"-n").textContent||"?")+")\n\n"+text))return;
+  const j=await api({action:"broadcast-push",text,audience});
+  $("broadcast-status").textContent=!j.subscriptions?"Nobody in this group has notifications on, so nobody got it."
     :"Sent 📲 to "+j.sent+" of "+j.subscriptions+" phone(s)"+(j.left?" · "+j.left+" more follow by themselves in a few minutes":"")+(j.failed?" · "+j.failed+" failed"+(j.queuedRetry?", will try again by itself":""):"")+(j.removed?" · "+j.removed+" old phone(s) taken off":"")+". If a phone shows nothing, open the app on that phone once (subscription refreshes), check notifications are allowed for the app, then send again.";
   $("broadcast-text").value="";
+  loadAnalytics(true).catch(()=>{}); // the list of last messages
 });
 // The owner corrects a saved name, state or gender. The number stays.
 let stateNames=[];

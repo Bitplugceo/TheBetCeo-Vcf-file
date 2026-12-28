@@ -4,14 +4,15 @@
 // Bootstrap/reset: POST {action:"setup",newCode} + header x-send-secret=SEND_SECRET.
 // After login returns a 12h session token; send it as header x-admin-token.
 import {skipToday,spotlightView} from "./member.js";
-import {normalizePhone,ensureTables,contactName,isPremium} from "./contacts.js";
+import {normalizePhone,ensureTables,ensureDownloadEvents,contactName,isPremium} from "./contacts.js";
+import {ensureSaveReminders} from "./save-reminder.js";
 import {sha256 as sha256Hex,TRIALS,securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan,signedAdminSessionToken,isSignedAdminSessionToken} from "./security.js";
 import {ensureTaskTables,deleteProof,PROOF_MIME,unpackScreenshots} from "./task.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired,invalidateSponsoredSettings} from "./sponsored.js";
 import {getSettings,saveSettings} from "./settings.js";
-import {notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
-import {ensurePushTable,sendOwnerPushDetailed} from "./send-push.js";
+import {ensureNotifyTables,notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
+import {PUSH_GROUPS,ensurePushTable,sendOwnerPushDetailed} from "./send-push.js";
 import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 import {ensureReviewTables} from "./reviews.js";
 import {storedBytes} from "./profile-photo.js";
@@ -100,7 +101,7 @@ async function ensureAdminOnce(db){
   // activation and a retry after a mid-step failure records it once
   // (Issue 80). Premium table is created by ensureTables before this.
   try{await db.prepare("ALTER TABLE premium ADD COLUMN activation_id TEXT").run();}catch(e){}
-  await db.prepare("CREATE TABLE IF NOT EXISTS download_events (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, premium INTEGER NOT NULL DEFAULT 0, state TEXT, gender TEXT, n INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  await ensureDownloadEvents(db);await ensureSaveReminders(db);await ensureNotifyTables(db);
   await db.prepare("CREATE TABLE IF NOT EXISTS paystack_payments (reference TEXT PRIMARY KEY, phone TEXT NOT NULL, amount INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   await ensurePushTable(db);
   await db.prepare("DELETE FROM admin_sessions WHERE expires_at<datetime('now')").run().catch(()=>{});
@@ -299,6 +300,11 @@ async function analyticsFresh(env){
   // Issue 70: revoked unused codes are NOT sellable/usable codes.
   const xRow=await one(
     `SELECT (SELECT COUNT(*) FROM push_subscriptions) AS pushSubs,
+       (SELECT COUNT(*) FROM push_subscriptions s ${PUSH_GROUPS.premium}) AS pushPremium,
+       (SELECT COUNT(*) FROM push_subscriptions s ${PUSH_GROUPS.free}) AS pushFree,
+       (SELECT COUNT(*) FROM login_accounts WHERE app_at IS NOT NULL) AS apps,
+       (SELECT COUNT(*) FROM save_reminders WHERE saved_at IS NOT NULL) AS savedPeople,
+       (SELECT COUNT(DISTINCT COALESCE(NULLIF(phone,''),'ip:'||ip_hash)) FROM download_events) AS downloadPeople,
        (SELECT COUNT(*) FROM download_events) AS downloads,
        (SELECT COUNT(*) FROM download_events WHERE created_at>=?) AS downloadsToday,
        (SELECT COUNT(*) FROM download_events WHERE created_at>=?) AS downloadsWeek,
@@ -349,7 +355,8 @@ async function analyticsFresh(env){
   }
   const recentPremium=await all(`SELECT p.phone,p.method,p.activated_at,c.name,c.city FROM premium p LEFT JOIN contacts c ON c.phone=p.phone ORDER BY p.activated_at DESC LIMIT 10`);
   const recentContacts=await all("SELECT name,phone,city,gender,created_at FROM contacts ORDER BY id DESC LIMIT 10");
-  return {settings,premiumPriceNgn:price,revenue,byMethod,adByMethod,
+  const messages=await all("SELECT body,audience,sent,created_at FROM notify_events WHERE event_key LIKE 'admin-broadcast:%' ORDER BY created_at DESC LIMIT 10");
+  return {messages,settings,premiumPriceNgn:price,revenue,byMethod,adByMethod,
     paystack:{payments:paystack.n||0,totalNgn:paystack.total||0},
     counts,states,tasks,ads,requests,daily,monthly,recentPremium,recentContacts,
     generatedAt:new Date().toISOString()};
@@ -666,7 +673,7 @@ export async function onRequest({request,env}){
       const pats=searchPatterns(body.query);
       const FILTERS={premium:"AND p.phone IS NOT NULL",free:"AND p.phone IS NULL",
         login:"AND a.phone IS NOT NULL AND p.phone IS NULL",before:"AND b.phone IS NOT NULL AND p.phone IS NULL",
-        noapp:"AND a.no_app_at IS NOT NULL"};
+        noapp:"AND a.no_app_at IS NOT NULL",app:"AND a.app_at IS NOT NULL"};
       const where=Object.hasOwn(FILTERS,body.filter)?FILTERS[body.filter]:"";
       const from="FROM contacts c LEFT JOIN premium p ON p.phone=c.phone LEFT JOIN login_accounts a ON a.phone=c.phone LEFT JOIN premium_before_login b ON b.phone=c.phone";
       const like=pats.map(()=>
@@ -735,8 +742,12 @@ export async function onRequest({request,env}){
     if(body.action==="broadcast-push"){
       const text=String(body.text||"").trim().slice(0,180);
       if(!text)return json({error:"Write the notification first"},400);
+      // LOCKED (owner 2026-12-28): to everybody, only Premium, or only who is not
+      // Premium. A group this server does not know is never "everybody".
+      const audience=body.audience===undefined?(body.premiumOnly?"premium":"all"):body.audience;
+      if(!["all","premium","free"].includes(audience))return json({error:"Choose who gets it"},400);
       const j=await notifyBroadcast(env,{key:`admin-broadcast:${Date.now()}:${Math.random().toString(36).slice(2,8)}`,
-        audience:body.premiumOnly?"premium":"all",body:text,url:"/"});
+        audience,body:text,url:"/"});
       if(j.error)return json({error:j.error},502);
       if(j.configured===false)return json({error:"Notifications are not set up: the push keys are missing in Cloudflare.",configured:false},503);
       return json({ok:true,sent:j.sent||0,failed:j.failedCount||0,left:j.left||0,queuedRetry:!!((j.failed||j.more)&&!j.exhausted),removed:j.removed||0,subscriptions:j.subscriptions||0,statuses:j.statuses||[]});
@@ -1079,7 +1090,7 @@ export async function onRequest({request,env}){
          ('profile_photos','reviews','sponsored_ads','download_events','device_tokens',
           'paystack_inits','paystack_payments','push_subscriptions',
           'notify_events','revenue_events','task_submissions','download_seen',
-          'download_watermark','profile_photos_backup','login_accounts','premium_before_login','task_starts')`).all()).results;
+          'download_watermark','profile_photos_backup','login_accounts','premium_before_login','task_starts','save_reminders')`).all()).results;
       const has=new Set(tableRows.map(r=>r.name));
       const countIn=async(table,col,vals)=>{
         if(!has.has(table)||!vals.length)return 0;let n=0;
@@ -1135,6 +1146,8 @@ export async function onRequest({request,env}){
           add("photoBackups",`DELETE FROM profile_photos_backup WHERE phone IN (${ph})`);
         if(has.has("login_accounts"))
           add("accounts",`DELETE FROM login_accounts WHERE phone IN (${ph})`);
+        if(has.has("save_reminders"))
+          add("saveReminders",`DELETE FROM save_reminders WHERE phone IN (${ph})`);
         if(has.has("task_starts"))
           add("taskStarts",`DELETE FROM task_starts WHERE phone IN (${ph})`);
         if(has.has("premium_before_login"))

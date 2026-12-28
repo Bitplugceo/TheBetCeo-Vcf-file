@@ -5,7 +5,7 @@
 // sending -> sent | failed(next_retry_at, attempts) and failed events are
 // retried with backoff by retryFailedEvents() on later ticks, so a push
 // outage / unconfigured keys / dead worker never silently loses an event.
-// Audiences: all / premium / owner / one phone.
+// Audiences: all / premium / free / save:<time> / owner / one phone.
 import {getSettings} from "./settings.js";
 import {sponsoredSettings} from "./sponsored.js";
 import {sendBroadcastPush,sendUserPushDetailed,sendOwnerPushDetailed} from "./send-push.js";
@@ -130,6 +130,7 @@ async function finishSend(env,stored,attempts,result,audience){
 // Issue 136: urgent events expire fast instead of landing a day late.
 function ttlForKey(key,audience){
   const k=String(key||"");
+  if(/^save-file:/.test(k))return 43200;
   if(/^(slot-free|slot-countdown-1h|drop-reminder|ad-expiry-1h)(:|$)/.test(k))return 3600;
   if(/^(drop-live|premium-drop-digest|ad-live|slots-full|slot-countdown-24h|ad-expiry-24h)(:|$)/.test(k))return 7200;
   return audience==="owner"||String(audience).startsWith("phone:")?86400:7200;

@@ -339,7 +339,7 @@ async function countsScenario(){
     premium:5,
     premiumWeek:since(premiumAts,starts.week),
     premiumMonth:since(premiumAts,starts.month),male:2,female:2,genderUnknown:1,
-    pushSubs:3,downloads:4,
+    pushSubs:3,pushPremium:2,pushFree:0,apps:0,savedPeople:0,downloadPeople:1,downloads:4,
     downloadsToday:since(downloadAts,starts.today),
     downloadsWeek:since(downloadAts,starts.week),
     unusedCodes:2,usedCodes:1,
@@ -373,7 +373,7 @@ async function countsScenario(){
 
 // ---- 143: execute the real admin page script with a fake DOM ----
 const page=readPage("admin-panel.html");
-for(const t of ["overview","approvals","sponsored","members","reviews","settings","security"])
+for(const t of ["overview","approvals","sponsored","members","reviews","notifications","settings","security"])
   assert.ok(page.includes(`data-tab="${t}"`),t);
 assert.match(page,/clamp\(13\.5px,3\.7vw,15px\)/);
 assert.match(page,/--fluid:\.85/);
@@ -387,7 +387,7 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
     {tag:"div",id:"panel",classes:[],attrs:{}},
     {tag:"main",classes:[],attrs:{}}];
   for(const tab of ["overview","approvals","sponsored","members",
-      "reviews","settings","security"]){
+      "reviews","notifications","settings","security"]){
     const plain={tag:"section",classes:[],attrs:{"data-tab":tab}};
     const on={tag:"section",classes:["on"],attrs:{"data-tab":tab}};
     for(const width of [360,430,800]){
@@ -419,7 +419,7 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   const analytics={premiumPriceNgn:1500,
     revenue:{today:period,week:period,month:period,year:period,lifetime:period},
     counts:{contacts:10,contactsToday:1,contactsWeek:2,contactsMonth:3,premium:4,
-      free:6,conversionPct:40,hidden:0,male:5,female:5,genderUnknown:0,pushSubs:3,
+      free:6,conversionPct:40,hidden:0,male:5,female:5,genderUnknown:0,pushSubs:3,pushPremium:1,pushFree:1,apps:4,savedPeople:2,downloadPeople:5,
       downloads:7,downloadsToday:1,downloadsWeek:2,unusedCodes:1,usedCodes:2},
     states:[{city:"Lagos",n:6}],byMethod:[{method:"paystack",n:2}],
     tasks:[{status:"pending",n:1}],ads:[{status:"live",n:1}],
@@ -556,11 +556,11 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
     "settings-save sends the exact inverse-pattern object + full dropDays");
   // Broadcast sends exact text/audience and reports the result.
   doc.getElementById("broadcast-text").value="New contacts tonight";
-  doc.getElementById("broadcast-premium").checked=true;
+  doc.getElementById("to-premium").checked=true;
   await doc.getElementById("broadcast-send").click();await flush();
   const bc=calls.find(c=>c.action==="broadcast-push");
-  assert.deepStrictEqual({text:bc.text,premiumOnly:bc.premiumOnly},
-    {text:"New contacts tonight",premiumOnly:true});
+  assert.deepStrictEqual({text:bc.text,audience:bc.audience},
+    {text:"New contacts tonight",audience:"premium"});
   assert.match(doc.getElementById("broadcast-status").textContent,/3 of 4 phone/);
   // Member search + exports produce real CSV blobs.
   doc.getElementById("member-search").value="Ada";

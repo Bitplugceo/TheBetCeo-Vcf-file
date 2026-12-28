@@ -7,7 +7,8 @@
 import {notifyBroadcast,notifyPhone,claimEvent,ensureNotifyTables,retryFailedEvents,cleanNotifyRecords} from "./notify.js";
 import {getSettings,dropTimesFrom,releasedAt} from "./settings.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired} from "./sponsored.js";
-import {ensureTables,hourWords} from "./contacts.js";
+import {ensureTables,ensureDownloadEvents,hourWords} from "./contacts.js";
+import {claimSaveReminders} from "./save-reminder.js";
 import {secretMatches,secretGuessLimited} from "./send-push.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const sql=d=>d.toISOString().slice(0,19).replace("T"," ");
@@ -133,6 +134,14 @@ export async function notifyTick(env,now=new Date()){
       key:`premium-drop-digest:${dayKey}`,audience:"premium",
       body:`${n} new contact${n===1?"":"s"} since the last drop 🔥\nPremium ⭐ download anytime, anyday — free waits till ${hourWords(dropHour)}.`,
       url:"/#download"}))});
+  });
+  // 6) "Save it to your phone": who downloaded and did not say it is saved.
+  await section("save-reminder",async()=>{
+    if(!siteSettings||siteSettings.maintenance)return;
+    await ensureDownloadEvents(env.DB);
+    const due=await claimSaveReminders(env.DB,now);if(!due)return;
+    fired.push({event:"save-reminder",...(await notifyBroadcast(env,{key:due.key,audience:due.audience,
+      body:"Did you save your contacts to your phone? 📲\nDownloading alone is not enough. Open the file and save everybody.",url:"/#save-guide"}))});
   });
   await section("clean",async()=>{ // once a day
     if(await claimEvent(env,"clean:"+now.toISOString().slice(0,10),"system","","/"))await cleanNotifyRecords(env);});
