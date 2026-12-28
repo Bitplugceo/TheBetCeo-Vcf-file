@@ -1042,9 +1042,9 @@ Where an older note above counts downloads as saves, THIS section counts.
 - **Three kinds of iPhone, not two** (checked 2026-12-28 in Apple's iPhone guide and in reviews of iOS 27; the owner had seen the tabs button). iOS 27: the bottom right is the tabs button, Share is behind the small page on the left of the address (`page`, 4 pictures). iOS 26: behind ••• (`new`, 4). iOS 15 to 18, and iOS 26 or 27 when Safari is set to Bottom or Top: the Share square at the bottom (`old`, 3). The page guesses by `Version/NN` (the OS number in the address of the browser is frozen at 18) and the person can tap what they see.
 - **Who is brought to the guide sees it open** (`/app`, the "App" button, the profile page): no "Show the picture guide" to find first. On Android a tap on Download opens the install box of the phone in the same tap, when the phone has one ready. A page can not open that box without a tap: the browser forbids it.
 
-## New layout: four pages (2026-12-28, owner's order; NOT LIVE yet)
+## New layout: four pages (2026-12-28, owner's order; live for everybody)
 - A member said that everything is in one place with no arrangement. The page had 13 parts under each other. New: Home, Download, Premium, Help, with a menu at the bottom. Same page, same parts, same code: only which parts are shown (`html.new-look`, `data-page`).
-- **Only the owner sees it**, in Admin, Overview, "New layout, only you see it": as a normal member or as Premium. It goes live only when the owner says so: then `LIVE` in the head of index.html becomes true and the card leaves the Admin.
+- The owner looked at it in the Admin first ("I love it already deploy it"), then it went live. The card in the Admin is gone.
 - Every way to a part opens the page that holds it (`pages()` wraps scrollIntoView). A new `<section>` must be put in `HOLDS` and in the style list.
 - On the website without the app, "Download" shows the app guide. Paid ads and Premium of the day stay on top of Home; "Your number" and the form to post an ad are under Premium. Left out because they were there twice: the state chips, the 3 steps and the last banner.
 - Tests: page-rules.

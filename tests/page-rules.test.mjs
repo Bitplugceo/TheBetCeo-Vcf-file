@@ -142,18 +142,14 @@ assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","b
   const box=els["preview-full"],open=()=>els["preview-toggle"].onclick();
   open();open();assert.strictEqual(box.hidden,false);assert.strictEqual(box.kids.length,1,"two taps, one page");
   assert.strictEqual(box.kids[0].src,"/?preview=unverified");assert.strictEqual(flag["tbc-admin-preview"],"1");assert.strictEqual(document.documentElement.style.overflow,"hidden");
-  assert.strictEqual(flag["tbc-new-look"],undefined,"the user view is the page that members have");
   close();assert.strictEqual(box.hidden,true);assert.strictEqual(box.kids.length,0);assert.deepStrictEqual(flag,{},"no preview left behind");assert.strictEqual(document.documentElement.style.overflow,"");
 }
-{ // The new layout: not for members before the owner says so, and no part of the page is lost in it.
-  const html=readPage("index.html"),adm=readPage("admin-panel.html"),all=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
-  const gate=all.find(b=>b.includes("var LIVE=")),pages=all.find(b=>b.includes("(function pages(){"));
-  const look=(flags,hash="")=>{const cls=new Set(),at={};new Function("sessionStorage","location","document",gate)({getItem:k=>flags[k]??null},{hash},
-    {documentElement:{classList:{add:c=>cls.add(c)},setAttribute:(k,v)=>{at[k]=v;}}});return cls.has("new-look")?at["data-page"]:"old";};
-  assert.strictEqual(look({}),"old");assert.strictEqual(look({"tbc-new-look":"1"}),"old");assert.strictEqual(look({"tbc-admin-preview":"1"}),"old","the user view stays the old page");
-  const both={"tbc-admin-preview":"1","tbc-new-look":"1"};
-  assert.strictEqual(look(both),"home");assert.strictEqual(look(both,"#premium"),"premium");assert.strictEqual(look(both,"#nothing"),"home");
-  assert.match(adm,/id="look-free"/);assert.match(adm,/removeItem\("tbc-new-look"\)/,"closing it leaves nothing behind");
+{ // The four pages: for everybody, and no part of the page is lost in them.
+  const html=readPage("index.html"),all=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+  const gate=all.find(b=>b.includes('classList.add("new-look")')),pages=all.find(b=>b.includes("(function pages(){"));
+  const look=hash=>{const cls=new Set(),at={};new Function("location","document",gate)({hash},
+    {documentElement:{classList:{add:c=>cls.add(c)},setAttribute:(k,v)=>{at[k]=v;}}});return cls.has("new-look")&&at["data-page"];};
+  assert.strictEqual(look(""),"home");assert.strictEqual(look("#premium"),"premium");assert.strictEqual(look("#nothing"),"home");
   const holds=pages.slice(pages.indexOf("var HOLDS="),pages.indexOf("};",pages.indexOf("var HOLDS=")));
   for(const [,id] of html.matchAll(/<section id="([a-z-]+)"/g))if(!["app-guide","final-cta"].includes(id))assert.ok(new RegExp('[{,\\s"]'+id+'"?:"(home|download|premium|help)"').test(holds),"every part has a page: "+id);
   assert.strictEqual((html.match(/data-tab-page="/g)||[]).length,4);
