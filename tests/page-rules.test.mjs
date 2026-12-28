@@ -153,5 +153,10 @@ assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","b
   const holds=pages.slice(pages.indexOf("var HOLDS="),pages.indexOf("};",pages.indexOf("var HOLDS=")));
   for(const [,id] of html.matchAll(/<section id="([a-z-]+)"/g))if(!["app-guide","final-cta"].includes(id))assert.ok(new RegExp('[{,\\s"]'+id+'"?:"(home|download|premium|help)"').test(holds),"every part has a page: "+id);
   assert.strictEqual((html.match(/data-tab-page="/g)||[]).length,4);
+  // The page of a Premium member: only for them, every tool leads to a part that is really there.
+  assert.match(html,/#premium-home\{display:none;/);assert.match(html,/html\.new-look\.verified-member\[data-page="premium"\] #premium-home\{display:block\}/);
+  const hub=all.find(b=>b.includes("(function premiumHome(){")),tools=new Function("return "+hub.match(/var TOOLS=(\{[^}]+\})/)[1])();
+  const shown=[...html.matchAll(/<button type="button" data-tool="([a-z]+)"/g)].map(m=>m[1]);assert.deepStrictEqual(shown.sort(),Object.keys(tools).sort());
+  for(const id of Object.values(tools))assert.ok(html.includes('id="'+id+'"'),"the tool has its place: "+id);
 }
 console.log("page-rules.test.mjs: all assertions passed");

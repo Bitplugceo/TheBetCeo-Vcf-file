@@ -762,6 +762,112 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       <a class="btn ghost" id="views-btn" href="#premium" hidden>See my number with Premium ⭐</a>
     </div>
   </section>
+  <!-- LOCKED (owner 2026-12-28): the page of who has Premium: member card, tools one tap away, what works for them. -->
+  <section id="premium-home" aria-label="Your Premium">
+    <style>
+      #premium-home{display:none;padding:18px 6vw 10px;background:none}
+      html.new-look.verified-member[data-page="premium"] #premium-home{display:block}
+      html.new-look.verified-member[data-page="premium"] :is(#premium-top,#premium){display:none!important}
+      #premium-home>*{max-width:640px;margin-left:auto;margin-right:auto}
+      #ph-card{position:relative;overflow:hidden;border-radius:26px;padding:20px;color:#fff;background:radial-gradient(120% 90% at 100% 0,rgba(245,197,66,.34),transparent 55%),linear-gradient(150deg,#042f2a,#075e54 60%,#0a7a63);border:2px solid #d4af37;box-shadow:0 18px 44px rgba(4,47,42,.28)}
+      #ph-card .row1{display:flex;gap:14px;align-items:center}
+      #ph-face{width:68px;height:68px;flex:none;border-radius:50%;border:3px solid #f5c542;background:#063f3a;color:#f5c542;display:grid;place-items:center;font-weight:900;font-size:28px;overflow:hidden}
+      #ph-face img{width:100%;height:100%;object-fit:cover;display:block}
+      #ph-card .who{min-width:0;flex:1}
+      #ph-card .tag{font-size:.72rem;font-weight:900;letter-spacing:.14em;color:#f5c542}
+      #ph-name{display:block;font-size:1.35rem;font-weight:900;line-height:1.2;overflow-wrap:anywhere;margin:2px 0}
+      #ph-line{font-size:.88rem;color:#cfeee2}
+      #ph-nums{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0 14px}
+      #ph-nums div{background:rgba(255,255,255,.1);border-radius:16px;padding:12px 14px;font-size:.86rem;line-height:1.3;color:#dff5ec}
+      #ph-nums b{display:block;font-size:1.9rem;line-height:1.1;color:#fff}
+      #ph-go{display:block;width:100%;min-height:52px;border:0;border-radius:999px;background:linear-gradient(135deg,#f9d976,#e0b12f);color:#3c2c00;font:inherit;font-weight:900;font-size:1.02rem;cursor:pointer}
+      #premium-home h3{margin:26px auto 12px;font-size:1.15rem}
+      #ph-tools{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+      #ph-tools button{text-align:left;font:inherit;font-weight:800;line-height:1.25;color:inherit;background:#fff;border:1px solid #ead9a0;border-radius:18px;padding:14px;min-height:104px;cursor:pointer}
+      #ph-tools button[hidden]{display:none}#ph-tools button:active{background:#fff8e1}
+      #ph-tools span{display:block;font-size:24px;line-height:1.2;margin-bottom:6px}#ph-tools small{display:block;font-weight:500;opacity:.72;margin-top:2px}
+      #ph-tools button:last-child:nth-child(odd){grid-column:1/-1;min-height:0}
+      #ph-on{list-style:none;padding:4px 16px;background:#fff;border:1px solid #dbe9e2;border-radius:18px;margin-top:0;margin-bottom:0}
+      #ph-on li{display:flex;gap:12px;padding:13px 0;line-height:1.4;border-top:1px solid #eef3f1}#ph-on li:first-child{border-top:0}
+      #ph-on span{flex:none;font-size:20px}
+      #ph-profile{display:block;text-align:center;margin-top:16px}
+      body.dark :is(#ph-tools button,#ph-on){background:#12241f;border-color:#234239}body.dark #ph-tools button{border-color:#5c4d1c}body.dark #ph-on li{border-color:#234239}
+      .ph-show{outline:3px solid #f5c542;outline-offset:6px;border-radius:12px}
+    </style>
+    <div id="ph-card">
+      <div class="row1"><div id="ph-face" aria-hidden="true">⭐</div><div class="who"><span class="tag">PREMIUM MEMBER ⭐</span><b id="ph-name">Welcome</b><span id="ph-line">Yours forever</span></div></div>
+      <div id="ph-nums"><div><b id="ph-all">…</b><span id="ph-all-text">people saved your number 🔥</span></div><div><b id="ph-week">…</b>new this week</div></div>
+      <button type="button" id="ph-go">Get my new contacts ⬇️</button>
+    </div>
+    <h3>Your tools</h3>
+    <div id="ph-tools"><button type="button" data-tool="only"><span>⭐</span>Premium-only file<small>Only verified members</small></button><button type="button" data-tool="states"><span>🗺️</span>Many states<small>In one file</small></button><button type="button" data-tool="gender"><span>👥</span>Male or Female<small>Pick who you want</small></button><button type="button" data-tool="amount"><span>🔢</span>Exact amount<small>Type any number</small></button><button type="button" data-tool="find"><span>🔎</span>Find a member<small>Name, state or number</small></button><button type="button" data-tool="history"><span>🕘</span>My downloads<small>What you took before</small></button><button type="button" data-tool="ad"><span>📣</span>Post an ad<small>At the top of the site</small></button></div>
+    <h3>Always working for you</h3>
+    <ul id="ph-on">
+      <li><span>🥇</span><div>You are <b>first in the file</b>. People save you as <b id="ph-saved">your name ⭐️</b></div></li>
+      <li><span>⚡</span><div><b>No waiting.</b> You download any day, any time</div></li>
+      <li><span>🔔</span><div><b>You hear it first.</b> Your phone rings when a new file drops, if notifications are on</div></li>
+      <li><span>🌟</span><div id="ph-day"><b>Premium of the day.</b> Your turn at the top of Home comes too</div></li>
+    </ul>
+    <a class="btn ghost" id="ph-profile" href="/profile">Open my profile 👤</a>
+  </section>
+  <script>
+  // Fills the page of a Premium member. The numbers come from premiumTop, the name and picture from this phone.
+  (function premiumHome(){
+    var $=function(id){return document.getElementById(id);};if(!$("premium-home"))return;
+    function get(k){try{return localStorage.getItem(k)||"";}catch(e){return "";}}
+    function me(){return get("bitplug-my-phone");}
+    function who(){
+      var c=null;try{c=JSON.parse(get("tbc-profile-cache-main-"+me())||"null");}catch(e){}
+      var name=String(c&&c.name||get("bitplug-my-name")||"").replace(/\s*⭐️?\s*$/u,"").trim();
+      if(name){$("ph-name").textContent=name;$("ph-saved").textContent=name+" ⭐️";if(!$("ph-face").querySelector("img"))$("ph-face").textContent=name[0].toUpperCase();}
+      $("ph-line").textContent=(c&&c.city?c.city+" · ":"")+"Yours forever"+(since?" · since "+since:"");
+    }
+    var since="",asked=false;
+    // The owner never takes a turn, so the owner's own page does not promise one.
+    if(window.__tbcOwner)$("ph-day").innerHTML="<b>Premium of the day.</b> One member stands at the top of Home every day";
+    window.__tbcPremiumSince=function(at){var t=Date.parse(String(at||"").slice(0,10)+"T12:00:00Z");
+      if(isFinite(t))since=new Date(t).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});who();};
+    window.__tbcPremiumNumbers=function(v,today){
+      $("ph-all").textContent=Number(v.all||0).toLocaleString("en-NG");$("ph-week").textContent=Number(v.thisWeek||0).toLocaleString("en-NG");
+      $("ph-all-text").textContent=v.all?(v.all===1?"person":"people")+" saved your number 🔥":"so far. Your number is in the file, look again soon";
+      if(today)$("ph-day").innerHTML="<b>You are Premium of the day 🎉</b> Everybody sees you at the top of Home until 8am tomorrow";
+      who();};
+    function face(src){var img=new Image();img.alt="";img.onload=function(){$("ph-face").textContent="";$("ph-face").appendChild(img);};img.src=src;}
+    function paint(){
+      who();$("ph-tools").querySelector('[data-tool="ad"]').hidden=!$("sponsored")||$("sponsored").hidden;
+      var n=Number(window.__tbcNewCount)||0;
+      $("ph-go").textContent=n>0?"Get my "+n.toLocaleString("en-NG")+" new contact"+(n===1?"":"s")+" ⬇️":"Get my new contacts ⬇️";
+      if(asked||!me())return;asked=true;
+      var mine=me(),key=get("tbc-device-token-"+mine);
+      // This phone does not know the name yet (the owner's app never asks for it by itself): ask one time.
+      if(!get("tbc-profile-cache-main-"+mine))(window.__tbcFetch||fetch)("/api/task?phone="+encodeURIComponent(mine),{headers:key?{"x-device-token":key}:{}}).then(function(r){return r.ok?r.json():null;})
+        .then(function(j){var p=j&&j.premium===true&&j.profile;if(!p||!p.name||mine!==me())return;
+          try{localStorage.setItem("tbc-profile-cache-main-"+mine,JSON.stringify({phone:mine,name:p.name,city:p.city||""}));}catch(e){}who();}).catch(function(){});
+      var kept=get("tbc-photo-data-"+mine);if(/^data:image\//.test(kept))return face(kept);
+      (window.__tbcFetch||fetch)("/api/profile-photo?phone="+encodeURIComponent(me()),{headers:key?{"x-device-token":key}:{}}).then(function(r){return r.ok?r.blob():null;})
+        .then(function(b){if(b&&b.size&&/^image\//.test(b.type))face(URL.createObjectURL(b));}).catch(function(){});
+    }
+    // Each tool opens the place on Download that does it, and shows it with a gold line.
+    var TOOLS={only:"pick-premium-only",states:"multi-state-box",gender:"pick-gender",amount:"pick-amount",find:"directory-q",history:"download-history",ad:"sponsored-apply-box"};
+    // Every tool starts clean: what another tool had ticked does not stay on.
+    function clean(){if(window.__resetPremiumPickers)window.__resetPremiumPickers(false);if($("pick-amount"))$("pick-amount").value="";
+      var t=document.querySelector('[data-tab="new"]');if(t&&!t.classList.contains("on"))t.click();}
+    function use(k){
+      if(k!=="ad"&&window.__tbcAppFirst&&window.__tbcAppFirst())return;
+      var el=$(TOOLS[k]);if(!el)return;
+      if(["only","states","gender","amount"].indexOf(k)>=0)clean();
+      if(el.tagName==="DETAILS")el.open=true;
+      if(k==="only"&&!el.checked)el.click();
+      var show=el.type==="checkbox"?el.closest("label"):el;
+      show.scrollIntoView({behavior:"instant",block:k==="ad"||k==="states"?"start":"center"});
+      if(k==="amount"||k==="find")el.focus({preventScroll:true});
+      document.querySelectorAll(".ph-show").forEach(function(x){x.classList.remove("ph-show");});show.classList.add("ph-show");setTimeout(function(){show.classList.remove("ph-show");},2200);
+    }
+    $("ph-go").addEventListener("click",function(){if(window.__tbcAppFirst&&window.__tbcAppFirst())return;clean();$("download").scrollIntoView({behavior:"instant",block:"start"});});
+    $("ph-tools").addEventListener("click",function(e){var b=e.target.closest("[data-tool]");if(b)use(b.getAttribute("data-tool"));});
+    window.__tbcPaintPremium=paint;
+  })();
+  </script>
   <!-- Sponsored ⭐ — paid ads, very top, first thing everybody sees -->
   <section id="sponsored" hidden style="padding:18px 6vw 6px;background:linear-gradient(180deg,#fff8e1,#fff)">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
@@ -847,17 +953,17 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   (function pages(){
     var root=document.documentElement;if(!root.classList.contains("new-look"))return;
     var HOLDS={add:"home","share-section":"home",download:"download","save-guide":"download","batches-section":"download",
-      premium:"premium",sponsored:"premium","premium-top":"premium","help-top":"help",notify:"help",channel:"help",faq:"help",review:"help"};
+      premium:"premium",sponsored:"premium","premium-top":"premium","premium-home":"premium","help-top":"help",notify:"help",channel:"help",faq:"help",review:"help"};
     var tabs=[].slice.call(document.querySelectorAll("#tabbar button")),frame=window.parent!==window;
     function now(){return root.getAttribute("data-page");}
-    function show(p){root.setAttribute("data-page",p);tabs.forEach(function(b){if(b.getAttribute("data-tab-page")===p)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});}
+    function show(p){root.setAttribute("data-page",p);tabs.forEach(function(b){if(b.getAttribute("data-tab-page")===p)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});if(p==="premium"&&window.__tbcPaintPremium)window.__tbcPaintPremium();}
     function pageOf(el){
       if(el.closest("footer"))return "help";if(el.closest(".hero"))return "home";
       var part=el.closest("section[id]");if(!part)return "";
       return part.id==="app-guide"?(root.classList.contains("need-app")?"download":"help"):HOLDS[part.id]||"";
     }
     var plain=Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView=function(how){var p=pageOf(this);if(p&&p!==now())show(p);return plain.call(this,how);};
+    Element.prototype.scrollIntoView=function(how){var p=pageOf(this);if(p&&p!==now()){show(p);if(!this.getClientRects().length)window.scrollTo(0,0);}return plain.call(this,how);};
     function open(p){show(p);window.scrollTo(0,0);if(p==="download"&&window.__tbcAppFirst)window.__tbcAppFirst();}
     tabs.forEach(function(b){b.addEventListener("click",function(){var p=b.getAttribute("data-tab-page");
       if(p!==now())try{history[frame?"replaceState":"pushState"](null,"",location.pathname+location.search+"#"+p);}catch(e){}
@@ -2081,6 +2187,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         }
         if(res.stale)msg+=" · last known count — reconnecting…";
         $("count").textContent = msg;
+        if(tab==="new"&&!res.stale&&pick.value==="all"&&(($("pick-gender")||{}).value||"all")==="all"&&!_t.states.length&&!_t.premiumOnly)window.__tbcNewCount=n; // everybody new: for the gold button
+        if(window.__tbcPaintPremium)window.__tbcPaintPremium();
       }
     }
 
@@ -3051,7 +3159,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           if(seq!==checkSeq||normalizePhone(phoneEl.value)!==phone) return null; // stale response (Issue 9)
           if(typeof j.premium!=="boolean")throw new Error("no answer");
           applyPremiumFlag(!!j.premium,phone); applyPremiumView(!!j.premium);
-          if(j.premium){setStatus("");setKeepStatus("Premium ⭐ active forever",false);}
+          if(j.premium){setStatus("");setKeepStatus("Premium ⭐ active forever",false);if(window.__tbcPremiumSince)window.__tbcPremiumSince(j.since);}
           else setStatus("Not Premium yet. Pay "+window.__tbcPrice()+" once by bank transfer or Paystack.");if(j.premium&&window.__verifiedPollNow)window.__verifiedPollNow();
           showCount();
           return j;
@@ -4005,6 +4113,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   function people(n){return Number(n).toLocaleString("en-NG")+(n===1?" person":" people");}
   function show(j){
     var free=!j.premium||!!window.__tbcPreviewUnverified,s=j.spotlight,v=j.views||{};
+    if(!free&&window.__tbcPremiumNumbers)window.__tbcPremiumNumbers(v,!!(s&&s.you)); // the page of a Premium member
     top.hidden=false;
     $("spot").hidden=!s;
     if(s){
