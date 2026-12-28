@@ -116,7 +116,7 @@ export async function notifyTick(env,now=new Date()){
     const settings=siteSettings;
     if(!settings||settings.maintenance)return;
     const lagos=new Date(now.getTime()+3600e3); // Lagos = UTC+1
-    const days=String(settings.dropDays||"1,3,5").split(",").map(Number);
+    const days=String(settings.dropDays||"1,4").split(",").map(Number);
     const dropHour=Number(settings.dropHourLagos??20);
     if(!days.includes(lagos.getUTCDay()))return;
     const hour=lagos.getUTCHours();

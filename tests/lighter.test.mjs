@@ -89,7 +89,7 @@ assert.match(readPage("_headers"),/\/icons\/\*\n  Cache-Control: public, max-age
   const CONTACTS_R2={async get(k){const o=store.get(k);return o?{customMetadata:o.meta,json:async()=>JSON.parse(o.text)}:null;},async put(k,text,o){puts++;store.set(k,{text,meta:o.customMetadata});}};
   const env={DB:mockDB(),CONTACTS_R2},db=env.DB._db,BOB="+2348039876543",ADE="+2348031234567",CHI="+2348051112223";
   const kB=await logIn(env,BOB,{name:"Bob"}),kA=await logIn(env,ADE,{name:"Ade"});
-  const {last,next}=dropTimesFrom({dropDays:"1,3,5",dropHourLagos:20}),drop=last>OPENED_AT?last:OPENED_AT;
+  const {last,next}=dropTimesFrom({dropDays:"1,4",dropHourLagos:20}),drop=last>OPENED_AT?last:OPENED_AT;
   db.prepare("UPDATE contacts SET created_at=?").run(sqlTime(drop.getTime()-60000));
   const names=async(p,k)=>(await (await contacts({request:new Request("https://x/api/contacts?action=list&phone="+encodeURIComponent(p),{headers:{"x-device-token":k}}),env})).json()).contacts.map(c=>c.name);
   const age=min=>{for(const o of store.values())o.meta.generatedAt=String(Date.now()-min*60000);};

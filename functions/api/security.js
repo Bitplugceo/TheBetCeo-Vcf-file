@@ -398,7 +398,7 @@ export async function rateLimited(env,request,kind,limit,windowSec){
 // fulfilment (webhook/verify/code redemption), hide/show privacy, and
 // contact downloads deliberately do NOT use this guard: maintenance
 // pauses new sales/registrations, it must not strand paid members or
-// break the free Mon/Wed/Fri drop promise.
+// break the free Mon/Thu drop promise.
 export async function writeGuard(env,feature){
   const ss=await getSettings(env.DB);
   if(ss.maintenance)return "Paused for maintenance right now ⏸️ Please check back soon.";

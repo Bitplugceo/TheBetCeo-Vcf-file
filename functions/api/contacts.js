@@ -1,9 +1,9 @@
-// /api/contacts D1 DB. Free: only contacts released at last Mon/Wed/Fri 20:00 Lagos drop.
+// /api/contacts D1 DB. Free: Mon/Thu 8pm-8am Lagos window only (strict from 2026-12-28 20:00 Lagos); only contacts released at last drop.
 // Premium (verified phone in premium table): anytime, all-states/whole, priority+verified in list.
 export const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara","FCT"];
 const OWNER="+2347069260719";
 import {rateLimited,writeGuard,sha256,adminSession} from "./security.js";
-import {getSettings,dropTimesFrom,releasedAt} from "./settings.js";
+import {getSettings,dropTimesFrom,releasedAt,freeDropState} from "./settings.js";
 import {maybeNotifyTick} from "./notify-cron.js";
 import {loggedIn,NEED_LOGIN} from "./device-token.js";
 import {startLogin} from "./account.js";
@@ -59,10 +59,10 @@ export function looksReal(phone){
   return !/^(\d)\1+$/.test(tail)&&!["12345678","01234567","23456789","87654321","98765432"].includes(tail);
 }
 export function normalizePhone(raw){let d=String(raw||"").replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);if(d.startsWith("2340"))d="234"+d.slice(4);else if(!d.startsWith("234")){if(d.length===11&&d[0]==="0")d="234"+d.slice(1);else if(d.length===10)d="234"+d;}return /^234[789][01]\d{8}$/.test(d)?"+"+d:"";}
-// Drops Mon(1)/Wed(3)/Fri(5) 20:00 Africa/Lagos = 19:00 UTC. Returns {last,next} Dates.
+// Drops Mon(1)/Thu(4) 20:00 Africa/Lagos = 19:00 UTC. Returns {last,next} Dates.
 export function dropTimes(now=new Date()){
   const drops=[];
-  for(let off=-8;off<=8;off++){const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+off,19,0,0));if([1,3,5].includes(d.getUTCDay()))drops.push(d);}
+  for(let off=-8;off<=8;off++){const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+off,19,0,0));if([1,4].includes(d.getUTCDay()))drops.push(d);}
   drops.sort((a,b)=>a-b);
   const last=[...drops].reverse().find(d=>d<=now)||drops[0];
   const next=drops.find(d=>d>now);
@@ -416,13 +416,21 @@ export async function onRequest(ctx){
 waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announcement:siteSettings.announcement,maintenance:siteSettings.maintenance}};
       const gender=(url.searchParams.get("gender")||"all").toLowerCase();
       if(!["all","male","female"].includes(gender)) return json({error:"bad gender"},400);
-      // Free: everyone (all states, all gender) but only contacts released at Mon/Wed/Fri 8pm drop.
+      // Free: everyone (all states, all gender) but only contacts released at Mon/Thu 8pm drop, downloadable 8pm-8am.
       // Premium: anytime + specific state + gender filter.
       // Same rule for list, count AND by-state (Issue 89): filtered
       // counts are part of the Premium value, not a free leak.
       // LOCKED (owner 2026-12-27): only a logged-in person gets a file.
       if((action==="list"||action==="directory")&&!identity)
         return json({...meta,...NEED_LOGIN,...(phone===OWNER?{message:"Open ⭐ Admin and type your PIN once on this phone, then download again."}:{})},401);
+      // Strict drop window (Diana 2026-12-28): free list only Mon & Thu
+      // 8pm-8am Lagos; before Mon 2026-12-28 20:00 Lagos free open as-is.
+      // Premium anytime, never gated. Count stays readable.
+      const gate=freeDropState(siteSettings);
+      if(action==="list"&&!premium&&!gate.open){
+        const when=gate.next?gate.next.toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"long",hour:"numeric",minute:"2-digit"}):"Monday 8:00 PM";
+        return json({error:"downloads locked",message:"Free download opens "+when+" Nigeria time, open until 8am 🔒 Premium ⭐ can download anytime, any day.",...meta},403);
+      }
       if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||amount||action==="directory"))
         return json({error:"premium batch",message:"Free is everybody together at the "+dropWords(siteSettings)+" drop. Premium ₦"+Number(siteSettings.premiumPriceNgn||1000).toLocaleString("en-NG")+" one-time: Premium-only file, multiple states, Male/Female filter, verified directory, download anytime, anyday.",...meta},403);
       // LOCKED (owner 2026-12-27): no gender or state saved for this number

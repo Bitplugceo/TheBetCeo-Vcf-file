@@ -96,7 +96,7 @@ assert.strictEqual(spotlightDay(Date.parse("2026-12-28T06:59:59Z")),"2026-12-27"
 }
 // ---- a Premium number is in the free file at once, and never twice ----
 {
-  const {last,next}=dropTimesFrom({dropDays:"1,3,5",dropHourLagos:20}),drop=last>OPENED_AT?last:OPENED_AT;
+  const {last,next}=dropTimesFrom({dropDays:"1,4",dropHourLagos:20}),drop=last>OPENED_AT?last:OPENED_AT;
   const soon=sqlTime(Math.max(drop.getTime()+60000,Date.now()-60000));
   db.prepare("UPDATE contacts SET created_at=? WHERE phone IN (?,?)").run(sqlTime(drop.getTime()+1000),CHI,DAN);premium(CHI,soon);
   const list=async(q="")=>(await (await contacts({request:new Request("https://x/api/contacts?action=list&mode=new&phone="+encodeURIComponent(BOB)+q,{headers:{"x-device-token":KEY[BOB]}}),env})).json());

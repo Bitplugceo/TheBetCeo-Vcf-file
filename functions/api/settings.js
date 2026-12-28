@@ -4,7 +4,7 @@ import {ensureOnce,cacheGet,cacheSet,cacheDelete} from "./ensure-cache.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const SETTING_DEFAULTS={
   premiumPriceNgn:1000,          // Premium one-time price
-  dropDays:"1,3,5",              // Mon/Wed/Fri (JS UTC day numbers, Lagos = UTC+1 same day at 20:00)
+  dropDays:"1,4",                // Mon/Thu (Diana 2026-12-28) (JS UTC day numbers, Lagos = UTC+1 same day at 20:00)
   dropHourLagos:20,              // 8pm Lagos
   registrationOpen:true,
   premiumSalesOpen:true,
@@ -169,8 +169,8 @@ export async function saveSettings(db,patch){
 }
 // Drop schedule from settings: days + Lagos hour (UTC = Lagos-1h).
 export function dropTimesFrom(settings,now=new Date()){
-  const parsed=parseDropDays(settings?.dropDays??"1,3,5");
-  const days=parsed&&parsed.length?parsed:[1,3,5];
+  const parsed=parseDropDays(settings?.dropDays??"1,4");
+  const days=parsed&&parsed.length?parsed:[1,4];
   const rawHour=strictNumber(settings?.dropHourLagos);
   const hourLagos=rawHour!==null
     ?Math.min(23,Math.max(0,Math.round(rawHour))):20;
@@ -186,6 +186,15 @@ export function dropTimesFrom(settings,now=new Date()){
   const last=[...drops].reverse().find(d=>d<=now)||drops[0];
   const next=drops.find(d=>d>now);
   return {last,next};
+}
+// Diana 2026-12-28: free open as-is until Mon 20:00 Lagos drop, then
+// strict: Mon & Thu 8pm-8am next morning Lagos (12h). Premium never gated.
+export const FREE_GATE_FROM=new Date("2026-12-28T19:00:00.000Z");
+export function freeDropState(settings,now=new Date()){
+  const {last,next}=dropTimesFrom(settings,now);
+  if(now<FREE_GATE_FROM)return {open:true,legacy:true,last,next};
+  const open=!!last&&now-last>=0&&now-last<12*3600000;
+  return {open,legacy:false,last,next};
 }
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:"database not bound yet"},503);

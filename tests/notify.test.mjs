@@ -139,17 +139,17 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
       url:"/#download",tag:"drop-live:2026-12-28T19:00:00.000Z"});
     t=await notifyTick(env,new Date(Date.UTC(2026,11,28,19,20)));
     assert.ok(!t.fired.some(f=>f.event==="drop-live"),"drop live deduped");
-    // Next drop (Wed) reminder + live fire again with fresh keys.
-    t=await notifyTick(env,new Date(Date.UTC(2026,11,30,18,0)));
+    // Next drop (Thu) reminder + live fire again with fresh keys.
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,31,18,0)));
     assert.ok(t.fired.some(f=>f.event==="drop-reminder"),"next drop reminder fires");
-    t=await notifyTick(env,new Date(Date.UTC(2026,11,30,19,5)));
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,31,19,5)));
     assert.ok(t.fired.some(f=>f.event==="drop-live"),"next drop live fires");
     const keys=env.DB._db.prepare(
       "SELECT event_key FROM notify_events WHERE event_key LIKE 'drop-%' ORDER BY event_key")
       .all().map(r=>r.event_key);
     assert.deepStrictEqual(keys,[
-      "drop-live:2026-12-28T19:00:00.000Z","drop-live:2026-12-30T19:00:00.000Z",
-      "drop-reminder:2026-12-28T19:00:00.000Z","drop-reminder:2026-12-30T19:00:00.000Z"],
+      "drop-live:2026-12-28T19:00:00.000Z","drop-live:2026-12-31T19:00:00.000Z",
+      "drop-reminder:2026-12-28T19:00:00.000Z","drop-reminder:2026-12-31T19:00:00.000Z"],
       "exact dedupe keys per drop");
   }finally{stub.restore();}
 }
@@ -161,7 +161,7 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
   const {env,stub,payloads}=await scenario([ADA,BOB]);
   try{
     const db=env.DB._db;
-    // Wed 2026-12-30 is a drop day; last drop Mon 28th 19:00 UTC.
+    // Thu 2026-12-31 is a drop day; last drop Mon 28th 19:00 UTC.
     db.prepare("INSERT INTO contacts (name,phone,city,created_at) VALUES (?,?,?,?)")
       .run("SecretNameOne.TBC","+2348039990001","Lagos","2026-12-29 09:15:00");
     db.prepare("INSERT INTO contacts (name,phone,city,created_at) VALUES (?,?,?,?)")
@@ -169,11 +169,11 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     db.prepare("INSERT INTO contacts (name,phone,city,created_at) VALUES (?,?,?,?)")
       .run("BeforeLastDrop.TBC","+2348039990003","Lagos","2026-12-28 18:00:00");
     // 10:05 UTC = 11:05 Lagos: too early, nothing.
-    let t=await notifyTick(env,new Date(Date.UTC(2026,11,30,10,5)));
+    let t=await notifyTick(env,new Date(Date.UTC(2026,11,31,10,5)));
     assert.ok(!t.fired.some(f=>f.event==="premium-drop-digest"),"no digest before midday Lagos");
     assert.strictEqual(stub.calls.length,0);
     // 11:05 UTC = 12:05 Lagos drop day: Premium Ada only, exact count.
-    t=await notifyTick(env,new Date(Date.UTC(2026,11,30,11,5)));
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,31,11,5)));
     assert.ok(t.fired.some(f=>f.event==="premium-drop-digest"),
       "premium drop digest fired: "+JSON.stringify(t.fired.map(f=>f.event)));
     let got=await payloads();
@@ -185,13 +185,13 @@ const ADA=["ada","+2348031234567",true],BOB=["bob","+2348039876543",false],
     assert.ok(!/SecretName|803999/.test(got[0].payload.body),"no names/numbers leaked");
     // Same drop day again: deduped.
     const before=stub.calls.length;
-    t=await notifyTick(env,new Date(Date.UTC(2026,11,30,13,5)));
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,31,13,5)));
     assert.ok(!t.fired.some(f=>f.event==="premium-drop-digest"),"deduped same drop day");
     assert.strictEqual(stub.calls.length,before);
-    // Non-drop day (Thu 31st midday Lagos): nothing.
-    t=await notifyTick(env,new Date(Date.UTC(2026,11,31,11,5)));
+    // Non-drop day (Wed 30th midday Lagos): nothing.
+    t=await notifyTick(env,new Date(Date.UTC(2026,11,30,11,5)));
     assert.ok(!t.fired.some(f=>f.event==="premium-drop-digest"),"no digest on non-drop day");
-    // (drop-live catch-up for Wed may fire here — that is the free drop
+    // (drop-live catch-up for Thu may fire here — that is the free drop
     // announcement, not a digest; assert no second digest payload.)
     got=await payloads();
     assert.strictEqual(got.filter(g=>g.payload.body.includes("since the last drop")).length,1);

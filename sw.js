@@ -1,5 +1,5 @@
 // TheBetCeo VCF service worker. v2026-12-27b
-// True Web Push: VAPID + D1 subscriptions + Mon/Wed/Fri 20:00 Africa/Lagos sender.
+// True Web Push: VAPID + D1 subscriptions + Mon/Thu 20:00-08:00 Africa/Lagos sender.
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 

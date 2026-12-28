@@ -241,7 +241,7 @@ img,video{max-width:100%}
   var lastPremium=null,lastStatus=null,polling=false,verifiedShown=false;
   // Admin Settings is the source of truth for price + drop (round2-37):
   // defaults below are only the fallback if /api/settings cannot load.
-  var premiumPriceText="₦1,000",dropText="Mon, Wed & Fri 8pm";
+  var premiumPriceText="₦1,000",dropText="Mon & Thu 8pm-8am";
   function freeStatusText(){return "Free account. Pay "+premiumPriceText+" once for Premium ⭐ forever, or earn it FREE by task.";}
   function loadSiteSettings(){
     fetch("/api/settings",{cache:"no-store"}).then(function(r){

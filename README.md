@@ -44,7 +44,7 @@ collected money only.
 
 Price and drop schedule are controlled live from Admin → Settings
 (Settings is the source of truth). Defaults when first set up
-(2026-12-26): Premium ₦1,000 one-time; free drop Mon/Wed/Fri 8pm Lagos.
+(2026-12-26): Premium ₦1,000 one-time; free drop Mon/Thu 8pm-8am Lagos (Diana 2026-12-28).
 If Settings has been changed since, the live site follows Settings,
 not these defaults — quote the price/schedule shown on the site.
 

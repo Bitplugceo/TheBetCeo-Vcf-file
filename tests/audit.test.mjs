@@ -14,7 +14,7 @@ const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9",SEND_SECRET:"s3cret",PAYSTACK_SECR
 // drop times: Mon 2026-12-28 19:00 UTC = 20:00 Lagos
 const {next,last}=dropTimes(new Date("2026-12-26T10:00:00Z"));
 assert.strictEqual(next.toISOString(),"2026-12-28T19:00:00.000Z");
-assert.strictEqual(last.toISOString(),"2026-12-25T19:00:00.000Z");
+assert.strictEqual(last.toISOString(),"2026-12-24T19:00:00.000Z");
 // Round-2 issue 146: the drop INSTANT itself is released (last), not
 // still waiting (next) — asserted at exactly 19:00:00Z on a drop day
 // (Mon 2026-12-28 20:00 Lagos) and one second before/after, for the
@@ -23,19 +23,19 @@ assert.strictEqual(last.toISOString(),"2026-12-25T19:00:00.000Z");
   const {dropTimesFrom}=await import("../functions/api/settings.js");
   const at=(iso)=>dropTimes(new Date(iso));
   let d=at("2026-12-28T18:59:59Z");
-  assert.strictEqual(d.last.toISOString(),"2026-12-25T19:00:00.000Z",
-    "1s before drop: last is Friday");
+  assert.strictEqual(d.last.toISOString(),"2026-12-24T19:00:00.000Z",
+    "1s before drop: last is Thursday");
   assert.strictEqual(d.next.toISOString(),"2026-12-28T19:00:00.000Z",
     "1s before drop: next is the imminent Monday drop");
   d=at("2026-12-28T19:00:00Z");
   assert.strictEqual(d.last.toISOString(),"2026-12-28T19:00:00.000Z",
     "at the drop instant: released (last = now)");
-  assert.strictEqual(d.next.toISOString(),"2026-12-30T19:00:00.000Z",
-    "at the drop instant: next is Wednesday");
+  assert.strictEqual(d.next.toISOString(),"2026-12-31T19:00:00.000Z",
+    "at the drop instant: next is Thursday");
   d=at("2026-12-28T19:00:01Z");
   assert.strictEqual(d.last.toISOString(),"2026-12-28T19:00:00.000Z",
     "1s after drop: last is the Monday drop");
-  assert.strictEqual(d.next.toISOString(),"2026-12-30T19:00:00.000Z");
+  assert.strictEqual(d.next.toISOString(),"2026-12-31T19:00:00.000Z");
   const custom=(settings,iso)=>dropTimesFrom(settings,new Date(iso));
   // Custom Tue/Thu 21:00 Lagos = 20:00 UTC.
   let c=custom({dropDays:"2,4",dropHourLagos:21},"2026-12-29T19:59:59Z");
