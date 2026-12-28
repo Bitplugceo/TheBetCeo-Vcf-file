@@ -716,6 +716,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       #premium-top .helper{margin:8px 0 0}
       #premium-top .num{font-size:1.9rem;font-weight:900;line-height:1.1;color:#0a7a5c}
       body.dark #premium-top .pt{background:#12241f;color:#eef7f2}
+      #premium-top .num.ask{font-size:1.5rem;line-height:1.2;margin:4px 0 6px}
       body.dark #premium-top .num{color:#7ee2ae}
     </style>
     <div class="pt gold" id="spot" hidden>
@@ -3749,8 +3750,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       var face=$("spot-face");face.textContent=(String(s.name).trim()[0]||"⭐").toUpperCase();
       if(s.photo){var img=new Image();img.alt="";img.onload=function(){face.textContent="";face.appendChild(img);};img.src="/api/profile-photo?phone="+encodeURIComponent(s.phone)+"&v="+encodeURIComponent(s.photo);}
     }
-    $("views").hidden=false;$("views-btn").hidden=!free;
-    if(free){$("views-week").textContent="🔒 How many people?";$("views-text").textContent="People are downloading your number. Premium ⭐ members see how many.";}
+    $("views").hidden=false;$("views-btn").hidden=!free;$("views-week").className=free?"num ask":"num";
+    if(free){$("views-week").textContent="🔒 How many people have saved my number?";$("views-text").textContent="People are downloading your number. Premium ⭐ members see how many.";}
     else if(v.all){$("views-week").textContent=people(v.week);$("views-text").textContent="got your number this week. "+people(v.all)+" in all 🔥";}
     else{$("views-week").textContent="Nobody yet";$("views-text").textContent="Your number is in the file now. Look here again after the next downloads.";}
   }
