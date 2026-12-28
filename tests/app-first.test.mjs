@@ -107,6 +107,7 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
   assert.ok(s.classes.has("app-pictures")&&s.el("app-details").open,"the owner's three real pictures stand open");
   assert.strictEqual(s.el("getapp-which").hidden,false);assert.match(s.el("getapp-say").innerHTML,/not find it in the App Store[\s\S]*in <b>4 taps/);assert.match(html,/id="getapp-which"[\s\S]{0,1500}Do not use the green Share button/);
   await s.tap("which-old");assert.match(s.el("getapp-say").innerHTML,/in <b>3 taps/,"the person says what they see");assert.strictEqual(s.attr["data-ios"],"old");
+  await s.tap("which-page");assert.match(s.el("getapp-say").innerHTML,/in <b>4 taps/);assert.match(s.el("tap-here").innerHTML,/<svg/);assert.strictEqual(s.attr["data-ios"],"page");
   await s.tap("which-new");assert.match(s.el("getapp-say").innerHTML,/in <b>4 taps/);assert.match(s.el("tap-here").innerHTML,/•••/);
   assert.strictEqual(s.window.__tbcAppFirst(),true);await flush(40);assert.ok(s.went.length>0&&s.went.every(x=>x==="app-guide"),"Download jumps to the guide");s.went.length=0;
   const wa=new URL(s.el("getapp-help").href);assert.strictEqual(wa.origin+wa.pathname,"https://wa.me/"+ownerPhone().slice(1),"straight to the owner");
@@ -162,10 +163,10 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
   assert.match(readPage("_redirects"),/^\/app \/#app-guide 302$/m,"the short link to the guide");
   assert.match(html,/id="share-loved"[\s\S]{0,900}id="share-app-btn"/);assert.match(profile,/id="share-box"[^\n]*id="add-app" href="\/#app-guide"/);
 
-  assert.match(part,/<figure[^>]*class="ios-new"[^>]*aria-label="Tap the three dots at the bottom right"[\s\S]*<figure[^>]*class="ios-old"[^>]*aria-label="Tap the Share square at the bottom"[\s\S]*aria-label="Tap Share"[\s\S]*aria-label="Tap Add to Home Screen"[\s\S]*aria-label="Tap Add"/,"the first tap is shown, then the owner's three pictures");
+  assert.match(part,/<figure[^>]*class="ios-new"[^>]*aria-label="Tap the three dots at the bottom right"[\s\S]*<figure[^>]*class="ios-page"[^>]*aria-label="Tap the small page beside the address"[\s\S]*<figure[^>]*class="ios-old"[^>]*aria-label="Tap the Share square at the bottom"[\s\S]*aria-label="Tap Share"[\s\S]*aria-label="Tap Add to Home Screen"[\s\S]*aria-label="Tap Add"/,"the first tap is shown, then the owner's three pictures");
   {const code=readPage("index.html").match(/<script>(\(function\(\)\{var u=navigator\.userAgent,pad=[\s\S]*?)<\/script>/)[1];
     const kind=(userAgent,platform="iPhone",maxTouchPoints=5)=>{let v;new Function("navigator","document",code)({userAgent,platform,maxTouchPoints},{documentElement:{setAttribute:(_,x)=>{v=x;}}});return v;};
     const I="Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ";
-    assert.deepStrictEqual([kind(I+"Version/26.1 Mobile/15E148 Safari/604.1"),kind(I+"Version/18.5 Mobile/15E148 Safari/604.1"),kind(I+"CriOS/143.0 Mobile/15E148 Safari/604.1"),kind("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.0 Safari/605.1.15","MacIntel")],["new","old","top","top"]);}
+    assert.deepStrictEqual([kind(I+"Version/27.2 Mobile/15E148 Safari/604.1"),kind(I+"Version/26.1 Mobile/15E148 Safari/604.1"),kind(I+"Version/18.5 Mobile/15E148 Safari/604.1"),kind(I+"CriOS/143.0 Mobile/15E148 Safari/604.1"),kind("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.0 Safari/605.1.15","MacIntel")],["page","new","old","top","top"]);}
 }
 console.log("app-first.test.mjs OK");
