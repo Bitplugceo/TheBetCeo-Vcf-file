@@ -1,0 +1,109 @@
+// The app first (owner 2026-12-28): who is logged in opens the site from the
+// Home Screen. A browser shows only the guide, never to who has the app.
+import assert from "node:assert/strict";
+import {mockDB,readPage,logIn,ownerPhone,makeDocument,makeStorage,flush,TEST_PIN} from "./helpers.test.mjs";
+import {onRequest as account,resetPin} from "../functions/api/account.js";
+
+const A="+2348031234567",B="+2348039876543";
+const html=readPage("index.html"),profile=readPage("profile.html");
+const scripts=p=>[...p.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+
+// ---- the server remembers who opened the app, for the account ----
+{
+  const env={DB:mockDB()};
+  const ask=async body=>(await account({env,request:new Request("https://x/api/account",{method:"POST",
+    headers:{"content-type":"application/json","cf-connecting-ip":"1.1.1.1"},body:JSON.stringify(body)})})).json();
+  const key=await logIn(env,A),other=await logIn(env,B,{name:"Bob"});
+  assert.strictEqual((await ask({action:"me",phone:A,deviceToken:key})).app,false);
+  assert.strictEqual((await ask({action:"app",phone:A})).loggedIn,false,"without the key nothing is written");
+  assert.strictEqual((await ask({action:"app",phone:A,deviceToken:other})).loggedIn,false,"nor with the key of somebody else");
+  assert.strictEqual((await ask({action:"me",phone:A,deviceToken:key})).app,false);
+  assert.strictEqual((await ask({action:"app",phone:A,deviceToken:key})).app,true);
+  assert.strictEqual((await ask({action:"me",phone:A,deviceToken:key})).app,true);
+  assert.strictEqual((await ask({action:"login",phone:A,pin:TEST_PIN})).app,true,"known at the next login on any phone");
+  assert.strictEqual((await ask({action:"me",phone:B,deviceToken:other})).app,false);
+  const at=env.DB._db.prepare("SELECT app_at FROM login_accounts WHERE phone=?").get(A).app_at;
+  await resetPin(env.DB,A);
+  assert.strictEqual(env.DB._db.prepare("SELECT app_at FROM login_accounts WHERE phone=?").get(A).app_at,at,"a new PIN changes nothing here");
+}
+// ---- before anything is drawn: who gets the screen ----
+const head=(page,{store={},cookie="",app=false,win={},search="",login=true}={})=>{
+  const cl=new Set(login?[]:["need-login"]),went=[],st=makeStorage(login?{"tbc-login":A,...store}:store),jar={v:cookie};
+  const window={matchMedia:q=>({matches:app&&q.includes("standalone")}),__tbcCookie:n=>(jar.v.match(new RegExp("(?:^|; )"+n+"=([^;]*)"))||[])[1]||null,
+    __tbcSetCookie:(n,v)=>{jar.v+="; "+n+"="+v;},...win};
+  new Function("document","localStorage","window","location","navigator",scripts(page).find(b=>b.includes("__tbcIsApp=function")))(
+    {documentElement:{classList:{add:c=>cl.add(c),contains:c=>cl.has(c)}}},st,window,{search,replace:u=>went.push(u)},{});
+  return {shut:cl.has("need-app"),went,window,st};
+};
+{
+  const shut=o=>head(html,o).shut;
+  assert.strictEqual(shut(),true,"logged in, in a browser: the screen");
+  assert.strictEqual(shut({login:false}),false,"before the login: the login");
+  assert.strictEqual(shut({app:true}),false,"never in the app");
+  assert.strictEqual(shut({store:{"tbc-has-app":"1"}}),false,"never on a phone that has the app");
+  assert.strictEqual(shut({cookie:"tbc-has-app=1"}),false,"also when only the cookie is left");
+  assert.strictEqual(shut({store:{"tbc-has-app":A}}),false);assert.strictEqual(shut({store:{"tbc-has-app":B}}),true,"another account on this phone does not count");
+  assert.strictEqual(shut({win:{__tbcOwner:true}}),false);assert.strictEqual(shut({win:{__tbcPreviewUnverified:true}}),false);
+  assert.strictEqual(shut({search:"?premium=paid&reference=x"}),false,"a payment that comes back is always checked");
+  assert.strictEqual(shut({search:"?sponsored=paid&trxref=x"}),false);
+  assert.strictEqual(head(html,{app:true}).st.getItem("tbc-has-app"),"1","the app marks the phone");
+  const asks=o=>head(html,o).window.__tbcAskInstall;
+  assert.strictEqual(asks({login:false}),true);assert.strictEqual(asks({login:false,store:{"tbc-has-app":"1"}}),false);assert.strictEqual(asks(),false);
+  // The profile page is no way around it.
+  assert.deepStrictEqual(head(profile).went,["/"]);assert.deepStrictEqual(head(profile,{app:true}).went,[]);
+  assert.deepStrictEqual(head(profile,{store:{"tbc-has-app":"1"}}).went,[]);
+  assert.deepStrictEqual(head(profile,{win:{__tbcLeaving:true}}).went,[],"on its way to the login already");
+}
+// ---- the screen itself, run for real ----
+const IPHONE="Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Version/18.5 Mobile Safari/604.1",ANDROID="Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36";
+const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),store={},app=false,apps,events=true}={})=>{
+  const doc=makeDocument(html),st=makeStorage({"tbc-login":A,["tbc-device-token-"+A]:"k",...store}),sent=[],went=[],on={},classes=new Set(app?[]:["need-app"]);
+  const help=doc.getElementById("getapp-help");help.href=html.match(/id="getapp-help"[^>]*href="([^"]+)"/)[1];
+  const window={__tbcIsApp:()=>app,__tbcHasApp:()=>["1",A].includes(st.getItem("tbc-has-app")),__tbcSetHasApp:v=>st.setItem("tbc-has-app",v),
+    __tbcFetch:async(u,o)=>{const b=JSON.parse(o.body);sent.push(b);return new Response(JSON.stringify(answer(b)),{status:200});},
+    __tbcCopyText:async()=>true,__tbcNeedLogin:()=>went.push("login"),addEventListener:(n,f)=>on[n]=f,...(events?{onbeforeinstallprompt:null}:{})};
+  const d={getElementById:i=>doc.getElementById(i),querySelectorAll:()=>[],addEventListener:(n,f)=>on[n]=f,readyState:"complete",visibilityState:"visible",
+    documentElement:{classList:{contains:c=>classes.has(c),remove:c=>classes.delete(c),add:c=>classes.add(c)}}};
+  new Function("document","window","localStorage","sessionStorage","location","navigator","setTimeout",scripts(html).find(b=>b.includes("(function getapp(){")))(
+    d,window,st,makeStorage(),{host:"site.example",origin:"https://site.example",reload:()=>went.push("reload")},
+    {userAgent:ua,platform:"",maxTouchPoints:5,...(apps?{getInstalledRelatedApps:async()=>apps}:{})},f=>setImmediate(f));
+  await flush();
+  const el=id=>doc.getElementById(id);
+  return {el,sent,went,on,st,classes,tap:async id=>{await el(id).dispatch("click");await flush(40);},steps:()=>el("getapp-steps").innerHTML,bad:()=>el("getapp-bad").textContent};
+};
+{
+  let s=await screen();
+  assert.deepStrictEqual(s.sent.map(b=>b.action),["me"],"one question to the server, no more");assert.deepStrictEqual(s.went,[]);
+  assert.match(s.steps(),/Share[\s\S]*Add to Home Screen[\s\S]*Open as Web App[\s\S]*Home Screen and tap/);assert.match(s.steps(),/08031234567/);
+  assert.strictEqual((s.steps().match(/data-shot/g)||[]).length,3,"the owner's three real screenshots");
+  const wa=new URL(s.el("getapp-help").href);assert.strictEqual(wa.origin+wa.pathname,"https://wa.me/"+ownerPhone().slice(1),"straight to the owner");
+  assert.match(wa.searchParams.get("text"),/problem adding the app.*08031234567.*iPhone/);
+  await s.tap("getapp-have");assert.match(s.bad(),/do not see it yet/);assert.deepStrictEqual(s.went,[],"saying so is not enough");
+  // An iPhone member who has the app and opens a link in Safari.
+  s=await screen({answer:()=>({ok:true,loggedIn:true,app:true})});assert.deepStrictEqual(s.went,["reload"]);assert.strictEqual(s.st.getItem("tbc-has-app"),A);
+  s=await screen({answer:()=>({ok:true,loggedIn:false})});assert.deepStrictEqual(s.went,["login"]);assert.ok(!s.classes.has("need-app"),"the login is not covered");
+  s=await screen({answer:()=>({error:"server error"})});assert.deepStrictEqual(s.went,[],"a busy server lets nobody in and puts nobody out");
+  assert.match((await screen({ua:IPHONE+" Instagram 330"})).el("getapp-title").textContent,/Safari first/);
+  // Android: the install box of the phone.
+  for(const outcome of ["accepted","dismissed"]){
+    s=await screen({ua:ANDROID});assert.strictEqual(s.el("getapp-install").hidden,false);assert.match(s.steps(),/Create shortcut/);
+    s.on.beforeinstallprompt({preventDefault(){},prompt:async()=>{},userChoice:Promise.resolve({outcome})});
+    await s.tap("getapp-install");
+    if(outcome==="accepted"){assert.strictEqual(s.st.getItem("tbc-has-app"),"1");assert.match(s.el("getapp-title").textContent,/open TheBetCeo 📲 from your Home Screen/);assert.strictEqual(s.el("getapp-open").hidden,false);}
+    else{assert.strictEqual(s.st.getItem("tbc-has-app"),null);assert.match(s.bad(),/not added yet/);}
+  }
+  s=await screen({ua:ANDROID});await s.tap("getapp-install");assert.match(s.bad(),/did not open the box/);
+  s=await screen({ua:ANDROID,apps:[{platform:"webapp"}]});assert.deepStrictEqual(s.went,["reload"],"Android itself says that the app is there");
+  for(const ua of [ANDROID+" OPR/80",ANDROID.replace("14)","14; wv)"),ANDROID+" [FB_IAB/FB4A;FBAV/450]"]){
+    s=await screen({ua});assert.strictEqual(s.el("getapp-chrome").hidden,false);assert.match(s.el("getapp-chrome").href,/^intent:\/\/site\.example\/#Intent;scheme=https;package=com\.android\.chrome;end$/);assert.strictEqual(s.el("getapp-install").hidden,true);}
+  // In the app: told once.
+  s=await screen({app:true,answer:()=>({ok:true,app:true})});assert.deepStrictEqual(s.sent.map(b=>b.action),["app"]);assert.deepStrictEqual(s.went,[]);
+  assert.deepStrictEqual((await screen({app:true,store:{"tbc-app-told":A}})).sent,[]);
+}
+// ---- no way to close it ----
+{
+  const box=html.slice(html.indexOf('<div id="getapp"'),html.indexOf("(function getapp(){"));
+  assert.doesNotMatch(box,/×|Maybe later|Skip|Close/);assert.match(html,/\["getapp",""\]/);
+  assert.match(box,/Having problems adding it\?/);
+}
+console.log("app-first.test.mjs OK");

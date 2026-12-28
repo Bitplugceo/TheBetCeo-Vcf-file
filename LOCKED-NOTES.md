@@ -963,3 +963,11 @@ Measured for one new person (open, account, download, profile): 34 requests befo
 - No website can turn notifications on without the person's own tap on Allow; the phone decides. Who refused in the phone's own box is not asked again and reads where the phone settings are. On an iPhone it works in the installed app only.
 - The words say what it is for: approved, rejected and why, new files for Premium.
 - Tests: notifications-auto.
+
+## The app first (2026-12-28, owner's request)
+Where an older note above says something else, THIS section counts.
+- **After the login the site opens only as an app** (`#getapp` in index.html, class `need-app`). In a browser a guide stands in front of the home page and the profile page: no X, no "Maybe later", Escape does nothing, and nothing is loaded behind it. Everybody, old members and Premium too. Not the owner's page, not the Admin's user view, and never a payment that comes back from Paystack.
+- **The guide fits the phone:** iPhone with the owner's three screenshots, Android with a button for the phone's own install box and the steps by hand, Samsung, computer, and "open it in Chrome / Safari first" inside Facebook, Instagram and browsers that only make a bookmark. A WhatsApp button to the owner stands under every one.
+- **Who has the app never sees it, in a browser neither.** The phone is marked (`tbc-has-app` = 1) when the app is opened or installed there. An iPhone keeps the app and Safari apart, so the app also tells the account once (`/api/account` action `app`, column `login_accounts.app_at`); the next question from Safari hears `app:true`. On Android the phone itself is asked too (`getInstalledRelatedApps`, that is why the manifest names itself). "I have added it" only asks again, it opens nothing by itself.
+- **The old install question** (with "Maybe later") stands before the login only.
+- Tests: app-first, and the changed ones in lighter, page-rules, reject, workflows.

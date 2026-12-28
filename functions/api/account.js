@@ -6,6 +6,9 @@
 //      {action:"create",phone,pin,name,city,gender} -> saves the number too
 //      {action:"login",phone,pin}
 //      {action:"me"} | {action:"logout"}
+//      {action:"app"}  the Home Screen app says that it was opened
+// Every answer to a logged-in phone says app:true when the member has opened
+// the Home Screen app at least once (the site is closed in a browser before).
 import {normalizePhone,looksReal,ensureTables,cleanNameBase,contactName,STATES} from "./contacts.js";
 import {rateLimited,writeGuard,sha256,clientIp} from "./security.js";
 import {parseJsonCapped} from "./paystack-init.js";
@@ -23,7 +26,12 @@ export const ensureAccounts=db=>ensureOnce(accountsReady,db,async d=>{
     tries INTEGER NOT NULL DEFAULT 0, locked_until TEXT,
     old_name TEXT, old_city TEXT, old_gender TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')), last_login_at TEXT)`).run();
+  try{await d.prepare("ALTER TABLE login_accounts ADD COLUMN app_at TEXT").run();}catch(e){} // first time in the Home Screen app
 });
+const hasApp=async(db,phone)=>{
+  await ensureAccounts(db);
+  return !!(await db.prepare("SELECT app_at FROM login_accounts WHERE phone=?").bind(phone).first())?.app_at;
+};
 // LOCKED (owner 2026-12-27): the day the login came, everybody except the
 // owner was put out and starts again with a PIN. Once, for ever: the first
 // line can be written only one time, and all lines count together or not at
@@ -76,7 +84,7 @@ async function profileOf(db,phone){
 }
 async function welcome(db,phone,extra={}){
   const deviceToken=await issueDeviceToken(db,phone);
-  return json({ok:true,loggedIn:true,phone,deviceToken,me:await profileOf(db,phone),...extra},200,{"set-cookie":deviceCookie(deviceToken)});
+  return json({ok:true,loggedIn:true,phone,deviceToken,me:await profileOf(db,phone),app:await hasApp(db,phone),...extra},200,{"set-cookie":deviceCookie(deviceToken)});
 }
 // "2026-12-27 12:00:00" -> how long that is from now, in words.
 function waitWords(until){
@@ -114,11 +122,17 @@ export async function onRequest({request,env}){
     if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"bad json"},400);
     const db=env.DB;
     await ensureTables(db);
-    if(body.action==="me"){
+    if(body.action==="me"||body.action==="app"){
       // Asked for one number: that number. Otherwise whoever this phone is.
       const want=normalizePhone(body.phone);
       const phone=want?(await loggedIn(db,request,want,body)?want:""):await phoneOfToken(db,presentedTokens(request,body));
-      return phone?json({ok:true,loggedIn:true,phone,me:await profileOf(db,phone)}):json({ok:true,loggedIn:false});
+      if(!phone)return json({ok:true,loggedIn:false});
+      if(body.action==="app"){
+        await ensureAccounts(db);
+        await db.prepare("UPDATE login_accounts SET app_at=datetime('now') WHERE phone=? AND app_at IS NULL").bind(phone).run();
+        return json({ok:true,loggedIn:true,phone,app:true});
+      }
+      return json({ok:true,loggedIn:true,phone,me:await profileOf(db,phone),app:await hasApp(db,phone)});
     }
     if(body.action==="logout"){
       const phone=normalizePhone(body.phone);

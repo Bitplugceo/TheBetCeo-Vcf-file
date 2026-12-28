@@ -17,6 +17,10 @@ Creating the account also saves the number. A second number can be added
 without its own account. Forgotten PIN: Admin → Members → Reset PIN, then
 send the new PIN to that number on WhatsApp.
 
+The app first: after the login the site opens only from the Home Screen app.
+In a browser a guide for that phone stands in front of it, with a WhatsApp
+button to the owner. Who has the app already never sees it.
+
 Premium (one-time, forever — no subscription; it belongs to the account):
 
 - Download anytime, without waiting for the drop
@@ -27,7 +31,6 @@ Premium (one-time, forever — no subscription; it belongs to the account):
 - Verified ✅ badge after the name (profile card and downloaded vCards),
   with priority/verified listing
 - Apply for Sponsored ⭐ (top 5 only) as a verified member
-- No install prompt for Premium members
 
 Ways to get Premium (no activation key anywhere): bank transfer +
 receipt upload (owner verifies directly in Admin), Paystack (automatic),

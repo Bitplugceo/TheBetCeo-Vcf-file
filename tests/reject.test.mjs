@@ -101,9 +101,10 @@ try{
 // ---- the install question: everybody on the website, Premium too ----
 {
   const home=readPage("index.html"),body=home.slice(home.indexOf("function maybeShowInstall("),home.indexOf('$("install-close").addEventListener("click", () => hideInstall'));
-  const run=({app=false,owner=false,premium=false,seen=false,ua="Android"})=>{const on=new Set(),el=id=>({classList:{contains:()=>false,add:()=>on.add(id)}});
-    new Function("$","installStandalone","isPremiumLocal","window","installDismissedThisPage","navigator",body+";maybeShowInstall(0)")(el,()=>app,()=>premium,{__tbcOwner:owner},seen,{userAgent:ua});return on.has("install-sheet");};
+  const run=({app=false,owner=false,premium=false,seen=false,ask=true,ua="Android"})=>{const on=new Set(),el=id=>({classList:{contains:()=>false,add:()=>on.add(id)}});
+    new Function("$","installStandalone","isPremiumLocal","window","installDismissedThisPage","navigator",body+";maybeShowInstall(0)")(el,()=>app,()=>premium,{__tbcOwner:owner,__tbcAskInstall:ask},seen,{userAgent:ua});return on.has("install-sheet");};
   assert.strictEqual(run({}),true);assert.strictEqual(run({premium:true}),true,"Premium members too");
+  assert.strictEqual(run({ask:false}),false,"after the login the app screen decides; who has the app is not asked");
   assert.strictEqual(run({app:true}),false,"never inside the app");assert.strictEqual(run({owner:true}),false);assert.strictEqual(run({seen:true}),false,"closed: not again on this page");
   assert.ok(!/premium[^\n]*\$\("install-sheet"\)/i.test(home),"nothing closes it because somebody is Premium");
   // Without an install box of the phone, the steps come in a box above the login.

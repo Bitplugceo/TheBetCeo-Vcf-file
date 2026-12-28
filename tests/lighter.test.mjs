@@ -43,8 +43,8 @@ assert.match(readPage("_headers"),/\/icons\/\*\n  Cache-Control: public, max-age
   let asked=0;const go=api(document,{get:()=>""},()=>"",async()=>{asked++;return new Response('{"count":1}');});
   await assert.rejects(go("?action=count"),e=>e.status===401);assert.strictEqual(asked,0);
   names.pop();assert.strictEqual((await go("?action=count")).count,1);assert.strictEqual(asked,1);
-  assert.match(src,/function loadSettings\(\)\{\n    if\([^\n]*"need-login"\)\)return Promise\.resolve\(\);/);
-  assert.match(src,/function load\(\)\{\n    if\([^\n]*"need-login"\)\)return;/);
+  assert.match(src,/function loadSettings\(\)\{\n    if\([^\n]*"need-login","need-app"[^\n]*\)return Promise\.resolve\(\);/);
+  assert.match(src,/function load\(\)\{\n    if\([^\n]*"need-login"\)[^\n]*"need-app"\)\)\)return;/);
 }
 // ---- 4: a member's own page writes nothing; strangers are counted ----
 {

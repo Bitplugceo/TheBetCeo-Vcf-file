@@ -60,7 +60,7 @@ assert.match(html,/if\(a\.tagged===true\)taggedPhone=ph/);
 // 75: the dark choice stands before anything is drawn.
 assert.match(html,/<body>\n<script>try\{if\(localStorage\.getItem\("bitplug-theme"\)==="dark"\)/);
 // 80: nothing of the old Admin window or the unread notes is written.
-assert.doesNotMatch(html,/admin-overlay|store\.set\("bitplug-(setup-pending|app-installed)"|navigator\.getInstalledRelatedApps/);
+assert.doesNotMatch(html,/admin-overlay|store\.set\("bitplug-(setup-pending|app-installed)"/);
 // 73 + 74: a huge picture is refused before it is opened; Log out forgets the number.
 assert.ok(profile.indexOf('"too-big"')<profile.indexOf("createImageBitmap(f"),"size first");
 assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","bitplug-my-phone"[^\]]*"tbc-device-token-"\+me/);
