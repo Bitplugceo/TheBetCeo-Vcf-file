@@ -778,7 +778,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       #ph-card .who{min-width:0;flex:1}
       #ph-card .tag{font-size:.72rem;font-weight:900;letter-spacing:.14em;color:#f5c542}
       #ph-name{display:block;font-size:1.35rem;font-weight:900;line-height:1.2;overflow-wrap:anywhere;margin:2px 0}
-      #ph-line{font-size:.88rem;color:#cfeee2}
+      #ph-line{display:block;white-space:pre-line;line-height:1.45;font-size:.88rem;color:#cfeee2}
       #ph-nums{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0 14px}
       #ph-nums div{background:rgba(255,255,255,.1);border-radius:16px;padding:12px 14px;font-size:.86rem;line-height:1.3;color:#dff5ec}
       #ph-nums b{display:block;font-size:1.9rem;line-height:1.1;color:#fff}
@@ -798,7 +798,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       .ph-show{outline:3px solid #f5c542;outline-offset:6px;border-radius:12px}
     </style>
     <div id="ph-card">
-      <div class="row1"><div id="ph-face" aria-hidden="true">⭐</div><div class="who"><span class="tag">PREMIUM MEMBER ⭐</span><b id="ph-name">Welcome</b><span id="ph-line">Yours forever</span></div></div>
+      <div class="row1"><div id="ph-face" aria-hidden="true">⭐</div><div class="who"><span class="tag">PREMIUM MEMBER ⭐</span><b id="ph-name">Welcome</b><span id="ph-line"></span></div></div>
       <div id="ph-nums"><div><b id="ph-all">…</b><span id="ph-all-text">people saved your number 🔥</span></div><div><b id="ph-week">…</b>new this week</div></div>
       <button type="button" id="ph-go" hidden>Get my new contacts ⬇️</button><p id="ph-none" role="status" hidden>You have everybody ✅ New people join every day.</p>
     </div>
@@ -823,7 +823,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       var c=null;try{c=JSON.parse(get("tbc-profile-cache-main-"+me())||"null");}catch(e){}
       var name=String(c&&c.name||get("bitplug-my-name")||"").replace(/\s*⭐️?\s*$/u,"").trim();
       if(name){$("ph-name").textContent=name;$("ph-saved").textContent=name+" ⭐️";if(!$("ph-face").querySelector("img"))$("ph-face").textContent=name[0].toUpperCase();}
-      $("ph-line").textContent=(c&&c.city?c.city+" · ":"")+"Yours forever"+(since?" · since "+since:"");
+      $("ph-line").textContent=[[c&&c.city,c&&{male:"Male",female:"Female"}[c.gender]].filter(Boolean).join(" · "),since&&"Premium since "+since].filter(Boolean).join("\n"); // what is not known is left out
     }
     var since="",asked=false;
     // The owner never takes a turn, so the owner's own page does not promise one.
@@ -853,10 +853,11 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       news();
       if(asked||!me())return;asked=true;
       var mine=me(),key=get("tbc-device-token-"+mine);
-      // This phone does not know the name yet (the owner's app never asks for it by itself): ask one time.
-      if(!get("tbc-profile-cache-main-"+mine))(window.__tbcFetch||fetch)("/api/task?phone="+encodeURIComponent(mine),{headers:key?{"x-device-token":key}:{}}).then(function(r){return r.ok?r.json():null;})
+      // This phone does not know the name or the gender yet (the owner's app never asks for it by itself): ask one time.
+      var kept0=null;try{kept0=JSON.parse(get("tbc-profile-cache-main-"+mine)||"null");}catch(e){}
+      if(!kept0||kept0.gender===undefined)(window.__tbcFetch||fetch)("/api/task?phone="+encodeURIComponent(mine),{headers:key?{"x-device-token":key}:{}}).then(function(r){return r.ok?r.json():null;})
         .then(function(j){var p=j&&j.premium===true&&j.profile;if(!p||!p.name||mine!==me())return;
-          try{localStorage.setItem("tbc-profile-cache-main-"+mine,JSON.stringify({phone:mine,name:p.name,city:p.city||""}));}catch(e){}who();}).catch(function(){});
+          try{localStorage.setItem("tbc-profile-cache-main-"+mine,JSON.stringify({phone:mine,name:p.name,city:p.city||"",gender:p.gender||""}));}catch(e){}who();}).catch(function(){});
       var kept=get("tbc-photo-data-"+mine);if(/^data:image\//.test(kept))return face(kept);
       (window.__tbcFetch||fetch)("/api/profile-photo?phone="+encodeURIComponent(me()),{headers:key?{"x-device-token":key}:{}}).then(function(r){return r.ok?r.blob():null;})
         .then(function(b){if(b&&b.size&&/^image\//.test(b.type))face(URL.createObjectURL(b));}).catch(function(){});
@@ -3673,7 +3674,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       '<div style="margin-top:10px;font-weight:900;font-size:calc(18px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">'+(pr.premium?"Premium ⭐ active forever":"Free account")+'</div>'+
       (task?'<div style="margin-top:8px;font-weight:700">'+task+'</div>':"");
     card.dataset.populated="1";card.hidden=false; // only now is the box shown
-    if(verified){try{localStorage.setItem("tbc-profile-cache-main-"+(pr.phone||""),JSON.stringify({phone:pr.phone||"",name:pr.name||"",city:pr.city||""}));}catch(e){}
+    if(verified){try{localStorage.setItem("tbc-profile-cache-main-"+(pr.phone||""),JSON.stringify({phone:pr.phone||"",name:pr.name||"",city:pr.city||"",gender:pr.gender||""}));}catch(e){}
+      if(window.__tbcPaintPremium)window.__tbcPaintPremium();
       if(window.__setKeepStatus)window.__setKeepStatus("Premium ⭐ active forever",false);}
     if(verified&&window.__applyPremiumView)window.__applyPremiumView(true);
   }

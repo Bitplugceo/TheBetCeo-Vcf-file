@@ -157,6 +157,8 @@ assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","b
   assert.match(html,/html:not\(\.ads-on\) \.ads-only,html:not\(\.ads-room\) \.ads-room-only\{display:none!important\}/);
   assert.match(html,/data-tool="ad" class="ads-room-only"/);assert.match(html,/class="ads-only"><summary class="cmp-row"><span>Post Sponsored ads/);
   assert.match(html,/<span class="ads-only"> and Sponsored ⭐<\/span>/);assert.match(html,/classList\.toggle\("ads-on",sponsoredVisible\)/);
+  // LOCKED (owner 2026-12-28): the member card says the gender, not "Yours forever".
+  assert.doesNotMatch(html,/Yours forever/);assert.match(html,/"Premium since "\+since/);assert.match(html,/\{male:"Male",female:"Female"\}\[c\.gender\]/);assert.strictEqual((html.match(/gender:pr?\.gender\|\|""/g)||[]).length,2,"kept on the phone both times");
   // The page of a Premium member: only for them, every tool leads to a part that is really there.
   assert.match(html,/#premium-home\{display:none;/);assert.match(html,/html\.new-look\.verified-member\[data-page="premium"\] #premium-home\{display:block\}/);
   const hub=all.find(b=>b.includes("(function premiumHome(){")),tools=new Function("return "+hub.match(/var TOOLS=(\{[^}]+\})/)[1])();
