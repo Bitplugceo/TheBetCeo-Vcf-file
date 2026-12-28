@@ -109,7 +109,7 @@ try{
   assert.ok(!/premium[^\n]*\$\("install-sheet"\)/i.test(home),"nothing closes it because somebody is Premium");
   // Without an install box of the phone, the steps come in a box above the login.
   const guide=home.slice(home.indexOf("function installFallbackGuide()"),home.indexOf('$("install-btn").addEventListener("click", async'));
-  const tap=ua=>{let out="";new Function("navigator","openIphoneInstallGuide","setOS","$","notice",guide+";installFallbackGuide()")({userAgent:ua,platform:""},()=>out="pictures",()=>{},()=>null,(a,b)=>out=a+"\n"+b);return out;};
+  const tap=ua=>{let out="";new Function("window","navigator","openIphoneInstallGuide","setOS","$","notice",guide+";installFallbackGuide()")({},{userAgent:ua,platform:""},()=>out="pictures",()=>{},()=>null,(a,b)=>out=a+"\n"+b);return out;};
   assert.match(tap("Android 13 Chrome/130 Mobile"),/^Install TheBetCeo 📲\n1\. Tap ⋮ at the top right of Chrome\.\n2\. .*\n3\. Tap Install\./);
   assert.match(tap("Android 13; wv) [FB_IAB/FB4A;FBAV/450]"),/1\. .*Open in Chrome/);
   assert.strictEqual(tap("iPhone Version/17.5 Safari/604.1"),"pictures");assert.match(tap("iPhone Instagram 330.0"),/^Open it in Safari first/);

@@ -130,6 +130,11 @@ button:disabled{opacity:.55;cursor:wait}
   <div class="card" id="pin-note" hidden style="border:2px solid #d4af37"><h2>🔐 Choose your 6-digit Admin PIN</h2>
     <p class="sub">Admin PINs are 6 digits now. Your present PIN keeps working until you choose the new one.</p>
     <button type="button" id="pin-note-go">Choose it now</button></div>
+  <div class="card" style="border:2px solid #d4af37"><h2>✨ New, only you see it</h2>
+    <p class="sub">Log in and Sign up apart, and the video guide in place of the screenshots. Members still see the old page. Look at it, then say if it goes live.</p>
+    <button id="look-login" type="button">👁 Log in / Sign up page</button>
+    <button id="look-guide" class="gold" type="button" style="margin-top:10px">🎬 The site with the videos</button>
+  </div>
   <div class="card"><h2>👁 See the site as an unverified user</h2>
     <p class="sub">Show the full page exactly as people who are not verified see it — Premium ⭐, perform-task and verification sections included. Only you (admin) can open this preview; normal users never see it.</p>
     <button id="preview-toggle" class="gold" type="button">👁 Show user view</button>
@@ -219,8 +224,15 @@ button:disabled{opacity:.55;cursor:wait}
     <div id="member-results" style="margin-top:8px"></div>
     <h3 style="margin:18px 0 4px">⭐ Premium of the day</h3>
     <p class="sub">One Premium member stands at the top of the site each day from 8am. Everybody gets a turn.</p>
-    <p id="spotlight-now" style="font-weight:800">…</p>
-    <button class="ghost" id="spotlight-next" type="button">Show the next one instead</button>
+    <p style="margin:8px 0 2px">Today: <b id="spotlight-now">…</b></p>
+    <p style="margin:2px 0 8px">Next: <b id="spotlight-then">…</b></p>
+    <label for="spotlight-who">Choose who you want</label>
+    <select id="spotlight-who"><option value="">Choose a Premium member</option></select>
+    <div class="grid3" style="grid-template-columns:1fr 1fr;margin-top:8px">
+      <button class="small" id="spotlight-set-now" type="button">Put on top now</button>
+      <button class="small" id="spotlight-set-next" type="button">Make them next</button></div>
+    <button class="ghost" id="spotlight-clear" type="button" hidden>Undo my choice for next</button>
+    <button class="ghost" id="spotlight-next" type="button">Show the next one now</button>
     <button class="ghost" id="export-members" type="button">⬇️ Export members shown (CSV)</button>
     <button class="ghost" id="export-premium" type="button">⬇️ Export Premium members (CSV)</button></div>
   <div class="card">
@@ -1077,20 +1089,23 @@ $("admin-refresh-top").onclick=guard($("admin-refresh-top"),async()=>{
 // It covers the whole screen; Cancel brings the Admin back at the same
 // place. The frame is new each time, so nothing of it stays behind.
 function closePreview(){
-  try{sessionStorage.removeItem("tbc-admin-preview");}catch(e){}
+  try{sessionStorage.removeItem("tbc-admin-preview");sessionStorage.removeItem("tbc-next");}catch(e){}
   const box=$("preview-full");if(!box||box.hidden)return;
   box.hidden=true;box.querySelector("iframe")?.remove();
   document.documentElement.style.overflow="";$("preview-toggle").focus({preventScroll:true});
 }
-function openPreview(src){
+function openPreview(src,next){
   const box=$("preview-full");if(!box.hidden)return;
-  try{sessionStorage.setItem("tbc-admin-preview","1");}catch(e){}
+  try{sessionStorage.setItem("tbc-admin-preview","1");if(next)sessionStorage.setItem("tbc-next","1");}catch(e){}
   const fr=document.createElement("iframe");
   fr.title="The site as a user sees it";fr.src=src;
   box.appendChild(fr);box.hidden=false;
   document.documentElement.style.overflow="hidden";$("preview-close").focus({preventScroll:true});
 }
 $("preview-toggle").onclick=()=>openPreview("/?preview=unverified");
+// The new login page and the videos (owner 2026-12-28): the owner looks at them here before they go live.
+$("look-login").onclick=()=>openPreview("/?preview=unverified&show=login",true);
+$("look-guide").onclick=()=>openPreview("/?preview=unverified#help-top",true);
 $("preview-close").onclick=closePreview;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){closePreview();closeReject();}});
 // ❌ Reject with a reason (owner 2026-12-27): the reason goes to that one
@@ -1470,10 +1485,24 @@ async function searchMembers(){
     await api({action:"deactivate",phone:b.dataset.memberRemove});await searchMembers();await refreshAfterAction();}));
 }
 $("member-search-btn").onclick=guard($("member-search-btn"),searchMembers);
-async function showSpotlight(next){
-  const j=await api({action:next?"spotlight-next":"spotlight"}),s=j.spotlight;
-  $("spotlight-now").textContent=s?s.name+" · 0"+String(s.phone).slice(4):"No Premium member yet.";
+async function showSpotlight(next,choice){
+  const j=await api(choice?{action:"spotlight-choose",...choice}:{action:next?"spotlight-next":"spotlight"});
+  const who=s=>s.name+" · 0"+String(s.phone).slice(4),sel=$("spotlight-who"),kept=choice?"":sel.value;
+  $("spotlight-now").textContent=j.spotlight?who(j.spotlight):"No Premium member yet.";
+  $("spotlight-then").textContent=j.next?who(j.next)+(j.next.chosen?" (your choice)":"")+", from 8am":"Nobody else yet.";
+  $("spotlight-clear").hidden=!(j.next&&j.next.chosen);
+  while(sel.options.length>1)sel.remove(1);
+  (j.members||[]).forEach(m=>sel.add(new Option(who(m),m.phone)));
+  sel.value=kept;if(sel.selectedIndex<0)sel.value="";
 }
+const spotlightPick=()=>{const v=$("spotlight-who").value;if(!v)alert("Choose a Premium member from the list first.");return v;};
+$("spotlight-set-now").onclick=guard($("spotlight-set-now"),async()=>{
+  const phone=spotlightPick();if(!phone)return;
+  if(!confirm("Put this member at the top of the site now?\n"+$("spotlight-who").selectedOptions[0].textContent))return;
+  await showSpotlight(false,{phone,when:"now"});});
+$("spotlight-set-next").onclick=guard($("spotlight-set-next"),async()=>{
+  const phone=spotlightPick();if(phone)await showSpotlight(false,{phone,when:"next"});});
+$("spotlight-clear").onclick=guard($("spotlight-clear"),async()=>{await showSpotlight(false,{phone:"",when:"next"});});
 $("spotlight-next").onclick=guard($("spotlight-next"),async()=>{
   if(!confirm("Take today's member off the top of the site and show the next one?"))return;
   await showSpotlight(true);});

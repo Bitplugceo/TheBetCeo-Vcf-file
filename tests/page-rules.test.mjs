@@ -137,12 +137,15 @@ assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","b
   assert.match(adm,/#preview-full\{position:fixed;inset:0;/);
   const fn=adm.slice(adm.indexOf("function closePreview(){"),adm.indexOf('$("preview-close").onclick=closePreview;'));
   const el=()=>({hidden:true,kids:[],focus(){},appendChild(k){this.kids.push(k);k.remove=()=>{this.kids=[];};},querySelector(){return this.kids[0]||null;}});
-  const els={"preview-full":el(),"preview-toggle":el(),"preview-close":el()},flag={},document={documentElement:{style:{}},createElement:()=>({})};
+  const els={"preview-full":el(),"preview-toggle":el(),"preview-close":el(),"look-login":el(),"look-guide":el()},flag={},document={documentElement:{style:{}},createElement:()=>({})};
   const close=new Function("$","document","sessionStorage",fn+";return closePreview;")(id=>els[id],document,{setItem:(k,v)=>{flag[k]=v;},removeItem:k=>{delete flag[k];}});
   const box=els["preview-full"],open=()=>els["preview-toggle"].onclick();
   open();open();assert.strictEqual(box.hidden,false);assert.strictEqual(box.kids.length,1,"two taps, one page");
   assert.strictEqual(box.kids[0].src,"/?preview=unverified");assert.strictEqual(flag["tbc-admin-preview"],"1");assert.strictEqual(document.documentElement.style.overflow,"hidden");
-  close();assert.strictEqual(box.hidden,true);assert.strictEqual(box.kids.length,0);assert.deepStrictEqual(flag,{},"no preview left behind");assert.strictEqual(document.documentElement.style.overflow,"");
+  close();assert.strictEqual(box.hidden,true);assert.strictEqual(box.kids.length,0);assert.deepStrictEqual(flag,{},"no preview left behind");
+  // The look at what is not live yet: marked for this window only, and gone with it.
+  for(const [b,src] of [["look-login","/?preview=unverified&show=login"],["look-guide","/?preview=unverified#help-top"]]){els[b].onclick();assert.strictEqual(box.kids[0].src,src);assert.strictEqual(flag["tbc-next"],"1");close();assert.deepStrictEqual(flag,{},b);}
+  open();assert.ok(!("tbc-next" in flag),"the normal user view shows what members see");close();assert.strictEqual(document.documentElement.style.overflow,"");
 }
 { // The four pages: for everybody, and no part of the page is lost in them.
   const html=readPage("index.html"),all=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);

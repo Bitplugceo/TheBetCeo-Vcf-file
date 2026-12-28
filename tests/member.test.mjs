@@ -110,6 +110,22 @@ assert.strictEqual(spotlightDay(Date.parse("2026-12-28T06:59:59Z")),"2026-12-27"
   assert.strictEqual((await B({action:"spotlight"})).spotlight.phone,today);
   assert.strictEqual((await B({action:"spotlight-next"})).spotlight.phone,other);assert.strictEqual((await get(BOB)).spotlight.phone,other);
   assert.strictEqual((await B({action:"spotlight-next"})).spotlight.phone,today,"who was taken off waits in the line");
+  // The owner chooses: now, or for the next turn (owner 2026-12-28).
+  const again=today===ADE?DAN:ADE,choose=(phone,when)=>B({action:"spotlight-choose",phone,when}),night=()=>db.prepare("UPDATE spotlight SET day=date(day,'-1 day') WHERE day<>'next' AND day NOT LIKE '% %'").run();
+  let r=await choose(again,"now");assert.strictEqual(r.spotlight.phone,again);assert.strictEqual((await get(BOB)).spotlight.phone,again,"at once, for everybody");
+  assert.deepStrictEqual(r.members.map(m=>m.phone).sort(),[ADE,DAN].sort(),"every Premium member can be chosen");
+  premium(CHI,"2026-12-23 10:00:00");
+  r=await choose(again,"next");assert.strictEqual(r.spotlight.phone,again);
+  r=await choose(DAN,"next");r=await choose(ADE,"next");assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM spotlight WHERE day='next'").get().n,1,"one choice");
+  r=await choose("","next");assert.strictEqual(r.next.chosen,false,"undone: the line decides");
+  const byLine=r.next.phone,mine=[ADE,DAN,CHI].find(p=>p!==byLine&&p!==again);
+  r=await choose(mine,"next");assert.deepStrictEqual([r.spotlight.phone,r.next.phone,r.next.chosen],[again,mine,true]);
+  night();assert.strictEqual((await get(BOB)).spotlight.phone,mine,"8am: the chosen one");
+  assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM spotlight WHERE day='next'").get().n,0,"once only");
+  night();assert.strictEqual((await get(BOB)).spotlight.phone,byLine,"then the line goes on");
+  for(const [phone,when] of [[BOB,"now"],[BOB,"next"],["123","next"],["","now"],[ADE,"later"],[undefined,"next"]])assert.strictEqual((await choose(phone,when)).status,400,phone+when);
+  assert.strictEqual((await get(BOB)).spotlight.phone,byLine,"a wrong choice changes nothing");
+  assert.strictEqual((await A({action:"spotlight-choose",phone:ADE,when:"now"})).status,401);
   db.prepare("DELETE FROM premium").run();assert.strictEqual((await get(BOB)).spotlight,null,"no Premium member: no card");
 }
 // ---- a Premium number is in the free file at once, and never twice ----

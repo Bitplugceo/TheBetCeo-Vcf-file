@@ -26,15 +26,43 @@ export async function todaysMember(env,now=Date.now()){
   if(row)return row;
   // Nobody yet, or the one of today is not Premium any more: the next in the
   // line is who waited longest (never shown first, then the oldest turn).
-  const next=await db.prepare(`SELECT p.phone FROM premium p JOIN contacts c ON c.phone=p.phone
-    LEFT JOIN (SELECT phone,MAX(day) AS last FROM spotlight GROUP BY phone) t ON t.phone=p.phone
-    WHERE p.phone<>? ORDER BY t.last IS NOT NULL,t.last,p.activated_at,p.phone LIMIT 1`).bind(OWNER).first();
+  const next=await nextInLine(db);
   if(!next)return null;
   const put=await db.prepare(`INSERT INTO spotlight (day,phone) VALUES (?,?) ON CONFLICT(day) DO UPDATE SET phone=excluded.phone
     WHERE NOT EXISTS (SELECT 1 FROM premium WHERE phone=spotlight.phone) RETURNING phone`).bind(day,next.phone).first();
   row=await db.prepare(TODAY).bind(day).first();
-  if(put)try{await notifyUserEvent(env,put.phone,"You are Premium of the day ⭐\nYour name and WhatsApp button are at the top of the site until 8am tomorrow.","/",`spotlight:${day}:${put.phone}`);}catch(e){}
+  if(put){await db.prepare("DELETE FROM spotlight WHERE day='next' AND phone=?").bind(put.phone).run();await tellThem(env,put.phone,day);}
   return row;
+}
+const tellThem=async(env,phone,day)=>{try{await notifyUserEvent(env,phone,"You are Premium of the day ⭐\nYour name and WhatsApp button are at the top of the site until 8am tomorrow.","/",`spotlight:${day}:${phone}`);}catch(e){}};
+// The line. Row day='next' is the one the owner chose (owner 2026-12-28): that
+// person goes first, once, then the line goes on as before.
+const nextInLine=async(db,not="")=>await db.prepare(`SELECT p.phone,c.name,n.phone IS NOT NULL AS chosen FROM premium p JOIN contacts c ON c.phone=p.phone
+    LEFT JOIN spotlight n ON n.day='next' AND n.phone=p.phone
+    LEFT JOIN (SELECT phone,MAX(day) AS last FROM spotlight WHERE day<>'next' GROUP BY phone) t ON t.phone=p.phone
+    WHERE (p.phone<>? OR n.phone IS NOT NULL) AND p.phone<>? ORDER BY n.phone IS NULL,t.last IS NOT NULL,t.last,p.activated_at,p.phone LIMIT 1`).bind(OWNER,not).first();
+// Admin: put this Premium member on top now, or keep them for the next turn.
+// "" as next = no choice, the line decides. False = not a Premium member.
+export async function chooseMember(env,phone,when,now=Date.now()){
+  const db=env.DB,day=spotlightDay(now),cur=await todaysMember(env,now);
+  if(when==="next"&&!phone){await db.prepare("DELETE FROM spotlight WHERE day='next'").run();return true;}
+  if(!phone||!await db.prepare("SELECT 1 AS ok FROM premium p JOIN contacts c ON c.phone=p.phone WHERE p.phone=?").bind(phone).first())return false;
+  if(when==="next"){await db.prepare("INSERT OR REPLACE INTO spotlight (day,phone) VALUES ('next',?)").bind(phone).run();return true;}
+  if(cur?.phone===phone)return true;
+  // Who stood there today had a turn, like with "Show the next one".
+  await db.batch([
+    db.prepare("UPDATE OR REPLACE spotlight SET day=day||' '||phone WHERE day=?").bind(day),
+    db.prepare("INSERT OR REPLACE INTO spotlight (day,phone) VALUES (?,?)").bind(day,phone),
+    db.prepare("DELETE FROM spotlight WHERE day='next' AND phone=?").bind(phone)]);
+  await tellThem(env,phone,day);
+  return true;
+}
+// For the Admin card: today, the next turn, and every Premium member to choose from.
+export async function spotlightAdmin(env){
+  const today=await spotlightView(env,""),db=env.DB,n=await nextInLine(db,today?today.phone:"");
+  const all=(await db.prepare("SELECT p.phone,c.name FROM premium p JOIN contacts c ON c.phone=p.phone ORDER BY c.name COLLATE NOCASE,p.phone").all()).results||[];
+  return {spotlight:today,next:n?{name:contactName(n.name,n.phone,true),phone:n.phone,chosen:!!n.chosen}:null,
+    members:all.map(m=>({phone:m.phone,name:contactName(m.name,m.phone,true)}))};
 }
 // Only looks, never chooses.
 export async function isToday(env,phone){

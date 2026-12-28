@@ -3,7 +3,7 @@
 // or a salted SHA-256 hash stored in D1 (set via bootstrap below, changeable in admin page).
 // Bootstrap/reset: POST {action:"setup",newCode} + header x-send-secret=SEND_SECRET.
 // After login returns a 12h session token; send it as header x-admin-token.
-import {skipToday,spotlightView} from "./member.js";
+import {skipToday,spotlightAdmin,chooseMember} from "./member.js";
 import {normalizePhone,ensureTables,ensureDownloadEvents,contactName,isPremium} from "./contacts.js";
 import {ensureSaveReminders,SAVED_SQL} from "./save-reminder.js";
 import {autoMessages,saveAuto,deleteAuto,lastSent} from "./auto-messages.js";
@@ -724,10 +724,16 @@ export async function onRequest({request,env}){
       if(typeof body.on!=="boolean")return json({error:"on must be true or false"},400);
       return phone&&await letInWithoutApp(env.DB,phone,body.on)?json({ok:true,phone,letIn:body.on}):json({error:"This number has no login yet."},404);
     }
-    if(body.action==="spotlight"||body.action==="spotlight-next"){
-      // Premium of the day: who it is, and the next one in the line instead.
+    if(body.action==="spotlight"||body.action==="spotlight-next"||body.action==="spotlight-choose"){
+      // Premium of the day: who it is, the next one in the line instead, or
+      // the one the owner chose, now or for the next turn (phone "" = nobody).
       if(body.action==="spotlight-next")await skipToday(env);
-      return json({ok:true,spotlight:await spotlightView(env,"")});
+      if(body.action==="spotlight-choose"){
+        const phone=normalizePhone(body.phone);
+        if((body.when!=="now"&&body.when!=="next")||(!phone&&body.phone!=="")||!await chooseMember(env,phone,body.when))
+          return json({error:"Choose a Premium member from the list."},400);
+      }
+      return json({ok:true,...await spotlightAdmin(env)});
     }
     if(body.action==="edit-contact"){
       // The owner corrects a saved name, state or gender. The number stays.
