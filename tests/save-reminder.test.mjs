@@ -30,7 +30,7 @@ try{
   assert.deepStrictEqual(await tick("2027-01-05T22:05:00Z"),[],"not while the file is still being opened");
   assert.deepStrictEqual(await tick("2027-01-05T22:15:00Z"),["bob"],"some minutes later, a free member too, also late in the evening");
   const got=await push.decrypt(recs.bob,stub.calls.at(-1).body);
-  assert.match(got.body,/^Did you save your contacts to your phone\? 📲\nDownloading alone is not enough\./);assert.strictEqual(got.url,"/#save-guide");
+  assert.match(got.body,/^Did you save your contacts to your phone\? 📲\nDownloading alone is not enough\./);assert.strictEqual(got.url,"/?saved=ask");
   assert.deepStrictEqual(await tick("2027-01-05T22:30:00Z"),[],"once");
   assert.deepStrictEqual(await tick("2027-01-05T23:10:00Z"),[],"a new day in Lagos, but it is night");
   assert.deepStrictEqual(await tick("2027-01-06T08:59:00Z"),[],"before 10am");
@@ -81,7 +81,12 @@ try{
 {
   const page=readPage("index.html"),panel=readPage("admin-panel.html");
   assert.match(page,/id="saved-btn">Yes, I have saved it ✅/);
-  assert.match(page,/store\.del\(perNumber\("tbc-file-saved"\)\); showSaved\(\);[^\n]*\n\s+notice\("Now save it to your phone 📲"/,"said on the page once per file, also without notifications");
+  assert.match(page,/store\.del\(perNumber\("tbc-file-saved"\)\); askSaved\(true\);/,"asked on the file page after every file, also without notifications");
+  const box=page.slice(page.indexOf('id="filebox"'),page.indexOf('id="viewer"'));
+  assert.ok(box.includes('id="saved-btn"'),"the button stands on the download page");
+  assert.match(page,/"file-close"\)\.addEventListener\("click", \(\) => \{ if \(waiting\) return;/,"no way back before it is tapped");
+  const card=page.slice(page.indexOf('<section id="download"'),page.indexOf('<section id="premium"'));
+  assert.ok(card.includes('id="reset-btn"'),"Reset my downloads stands at the download");
   const tab=n=>{const i=panel.indexOf('<section data-tab="'+n+'"');return panel.slice(i,panel.indexOf("</section>",i));};
   for(const id of ["to-all","to-premium","to-free","broadcast-text","broadcast-send","broadcast-list","owner-push-btn"]){
     assert.ok(tab("notifications").includes('id="'+id+'"'),id);assert.ok(!tab("settings").includes('id="'+id+'"'),id+" left Settings");}

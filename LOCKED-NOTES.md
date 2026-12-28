@@ -1018,3 +1018,10 @@ Where an older note above counts downloads as saves, THIS section counts.
 - The names saved before are cleaned by `tidyNames` in the set-up. The old ones are kept in the table `names_before`.
 - Only the name changes. What somebody already downloaded is remembered by number (`download_seen`, `download_watermark`), so New contacts never sends a person again because of a cleaned name.
 - Tests: names.
+
+## After a download the page asks and stays (2026-12-28, owner's order)
+- The question "Did you save it to your phone?" with "Yes, I have saved it ✅" stands on the file page, not at the picture guide any more. After the file is taken there is no Back. When the app is closed and opened, the same page comes again, until Yes is tapped. The pictures, the file and the owner's WhatsApp are on it.
+- The daily reminder opens `/?saved=ask`: the same page, also on a phone that has no file. If the server fails twice, the page lets the person go.
+- "Reset my downloads" stands under the download button. It warns first (people saved before come two times), then New contacts gives everybody again with the newest names. It is cleared on the server first; if that fails nothing is cleared.
+- "Download again" gives the last file with clean names, too.
+- Tests: save-reminder.

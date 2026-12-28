@@ -151,7 +151,7 @@ export async function notifyTick(env,now=new Date()){
     if(!auto)return;
     const due=await claimSaveReminders(env.DB,now,auto.save);if(!due)return;
     fired.push({event:"save-reminder",...(await notifyBroadcast(env,{key:due.key,audience:due.audience,
-      body:auto.save.body,url:"/#save-guide"}))});
+      body:auto.save.body,url:"/?saved=ask"}))});
   });
   // 7) The owner's own messages. Two in one run at most: the server may only
   //    ask the database so often; the next run takes the rest.

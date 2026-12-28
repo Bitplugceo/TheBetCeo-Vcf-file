@@ -148,6 +148,8 @@
     .filepage .body { padding:42px 6vw; max-width:640px; width:100%; margin:0 auto; }
     .file { width:100%; display:flex; align-items:center; gap:14px; text-align:left; padding:18px; margin-top:18px; font:inherit; color:inherit; cursor:pointer; box-shadow:0 2px 10px rgba(7,94,84,.08); }
     .how { margin:20px 0 0 22px; color:var(--ink); font-size:calc(15px*var(--tbc-fluid,1)*var(--tbc-font-scale,1)); line-height:1.5; display:grid; gap:8px; }
+    #saved-box .btn { display:block; width:100%; margin-top:14px; }
+    #file-again { margin:26px 0 -8px; }
     .file:active { background:var(--chip); }
     .file .ico { flex:none; width:46px; height:56px; border-radius:8px; background:#eaf3ff; border:1px solid #cfe2ff; display:grid; place-items:center; color:#007aff; font-weight:800; font-size:calc(12px*var(--tbc-fluid,1)*var(--tbc-font-scale,1)); }
     .file b { color:#007aff; font-size:calc(17px*var(--tbc-fluid,1)*var(--tbc-font-scale,1)); word-break:break-all; }
@@ -917,6 +919,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         <button type="button" class="btn ghost retry" id="retry-btn">Try again</button>
         <div class="warnbox" id="whole-warn">⚠️ Whole file includes people you may already have saved. Saving it twice creates duplicates on your phone. Only use it if you lost your contacts.</div>
         <div class="actions"><button class="btn big" id="dl-btn" type="button" aria-describedby="dl-reason">Download this .vcf</button><p class="helper disabled-reason" id="dl-reason" aria-live="polite">Free download Mon &amp; Thu 8pm-8am.</p><p class="helper" id="dl-app">📲 Downloads open only in the app, not on the website. Tap Download and we show you how.</p></div>
+        <p class="helper" style="margin:18px 0 6px;text-align:center">Want everybody again, with the newest names?</p>
+        <button type="button" class="btn ghost" id="reset-btn" style="display:block;margin:0 auto 14px">Reset my downloads</button>
         <p class="viral">Come back for NEW contacts 😎<br>New people join every day 🤝</p>
       </div>
     </div>
@@ -1000,10 +1004,6 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   <section id="save-guide">
     <div class="kicker">SAVE IT</div>
     <h2>Download, then add to contacts.</h2>
-    <!-- LOCKED (owner 2026-12-28): downloading alone is not enough. Who downloaded gets one notification a day until this button is tapped. -->
-    <div class="card" id="saved-box" style="margin-bottom:14px"><b>Did you save the file to your phone?</b>
-      <p class="copy" id="saved-copy">Downloading alone is not enough. Open the file and save everybody to Contacts. The pictures below show how.</p>
-      <button type="button" class="btn" id="saved-btn">Yes, I have saved it ✅</button></div>
     <div class="os-toggle" role="tablist" aria-label="Phone type">
       <button type="button" class="pill on" data-os="iphone" role="tab" aria-selected="true">iPhone</button>
       <button type="button" class="pill" data-os="android" role="tab" aria-selected="false">Android</button>
@@ -1418,7 +1418,6 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     <details class="legal-box" id="privacy"><summary>Privacy</summary><p>When you save your contact, your name, WhatsApp number, state and gender go into the contact file other people download and save — Premium members can download a specific state and a Male/Female batch, so your gender decides which gender batch your number appears in. Only save a number you are happy to share. If you send a review, your rating, message, name and number go to TheBetCeo. Task proof screenshots are private to TheBetCeo and deleted after review. A Sponsored ad picture you upload is shown publicly at the top of this page while your ad is live. Premium ⭐ members take turns as Premium of the day: for one day, everybody who is logged in sees their name, profile picture, state and WhatsApp button. If you turn on notifications, your phone's push subscription is stored so drop, Sponsored and slot alerts can reach you. This page keeps your download choices on your own phone so “New contacts” can skip people you already downloaded.</p></details>
     <details class="legal-box" id="terms"><summary>Terms</summary><p>Use the contacts respectfully for WhatsApp status views and genuine business networking. Do not use them for scams, harassment or bulk spam.</p></details>
     <div class="actions" aria-label="Text size"><span class="privacy">Text size:</span> <button type="button" class="link" id="size-down" aria-label="Smaller text" style="font-size:calc(15px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800">A−</button><span class="privacy" id="size-value">100%</span><button type="button" class="link" id="size-up" aria-label="Bigger text" style="font-size:calc(20px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800">A+</button></div>
-    <div class="actions"><button type="button" class="link" id="reset-btn">Reset my downloads</button></div>
   <script>(function(){var d=document.getElementById("size-down"),u=document.getElementById("size-up"),v=document.getElementById("size-value");function mark(){var z=window.__tbcPageSize||1;if(v)v.textContent=Math.round(z*100)+"%";if(d)d.disabled=z<=0.85;if(u)u.disabled=z>=1.25;}if(d)d.addEventListener("click",function(){window.__tbcStepPageSize(-1);mark();});if(u)u.addEventListener("click",function(){window.__tbcStepPageSize(1);mark();});mark();})();</script>
   </footer>
 
@@ -1521,9 +1520,15 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       <div class="logo">TheBetCeo</div>
     </div>
     <div class="body">
-      <div class="kicker">YOUR FILE</div>
-      <h2>Tap the file</h2>
-      <p class="copy" style="margin-bottom:0">The share sheet opens right away.</p>
+      <div class="kicker" id="file-kicker">YOUR FILE</div>
+      <h2 id="file-title">Tap the file</h2>
+      <p class="copy" id="file-copy" style="margin-bottom:0">The share sheet opens right away.</p>
+      <!-- LOCKED (owner 2026-12-28): after the download this page stays, also when the app is opened again, until "Yes, I have saved it" is tapped. -->
+      <div id="saved-box" hidden>
+        <button type="button" class="btn big" id="saved-btn">Yes, I have saved it ✅</button>
+        <button type="button" class="btn ghost" id="saved-how">Show me how, with pictures</button>
+        <p class="copy" id="file-again">Not saved yet? Tap the file again:</p>
+      </div>
       <button class="card file" id="vcf-file" type="button">
         <span class="ico">VCF</span>
         <span><b id="vcf-name">contacts.vcf</b><p id="vcf-meta">Contact card</p></span>
@@ -1541,6 +1546,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         <li>Choose <b>Phone</b> or your <b>Google account</b>, tap <b>Import</b>, then <b>OK</b></li>
         <li>Open <b>WhatsApp</b> — the new contacts are now saved</li>
       </ol>
+      <p class="copy" id="saved-help" hidden>Any problem? <a href="https://wa.me/2347069260719" style="font-weight:800;text-decoration:underline">Text me on WhatsApp</a></p>
       <p class="inapp" id="inapp">Share sheet isn't available in this browser. Tap the file to download it, or open this page in Safari.</p>
     </div>
   </div>
@@ -1913,7 +1919,16 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     // ---------- UI: counts, pills, batches ----------
     let tab = "new";
     let pendingScroll = null;
-    function lastBatch() { try { return JSON.parse(store.get(perNumber("bitplug-last")) || "[]"); } catch (e) { return []; } }
+    // The last file is kept on this phone. Its names lose their emojis here, as
+    // on the server (cleanNameBase in contacts.js); the star of the site stays.
+    function tidyName(n, phone) {
+      n = String(n || ""); if (normalizePhone(phone) === OWNER) return n;
+      const star = /⭐\ufe0f?\s*$/u.test(n);
+      const base = n.replace(/[\ufe0e\ufe0f\u200d\u20e3\u{e0020}-\u{e007f}]/gu, "").replace(/(?![\u{1f170}-\u{1f189}\u24c2])[\p{Extended_Pictographic}\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}\u2606\ufffd]/gu, " ")
+        .replace(/\s+/g, " ").replace(/(?:\s*\.TBC)+\s*$/i, "").replace(/^[\s?]+|[\s?]+$/g, "");
+      return (/[\p{L}\p{N}]/u.test(base) ? base : "Contact " + String(phone || "").slice(-4)) + (star ? " ⭐️" : ".TBC");
+    }
+    function lastBatch() { try { return JSON.parse(store.get(perNumber("bitplug-last")) || "[]").map((c) => ({ ...c, name: tidyName(c.name, c.phone) })); } catch (e) { return []; } }
     let countSeq = 0;
     async function showCount() {
       const seq = ++countSeq;
@@ -1984,12 +1999,18 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         const n = all[(i + d + all.length) % all.length]; n.focus(); n.click();
       });
     });
-    $("reset-btn").addEventListener("click", () => {
-      if (!confirm("Reset my downloads? New contacts will then give you everybody again, which can create duplicates.")) return;
+    // LOCKED (owner 2026-12-28): the way to get everybody again with the new names.
+    // The person is warned first: the site can not delete the old ones from a phone.
+    $("reset-btn").addEventListener("click", async () => {
+      const ph = myPhone(), btn = $("reset-btn"); if (!ph) { notice("Log in first", "Then tap it again."); return; }
+      if (!confirm("Reset my downloads?\n\n⚠️ New contacts will give you EVERYBODY again, with the newest names. People you saved before will be on your phone two times: the old name and the new name.\n\nIf you do not want that, delete the old .TBC contacts from your phone first.")) return;
+      btn.disabled = true;
+      try { await api("", {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"reset-seen",phone:ph})}); }
+      catch (e) { notice("Not reset", e.serverMessage || "Check your connection and tap it again."); return; }
+      finally { btn.disabled = false; }
       ["bitplug-seen", "tbc-last-count"].forEach(store.del); PER_NUMBER.forEach((k) => { store.del(k); store.del(perNumber(k)); }); window.__tbcInvalidateCounts(); if(typeof renderHistory==="function")renderHistory();
-      const ph=myPhone(); if(ph)api("",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"reset-seen",phone:ph})}).catch(()=>{});
-      notice("Downloads reset", "New contacts will now include everybody again.", "Only download the whole file if you really lost your contacts.");
-      showCount();
+      notice("Downloads reset ✅", "New contacts now has everybody again, with the newest names. Tap Download this .vcf.", "People you saved before will be on your phone two times, unless you delete the old .TBC ones first.");
+      document.querySelector('[data-tab="new"]').click(); // also counts again
     });
     // iPhone / Android guide toggle: swaps the whole guide, pictures included
     function setOS(os) {
@@ -2103,6 +2124,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         }
         current = fresh;
         currentSnapshot = snap;
+        askSaved(false);
         currentName = (snap.tab === "again" && store.get(perNumber("bitplug-last-name")))
           ? store.get(perNumber("bitplug-last-name"))
           : ((snap.tools&&snap.tools.premiumOnly?"premium-only-":"") + (snap.tools&&snap.tools.states.length?snap.tools.states.join("-").toLowerCase().replace(/\s+/g,"-"):(snap.state === "all" ? "all-states" : snap.state.toLowerCase().replace(/\s+/g, "-")))) + (snap.gender === "all" ? "" : "-" + snap.gender) + ".vcf";
@@ -2153,8 +2175,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         syncSeenToServer(current.map((c)=>c.phone)).then(()=>{window.__tbcInvalidateCounts();showCount();}); // server seen too: New never repeats, any device; the number on the page follows
         const okLast = store.set(perNumber("bitplug-last"), JSON.stringify(current));
         const okName = store.set(perNumber("bitplug-last-name"), currentName);
-        store.del(perNumber("tbc-file-saved")); showSaved(); // a new file has to be saved again
-        notice("Now save it to your phone 📲", "Downloading alone is not enough. Open the file and save everybody to Contacts: WhatsApp shows your status only to people you have saved.", "Close this box and the file to see the pictures. After that tap \"Yes, I have saved it ✅\".");
+        store.del(perNumber("tbc-file-saved")); askSaved(true); // a new file has to be saved again
         if (!okSeen || !okLast || !okName)
           notice("Phone storage is full ⚠️", "Your contacts file was shared, but this phone could not remember it — New contacts may repeat people and Download again may not keep this file. Free some space, then download again.");
       };
@@ -2206,23 +2227,51 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           :"<p class=\"helper\">No verified member found. Try another name or state.</p>";
       }catch(e){box.innerHTML="<p class=\"helper\">"+(e.status===403?"Verified directory is Premium ⭐ only.":String(e.serverMessage||"").replace(/[<>&]/g,"")||"Search failed — check connection and try again.")+"</p>";}
     });
-    function showSaved() {
-      const done = store.get(perNumber("tbc-file-saved")) === "1";
-      $("saved-btn").hidden = done;
-      $("saved-copy").textContent = done ? "✅ Good. No more reminders until your next file." : "Downloading alone is not enough. Open the file and save everybody to Contacts. The pictures below show how.";
+    // After the download the file page asks "Did you save it?" and has no way
+    // back. The same page comes again when the app is closed and opened.
+    let waiting = false, notSent = 0;
+    function askSaved(on) {
+      waiting = on; notSent = on ? notSent : 0;
+      $("file-kicker").textContent = on ? "ONE LAST STEP" : "YOUR FILE";
+      $("file-title").textContent = on ? "Did you save it to your phone?" : "Tap the file";
+      $("file-copy").textContent = on ? "Downloading alone is not enough. Open the file, save everybody to Contacts, then come back here and tap Yes." : "The share sheet opens right away.";
+      $("saved-box").hidden = $("saved-help").hidden = !on;
+      $("file-close").style.visibility = on ? "hidden" : "";
+      if (on) window.setTimeout(() => { $("filebox").scrollTop = 0; }, 0);
+    }
+    function backToSaved() {
+      if (!myPhone() || window.__tbcPreviewUnverified || document.documentElement?.classList?.contains("need-login")) return;
+      const last = lastBatch(); let asked = false; // the reminder of a file taken on another phone or in the browser
+      try { asked = new URLSearchParams(location.search).get("saved") === "ask"; } catch (e) {}
+      if (!asked && (!last.length || store.get(perNumber("tbc-file-saved")) === "1")) return;
+      current = last; currentName = store.get(perNumber("bitplug-last-name")) || "contacts.vcf";
+      currentSnapshot = { tab: "again", state: "all", gender: "all", tools: premiumToolState() };
+      shareFile = last.length ? new File([toVcf(last)], currentName, { type: "text/vcard" }) : null;
+      $("vcf-name").textContent = currentName; $("vcf-meta").textContent = "Your last file · " + last.length;
+      askSaved(true);
+      $("vcf-file").hidden = $("file-again").hidden = !last.length;
+      $("vcf-file").style.display = last.length ? "" : "none";
+      $("inapp").style.display = !last.length || (navigator.canShare && navigator.canShare({ files: [shareFile] })) ? "none" : "block";
+      $("filebox").classList.add("show");
     }
     $("saved-btn").addEventListener("click", async () => {
       const ph = myPhone(), btn = $("saved-btn"); if (!ph) { notice("Log in first", "Then tap it again."); return; }
       btn.disabled = true;
-      try { await api("", {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"file-saved",phone:ph})}); store.set(perNumber("tbc-file-saved"), "1"); showSaved(); }
-      catch (e) { notice("Not sent", e.serverMessage || "Check your connection and tap it again."); }
+      try { await api("", {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"file-saved",phone:ph})}); }
+      catch (e) { if (++notSent < 2) { notice("Not sent", e.serverMessage || "Check your connection and tap it again."); return; } } // a fault of ours never locks anybody in
       finally { btn.disabled = false; }
+      store.set(perNumber("tbc-file-saved"), "1");
+      askSaved(false); $("filebox").classList.remove("show");
+      $("vcf-file").hidden = $("file-again").hidden = false; $("vcf-file").style.display = "";
+      try { if (/[?&]saved=ask/.test(location.search)) history.replaceState(null, "", location.pathname); } catch (e) {}
+      notice("Well done ✅", "Everybody is on your phone now. Post your status and watch your views grow 🔥");
     });
-    showSaved();
+    $("saved-how").addEventListener("click", () => { const f = document.querySelector(($("guide-iphone").hidden ? "#guide-android" : "#guide-iphone") + " .shots figure"); if (f) f.click(); });
+    backToSaved();
     $("dl-btn").addEventListener("click", openFile);
     $("vcf-file").addEventListener("click", openShare);
-    $("file-close").addEventListener("click", () => { $("filebox").classList.remove("show"); const d=$("save-details"); if(d) d.open=true; const t=$("save-guide"); if(t) t.scrollIntoView({behavior:"smooth"}); });
-    $("filebox").addEventListener("click", (e) => { if (e.target === $("filebox")) $("filebox").classList.remove("show"); });
+    $("file-close").addEventListener("click", () => { if (waiting) return; $("filebox").classList.remove("show"); const d=$("save-details"); if(d) d.open=true; const t=$("save-guide"); if(t) t.scrollIntoView({behavior:"smooth"}); });
+    $("filebox").addEventListener("click", (e) => { if (e.target === $("filebox") && !waiting) $("filebox").classList.remove("show"); });
     $("overlay").addEventListener("click",(e)=>{if(e.target===$("overlay"))$("note-close").click();}); $("note-close").addEventListener("click", () => { $("overlay").classList.remove("show"); $("overlay").removeAttribute("inert"); try{$("overlay").inert=false;}catch(e){} if(noticeLine.length){ notice(...noticeLine.shift()); return; } if(pendingScroll){ const t=$(pendingScroll); pendingScroll=null; if(t) t.scrollIntoView({behavior:"smooth"}); } });
 
     // ---------- my own contact: saved when the account was made ----------
