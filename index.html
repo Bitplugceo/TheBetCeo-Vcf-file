@@ -747,7 +747,15 @@ body.dark #getapp .bad{background:#3a2f12;color:#ffe3a1}
   // nothing, so only the server can let the same person in there as well.
   if(window.__tbcIsApp()&&me&&!window.__tbcOwner&&!window.__tbcPreviewUnverified&&get("tbc-app-told")!==me)
     ask("app").then(function(j){if(j.ok&&j.app)try{localStorage.setItem("tbc-app-told",me);}catch(e){}}).catch(function(){});
-  if(!root.classList.contains("need-app"))return;
+  // Open because of the account (the app is on another side of this phone, or
+  // the owner let this person in): asked again once a day, so the owner can take it back.
+  if(!root.classList.contains("need-app")){
+    if(me&&!window.__tbcIsApp()&&!window.__tbcOwner&&!window.__tbcPreviewUnverified&&(get("tbc-has-app")||(window.__tbcCookie&&window.__tbcCookie("tbc-has-app")))===me&&Date.now()-Number(get("tbc-app-asked")||0)>86400000)
+      ask("me").then(function(j){if(!j.ok)return;
+        try{localStorage.setItem("tbc-app-asked",String(Date.now()));}catch(e){}
+        if(j.loggedIn&&j.app===false){window.__tbcSetHasApp("0");location.reload();}}).catch(function(){});
+    return;
+  }
 
   var ua=navigator.userAgent,num="0"+me.slice(4).replace(/\D/g,"");
   var android=/Android/i.test(ua),apple=!android&&(/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1));

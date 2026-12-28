@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import {mockDB,readPage,logIn,ownerPhone,makeDocument,makeStorage,flush,TEST_PIN} from "./helpers.test.mjs";
 import {onRequest as account,resetPin} from "../functions/api/account.js";
+import {onRequest as admin} from "../functions/api/admin.js";
 
 const A="+2348031234567",B="+2348039876543";
 const html=readPage("index.html"),profile=readPage("profile.html");
@@ -25,6 +26,25 @@ const scripts=p=>[...p.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   const at=env.DB._db.prepare("SELECT app_at FROM login_accounts WHERE phone=?").get(A).app_at;
   await resetPin(env.DB,A);
   assert.strictEqual(env.DB._db.prepare("SELECT app_at FROM login_accounts WHERE phone=?").get(A).app_at,at,"a new PIN changes nothing here");
+}
+// ---- the owner lets one person in whose phone can not add it, and takes it back ----
+{
+  const env={DB:mockDB(),ADMIN_KEY:"246810",SEND_SECRET:"made-up"};
+  const post=async(fn,body,h={})=>{const r=await fn({env,request:new Request("https://x/api",{method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"1.1.1.1",...h},body:JSON.stringify(body)})});return {status:r.status,...(await r.json())};};
+  const key=await logIn(env,A);await logIn(env,B,{name:"Bob"});
+  const H={"x-admin-token":(await post(admin,{action:"login",code:"246810",deviceId:"d"})).token};
+  const app=async()=>(await post(account,{action:"me",phone:A,deviceToken:key})).app;
+  assert.strictEqual((await post(admin,{action:"let-in",phone:A,on:true})).status,401,"only the owner");
+  assert.strictEqual((await post(account,{action:"let-in",phone:A,on:true,deviceToken:key})).status,400);assert.strictEqual(await app(),false);
+  assert.strictEqual((await post(admin,{action:"let-in",phone:A},H)).status,400);
+  assert.strictEqual((await post(admin,{action:"let-in",phone:"+2348050000001",on:true},H)).status,404,"needs a login");
+  assert.strictEqual((await post(admin,{action:"let-in",phone:A,on:true},H)).letIn,true);assert.strictEqual(await app(),true);
+  let list=(await post(admin,{action:"members",filter:"noapp"},H)).members;
+  assert.deepStrictEqual(list.map(m=>[m.phone,m.let_in,m.has_app]),[[A,1,0]],"this one person, nobody else");
+  await post(admin,{action:"let-in",phone:A,on:false},H);assert.strictEqual(await app(),false,"taken back");
+  // Taking it back never closes the site for somebody who has the app.
+  await post(account,{action:"app",phone:A,deviceToken:key});await post(admin,{action:"let-in",phone:A,on:false},H);assert.strictEqual(await app(),true);
+  const panel=readPage("admin-panel.html");assert.match(panel,/Let in without app/);assert.match(panel,/really can not add it/);
 }
 // ---- before anything is drawn: who gets the screen ----
 const head=(page,{store={},cookie="",app=false,win={},search="",login=true}={})=>{
@@ -56,8 +76,8 @@ const head=(page,{store={},cookie="",app=false,win={},search="",login=true}={})=
 }
 // ---- the screen itself, run for real ----
 const IPHONE="Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Version/18.5 Mobile Safari/604.1",ANDROID="Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36";
-const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),store={},app=false,apps,events=true}={})=>{
-  const doc=makeDocument(html),st=makeStorage({"tbc-login":A,["tbc-device-token-"+A]:"k",...store}),sent=[],went=[],on={},classes=new Set(app?[]:["need-app"]);
+const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),store={},app=false,let:open=false,apps,events=true}={})=>{
+  const doc=makeDocument(html),st=makeStorage({"tbc-login":A,["tbc-device-token-"+A]:"k",...store}),sent=[],went=[],on={},classes=new Set(app||open?[]:["need-app"]);
   const help=doc.getElementById("getapp-help");help.href=html.match(/id="getapp-help"[^>]*href="([^"]+)"/)[1];
   const window={__tbcIsApp:()=>app,__tbcHasApp:()=>["1",A].includes(st.getItem("tbc-has-app")),__tbcSetHasApp:v=>st.setItem("tbc-has-app",v),
     __tbcFetch:async(u,o)=>{const b=JSON.parse(o.body);sent.push(b);return new Response(JSON.stringify(answer(b)),{status:200});},
@@ -99,6 +119,14 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
   // In the app: told once.
   s=await screen({app:true,answer:()=>({ok:true,app:true})});assert.deepStrictEqual(s.sent.map(b=>b.action),["app"]);assert.deepStrictEqual(s.went,[]);
   assert.deepStrictEqual((await screen({app:true,store:{"tbc-app-told":A}})).sent,[]);
+}
+// ---- open because of the account: asked again once a day ----
+{
+  const open=async(store,app)=>{const s=await screen({let:true,store,answer:()=>({ok:true,loggedIn:true,app})});return [s.sent.length,s.went.length,s.st.getItem("tbc-has-app")];};
+  assert.deepStrictEqual(await open({"tbc-has-app":A},true),[1,0,A]);
+  assert.deepStrictEqual(await open({"tbc-has-app":A,"tbc-app-asked":String(Date.now())},false),[0,0,A],"not on every open");
+  assert.deepStrictEqual(await open({"tbc-has-app":A},false),[1,1,"0"],"taken back: the screen comes again");
+  assert.deepStrictEqual(await open({"tbc-has-app":"1"},false),[0,0,"1"],"a phone with the app is never asked");
 }
 // ---- no way to close it ----
 {

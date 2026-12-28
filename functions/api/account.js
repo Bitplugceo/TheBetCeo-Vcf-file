@@ -8,7 +8,8 @@
 //      {action:"me"} | {action:"logout"}
 //      {action:"app"}  the Home Screen app says that it was opened
 // Every answer to a logged-in phone says app:true when the member has opened
-// the Home Screen app at least once (the site is closed in a browser before).
+// the Home Screen app at least once, or the owner let them in without it (the
+// site is closed in a browser before).
 import {normalizePhone,looksReal,ensureTables,cleanNameBase,contactName,STATES} from "./contacts.js";
 import {rateLimited,writeGuard,sha256,clientIp} from "./security.js";
 import {parseJsonCapped} from "./paystack-init.js";
@@ -27,11 +28,18 @@ export const ensureAccounts=db=>ensureOnce(accountsReady,db,async d=>{
     old_name TEXT, old_city TEXT, old_gender TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')), last_login_at TEXT)`).run();
   try{await d.prepare("ALTER TABLE login_accounts ADD COLUMN app_at TEXT").run();}catch(e){} // first time in the Home Screen app
+  try{await d.prepare("ALTER TABLE login_accounts ADD COLUMN no_app_at TEXT").run();}catch(e){} // the owner let this one in without it
 });
 const hasApp=async(db,phone)=>{
   await ensureAccounts(db);
-  return !!(await db.prepare("SELECT app_at FROM login_accounts WHERE phone=?").bind(phone).first())?.app_at;
+  return !!(await db.prepare("SELECT COALESCE(app_at,no_app_at) AS at FROM login_accounts WHERE phone=?").bind(phone).first())?.at;
 };
+// The owner has seen that this phone can not add the app: the site opens in
+// its browser. on=false takes that back.
+export async function letInWithoutApp(db,phone,on){
+  await ensureAccounts(db);
+  return !!(await db.prepare("UPDATE login_accounts SET no_app_at=CASE WHEN ? THEN COALESCE(no_app_at,datetime('now')) END WHERE phone=? RETURNING phone").bind(on?1:0,phone).first());
+}
 // LOCKED (owner 2026-12-27): the day the login came, everybody except the
 // owner was put out and starts again with a PIN. Once, for ever: the first
 // line can be written only one time, and all lines count together or not at

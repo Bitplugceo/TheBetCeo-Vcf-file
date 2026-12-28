@@ -203,7 +203,7 @@ button:disabled{opacity:.55;cursor:wait}
       <div><label for="member-filter">Filter</label><select id="member-filter">
         <option value="all">All</option><option value="premium">Premium ⭐</option>
         <option value="free">Free</option><option value="login">Has a login ✅</option>
-        <option value="before">Was verified before ⭐</option></select></div>
+        <option value="before">Was verified before ⭐</option><option value="noapp">Let in without the app 🔓</option></select></div>
       <button class="small" id="member-search-btn" type="button">Search</button></div>
     <div id="member-results" style="margin-top:8px"></div>
     <h3 style="margin:18px 0 4px">⭐ Premium of the day</h3>
@@ -1259,6 +1259,16 @@ function showNewPin(row,m,pin){
     <a class="small" style="display:block;text-align:center;text-decoration:none;border-radius:11px;padding:12px;background:#0a7a5c;color:#fff;font-weight:800" target="_blank" rel="noopener" href="https://wa.me/${esc(String(m.phone).replace(/\D/g,""))}?text=${encodeURIComponent(text)}">Send it on WhatsApp 💬</a></div>`;
   row.after(box);
 }
+// Let in: the words to tell that person stand ready.
+function showLetIn(row,m){
+  const open=row.nextElementSibling;if(open&&open.classList.contains("edit-box"))open.remove();
+  const text="Hello "+String(m.name||"").replace(/(\s*\.TBC|\s*⭐️?)+$/u,"")+", TheBetCeo 📲 is open for you now without the app. Close the page and open it again: "+location.origin;
+  const box=document.createElement("div");box.className="row edit-box";
+  box.innerHTML=`<div style="width:100%"><b>The site is open for ${esc(m.phone)} ✅</b>
+    <p class="sub">They close the page and open it again, in the same browser as before.</p>
+    <a class="small" style="display:block;text-align:center;text-decoration:none;border-radius:11px;padding:12px;background:#0a7a5c;color:#fff;font-weight:800" target="_blank" rel="noopener" href="https://wa.me/${esc(String(m.phone).replace(/\D/g,""))}?text=${encodeURIComponent(text)}">Tell them on WhatsApp 💬</a></div>`;
+  row.after(box);
+}
 async function searchMembers(){
   const gen=++memberGen;
   const j=await api({action:"members",query:$("member-search").value,filter:$("member-filter").value});
@@ -1267,10 +1277,11 @@ async function searchMembers(){
   $("member-results").innerHTML=lastMembers.length?lastMembers.map(m=>
     `<div class="row"><div><b>${esc(m.name)}${m.method?" ⭐":""}</b>
      <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"} · joined ${esc(String(m.created_at||"").slice(0,10))}</small>
-     <small>${m.has_login?"Has a login ✅":"No login yet — can be verified after they create it"}${m.pin_locked?" · PIN locked 🔒":""}${m.was_verified&&!m.method?" · Was verified before ⭐":""}${m.has_login&&m.old_name?" · Was saved as “"+esc(m.old_name)+"”":""}</small></div>
+     <small>${m.has_login?"Has a login ✅":"No login yet — can be verified after they create it"}${m.has_app?" · Has the app 📲":m.let_in?" · Let in without the app 🔓":m.has_login?" · No app yet":""}${m.pin_locked?" · PIN locked 🔒":""}${m.was_verified&&!m.method?" · Was verified before ⭐":""}${m.has_login&&m.old_name?" · Was saved as “"+esc(m.old_name)+"”":""}</small></div>
      <span style="display:flex;flex-direction:column;gap:6px">${m.method?`<button class="small ghost" data-member-remove="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}">Remove Premium</button>`:
      `<button class="small" data-member-activate="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}"${m.has_login?"":" disabled"}>Verify ⭐</button>`}
      ${m.has_login?`<button class="small ghost" data-member-pin="${esc(m.phone)}">Reset PIN</button>`:""}
+     ${m.has_login&&(m.let_in||!m.has_app)?`<button class="small ghost" data-member-letin="${esc(m.phone)}">${m.let_in?"Ask for the app again":"Let in without app"}</button>`:""}
      <button class="small ghost" data-member-edit="${esc(m.phone)}">Edit ✏️</button></span></div>`).join("")
     :'<p class="sub">No member found.</p>';
   if(j.truncated)$("member-results").insertAdjacentHTML("beforeend",'<p class="sub">'+lastMembers.length+" of "+(Number(j.total)||0)+' shown. Write more of the name or number to find the others.</p>');
@@ -1280,6 +1291,14 @@ async function searchMembers(){
     if(!confirm("Give "+m.name+" "+m.phone+" a new PIN? The old one stops working and every phone is logged out."))return;
     const j=await api({action:"reset-pin",phone:m.phone});
     showNewPin(b.closest(".row"),m,j.pin);}));
+  document.querySelectorAll("[data-member-letin]").forEach(b=>b.onclick=guard(b,async()=>{
+    const m=lastMembers.find(x=>x.phone===b.dataset.memberLetin);if(!m)return;
+    const on=!m.let_in;
+    if(!confirm(on?"Let "+m.name+" "+m.phone+" use the site without the app? Only do this when you have seen that their phone really can not add it."
+      :"Ask "+m.name+" "+m.phone+" for the app again? The site closes in their browser within a day."))return;
+    await api({action:"let-in",phone:m.phone,on});await searchMembers();
+    const now=[...document.querySelectorAll("[data-member-letin]")].find(x=>x.dataset.memberLetin===m.phone);
+    if(on&&now)showLetIn(now.closest(".row"),m);}));
   document.querySelectorAll("[data-member-activate]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!priceKnown)throw new Error("The Premium price is not loaded yet. Tap Refresh first, then Verify.");
     const pay=askPay(currentPremiumPrice,b.dataset.who||"this Premium");

@@ -15,7 +15,7 @@ import {ensurePushTable,sendOwnerPushDetailed} from "./send-push.js";
 import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 import {ensureReviewTables} from "./reviews.js";
 import {storedBytes} from "./profile-photo.js";
-import {hasLogin,resetPin} from "./account.js";
+import {hasLogin,resetPin,letInWithoutApp,ensureAccounts} from "./account.js";
 import {issueDeviceToken,ownerDeviceCookie,ensureDeviceTokens,hasAnyDeviceToken,deviceTokensFromCookie} from "./device-token.js";
 import {parseJsonCapped} from "./paystack-init.js";
 import {looksReal,cleanNameBase,STATES} from "./contacts.js";
@@ -81,7 +81,7 @@ function ensureAdmin(db){
 // unauthenticated probes never trigger DDL at all.
 async function ensurePanelSchema(db){
   const r=await Promise.allSettled([ensureTables(db),ensureAdmin(db),
-    ensureTaskTables(db),ensureSponsoredTables(db),ensureReviewTables(db)]);
+    ensureTaskTables(db),ensureSponsoredTables(db),ensureReviewTables(db),ensureAccounts(db)]);
   for(const x of r)if(x.status==="rejected")
     console.error("admin panel schema ensure failed (continuing)",x.reason);
 }
@@ -665,7 +665,8 @@ export async function onRequest({request,env}){
       // truncated + offset paging instead of a silent 200 cap.
       const pats=searchPatterns(body.query);
       const FILTERS={premium:"AND p.phone IS NOT NULL",free:"AND p.phone IS NULL",
-        login:"AND a.phone IS NOT NULL AND p.phone IS NULL",before:"AND b.phone IS NOT NULL AND p.phone IS NULL"};
+        login:"AND a.phone IS NOT NULL AND p.phone IS NULL",before:"AND b.phone IS NOT NULL AND p.phone IS NULL",
+        noapp:"AND a.no_app_at IS NOT NULL"};
       const where=Object.hasOwn(FILTERS,body.filter)?FILTERS[body.filter]:"";
       const from="FROM contacts c LEFT JOIN premium p ON p.phone=c.phone LEFT JOIN login_accounts a ON a.phone=c.phone LEFT JOIN premium_before_login b ON b.phone=c.phone";
       const like=pats.map(()=>
@@ -680,6 +681,7 @@ export async function onRequest({request,env}){
           `SELECT c.name,c.phone,c.city,c.gender,c.created_at,p.method,p.activated_at,
              (a.phone IS NOT NULL) AS has_login,(b.phone IS NOT NULL) AS was_verified,
              (a.locked_until>datetime('now')) AS pin_locked,
+             (a.app_at IS NOT NULL) AS has_app,(a.no_app_at IS NOT NULL) AS let_in,
              CASE WHEN a.old_name<>c.name THEN a.old_name END AS old_name
            ${from}
            WHERE (${like}) ${where}
@@ -695,6 +697,12 @@ export async function onRequest({request,env}){
       const phone=normalizePhone(body.phone);
       const pin=phone&&phone!==OWNER_NUMBER?await resetPin(env.DB,phone):null;
       return pin?json({ok:true,phone,pin}):json({error:"This number has no login yet."},404);
+    }
+    if(body.action==="let-in"){
+      // Only the owner, one person at a time: this phone can not add the app.
+      const phone=normalizePhone(body.phone);
+      if(typeof body.on!=="boolean")return json({error:"on must be true or false"},400);
+      return phone&&await letInWithoutApp(env.DB,phone,body.on)?json({ok:true,phone,letIn:body.on}):json({error:"This number has no login yet."},404);
     }
     if(body.action==="spotlight"||body.action==="spotlight-next"){
       // Premium of the day: who it is, and the next one in the line instead.
