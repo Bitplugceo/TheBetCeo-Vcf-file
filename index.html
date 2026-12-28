@@ -2337,13 +2337,14 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       return window.__tbcDropDays().includes(dayIdx) && Number(p.hour)>=hour;
     }
     // Asks only for the number, never for the whole list. null = could not check.
+    // LOCKED (owner 2026-12-28): "fresh" = people who joined since the drop before
+    // and are not on this phone yet. Never the whole list again.
     async function newSinceLast(){
       try{
         const ph=myPhone(), seen=seenSet();
         const known=!seen.size||await syncSeenToServer([...seen]); // the server knows what this phone has
-        const j=await api("?action=count&state=all&gender=all&mode=new&phone="+encodeURIComponent(ph));
-        if(!Number.isFinite(j.count))return null;
-        return known&&ph?j.count:Math.max(0,j.count-seen.size);
+        const j=await api("?action=count&state=all&gender=all&mode=new&fresh=1&phone="+encodeURIComponent(ph));
+        return known&&Number.isFinite(j.fresh)?j.fresh:null;
       }catch(e){ return null; }
     }
     function swReady(ms){
@@ -2360,7 +2361,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         return null;
       }
       if(n>0 && (isReminderTime() || fromButton)){
-        banner.textContent="🔔 "+n+" new contact"+(n===1?"":"s")+" waiting since your last download. "+"Tap New contacts above to get everything you missed.";
+        banner.textContent="🔔 "+n+" new contact"+(n===1?"":"s")+" in this drop. Tap New contacts above to download.";
         banner.classList.add("show");
         // LOCKED (owner 2026-12-27): the drop notification is for Premium members only.
         if("Notification" in window && Notification.permission==="granted" && isReminderTime() && window.__serverPremium && window.__serverPremium()){
@@ -2369,14 +2370,14 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           if(!store.get(key)){
             try{
               const reg=("serviceWorker" in navigator)?await swReady(8000):null;
-              if(reg) await reg.showNotification("Admin ⭐️",{body:n+" new contacts waiting. Download New contacts to get everything you missed.",icon:"/icons/192.png",tag:"new-contacts"});
-              else new Notification("Admin ⭐️",{body:n+" new contacts waiting since your last download."});
+              if(reg) await reg.showNotification("Admin ⭐️",{body:n+" new contact"+(n===1?"":"s")+" in this drop 🔥\nOpen and download now.",icon:"/icons/192.png",tag:"new-contacts"});
+              else new Notification("Admin ⭐️",{body:n+" new contact"+(n===1?"":"s")+" in this drop 🔥\nOpen and download now."});
               store.set(key,"1"); // only after it really showed — failure retries
             }catch(e){}
           }
         }
       } else if(fromButton){
-        banner.textContent=n>0 ? n+" new contacts waiting. You can download them with New contacts." : "No new contacts since your last download yet. Next drop: "+window.__tbcDropShort()+".";
+        banner.textContent=n>0 ? n+" new contact"+(n===1?"":"s")+". You can download with New contacts." : "No new contacts yet. Next drop: "+window.__tbcDropShort()+".";
         banner.classList.add("show");
       } else {
         banner.classList.remove("show"); banner.textContent=""; // reconcile: no stale banner

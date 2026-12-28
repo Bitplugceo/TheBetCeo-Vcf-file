@@ -972,3 +972,8 @@ Where an older note above says something else, THIS section counts. It replaces 
 - **A phone that really can not add it:** Admin → Members → "Let in without app", one person at a time, only after the owner has seen it (`let-in`, column `login_accounts.no_app_at`). "Ask for the app again" takes it back; that phone asks the server once a day. The filter "Let in without the app" shows them all.
 - **The old install question** (with "Maybe later") stands before the login only.
 - Tests: app-first, and lighter, page-rules, reject, workflows.
+
+## The notification tells only the really new people (2026-12-28, owner's request)
+- **"12 new contacts in this drop"** counts who joined since the drop before and is not downloaded by this number yet (`/api/contacts?action=count&mode=new&fresh=1`, answer `fresh`). It was everybody the person never downloaded, so it said 2,194 to a new Premium member. A list the owner put in (state Unknown) is not counted. Nobody new: no notification.
+- **A full file once taken stays known.** A smaller Premium download, or a second phone, made the server forget it, and everybody came again as new, in the number and in the file. Now only "Reset my downloads" clears it, and an older phone can not take the date back. The number of "New contacts" is counted by the same rule as the file itself.
+- Tests: new-count.

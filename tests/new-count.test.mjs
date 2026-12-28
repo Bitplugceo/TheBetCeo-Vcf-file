@@ -1,0 +1,68 @@
+// The notification tells how many people are really new in this drop, never the
+// whole list, and a full file once taken is never forgotten (owner 2026-12-28).
+import assert from "node:assert/strict";
+import {mockDB,readPage,logIn,ownerPhone} from "./helpers.test.mjs";
+import {onRequest as contacts,dropTimes} from "../functions/api/contacts.js";
+import {releasedAt} from "../functions/api/settings.js";
+
+const RealDate=Date,T="2027-01-04T19:09:00Z"; // Monday 20:09 Lagos, a drop day; the drop before was Thursday
+const at=async(iso,fn)=>{const shift=RealDate.parse(iso)-RealDate.now();
+  globalThis.Date=class extends RealDate{constructor(...a){super(...(a.length?a:[RealDate.now()+shift]));}static now(){return RealDate.now()+shift;}};
+  try{return await fn();}finally{globalThis.Date=RealDate;}};
+const NEW="+2348030009001",MEMBER="+2348030009002",FREE="+2348030009003";
+const env={DB:mockDB()},db=env.DB._db,key={};
+await contacts({request:new Request("https://x/api/contacts?action=count"),env});
+for(const p of [NEW,MEMBER,FREE])key[p]=await logIn(env,p,{name:"M"+p.slice(-1)});
+db.prepare("UPDATE contacts SET created_at='2026-12-01 00:00:00'").run();
+const add=(n,from,when,city="Lagos")=>{for(let i=0;i<n;i++)db.prepare("INSERT INTO contacts (name,phone,city,gender,created_at) VALUES (?,?,?,?,?)").run("P"+(from+i),"+23480"+(40000000+from+i),city,"male",when);};
+db.prepare("INSERT OR IGNORE INTO contacts (name,phone,city,gender,created_at) VALUES (?,?,?,?,?)").run("Owner",ownerPhone(),"Lagos","male","2026-12-01 00:00:00");
+add(300,0,"2026-12-02 10:00:00");              // the whole old list
+add(7,1000,"2027-01-02 10:00:00");             // joined after Thursday's drop
+add(50,2000,"2027-01-03 10:00:00","Unknown");  // a list the owner put in
+for(const p of [NEW,MEMBER])db.prepare("INSERT INTO premium (phone,activated_at) VALUES (?,'2026-12-20 00:00:00')").run(p);
+let ip=0;const h=p=>({"x-device-token":key[p],"cf-connecting-ip":"9.9.9."+(++ip%200),"content-type":"application/json"});
+const ask=async(p,q)=>(await contacts({request:new Request("https://x/api/contacts?"+q+"&mode=new&phone="+encodeURIComponent(p),{headers:h(p)}),env})).json();
+const count=p=>ask(p,"action=count&state=all&gender=all&fresh=1"),list=p=>ask(p,"action=list&limit=5000");
+const mark=async(p,phones,watermark)=>{const r=await contacts({request:new Request("https://x/api/contacts",{method:"POST",headers:h(p),body:JSON.stringify({action:"mark-seen",phone:p,phones,watermark})}),env});assert.strictEqual(r.status,200);};
+
+await at(T,async()=>{
+  // Premium, never downloaded: the page says everybody, the notification only the new ones.
+  let j=await count(NEW);
+  assert.ok(j.count>300);assert.strictEqual(j.fresh,7,"not the whole list, and not the list the owner put in");
+  assert.strictEqual((await ask(NEW,"action=count&state=all&gender=all")).fresh,undefined,"only when it is asked");
+  // Three of them downloaded: four are left.
+  await mark(NEW,[0,1,2].map(i=>"+23480"+(40001000+i)));
+  assert.strictEqual((await count(NEW)).fresh,4);
+  await mark(NEW,[3,4,5,6].map(i=>"+23480"+(40001000+i)));
+  assert.strictEqual((await count(NEW)).fresh,0,"nobody new: no notification");
+
+  // The full file was taken on Thursday; then a small Premium download, or a second phone.
+  await mark(MEMBER,[],{filter:"all||all|0",cutoff:"2026-12-31T19:00:00.000Z",total:303});
+  assert.strictEqual((await count(MEMBER)).count,57);
+  await mark(MEMBER,["+2348040001000"]);
+  j=await count(MEMBER);assert.strictEqual(j.count,56,"the full file is not forgotten");assert.strictEqual(j.fresh,6);
+  assert.strictEqual((await list(MEMBER)).contacts.length,j.count,"the number and the file say the same");
+  // An older phone sends an older date: nothing comes back.
+  await mark(MEMBER,[],{filter:"all||all|0",cutoff:"2026-12-28T19:00:00.000Z",total:1});
+  assert.strictEqual((await count(MEMBER)).count,56);
+  // Reset still gives everybody again.
+  await contacts({request:new Request("https://x/api/contacts",{method:"POST",headers:h(MEMBER),body:JSON.stringify({action:"reset-seen",phone:MEMBER})}),env});
+  assert.ok((await count(MEMBER)).count>300);
+
+  // A free member, right after the drop: the same rule.
+  j=await count(FREE);assert.strictEqual(j.fresh,7);assert.strictEqual((await list(FREE)).contacts.length,j.count);
+});
+// The very first drops: never further back than the day the site opened.
+assert.strictEqual(releasedAt(dropTimes(new Date("2026-12-28T18:59:59Z")).last).toISOString(),"2026-12-27T11:04:00.000Z");
+
+// ---- the page ----
+{
+  const page=readPage("index.html"),body=page.slice(page.indexOf("async function newSinceLast()"),page.indexOf("function swReady("));
+  const run=async(answer,{seen=[],synced=true}={})=>new Function("myPhone","seenSet","syncSeenToServer","api",body+";return newSinceLast();")(()=>NEW,()=>new Set(seen),async()=>synced,async()=>answer);
+  assert.strictEqual(await run({count:2194,fresh:12}),12);
+  assert.strictEqual(await run({count:2194,fresh:0}),0);
+  assert.strictEqual(await run({count:2194}),null,"no real number: nothing is told");
+  assert.strictEqual(await run({count:2194,fresh:12},{seen:["x"],synced:false}),null);
+  assert.strictEqual((page.match(/in this drop 🔥/g)||[]).length,2);assert.doesNotMatch(page,/everything you missed\.",icon/);
+}
+console.log("new-count.test.mjs OK");

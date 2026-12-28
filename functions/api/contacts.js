@@ -469,35 +469,42 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         // carrier NAT 429'd Diana before).
         const memoKey=[phone,state,states.join(","),gender,premiumOnly?1:0,cutoff||""].join("|");
         const hit=newCountMemo.get(memoKey);
-        if(hit&&Date.now()-hit.at<60000)
-          return json({count:hit.count,serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});
-        const aggKey2=aggKey("count",state,gender,premium,cutoff,filterKey);
-        let agg=await aggGet(env,aggKey2);
-        if(!agg){agg=await computeCount(env,state,gender,premium,cutoff,states,premiumOnly);
-          await aggPut(env,ctx,aggKey2,agg);}
+        const wantFresh=url.searchParams.get("fresh")==="1";
+        const answer=hit&&Date.now()-hit.at<60000?hit:{at:Date.now()};
+        const reply=()=>{newCountMemo.set(memoKey,answer);
+          return json({count:answer.count,...(wantFresh?{fresh:answer.fresh}:{}),serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});};
+        if(answer.count!==undefined&&(!wantFresh||answer.fresh!==undefined))return reply();
         const {own:wm,all:wmAll}=await watermarks(env,phone,[state,states.join(","),gender,premiumOnly?1:0].join("|"));
-        if(wm){
-          const count=Math.max(0,(agg.count||0)-(wm.total||0));
-          newCountMemo.set(memoKey,{at:Date.now(),count});
-          return json({count,serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});
-        }
         const cityCond2=states.length?" AND contacts.city IN ("+states.map(()=>"?").join(",")+")":(state==="all"?"":" AND contacts.city=?");
         const premCond2=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone)":"";
         const binds2=[phone,...(cutoff?[cutoff]:[]),...(states.length?states:(state==="all"?[]:[state]))];
-        if(wmAll){ // everybody downloaded before: only later people can be new
-          const nw=await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE "+vis+gfilter+cityCond2+premCond2+
-            " AND contacts.created_at>? AND contacts.phone<>? AND NOT EXISTS (SELECT 1 FROM download_seen ds WHERE ds.phone=? AND ds.contact_phone=contacts.phone)")
-            .bind(...binds2.slice(1),wmAll,OWNER,phone).first();
-          newCountMemo.set(memoKey,{at:Date.now(),count:nw?.n||0});
-          return json({count:nw?.n||0,serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});
+        // Later people this number does not have, one by one: the same rule as the list.
+        const later=async(since,cond="")=>(await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE "+vis+gfilter+cityCond2+premCond2+cond+
+          " AND contacts.created_at>? AND contacts.phone<>? AND NOT EXISTS (SELECT 1 FROM download_seen ds WHERE ds.phone=? AND ds.contact_phone=contacts.phone)")
+          .bind(...binds2.slice(1),since,OWNER,phone).first())?.n||0;
+        const full=[String(wm?.cutoff||"").replace("T"," ").slice(0,19),wmAll||""].sort().pop(); // the newest full file this number took
+        // LOCKED (owner 2026-12-28): the notification tells how many people are really
+        // new in this drop, never the whole list: joined since the drop before, not
+        // downloaded by this number yet. A list the owner put in is not new people.
+        if(wantFresh){
+          const before=sqlTime(releasedAt(dropTimesFrom(siteSettings,new Date(last.getTime()-1000)).last));
+          answer.fresh=await later(full>before?full:before," AND contacts.city<>'Unknown'");
         }
-        const seenRow=await env.DB.prepare(
-          "SELECT COUNT(*) AS n FROM download_seen ds JOIN contacts ON contacts.phone=ds.contact_phone "+
-          "WHERE ds.phone=? AND (("+vis+gfilter+cityCond2+premCond2+") OR contacts.phone='"+OWNER+"')")
-          .bind(...binds2).first();
-        const count=Math.max(0,(agg.count||0)-(seenRow?.n||0));
-        newCountMemo.set(memoKey,{at:Date.now(),count});
-        return json({count,serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});
+        if(answer.count===undefined){
+          if(full)answer.count=await later(full); // everybody downloaded before: only later people can be new
+          else{
+            const aggKey2=aggKey("count",state,gender,premium,cutoff,filterKey);
+            let agg=await aggGet(env,aggKey2);
+            if(!agg){agg=await computeCount(env,state,gender,premium,cutoff,states,premiumOnly);
+              await aggPut(env,ctx,aggKey2,agg);}
+            const seenRow=await env.DB.prepare(
+              "SELECT COUNT(*) AS n FROM download_seen ds JOIN contacts ON contacts.phone=ds.contact_phone "+
+              "WHERE ds.phone=? AND (("+vis+gfilter+cityCond2+premCond2+") OR contacts.phone='"+OWNER+"')")
+              .bind(...binds2).first();
+            answer.count=Math.max(0,(agg.count||0)-(seenRow?.n||0));
+          }
+        }
+        return reply();
       }
       if(action==="count"||action==="by-state"){
         const key=aggKey(action,state,gender,premium,cutoff,filterKey);
@@ -641,7 +648,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         if(wmValid){
           await env.DB.prepare(
             "INSERT INTO download_watermark (phone,filter,cutoff,total) VALUES (?,?,?,?) "+
-            "ON CONFLICT(phone,filter) DO UPDATE SET cutoff=excluded.cutoff,total=excluded.total")
+            "ON CONFLICT(phone,filter) DO UPDATE SET total=excluded.total,cutoff=excluded.cutoff WHERE download_watermark.cutoff IS NULL OR excluded.cutoff>=download_watermark.cutoff") // an older phone never takes it back
             .bind(phone,wmIn.filter,wmIn.cutoff.slice(0,30),wmIn.total).run().catch(()=>{});
           // Premium numbers of after that drop were in the file too: they are
           // kept one by one, or they would come again as new at the next drop.
@@ -656,19 +663,8 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
           await env.DB.prepare(
             "INSERT OR IGNORE INTO download_seen (phone,contact_phone) SELECT ?,value FROM json_each(?)")
             .bind(phone,JSON.stringify(phones.slice(i,i+2000))).run();
-        // Watermark only from a FULL New download (client sends it);
-        // a partial mark without one clears it so count stays exact
-        // via intersection. Self-only data, device-token required.
-        const wm=body.watermark;
-        if(wm&&typeof wm.filter==="string"&&wm.filter.length<=200&&
-           Number.isInteger(wm.total)&&wm.total>=0&&wm.total<=50000){
-          await env.DB.prepare(
-            "INSERT INTO download_watermark (phone,filter,cutoff,total) VALUES (?,?,?,?) "+
-            "ON CONFLICT(phone,filter) DO UPDATE SET cutoff=excluded.cutoff,total=excluded.total")
-            .bind(phone,wm.filter,typeof wm.cutoff==="string"?wm.cutoff.slice(0,30):null,wm.total).run().catch(()=>{});
-        }else if(phones.length){
-          await env.DB.prepare("DELETE FROM download_watermark WHERE phone=?").bind(phone).run().catch(()=>{});
-        }
+        // The full file taken before stays known (owner 2026-12-28): forgetting it
+        // here made everybody "new" again. Only "Reset my downloads" clears it.
         for(const k of [...newCountMemo.keys()])if(k.startsWith(phone+"|"))newCountMemo.delete(k);
         return json({ok:true,marked:phones.length});
       }
