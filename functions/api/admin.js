@@ -14,7 +14,7 @@ import {ensureSponsoredTables,sponsoredSettings,sweepExpired,invalidateSponsored
 import {getSettings,saveSettings} from "./settings.js";
 import {ensureNotifyTables,notifyBroadcast,notifyNewAdLive,notifySlotFree} from "./notify.js";
 import {PUSH_GROUPS,ensurePushTable,sendOwnerPushDetailed} from "./send-push.js";
-import {ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
+import {COUNTED,countApproved,ensureRevenueTables,recordRevenue,paymentFrom} from "./revenue.js";
 import {ensureReviewTables} from "./reviews.js";
 import {storedBytes} from "./profile-photo.js";
 import {hasLogin,resetPin,letInWithoutApp,ensureAccounts} from "./account.js";
@@ -211,9 +211,9 @@ async function authed(env,request){
   }catch(e){console.error("admin authed check failed",e);return false;}
 }
 // ---------- Analytics (Diana's money + growth, from real D1 records) ----------
-// Revenue = revenue_events ledger ONLY: money Diana ticked as collected,
-// plus Paystack-confirmed payments. Approving (manual/code/task/ad) without
-// the tick counts ₦0; all pre-ledger approvals reset to ₦0.
+// Revenue = revenue_events ledger ONLY: every transfer receipt the owner approved,
+// Paystack payments, and ads ticked as collected. Premium given by hand or for a
+// task is free and is not in the money (COUNTED, owner 2026-12-29).
 const analyticsMemo=new WeakMap();
 async function analytics(env,fresh=false){ // fresh: right after an Admin action or Refresh
   const hit=fresh||env.DB._db?null:cacheGet(analyticsMemo,env.DB); // mock DBs fresh
@@ -237,7 +237,7 @@ async function analyticsFresh(env){
   const year=new Date(Date.UTC(lagos.getUTCFullYear(),0,1)-3600000);
   const sqlT=d=>d.toISOString().slice(0,19).replace("T"," ");
   const periods={today:sqlT(today),week:sqlT(week),month:sqlT(month),year:sqlT(year),lifetime:"1970-01-01 00:00:00"};
-  try{await ensureRevenueTables(db);}catch(e){console.error("revenue ensure failed (continuing)",e);}
+  try{await ensureRevenueTables(db);await countApproved(db,price);}catch(e){console.error("revenue ensure failed (continuing)",e);}
   // Round-2 Issue 100: grouped aggregates instead of a query per period
   // cell / chart day (was ~136 statements; now ~20). Revenue semantics
   // unchanged: collected-only ledger, code sales split out.
@@ -245,7 +245,7 @@ async function analyticsFresh(env){
   // money totals but are not sales: amount condition includes them,
   // count condition does not.
   const cats={
-    prem:{n:"kind='premium' AND COALESCE(method,'')<>'code'",t:"(kind='premium' AND COALESCE(method,'')<>'code') OR kind='premium-refund'"},
+    prem:{n:"kind='premium' AND COALESCE(method,'')<>'code' AND "+COUNTED,t:"(kind='premium' AND COALESCE(method,'')<>'code' AND "+COUNTED+") OR kind='premium-refund'"},
     code:{n:"kind='premium' AND method='code'",t:"kind='premium' AND method='code'"},
     ads:{n:"kind='sponsored'",t:"kind IN ('sponsored','sponsored-refund')"}};
   const revCols=[],revBinds=[];
@@ -336,7 +336,7 @@ async function analyticsFresh(env){
     const rows=await all(
       `SELECT date(created_at,'+1 hour') AS d,COUNT(*) AS n,
               COALESCE(SUM(${table==="revenue_events"?"amount_ngn":"0"}),0) AS total
-       FROM ${table} WHERE created_at>=? GROUP BY d`,from14);
+       FROM ${table} WHERE created_at>=?${table==="revenue_events"?" AND "+COUNTED:""} GROUP BY d`,from14);
     return new Map(rows.map(r=>[r.d,r]));
   };
   const revDays=await grouped("revenue_events");
@@ -352,7 +352,7 @@ async function analyticsFresh(env){
   const revMonths=new Map((await all(
     `SELECT strftime('%Y-%m',created_at,'+1 hour') AS m,
             COALESCE(SUM(amount_ngn),0) AS total
-     FROM revenue_events WHERE created_at>=? GROUP BY m`,from12)).map(r=>[r.m,r.total]));
+     FROM revenue_events WHERE created_at>=? AND ${COUNTED} GROUP BY m`,from12)).map(r=>[r.m,r.total]));
   const monthly=[];
   for(let i=11;i>=0;i--){
     const m=new Date(Date.UTC(lagos.getUTCFullYear(),lagos.getUTCMonth()-i,1)-3600000);
@@ -381,8 +381,8 @@ async function analyticsFresh(env){
 // activation itself (premium.activation_id, assigned once), so a
 // ticked retry inserts the row if absent and INSERT OR IGNORE makes
 // a second success a no-op — exactly one row, whenever it lands.
-async function recordActivationRevenue(db,phone,pay,methodLabel){
-  if(!pay.collected)return {recorded:false};
+// Only for an approved receipt (owner 2026-12-29): it always counts, at the price.
+async function recordActivationRevenue(db,phone,amountNgn){
   try{await ensureRevenueTables(db);}catch(e){console.error("revenue ensure failed (continuing)",e);}
   let row=null;
   try{row=await db.prepare("SELECT method,activated_at,activation_id FROM premium WHERE phone=?")
@@ -399,7 +399,7 @@ async function recordActivationRevenue(db,phone,pay,methodLabel){
   const existing=await db.prepare(
     // Money that came by Paystack at any later day is the same payment,
     // unless it was given back.
-    `SELECT ref FROM revenue_events r WHERE kind='premium' AND phone=?
+    `SELECT ref FROM revenue_events r WHERE kind='premium' AND ${COUNTED} AND phone=?
        AND created_at>=datetime(?,'-10 minutes')
        AND (created_at<=datetime(?,'+7 days') OR (method='paystack' AND NOT EXISTS(
          SELECT 1 FROM revenue_events x WHERE x.kind='premium-refund' AND x.phone=r.phone AND x.created_at>=r.created_at))) LIMIT 1`)
@@ -417,9 +417,8 @@ async function recordActivationRevenue(db,phone,pay,methodLabel){
       if(again?.activation_id)activationId=again.activation_id;
     }catch(e){activationId=null;}
   }
-  const ref=`premium-activation:${phone}:${activationId||row.activated_at}`;
-  const recorded=await recordRevenue(db,{ref,kind:"premium",method:methodLabel,
-    phone,amountNgn:pay.amountNgn});
+  const ref=`premium-approved:${phone}:${activationId||row.activated_at}`;
+  const recorded=await recordRevenue(db,{ref,kind:"premium",method:"owner-approved",phone,amountNgn});
   return {recorded,alreadyRecorded:!recorded,ref};
 }
 // Sponsored approve tick (Issue 91): if Paystack already recorded this
@@ -873,19 +872,13 @@ export async function onRequest({request,env}){
       const phone=normalizePhone(body.phone);
       if(!phone)return json({error:"bad phone"},400);
       if(body.action==="activate"){
-        // Validate the tick BEFORE committing anything (Issue 80): a
-        // bad amount is a 400 with no activation, never a silent ₦0.
-        const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
-        if(pay.error)return json({error:pay.error},400);
+        // Given by hand: free, never in the money. Who paid is approved by the receipt.
         const refused=await noLoginYet(env.DB,phone);if(refused)return refused;
         const saved=await env.DB.prepare("SELECT name FROM contacts WHERE phone=?").bind(phone).first();
         const note=await activatePremiumAndNotify(env,phone,"owner-admin");
-        const rev=await recordActivationRevenue(env.DB,phone,pay,"owner-admin");
         await ensureProofCode(env.DB,phone);
         await env.DB.prepare("UPDATE premium_requests SET status='approved',decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'").bind(phone).run();
-        return json({ok:true,phone,name:saved?.name||null,premium:true,revenueRecorded:rev.recorded,
-          alreadyRecorded:pay.collected&&!rev.recorded,
-          ...(rev.skipped?{revenueSkipped:rev.skipped}:{}),...note});
+        return json({ok:true,phone,name:saved?.name||null,premium:true,revenueRecorded:false,...note});
       }
       const del=await env.DB.prepare("DELETE FROM premium WHERE phone=?").bind(phone).run();
       await ensureSponsoredTables(env.DB);
@@ -909,14 +902,12 @@ export async function onRequest({request,env}){
       const why=rejectReason(body.reason);if(why.error)return json({error:why.error},400);
       let rev={recorded:false};
       if(body.action==="approve"){
-        const pay=paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn);
-        if(pay.error)return json({error:pay.error},400);
         const refused=await noLoginYet(env.DB,phone);if(refused)return refused;
         note=await activatePremiumAndNotify(env,phone,"owner-approved");
-        // Keyed to the activation (Issue 80): a ticked retry after a
-        // mid-step failure completes the ledger exactly once, and a
-        // repeat tick never double-counts collected money.
-        rev=await recordActivationRevenue(env.DB,phone,pay,"owner-approved");
+        // Keyed to the activation (Issue 80): a retry after a mid-step failure
+        // completes the ledger exactly once, a second tap counts nothing.
+        const price=(await getSettings(env.DB)).premiumPriceNgn;
+        rev={...await recordActivationRevenue(env.DB,phone,price),amountNgn:price};
         await ensureProofCode(env.DB,phone);}
       const reqId=(await env.DB.prepare("SELECT id FROM premium_requests WHERE phone=? AND status='pending' ORDER BY id DESC LIMIT 1").bind(phone).first())?.id;
       if(body.action==="reject"&&!reqId)return json({error:"not waiting"},409); // already decided: no second message
@@ -926,7 +917,7 @@ export async function onRequest({request,env}){
         "Payment not approved yet ❌\n"+(why.text?"Reason: "+why.text+"\n":"")+"Upload a clear receipt screenshot on the site, or earn Premium free by task.","/#premium",`premium-reject:${reqId}`)};
       const left=await env.DB.prepare("SELECT COUNT(*) AS n FROM premium_requests WHERE status='pending'").first();
       return json({ok:true,phone,premium:body.action==="approve",pendingCount:left?.n??0,
-        revenueRecorded:rev.recorded,
+        revenueRecorded:rev.recorded,...(rev.recorded?{amountNgn:rev.amountNgn}:{}),
         alreadyRecorded:!!rev.alreadyRecorded,
         ...(rev.skipped?{revenueSkipped:rev.skipped}:{}),...(note||{})});
     }
@@ -994,10 +985,6 @@ export async function onRequest({request,env}){
       if(!peek||peek.status==="removed")return json({error:"not waiting"},404);
       const alreadyPremium=await isPremium(env.DB,peek.phone);
       const why=rejectReason(body.reason);if(why.error)return json({error:why.error},400);
-      const pay=body.action==="task-approve"
-        ?paymentFrom(body,(await getSettings(env.DB)).premiumPriceNgn)
-        :{collected:false,amountNgn:0};
-      if(pay.error)return json({error:pay.error},400);
       if(body.action==="task-approve"){const refused=await noLoginYet(env.DB,peek.phone);if(refused)return refused;}
       if(peek.status!=="pending"){
         // Issue 80 completion retry: the decision committed but a later
@@ -1013,18 +1000,15 @@ export async function onRequest({request,env}){
         if(body.action==="task-approve"&&!alreadyPremium&&
            !(Date.now()-new Date(String(peek.decided_at||"").replace(" ","T")+"Z").getTime()<10*60e3))
           return json({error:"already decided — use Verify to give Premium again"},409);
-        let note=null,rev={recorded:false};
+        let note=null;
         if(body.action==="task-approve"){
           note=await activatePremiumAndNotify(env,peek.phone,"task-earned");
-          if(pay.collected)rev.recorded=await recordRevenue(env.DB,
-            {ref:`task:${peek.id}`,kind:"premium",method:"task-earned",
-             phone:peek.phone,amountNgn:pay.amountNgn});
           await ensureProofCode(env.DB,peek.phone);
         }
         const del=peek.proof_deleted?{ok:true,error:null}:await deleteProof(env,peek);
         const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
         return json({ok:true,phone:peek.phone,premium:peek.status==="approved"||alreadyPremium,
-          alreadyPremium,alreadyDecided:true,revenueRecorded:rev.recorded,
+          alreadyPremium,alreadyDecided:true,revenueRecorded:false,
           proofDeleted:del.ok,proofDeleteError:del.error,pendingCount:left?.n??0,...(note||{})});
       }
       // Issue 92: never decide a proof whose bytes are not stored yet.
@@ -1039,12 +1023,9 @@ export async function onRequest({request,env}){
         "UPDATE task_submissions SET status=?,reason=?,decided_at=datetime('now') WHERE id=? AND status='pending' RETURNING *")
         .bind(approve?"approved":"rejected",approve?null:why.text||null,peek.id).first();
       if(!sub)return json({error:"not waiting"},409);
-      let note=null,rev={recorded:false};
+      let note=null;
       if(body.action==="task-approve"){
         note=await activatePremiumAndNotify(env,sub.phone,"task-earned");
-        if(pay.collected)rev.recorded=await recordRevenue(env.DB,
-          {ref:`task:${sub.id}`,kind:"premium",method:"task-earned",
-           phone:sub.phone,amountNgn:pay.amountNgn});
         await ensureProofCode(env.DB,sub.phone);
       }
       // Private screenshots deleted once TheBetCeo has decided; failure is
@@ -1055,7 +1036,7 @@ export async function onRequest({request,env}){
         "Task not approved yet ❌\n"+(why.text?"Reason: "+why.text+"\n":"")+"Do it again: post the link in 2 groups, leave it there for 10 minutes, then take new screenshots and upload them.","/#earn-premium",`task-reject:${sub.id}`)};
       const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
       return json({ok:true,phone:sub.phone,premium:approve||alreadyPremium,alreadyPremium,
-        revenueRecorded:rev.recorded,
+        revenueRecorded:false,
         proofDeleted:del.ok,proofDeleteError:del.error,pendingCount:left?.n??0,...(note||{})});
     }
     if(body.action==="search-contacts"){

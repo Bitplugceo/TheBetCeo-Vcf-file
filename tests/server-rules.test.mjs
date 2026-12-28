@@ -134,6 +134,26 @@ const newEnv=()=>({DB:mockDB(),ADMIN_KEY:PIN,SEND_SECRET:"made-up-secret",...pus
   assert.ok(found.every(x=>x.length>=1),"each page has it");
   assert.strictEqual(all.size,1,"one and the same key");
 }
+// ---- money: every approved receipt, never what is given free (owner 2026-12-29) ----
+{
+  const env=newEnv();await ensureTables(env.DB);const db=env.DB._db,H=await open(env),P=n=>"+23480312345"+n;
+  const money=async()=>{const v=(await (await post(admin,env,{action:"analytics",fresh:true},H)).json()).analytics;return [v.revenue.lifetime.premiumSales,v.revenue.lifetime.totalNgn,v.daily.reduce((a,d)=>a+d.revenueNgn,0),v.monthly.reduce((a,d)=>a+d.revenueNgn,0)];};
+  for(const n of [61,62,63,64,65,66,67])await logIn(env,P(n));
+  assert.deepStrictEqual(await money(),[0,0,0,0]);
+  const day=db.prepare("SELECT datetime('now','-1 day') t").get().t,old=(n,m)=>db.prepare("INSERT INTO premium (phone,method,activated_at) VALUES (?,?,?)").run(P(n),m,day);
+  // As it was: five receipts approved, three of them with the tick; one by hand, one by task.
+  for(const n of [61,62,63,64,65])old(n,"owner-approved");old(66,"owner-admin");old(67,"task-earned");
+  for(const n of [61,62,63])db.prepare("INSERT INTO revenue_events (ref,kind,method,phone,amount_ngn,created_at) VALUES (?,'premium','owner-approved',?,1000,?)").run("premium-activation:"+P(n)+":x",P(n),day);
+  assert.deepStrictEqual(await money(),[5,5000,5000,5000],"all five");assert.deepStrictEqual(await money(),[5,5000,5000,5000],"looking again adds nothing");
+  assert.strictEqual(db.prepare("SELECT created_at t FROM revenue_events WHERE phone=?").get(P(65)).t,day,"on the day it was approved");
+  let r=await (await post(admin,env,{action:"approve",phone:P(64)},H)).json();assert.strictEqual(r.revenueRecorded,false,"approved again: not twice");
+  await post(admin,env,{action:"activate",phone:P(66),paymentCollected:true,amountNgn:1000},H);
+  await recordRevenue(env.DB,{ref:"premium-activation:tick",kind:"premium",method:"owner-admin",phone:P(66),amountNgn:1000});
+  assert.deepStrictEqual(await money(),[5,5000,5000,5000],"given by hand or for a task is free");
+  // Somebody new: counts at once.
+  await logIn(env,P(68));r=await (await post(admin,env,{action:"approve",phone:P(68)},H)).json();assert.deepStrictEqual([r.revenueRecorded,r.amountNgn],[true,1000]);
+  assert.deepStrictEqual(await money(),[6,6000,6000,6000]);
+}
 // ---- money: paid later by Paystack, refunds, amounts ----
 {
   const env=newEnv();await ensureTables(env.DB);
@@ -142,7 +162,7 @@ const newEnv=()=>({DB:mockDB(),ADMIN_KEY:PIN,SEND_SECRET:"made-up-secret",...pus
   let r=await post(admin,env,{action:"activate",phone:"08031234567"},H);assert.strictEqual((await r.json()).name,"Ada.TBC");
   env.DB._db.prepare("UPDATE premium SET activated_at=datetime('now','-9 days')").run();
   await recordRevenue(env.DB,{ref:"paystack:R1",kind:"premium",method:"paystack",phone:"+2348031234567",amountNgn:1000});
-  r=await post(admin,env,{action:"activate",phone:"08031234567",paymentCollected:true,amountNgn:1000},H);
+  r=await post(admin,env,{action:"approve",phone:"08031234567"},H);
   assert.strictEqual((await r.json()).revenueRecorded,false,"the same money, not twice");
   await recordRevenue(env.DB,{ref:"paystack-refund:R1",kind:"premium-refund",method:"paystack-refund",phone:"+2348031234567",amountNgn:-1000});
   await recordRevenue(env.DB,{ref:"paystack:A1",kind:"sponsored",method:"paystack",phone:"+2348031234567",amountNgn:2000});

@@ -73,9 +73,9 @@ for(let round=0;round<TIMES;round++){
     e.DB._db.prepare("INSERT INTO premium VALUES (?,'owner-admin','2026-12-28 00:00:00')").run(A);
     await startLogin(e.DB);assert.strictEqual(one(e,"SELECT COUNT(*) n FROM premium").n,1,"later members stay");
   }
-  { // Verify tapped on two phones: one Premium, one payment, one sale.
+  { // Approve tapped on two phones: one Premium, one payment, one sale.
     const e=env();await join(e,A,"Ada");const h=await open(e);
-    const r=await both(()=>post(admin,e,{action:"activate",phone:A,paymentCollected:true},h),()=>post(admin,e,{action:"activate",phone:A,paymentCollected:true},h));
+    const r=await both(()=>post(admin,e,{action:"approve",phone:A},h),()=>post(admin,e,{action:"approve",phone:A},h));
     for(const x of r)assert.strictEqual(x.status,200);
     assert.strictEqual(one(e,"SELECT COUNT(*) n FROM premium WHERE phone=?",A).n,1);
     assert.strictEqual(one(e,"SELECT COUNT(*) n FROM revenue_events").n,1,"counted once");

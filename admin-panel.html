@@ -189,15 +189,10 @@ button:disabled{opacity:.55;cursor:wait}
 <section data-tab="members">
   <div class="card">
     <h2>⭐ Activate Premium</h2>
-    <p class="sub">Buyer paid by OPay transfer? Enter their WhatsApp number — Premium starts immediately. They need an account first (number + PIN).</p>
-    <label for="buyer-phone">Buyer WhatsApp number</label>
+    <p class="sub">Give somebody Premium free. It starts immediately and counts ₦0. They need an account first (number + PIN).<br><b>Did they pay?</b> Let them upload the receipt, then approve it in ⏳ Approvals. That one counts in Money made by itself.</p>
+    <label for="buyer-phone">Their WhatsApp number</label>
     <input id="buyer-phone" type="tel" inputmode="tel" placeholder="0803 123 4567">
-    <label style="display:flex;gap:8px;align-items:center;font-weight:700;margin-top:10px">
-      <input id="activate-collected" type="checkbox" style="width:auto"> 💰 Payment collected (counts in Money made)</label>
-    <label for="activate-amount">Amount collected ₦</label>
-    <input id="activate-amount" type="number" min="0" step="100" value="1000">
-    <button id="activate">Verify directly — Activate Premium ⭐</button>
-    <p class="sub">No activation key: you verify the buyer directly here and Premium starts immediately.</p>
+    <button id="activate">Give Premium free ⭐</button>
   </div>
 
   <div class="card">
@@ -427,8 +422,6 @@ function lockPanel(reason){
   for(const id of ["settings-status","broadcast-status","owner-push-status",
     "remove-status","rev-note","sponsored-example-state","sponsored-open-state","pin-source","to-all-n","to-premium-n","to-free-n","to-other","auto-status","announce-status"])
     {const el=$(id);if(el)el.textContent="";}
-  const ac=$("activate-collected");if(ac)ac.checked=false;
-  const aa=$("activate-amount");if(aa)aa.value="";
   $("to-all").checked=true;
   for(const id of ["activity-fold","premium-fold"])$(id).open=false;
   delete $("auto-list").dataset.on;autoItems=[];
@@ -464,7 +457,9 @@ function moneyNote(answer,pay){
   return " · ⚠️ the money was NOT counted. Look at Overview";
 }
 // Only a number with an account can be verified; the server says so.
-const activateNumber=(phone,pay)=>api({action:"activate",phone,...pay});
+const activateNumber=phone=>api({action:"activate",phone});
+// The name people get in the file: Premium has the star and no .TBC, free has .TBC.
+const fileName=(name,premium)=>{const b=String(name||"").replace(/(\s*\.TBC|\s*⭐️?)+$/u,"");return b&&premium?b+" ⭐️":String(name||"");};
 async function api(body){
   // Timeout so a hung request cannot leave the panel acting on stale data;
   // a 401 with a token means the session expired: relock immediately.
@@ -520,41 +515,22 @@ function confirmAbovePrice(amount,threshold){
   return confirm("⚠️ Amount ₦"+amount.toLocaleString()+" is above ₦"+threshold.toLocaleString()+
     ". Record exactly ₦"+amount.toLocaleString()+" as collected?");
 }
-// Fresh settings price updates every premium tick that still shows a
-// default, re-enables ticks, and labels what will be recorded (round2-33).
 function applyPremiumPrice(v){
   if(!(+v>0))return false;
-  const old=currentPremiumPrice;
   currentPremiumPrice=Math.round(+v);priceKnown=true;priceUpdatedAt=Date.now();
-  const aa=$("activate-amount");
-  if(aa&&document.activeElement!==aa&&(!aa.value||+aa.value===old))aa.value=currentPremiumPrice;
-  document.querySelectorAll("[data-premium-price]").forEach(inp=>{
-    const id=inp.dataset.payAmount;
-    const tick=document.querySelector('[data-pay-tick="'+CSS.escape(id)+'"]');
-    if(tick)tick.disabled=false;
-    inp.disabled=false;
-    if(!inp.value||+inp.value===+(inp.dataset.payDefault||old))inp.value=currentPremiumPrice;
-    inp.dataset.payDefault=currentPremiumPrice;
-    const lab=document.querySelector('[data-pay-label="'+CSS.escape(id)+'"]');
-    if(lab)lab.textContent="💰 Payment collected ₦"+currentPremiumPrice.toLocaleString();
-  });
   return true;
 }
-function payTick(id,amount,premiumPrice){
+// Only for ads. Premium has no tick: an approved receipt always counts (owner 2026-12-29).
+function payTick(id,amount){
   const amt=Math.max(0,Math.round(+amount)||0);
-  const unknown=!!premiumPrice&&!priceKnown;
-  const label=unknown?"⚠️ Price unknown — refresh before ticking"
-    :"💰 Payment collected ₦"+amt.toLocaleString();
   return `<label style="display:flex;gap:6px;align-items:center;font-weight:700;font-size:13px">
-  <input type="checkbox" data-pay-tick="${esc(id)}" style="width:auto"${unknown?" disabled":""}> <span data-pay-label="${esc(id)}">${label}</span></label>
-  <input type="number" min="0" step="100" value="${amt}" data-pay-amount="${esc(id)}" data-pay-default="${amt}"${premiumPrice?' data-premium-price="1"':""} aria-label="Amount collected ₦" style="max-width:130px"${unknown?" disabled":""}>`;
+  <input type="checkbox" data-pay-tick="${esc(id)}" style="width:auto"> <span data-pay-label="${esc(id)}">💰 Payment collected ₦${amt.toLocaleString()}</span></label>
+  <input type="number" min="0" step="100" value="${amt}" data-pay-amount="${esc(id)}" data-pay-default="${amt}" aria-label="Amount collected ₦" style="max-width:130px">`;
 }
 function payBody(id){
   const t=document.querySelector('[data-pay-tick="'+CSS.escape(id)+'"]');
   const a=document.querySelector('[data-pay-amount="'+CSS.escape(id)+'"]');
   if(!t||!t.checked)return {paymentCollected:false,amountNgn:0};
-  if(a&&a.dataset.premiumPrice&&!priceKnown)
-    throw new Error("Premium price is unknown — tap Refresh first, so the collected amount is never a stale default.");
   const amount=a?parseAmount(a.value):NaN;
   const rounded=Math.round(amount);
   if(!Number.isFinite(amount)||rounded<1)
@@ -565,33 +541,6 @@ function payBody(id){
   if(!confirmAbovePrice(rounded,threshold))
     throw new Error("Amount not confirmed — nothing was approved.");
   return {paymentCollected:true,amountNgn:rounded};
-}
-function validAmount(collected,raw){
-  const amount=parseAmount(raw);
-  if(!Number.isFinite(amount)||amount<0)throw new Error("Amount must be ₦0 or more.");
-  const rounded=Math.round(amount);
-  if(collected&&rounded<1)throw new Error("Payment ticked but amount rounds to ₦0 — enter the amount, or untick for free.");
-  if(rounded>MAX_COLLECTED_NGN)
-    throw new Error("Amount ₦"+rounded.toLocaleString()+" is over the ₦"+MAX_COLLECTED_NGN.toLocaleString()+" cap — check for an extra zero.");
-  if(collected&&priceKnown&&!confirmAbovePrice(rounded,currentPremiumPrice))
-    throw new Error("Amount not confirmed — nothing was recorded.");
-  return {paymentCollected:!!collected&&rounded>0,amountNgn:collected?rounded:0};
-}
-// Returns null when cancelled/invalid: the caller must abort, nothing is
-// approved. Free approval is explicit: enter 0.
-function askPay(defaultAmount,label){
-  const v=prompt("Amount collected ₦ for "+label+(priceKnown?"":"\n⚠️ Current price unknown — type the exact amount collected.")+"\n\nEnter the amount (counts in Money made), 0 = free approval.\nCancel = stop, nothing happens.",String(defaultAmount));
-  if(v===null)return null;
-  const amount=parseAmount(v);
-  if(String(v).trim()===""||!Number.isFinite(amount)||amount<0){
-    alert("Invalid amount — nothing was approved.");return null;}
-  const rounded=Math.round(amount);
-  if(amount>0&&rounded<1){
-    alert("That amount rounds to ₦0 — enter the real amount, or 0 for a free approval.");return null;}
-  if(rounded>MAX_COLLECTED_NGN){
-    alert("Amount is over the ₦"+MAX_COLLECTED_NGN.toLocaleString()+" cap — check for an extra zero. Nothing was approved.");return null;}
-  if(priceKnown&&!confirmAbovePrice(rounded,currentPremiumPrice))return null;
-  return {paymentCollected:rounded>0,amountNgn:rounded};
 }
 function snapshotPayInputs() {
   const snap={};
@@ -678,7 +627,7 @@ function renderList(j,paySnap){
     `<div class="row"><div><b>${esc(r.name)||"Payment request"}</b>
      <small>${esc(r.phone)} · ${esc(r.city||"")} ${esc(r.gender||"")} · ${esc(String(r.created_at||"").slice(0,16))} · ${r.has_proof?"🧾 receipt uploaded":"⚠️ no receipt"}</small>
      ${r.has_proof?`<button class="small ghost" data-receipt="${Number(r.id)||0}" style="margin-top:6px">🧾 View receipt</button><img alt="Transfer receipt" hidden style="width:100%;max-width:320px;border-radius:12px;margin-top:8px" data-receipt-img="${Number(r.id)||0}">`:""}</div>
-     <span style="display:flex;flex-direction:column;gap:6px">${payTick("prem-"+r.phone,currentPremiumPrice,true)}<button class="small" data-approve="${esc(r.phone)}">Approve ⭐</button>
+     <span style="display:flex;flex-direction:column;gap:6px"><button class="small" data-approve="${esc(r.phone)}">Approve ⭐</button>
      <button class="small ghost" data-reject="${esc(r.phone)}" data-who="${esc((r.name||"")+" "+r.phone)}">Reject</button></span></div>`).join("")
     :'<p class="sub">Nothing waiting ✅</p>';
   document.querySelectorAll("[data-receipt]").forEach(b=>b.onclick=guard(b,async()=>{
@@ -690,9 +639,8 @@ function renderList(j,paySnap){
     }finally{b.textContent="🧾 View receipt";}
   }));
   document.querySelectorAll("[data-approve]").forEach(b=>b.onclick=guard(b,async()=>{
-    const pay=payBody("prem-"+b.dataset.approve);
-    const r=await api({action:"approve",phone:b.dataset.approve,...pay});
-    alert("Verified ✅ "+r.phone+moneyNote(r,pay)+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
+    const r=await api({action:"approve",phone:b.dataset.approve});
+    alert("Verified ✅ "+r.phone+moneyNote(r,{paymentCollected:true,amountNgn:Number(r.amountNgn)||0})+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
   document.querySelectorAll("[data-reject]").forEach(b=>b.onclick=guard(b,async()=>{
     openReject("payment",b.dataset.who||b.dataset.reject,{action:"reject",phone:b.dataset.reject});}));
   $("task-count").hidden=!nTasks; $("task-count").textContent=nTasks;
@@ -738,10 +686,9 @@ function renderList(j,paySnap){
     }finally{b.textContent="👁 View proof";}
   }));
   document.querySelectorAll("[data-task-verify]").forEach(b=>b.onclick=guard(b,async()=>{
-    const pay=payBody("task-"+b.dataset.taskVerify);
     if(!confirm("Verify "+(b.dataset.who||"this account")+"? Premium ⭐ starts immediately, forever."))return;
-    const r=await api({action:"task-approve",id:+b.dataset.taskVerify,...pay});
-    alert("Verified ✅ "+r.phone+moneyNote(r,pay)+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
+    const r=await api({action:"task-approve",id:+b.dataset.taskVerify});
+    alert("Verified ✅ "+r.phone+" · free ₦0"+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
   document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=guard(b,async()=>{
     openReject("task",b.dataset.who||"this member",{action:"task-reject",id:+b.dataset.taskReject});}));
 
@@ -855,7 +802,7 @@ function renderList(j,paySnap){
   $("stat-contacts").textContent=j.totalContacts;
   const pn=$("pin-note");if(pn)pn.hidden=j.pinOk!==false;
   $("list").innerHTML=premium.length?premium.map(p=>
-    `<div class="row"><div><b>${esc(p.name)||"Premium member"}</b>
+    `<div class="row"><div><b>${esc(fileName(p.name,true))||"Premium member"}</b>
      <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")} · ${esc(String(p.activated_at||"").slice(0,10))}</small></div>
      <button class="small ghost" data-remove="${esc(p.phone)}" data-who="${esc((p.name||"")+" "+p.phone)}">Remove</button></div>`).join("")
     :'<p class="sub">No Premium members yet.</p>';
@@ -986,13 +933,10 @@ $("owner-code").addEventListener("keydown",e=>{if(e.key==="Enter")$("login").cli
 $("activate").onclick=guard($("activate"),async()=>{
   const phone=normalizePhone($("buyer-phone").value);
   if(!phone)throw new Error("Enter a valid Nigerian WhatsApp number first (e.g. 0803 123 4567) — nothing was activated.");
-  if($("activate-collected").checked&&!priceKnown)
-    throw new Error("Premium price is unknown — tap Refresh first, so the collected amount is never a stale default.");
-  const pay=validAmount($("activate-collected").checked,$("activate-amount").value);
-  if(!confirm("Activate Premium ⭐ for "+phone+(pay.paymentCollected?" · collected ₦"+pay.amountNgn.toLocaleString():" · free ₦0")+"?"))return;
-  const j=await activateNumber(phone,pay);
+  if(!confirm("Give Premium ⭐ free to "+phone+"? It counts ₦0."))return;
+  const j=await activateNumber(phone);
   if(!j)return;
-  alert("Verified ✅ Premium ⭐ active on "+j.phone+moneyNote(j,pay)+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));
+  alert("Verified ✅ Premium ⭐ active on "+j.phone+" · free ₦0"+(j.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));
   $("buyer-phone").value="";await refreshAfterAction();
 });
 for(const id of ["sponsored-price","sponsored-days","sponsored-slots"])
@@ -1182,7 +1126,7 @@ async function loadAnalytics(fresh){
   const a=j.analytics;lastAnalytics=a;
   applyPremiumPrice(a.premiumPriceNgn);
   const R=a.revenue;
-  $("rev-note").textContent="Real collected money ONLY 💰 Approvals without the Payment collected tick count ₦0 (old approvals reset to ₦0). Paystack counts automatically. Premium "+ngn(a.premiumPriceNgn)+" once. Updated "+new Date().toLocaleTimeString("en-NG",{hour:"numeric",minute:"2-digit"})+".";
+  $("rev-note").textContent="Every receipt you approve counts by itself 💰 Paystack too. Premium you give free and Premium by task count ₦0. Premium "+ngn(a.premiumPriceNgn)+" once. Updated "+new Date().toLocaleTimeString("en-NG",{hour:"numeric",minute:"2-digit"})+".";
   $("rev-kpis").innerHTML=[["Today",R.today],["This week",R.week],["This month",R.month],["This year",R.year],["Lifetime",R.lifetime]]
     .map(([k,v],i)=>`<div class="kpi${i===4?" gold":""}"><span>${k.toUpperCase()}</span><b>${ngn(v.totalNgn)}</b><span>${(Number(v.premiumSales)||0)+(Number(v.codeSales)||0)} Premium · ${Number(v.sponsoredSales)||0} ads</span></div>`).join("");
   const row=(k,v)=>`<tr><td><b>${k}</b></td><td class="r">${v.premiumSales}</td><td class="r">${ngn(v.premiumNgn)}</td>
@@ -1218,7 +1162,7 @@ async function loadAnalytics(fresh){
     statRows("Premium by method",a.byMethod)+statRows("Task proofs",a.tasks)+
     statRows("Sponsored ads",a.ads)+statRows("Payment requests",a.requests)+
     `<div class="row"><div><b>Sponsored paid by</b><small>${(a.adByMethod||[]).map(r=>esc(r.method)+": "+(Number(r.n)||0)+" ("+ngn(r.total)+")").join(" · ")||"none yet"}</small></div></div>`;
-  $("recent-premium").innerHTML=(a.recentPremium||[]).map(p=>`<div class="row"><div><b>${esc(p.name)||"Premium member"}</b>
+  $("recent-premium").innerHTML=(a.recentPremium||[]).map(p=>`<div class="row"><div><b>${esc(fileName(p.name,true))||"Premium member"}</b>
     <small>${esc(p.phone)} · ${esc(p.city||"")} · ${esc(p.method||"")} · ${esc(String(p.activated_at||"").slice(0,16))}</small></div></div>`).join("")||'<p class="sub">None yet.</p>';
   $("recent-contacts").innerHTML=(a.recentContacts||[]).map(p=>`<div class="row"><div><b>${esc(p.name)}</b>
     <small>${esc(p.phone)} · ${esc(p.city||"")} ${esc(p.gender||"")} · ${esc(String(p.created_at||"").slice(0,16))}</small></div></div>`).join("")||'<p class="sub">None yet.</p>';
@@ -1450,7 +1394,7 @@ async function searchMembers(){
   if(gen!==memberGen)return;
   lastMembers=Array.isArray(j.members)?j.members:[];
   $("member-results").innerHTML=lastMembers.length?lastMembers.map(m=>
-    `<div class="row"><div><b>${esc(m.name)}${m.method?" ⭐":""}</b>
+    `<div class="row"><div><b>${esc(fileName(m.name,m.method))}</b>
      <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"} · joined ${esc(String(m.created_at||"").slice(0,10))}</small>
      <small>${m.has_login?"Has a login ✅":"No login yet — can be verified after they create it"}${m.has_app?" · Has the app 📲":m.has_login&&!m.let_in?" · Not seen in the app yet":""}${m.let_in?" · Let in without the app 🔓":""}${m.pin_locked?" · PIN locked 🔒":""}${m.was_verified&&!m.method?" · Was verified before ⭐":""}${m.has_login&&m.old_name?" · Was saved as “"+esc(m.old_name)+"”":""}</small></div>
      <span style="display:flex;flex-direction:column;gap:6px">${m.method?`<button class="small ghost" data-member-remove="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}">Remove Premium</button>`:
@@ -1475,11 +1419,9 @@ async function searchMembers(){
     const now=[...document.querySelectorAll("[data-member-letin]")].find(x=>x.dataset.memberLetin===m.phone);
     if(on&&now)showLetIn(now.closest(".row"),m);}));
   document.querySelectorAll("[data-member-activate]").forEach(b=>b.onclick=guard(b,async()=>{
-    if(!priceKnown)throw new Error("The Premium price is not loaded yet. Tap Refresh first, then Verify.");
-    const pay=askPay(currentPremiumPrice,b.dataset.who||"this Premium");
-    if(pay===null)return; // cancelled/invalid: nothing approved
-    const r=await activateNumber(b.dataset.memberActivate,pay);
-    alert("Verified ✅ "+r.phone+moneyNote(r,pay));await searchMembers();await refreshAfterAction();}));
+    if(!confirm("Give Premium ⭐ free to "+(b.dataset.who||"this member")+"? It counts ₦0. If they paid, approve their receipt in Approvals."))return;
+    const r=await activateNumber(b.dataset.memberActivate);
+    alert("Verified ✅ "+r.phone+" · free ₦0");await searchMembers();await refreshAfterAction();}));
   document.querySelectorAll("[data-member-remove]").forEach(b=>b.onclick=guard(b,async()=>{
     if(!confirm("Remove Premium from "+(b.dataset.who||b.dataset.memberRemove)+"?"))return;
     await api({action:"deactivate",phone:b.dataset.memberRemove});await searchMembers();await refreshAfterAction();}));
@@ -1519,7 +1461,7 @@ function downloadCsv(name,rows){
 $("export-members").onclick=()=>{
   if(!lastMembers.length){alert("Search members first.");return;}
   downloadCsv("thebetceo-members.csv",[["name","phone","state","gender","premium","method","joined"],
-    ...lastMembers.map(m=>[m.name,m.phone,m.city,m.gender,m.method?"yes":"no",m.method||"",m.created_at])]);
+    ...lastMembers.map(m=>[fileName(m.name,m.method),m.phone,m.city,m.gender,m.method?"yes":"no",m.method||"",m.created_at])]);
 };
 $("export-premium").onclick=guard($("export-premium"),async()=>{
   // Every member, 200 at a time (the rows carry the real proof code).
@@ -1530,7 +1472,7 @@ $("export-premium").onclick=guard($("export-premium"),async()=>{
     rows.push(...got);more=!!(j.truncated&&j.truncated.premium)&&got.length>0;
   }
   downloadCsv("thebetceo-premium.csv",[["name","phone","state","gender","method","proof_code","activated"],
-    ...rows.map(m=>[m.name,m.phone,m.city,m.gender,m.method,m.proof_code||"",m.activated_at])]);
+    ...rows.map(m=>[fileName(m.name,true),m.phone,m.city,m.gender,m.method,m.proof_code||"",m.activated_at])]);
 });
 $("export-analytics").onclick=()=>{
   if(!lastAnalytics){alert("Analytics still loading.");return;}

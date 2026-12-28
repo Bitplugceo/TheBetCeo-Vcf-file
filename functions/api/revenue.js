@@ -1,7 +1,9 @@
 import {ensureOnce} from "./ensure-cache.js";
-// Real collected money only. A premium/ad approval is NOT revenue unless
-// Diana ticks "Payment collected" (or Paystack confirms it). Existing
-// approvals from before this ledger therefore count as ₦0.
+// Real collected money only. LOCKED (owner 2026-12-29): a transfer receipt the
+// owner approves is money and counts at the Premium price, with no tick. Premium
+// the owner gives by hand ("owner-admin") or for a task is free and never counts.
+// Ads still need the "Payment collected" tick (or Paystack).
+export const COUNTED="NOT (kind='premium' AND COALESCE(method,'') IN ('owner-admin','task-earned'))";
 const ensureRevenueTablesCache=new WeakMap();
 export function ensureRevenueTables(db){
   return ensureOnce(ensureRevenueTablesCache,db,ensureRevenueTablesOnce);
@@ -13,6 +15,17 @@ async function ensureRevenueTablesOnce(db){
     amount_ngn INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
   // Additive index only (issue 130 improvement).
   try{await db.prepare("CREATE INDEX IF NOT EXISTS idx_revenue_kind_created ON revenue_events(kind,created_at)").run();}catch(e){}
+}
+// Approved receipts that are not in the ledger yet (from the time of the tick, or
+// an approval that broke off) go in once, on the day they were approved.
+export async function countApproved(db,price){
+  const amount=Math.round(+price||0);
+  if(!(amount>0&&amount<=MAX_AMOUNT_NGN))return;
+  await db.prepare(`INSERT OR IGNORE INTO revenue_events (ref,kind,method,phone,amount_ngn,created_at)
+    SELECT 'premium-approved:'||p.phone||':'||p.activated_at,'premium','owner-approved',p.phone,?,p.activated_at
+    FROM premium p WHERE p.method='owner-approved' AND p.activated_at<datetime('now','-2 minutes')
+      AND NOT EXISTS (SELECT 1 FROM revenue_events r WHERE r.kind='premium' AND r.phone=p.phone
+        AND COALESCE(r.method,'') NOT IN ('owner-admin','task-earned') AND r.created_at>=datetime(p.activated_at,'-10 minutes'))`).bind(amount).run();
 }
 const MAX_AMOUNT_NGN=1000000;
 // Issue 129: absent amount -> default; PRESENT amount must parse cleanly.

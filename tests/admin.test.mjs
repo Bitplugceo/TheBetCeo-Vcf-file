@@ -125,21 +125,21 @@ assert.strictEqual(r.status,200);
     eventAt>=sqlT(stable.starts.today)?1:0,
     "downloadsToday exact for the recorded event");
 }
-// Approve flows: unticked = ₦0 but premium really granted (142 reread)
+// An approved receipt is money at the Premium price, with no tick (owner 2026-12-29)
 await logIn(env,"+2348031113333",{name:"Dee2"});
 db.prepare("INSERT INTO premium_requests (phone) VALUES ('+2348031113333')").run();
 r=await admin({request:req({action:"approve",phone:"08031113333"},H),env});assert.strictEqual(r.status,200);
 assert.ok(db.prepare("SELECT phone FROM premium WHERE phone='+2348031113333'").get(),
-  "unticked approve still grants premium");
+  "approve grants premium");
 assert.strictEqual(db.prepare(
   "SELECT status FROM premium_requests WHERE phone='+2348031113333'").get().status,"approved");
 r=await contacts({request:new Request(
   "https://x/api/contacts?action=list&state=Lagos&phone=08031113333"),env});
 assert.strictEqual(r.status,401,"an approved number without its login gets nothing");
 r=await admin({request:req({action:"analytics"},H),env});a=(await r.json()).analytics;
-assert.strictEqual(a.revenue.lifetime.totalNgn,0); // approved on purpose, no payment ticked
+assert.strictEqual(a.revenue.lifetime.totalNgn,1500,"counts by itself, at the price of the settings");
 assert.strictEqual(a.counts.premium,4,"premium count reread includes new approval");
-// ticked + explicit amount: charged amount exact in ledger
+// an old Admin page still sends its tick and amount: the price of the settings counts
 await logIn(env,"+2348031114444",{name:"Efe",gender:"male"});
 db.prepare("INSERT INTO premium_requests (phone) VALUES ('+2348031114444')").run();
 r=await admin({request:req({action:"approve",phone:"08031114444",paymentCollected:true,amountNgn:1000},H),env});
@@ -148,17 +148,16 @@ assert.ok(db.prepare("SELECT phone FROM premium WHERE phone='+2348031114444'").g
 let ledger=db.prepare(
   "SELECT kind,method,phone,amount_ngn FROM revenue_events WHERE phone='+2348031114444'").get();
 assert.deepStrictEqual({...ledger},
-  {kind:"premium",method:"owner-approved",phone:"+2348031114444",amount_ngn:1000},
-  "ledger records exact charged amount for the buyer");
-// ticked with NO amount: defaults to the settings price (₦1,500)
+  {kind:"premium",method:"owner-approved",phone:"+2348031114444",amount_ngn:1500},
+  "the ledger has the price");
 await logIn(env,"+2348031115555",{name:"Femi",city:"Oyo",gender:"male"});
 db.prepare("INSERT INTO premium_requests (phone) VALUES ('+2348031115555')").run();
-r=await admin({request:req({action:"approve",phone:"08031115555",paymentCollected:true},H),env});
+r=await admin({request:req({action:"approve",phone:"08031115555",paymentCollected:false},H),env});
 assert.strictEqual(r.status,200);
 ledger=db.prepare(
   "SELECT amount_ngn FROM revenue_events WHERE phone='+2348031115555'").get();
 assert.strictEqual(ledger.amount_ngn,1500,
-  "ticked approve without amount charges the settings price");
+  "no tick can take it away");
 // Activation keys removed: make-code is refused, creates no code/revenue.
 r=await admin({request:req({action:"make-code"},H),env});
 assert.strictEqual(r.status,400,"make-code removed");
@@ -169,9 +168,9 @@ assert.strictEqual(db.prepare(
   "no code revenue recorded");
 {
   const stable=await analyticsStable(env,H);a=stable.analytics;
-  assert.strictEqual(a.revenue.lifetime.premiumNgn,2500); // 1000 + 1500 default
+  assert.strictEqual(a.revenue.lifetime.premiumNgn,4500); // three approved
   assert.strictEqual(a.revenue.lifetime.codeNgn,0);
-  assert.strictEqual(a.revenue.lifetime.totalNgn,2500);
+  assert.strictEqual(a.revenue.lifetime.totalNgn,4500);
   // Today/daily[13] exact from ledger timestamps vs the stable Lagos
   // boundary — asserted even if midnight flipped since the approvals.
   const todayTotal=db.prepare(
@@ -487,11 +486,8 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
     "reviews render in admin");
   assert.strictEqual(doc.getElementById("set-premium-price").value,1500,
     "settings render into the form");
-  // Approve button wiring with payment tick really sends tick + amount.
-  const tick=doc.querySelector('[data-pay-tick="prem-+2348031114444"]');
-  const amount=doc.querySelector('[data-pay-amount="prem-+2348031114444"]');
-  assert.ok(tick&&amount,"pay tick + amount rendered for pending approval");
-  tick.checked=true;amount.value="1500";
+  // Approve has no payment tick any more (owner 2026-12-29).
+  assert.strictEqual(doc.querySelector('[data-pay-tick="prem-+2348031114444"]'),null);
   const approveBtn=doc.querySelectorAll("[data-approve]")[0];
   assert.ok(approveBtn&&approveBtn.onclick,"approve handler wired (dead handler would fail)");
   await approveBtn.onclick();await flush();
@@ -499,8 +495,8 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   assert.deepStrictEqual(
     {phone:approveCall.phone,paymentCollected:approveCall.paymentCollected,
      amountNgn:approveCall.amountNgn},
-    {phone:"+2348031114444",paymentCollected:true,amountNgn:1500},
-    "approve sends ticked payment + exact amount");
+    {phone:"+2348031114444",paymentCollected:undefined,amountNgn:undefined},
+    "approve sends only the number");
   // Tabs really switch sections + hash.
   const membersBtn=tabBtns.find(b=>b.dataset.go==="members");
   assert.strictEqual(typeof membersBtn.onclick,"function","tab handler wired");
@@ -580,7 +576,7 @@ assert.ok(page.includes("PIN-AUTO-BEGIN")&&page.includes('inputmode="numeric"'))
   assert.match(doc.getElementById("member-results").innerHTML,/Ada/);
   await doc.getElementById("export-members").click();await flush();
   assert.ok(blobs.length>=1,"export-members created a download blob");
-  assert.match(await blobs[blobs.length-1].text(),/Ada\.TBC.*\+2348031234567/,
+  assert.match(await blobs[blobs.length-1].text(),/"Ada ⭐️".*\+2348031234567/,
     "members CSV contains the member row");
   await doc.getElementById("export-analytics").click();await flush();
   const csv=await blobs[blobs.length-1].text();
