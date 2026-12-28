@@ -550,7 +550,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       <div class="pin sm"><input id="login-new" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password"><i></i><i></i><i></i><i></i></div>
       <label for="login-again">Type it again</label>
       <div class="pin sm"><input id="login-again" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password"><i></i><i></i><i></i><i></i></div>
-      <p class="say" style="font-size:14px;margin-top:12px">Your name, number, state and gender go into the contact file other people save.</p>
+      <p class="say" style="font-size:14px;margin-top:12px">Your name (without emojis), number, state and gender go into the contact file other people save.</p>
       <button class="go" type="submit" id="login-make">Create my account</button>
     </form>
     <p class="bad" id="login-bad" role="alert" hidden></p>
@@ -862,7 +862,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         <p class="copy">For your second WhatsApp number. Your name, state and gender are filled in already.</p>
         <label for="name">Your name</label>
         <input id="name" name="name" placeholder="e.g. TheBetCeo" maxlength="40" autocomplete="name" required aria-describedby="name-error"><p class="field-error" id="name-error" role="alert" hidden></p>
-        <p class="helper">The name people will save you as. We add “.TBC” so contact-gain contacts are easy to recognise. Premium ⭐ members are saved as “Ade ⭐️” instead.</p>
+        <p class="helper">The name people will save you as. Emojis are not saved. We add “.TBC” so contact-gain contacts are easy to recognise. Premium ⭐ members are saved as “Ade ⭐️” instead.</p>
         <label for="phone">The other WhatsApp number</label>
         <input id="phone" name="phone" type="tel" inputmode="tel" placeholder="e.g. 07069260719" autocomplete="tel" required aria-describedby="phone-error"><p class="field-error" id="phone-error" role="alert" hidden></p>
         <p class="helper">Use your active WhatsApp number. Only save a number you are happy for other members to download and save.</p>

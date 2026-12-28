@@ -17,26 +17,35 @@ const isPlainObject=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
 // surrogates are stripped, vCard separators ; , \ become spaces (the client
 // also escapes them, but a stored separator must never reach a file), and
 // truncation is by code point so an emoji is never split into U+FFFD.
+// LOCKED (owner 2026-12-28): a name in the file has no emoji. Letters made as
+// boxes or circles become normal letters first, so such a name is not lost.
+// A name with no letter and no number left is no name.
+const BOXED=/[\u24b6-\u24e9\u{1f130}-\u{1f149}\u{1f150}-\u{1f169}\u{1f170}-\u{1f189}]/gu;
+const plainLetter=ch=>{const c=ch.codePointAt(0);
+  return String.fromCharCode(65+(c<0x24d0?c-0x24b6:c<0x24ea?c-0x24d0:c<0x1f150?c-0x1f130:c<0x1f170?c-0x1f150:c-0x1f170));};
+const noEmoji=s=>s.replace(BOXED,plainLetter)
+  .replace(/[\ufe0e\ufe0f\u200d\u20e3\u{e0020}-\u{e007f}]/gu,"")
+  .replace(/[\p{Extended_Pictographic}\p{So}\u{1f3fb}-\u{1f3ff}]/gu," ");
 export function cleanNameBase(name){
   let base=String(name??"")
     .replace(/[\u0000-\u001f\u007f-\u009f]/g," ")
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u2060\ufeff]/g,"")
     .replace(/[✅⭐]\ufe0f?/gu," ")
     .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g,"")
-    .replace(/[;,\\]/g," ")
-    .replace(/\s+/g," ").trim();
+    .replace(/[;,\\]/g," ");
+  base=noEmoji(base).replace(/\s+/g," ").trim();
   let prev;
   do{prev=base;
     base=base.replace(/[✅⭐]/gu," ").replace(/\s+/g," ")
              .replace(/(?:\s*\.TBC)+$/i,"")
-             .trim();
+             .replace(/^[\s?]+|[\s?]+$/g,""); // "?" is what a broken emoji leaves
   }while(base!==prev);
   base=[...base].slice(0,80).join("").replace(/[\u200d\ufe0f]+$/,"").trim();
   // Truncation can expose a trailing badge/suffix fragment; normalise again.
   do{prev=base;
     base=base.replace(/(?:\s*[✅⭐])+$/,"").replace(/(?:\s*\.TBC)+$/i,"").trim();
   }while(base!==prev);
-  return base;
+  return /[\p{L}\p{N}]/u.test(base)?base:"";
 }
 // LOCKED (owner 2026-12-27) names in every file:
 //   owner   -> "TheBetCeo . OWNER ⭐️"   (never .TBC)
@@ -48,7 +57,7 @@ export function cleanNameBase(name){
 export const OWNER_NAME="TheBetCeo . OWNER ⭐️";
 export function contactName(name,phone,premium){
   if(phone===OWNER)return OWNER_NAME;
-  const base=cleanNameBase(name)||"Contact";
+  const base=cleanNameBase(name)||"Contact "+String(phone||"").slice(-4); // the name was only emojis
   return premium?base+" ⭐️":base+".TBC";
 }
 // The number must be able to exist: 11 digits at home, 070-079 / 080-089 /
@@ -105,7 +114,26 @@ async function ensureTablesOnce(db){
   await db.prepare(`CREATE TABLE IF NOT EXISTS download_watermark (
     phone TEXT NOT NULL, filter TEXT NOT NULL, cutoff TEXT, total INTEGER NOT NULL,
     PRIMARY KEY (phone,filter))`).run();
+  await tidyNames(db);
   await startLogin(db); // before anybody asks who is verified
+}
+// The saved names without their emojis (owner 2026-12-28). Only the name
+// changes: the number, the day it was saved and what everybody already
+// downloaded stay, so nobody is "new" again. The name of before is kept in
+// names_before. A name somebody changes at the same moment is left alone.
+export async function tidyNames(db){
+  try{
+    await db.prepare("CREATE TABLE IF NOT EXISTS names_before (phone TEXT PRIMARY KEY, name TEXT NOT NULL, at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    const {results}=await db.prepare("SELECT phone,name FROM contacts WHERE (name GLOB '*[^ -~]*' OR name LIKE '%?%') AND phone<>?").bind(OWNER).all();
+    const rows=results.map(c=>[c.phone,c.name,contactName(c.name,c.phone,false)]).filter(r=>r[1]!==r[2]);
+    for(let i=0;i<rows.length;i+=500){
+      const part=JSON.stringify(rows.slice(i,i+500));
+      await db.batch([
+        db.prepare("INSERT OR IGNORE INTO names_before (phone,name) SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)").bind(part),
+        db.prepare("UPDATE contacts SET name=j.n FROM (SELECT json_extract(value,'$[0]') AS p,json_extract(value,'$[1]') AS o,json_extract(value,'$[2]') AS n FROM json_each(?)) AS j WHERE contacts.phone=j.p AND contacts.name=j.o").bind(part)]);
+    }
+    return rows.length;
+  }catch(e){console.error("tidy names",e&&e.message);return 0;} // files are clean without it; tomorrow again
 }
 export async function isPremium(db,phone){ if(!phone) return false; const r=await db.prepare("SELECT phone FROM premium WHERE phone=?").bind(phone).first(); return !!r; }
 // One card per real number: 0706..., 234706... and +234706... are the
@@ -747,7 +775,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
       if(!phone||(phone!==OWNER&&!looksReal(phone)))
         return json({error:"bad phone",message:"That number is not complete or not a real Nigerian number. Check it and try again, e.g. 08031234567."},400);
       if(!STATES.includes(city)) return json({error:"bad state"},400);
-      if(!baseName) return json({error:"bad name"},400);
+      if(!baseName) return json({error:"bad name",message:"Write your name with letters. Emojis are not saved."},400);
       const gender=String(body.gender||"").toLowerCase();
       if(!["male","female"].includes(gender)) return json({error:"bad gender"},400);
       const name=phone===OWNER?"TheBetCeo":contactName(baseName,phone,false);

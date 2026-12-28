@@ -1011,3 +1011,10 @@ Where an older note above counts downloads as saves, THIS section counts.
 - On the page it is a card as wide as the ones under it, small, two lines, and "Read more" when it is longer. No full-width gold bar. The maintenance note stands in the same card.
 - In the Admin it is in Notifications ("📌 Announcement on the page") with its own Save and "Take it off the page"; Settings do not send it any more. 300 letters, line breaks stay; a longer one is refused, never cut in silence.
 - Tests: admin.
+
+## Names have no emoji (2026-12-28, owner's order)
+- `cleanNameBase` takes every emoji out, for every way a name comes in (sign-up, second number, correction, Admin edit, import) and for every file. Free: `Ade.TBC`. Premium keeps only the star the site adds: `Ade ⭐️`.
+- Boxed and circled letters become normal letters. A name of only emojis is refused at sign-up; one that was saved before is `Contact 1234.TBC` (last 4 digits).
+- The names saved before are cleaned by `tidyNames` in the set-up. The old ones are kept in the table `names_before`.
+- Only the name changes. What somebody already downloaded is remembered by number (`download_seen`, `download_watermark`), so New contacts never sends a person again because of a cleaned name.
+- Tests: names.

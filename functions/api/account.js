@@ -167,7 +167,7 @@ export async function onRequest({request,env}){
     if(body.action==="create"){
       if(await rateLimited(env,request,"account-create",3000,3600))return busy();
       const base=cleanNameBase(body.name),city=String(body.city||"").trim(),gender=String(body.gender||"").toLowerCase();
-      if(!base)return json({error:"bad name",message:"Write your name."},400);
+      if(!base)return json({error:"bad name",message:"Write your name with letters. Emojis are not saved."},400);
       if(!STATES.includes(city))return json({error:"bad state",message:"Choose your state."},400);
       if(!["male","female"].includes(gender))return json({error:"bad gender",message:"Choose Female or Male."},400);
       if(easyPin(pin,phone))return json({error:"easy pin",message:"That PIN is too easy to guess. Choose another one."},400);

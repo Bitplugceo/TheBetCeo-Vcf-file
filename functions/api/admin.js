@@ -705,6 +705,8 @@ export async function onRequest({request,env}){
            WHERE (${like}) ${where}
            ORDER BY c.id DESC LIMIT ? OFFSET ?`).bind(...binds,limit,offset).all()]);
       const total=totalRow?.n||0;
+      // The same name without its emoji is not another person.
+      for(const m of results)if(m.old_name&&contactName(m.old_name,m.phone,false)===contactName(m.name,m.phone,false))m.old_name=null;
       return json({ok:true,members:results,total,limit,offset,
         truncated:offset+results.length<total});
     }
@@ -1120,7 +1122,7 @@ export async function onRequest({request,env}){
          ('profile_photos','reviews','sponsored_ads','download_events','device_tokens',
           'paystack_inits','paystack_payments','push_subscriptions',
           'notify_events','revenue_events','task_submissions','download_seen',
-          'download_watermark','profile_photos_backup','login_accounts','premium_before_login','task_starts','save_reminders')`).all()).results;
+          'download_watermark','profile_photos_backup','login_accounts','premium_before_login','task_starts','save_reminders','names_before')`).all()).results;
       const has=new Set(tableRows.map(r=>r.name));
       const countIn=async(table,col,vals)=>{
         if(!has.has(table)||!vals.length)return 0;let n=0;
@@ -1176,6 +1178,8 @@ export async function onRequest({request,env}){
           add("photoBackups",`DELETE FROM profile_photos_backup WHERE phone IN (${ph})`);
         if(has.has("login_accounts"))
           add("accounts",`DELETE FROM login_accounts WHERE phone IN (${ph})`);
+        if(has.has("names_before"))
+          add("namesBefore",`DELETE FROM names_before WHERE phone IN (${ph})`);
         if(has.has("save_reminders"))
           add("saveReminders",`DELETE FROM save_reminders WHERE phone IN (${ph})`);
         if(has.has("task_starts"))
