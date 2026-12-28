@@ -2118,7 +2118,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
             const list = await loadBatch(snap.state, snap.gender, snap.tools, 0, snap.tab, 0);
             fresh = dedupe(list).filter((c) => snap.tab === "whole" || !seen.has(normalizePhone(c.phone) || c.phone));
           }
-          if (!fresh.length && (snap.tab !== "whole" || amount)) { notice("No new contacts available at the moment", "You have already downloaded all the contacts available. No already-downloaded contacts were added to complete the number. Come back when more numbers are saved, or use Download again if your last file failed."); return; }
+          if (!fresh.length && (snap.tab !== "whole" || amount)) { notice("No new contacts available at the moment", "You have already downloaded all the contacts available. No already-downloaded contacts were added to complete the number. Come back when more numbers are saved, or use Download again if your last file failed. They are not on your phone? Tap Reset my downloads."); return; }
           if (!fresh.length) { notice("No contacts", "No contacts match this selection yet."); return; }
           if (amount && fresh.length < amount) shortAmountNote = "Only " + fresh.length + " new contact" + (fresh.length===1?"":"s") + " available — you asked for " + amount + ". No already-downloaded contacts were added.";
         }

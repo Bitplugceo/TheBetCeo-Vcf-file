@@ -1025,3 +1025,9 @@ Where an older note above counts downloads as saves, THIS section counts.
 - "Reset my downloads" stands under the download button. It warns first (people saved before come two times), then New contacts gives everybody again with the newest names. It is cleared on the server first; if that fails nothing is cleared.
 - "Download again" gives the last file with clean names, too.
 - Tests: save-reminder.
+
+## The same people twice: the log of the files helps (2026-12-28, a member's message)
+- A member got yesterday's people again. The mark of a full file was forgotten by the server until 28 December 8:12pm, and a file taken in Safari is not known in the app when its mark did not arrive (an iPhone keeps the two apart).
+- `fullFileFromLog` (contacts.js) reads `download_events`: a complete file of everybody together that counts as saved (`SAVED_SQL`: before the button, or "Yes" was tapped) means that the number has everybody of up to that drop (Premium: up to that minute). Count and file use it alike.
+- "Reset my downloads" writes the row `reset` in `download_watermark`: files of before it do not count any more.
+- Tests: new-count.

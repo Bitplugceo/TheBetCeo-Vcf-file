@@ -65,4 +65,35 @@ assert.strictEqual(releasedAt(dropTimes(new Date("2026-12-28T18:59:59Z")).last).
   assert.strictEqual(await run({count:2194,fresh:12},{seen:["x"],synced:false}),null);
   assert.strictEqual((page.match(/in this drop 🔥/g)||[]).length,2);assert.doesNotMatch(page,/everything you missed\.",icon/);
 }
+
+// ---- The same people twice (a member, 2026-12-28): the mark of yesterday's full
+// file is gone and the app is a fresh phone. The log of the files knows it. ----
+{
+  const env={DB:mockDB()},db=env.DB._db,OLA="+2348030009101",key={};
+  await contacts({request:new Request("https://x/api/contacts?action=count"),env});
+  key[OLA]=await logIn(env,OLA,{name:"Ola"});
+  db.prepare("UPDATE contacts SET created_at='2026-12-01 00:00:00'").run();
+  const put=(n,from,when)=>{for(let i=0;i<n;i++)db.prepare("INSERT INTO contacts (name,phone,city,gender,created_at) VALUES (?,?,?,?,?)").run("P"+(from+i),"+23480"+(50000000+from+i),"Lagos","male",when);};
+  db.prepare("INSERT OR IGNORE INTO contacts (name,phone,city,gender,created_at) VALUES (?,?,?,?,?)").run("Owner",ownerPhone(),"Lagos","male","2026-12-01 00:00:00");
+  put(40,0,"2026-12-20 10:00:00");put(5,100,"2026-12-28 09:00:00");
+  let n=0;const h=()=>({"x-device-token":key[OLA],"cf-connecting-ip":"8.8.8."+(++n),"content-type":"application/json"});
+  const get=async q=>(await contacts({request:new Request("https://x/api/contacts?"+q+"&state=all&gender=all&mode=new&phone="+encodeURIComponent(OLA),{headers:h()}),env})).json();
+  const send=async b=>{const r=await contacts({request:new Request("https://x/api/contacts",{method:"POST",headers:h(),body:JSON.stringify({phone:OLA,...b})}),env});assert.strictEqual(r.status,200);};
+  const log=(when,o={})=>db.prepare("INSERT INTO download_events (phone,premium,state,gender,n,truncated,created_at,saved_at) VALUES (?,?,?,?,?,?,?,?)")
+    .run(OLA,o.premium||0,o.state||"all",o.gender||"all",41,o.truncated||0,when,o.saved||null);
+  const got=async()=>{const [c,l]=[await get("action=count&t="+(++n)),await get("action=list&limit=5000")];assert.strictEqual(c.count,l.contacts.length,"page and file say the same");return l.contacts.length;};
+  const clear=()=>{db.prepare("DELETE FROM download_events").run();};
+  let clock=0;const T0=RealDate.parse("2026-12-28T21:19:00Z");
+  const step=f=>at(new RealDate(T0+(clock+=120000)).toISOString(),f); // two minutes later: past the one-minute memory
+  const everybody=await step(got);assert.ok(everybody>=46,String(everybody));clear();
+  // Not complete, one state only, or taken and never said to be saved: no proof.
+  for(const o of [{truncated:1},{state:"Lagos"},{gender:"male"}]){log("2026-12-27 11:56:00",o);assert.strictEqual(await step(got),everybody,JSON.stringify(o));clear();}
+  log("2026-12-28 20:30:00");assert.strictEqual(await step(got),everybody,"after the button: only a tap counts");clear();
+  // Yesterday's full file: only who came later is new. Free and Premium.
+  for(const premium of [0,1]){log("2026-12-27 11:56:00",{premium});assert.strictEqual(await step(got),5,"premium "+premium);clear();}
+  log("2026-12-28 20:30:00",{saved:"2026-12-28 20:40:00"});assert.strictEqual(await step(got),0,"tapped Yes: has them all");
+  // Reset gives everybody again, whatever the log says.
+  db.prepare("UPDATE download_events SET created_at=datetime('now','-1 hour')").run();
+  await send({action:"reset-seen"});assert.strictEqual(await step(got),everybody,"reset wins over the log");
+}
 console.log("new-count.test.mjs OK");

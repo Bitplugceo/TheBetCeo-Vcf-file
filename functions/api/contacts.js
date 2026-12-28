@@ -7,7 +7,7 @@ import {getSettings,dropTimesFrom,releasedAt,freeDropState} from "./settings.js"
 import {maybeNotifyTick} from "./notify-cron.js";
 import {loggedIn,NEED_LOGIN} from "./device-token.js";
 import {startLogin} from "./account.js";
-import {markFileSaved,ensureSaveReminders} from "./save-reminder.js";
+import {markFileSaved,ensureSaveReminders,SAVED_SQL} from "./save-reminder.js";
 import {autoMessages} from "./auto-messages.js";
 import {ensureOnce,cacheGet,cacheSet} from "./ensure-cache.js";
 const json=(o,s=200,headers={})=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store",...headers}});
@@ -379,11 +379,32 @@ async function ownerContact(env){
 // What this number downloaded completely: for this filter, and for
 // "everybody" (which holds every other filter's people too).
 async function watermarks(env,phone,filter){
-  const {results}=await env.DB.prepare("SELECT filter,cutoff,total FROM download_watermark WHERE phone=? AND filter IN (?,'all||all|0')")
+  const {results}=await env.DB.prepare("SELECT filter,cutoff,total FROM download_watermark WHERE phone=? AND filter IN (?,'all||all|0','reset')")
     .bind(phone,filter).all().catch(()=>({results:[]}));
   const all=results.find(r=>r.filter==="all||all|0");
-  return {own:results.find(r=>r.filter===filter)||null,
-    all:all?.cutoff?String(all.cutoff).replace("T"," ").slice(0,19):null};
+  const marked=all?.cutoff?String(all.cutoff).replace("T"," ").slice(0,19):"";
+  const logged=await fullFileFromLog(env,phone,results.find(r=>r.filter==="reset")?.cutoff||"");
+  return {own:results.find(r=>r.filter===filter)||null,all:[marked,logged].sort().pop()||null};
+}
+// LOCKED (owner 2026-12-28, a member got the same people twice): the mark of a
+// full file can be missing (forgotten until 28 December, 8:12pm; or the file was
+// taken in Safari, which an iPhone keeps apart from the app). The log knows it:
+// everybody together, complete, and saved to the phone (SAVED_SQL). What was
+// taken before "Reset my downloads" does not count.
+async function fullFileFromLog(env,phone,reset){
+  try{
+    await ensureDownloadEvents(env.DB);
+    const {results}=await env.DB.prepare(`SELECT premium,created_at FROM download_events
+      WHERE phone=? AND created_at>? AND state='all' AND gender='all' AND COALESCE(truncated,0)=0 AND ${SAVED_SQL} IS NOT NULL
+      ORDER BY created_at DESC LIMIT 20`).bind(phone,reset).all();
+    if(!results.length)return "";
+    const settings=await getSettings(env.DB);
+    return results.map(e=>{
+      const at=new Date(new Date(e.created_at.replace(" ","T")+"Z").getTime()-120000); // the list may be a minute old
+      const free=releasedAt(dropTimesFrom(settings,at).last);
+      return sqlTime(e.premium||free>at?at:free);
+    }).sort().pop();
+  }catch(e){return "";}
 }
 const downloadEventsEnsured=new WeakMap();
 export function ensureDownloadEvents(db){
@@ -679,14 +700,15 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
           return json(NEED_LOGIN,401);
         if(body.action==="reset-seen"){
           await env.DB.prepare("DELETE FROM download_seen WHERE phone=?").bind(phone).run();
-          await env.DB.prepare("DELETE FROM download_watermark WHERE phone=?").bind(phone).run().catch(()=>{});
+          await env.DB.prepare("DELETE FROM download_watermark WHERE phone=?").bind(phone).run();
+          await env.DB.prepare("INSERT INTO download_watermark (phone,filter,cutoff,total) VALUES (?,'reset',datetime('now'),0)").bind(phone).run(); // the files of before do not count
           for(const k of [...newCountMemo.keys()])if(k.startsWith(phone+"|"))newCountMemo.delete(k);
           return json({ok:true,reset:true});
         }
         const phones=[...new Set((Array.isArray(body.phones)?body.phones:[])
           .slice(0,50000).map(phoneKey).filter(Boolean))];
         const wmIn=body.watermark;
-        const wmValid=wmIn&&typeof wmIn.filter==="string"&&wmIn.filter.length<=200&&
+        const wmValid=wmIn&&typeof wmIn.filter==="string"&&wmIn.filter!=="reset"&&wmIn.filter.length<=200&&
           Number.isInteger(wmIn.total)&&wmIn.total>=0&&wmIn.total<=50000&&
           typeof wmIn.cutoff==="string"&&wmIn.cutoff;
         if(wmValid){
