@@ -32,10 +32,12 @@ export const ensureAccounts=db=>ensureOnce(accountsReady,db,async d=>{
 });
 const hasApp=async(db,phone)=>{
   await ensureAccounts(db);
-  return !!(await db.prepare("SELECT COALESCE(app_at,no_app_at) AS at FROM login_accounts WHERE phone=?").bind(phone).first())?.at;
+  // app = has the app, or was let in (pages from before 2026-12-28 evening know only this one).
+  const r=await db.prepare("SELECT app_at,no_app_at FROM login_accounts WHERE phone=?").bind(phone).first();
+  return {app:!!(r?.app_at||r?.no_app_at),letIn:!!r?.no_app_at};
 };
-// The owner has seen that this phone can not add the app: the site opens in
-// its browser. on=false takes that back.
+// The owner has seen that this phone can not add the app: downloads open
+// in its browser. on=false takes that back.
 export async function letInWithoutApp(db,phone,on){
   await ensureAccounts(db);
   return !!(await db.prepare("UPDATE login_accounts SET no_app_at=CASE WHEN ? THEN COALESCE(no_app_at,datetime('now')) END WHERE phone=? RETURNING phone").bind(on?1:0,phone).first());
@@ -92,7 +94,7 @@ async function profileOf(db,phone){
 }
 async function welcome(db,phone,extra={}){
   const deviceToken=await issueDeviceToken(db,phone);
-  return json({ok:true,loggedIn:true,phone,deviceToken,me:await profileOf(db,phone),app:await hasApp(db,phone),...extra},200,{"set-cookie":deviceCookie(deviceToken)});
+  return json({ok:true,loggedIn:true,phone,deviceToken,me:await profileOf(db,phone),...await hasApp(db,phone),...extra},200,{"set-cookie":deviceCookie(deviceToken)});
 }
 // "2026-12-27 12:00:00" -> how long that is from now, in words.
 function waitWords(until){
@@ -140,7 +142,7 @@ export async function onRequest({request,env}){
         await db.prepare("UPDATE login_accounts SET app_at=datetime('now') WHERE phone=? AND app_at IS NULL").bind(phone).run();
         return json({ok:true,loggedIn:true,phone,app:true});
       }
-      return json({ok:true,loggedIn:true,phone,me:await profileOf(db,phone),app:await hasApp(db,phone)});
+      return json({ok:true,loggedIn:true,phone,me:await profileOf(db,phone),...await hasApp(db,phone)});
     }
     if(body.action==="logout"){
       const phone=normalizePhone(body.phone);

@@ -19,10 +19,12 @@
   <link rel="manifest" href="manifest.json" id="app-manifest">
   <script>(function(){try{var q=new URLSearchParams(location.search);var preview=false;try{preview=q.get("preview")==="unverified"&&sessionStorage.getItem("tbc-admin-preview")==="1";}catch(e){}window.__tbcPreviewUnverified=preview;var standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true);var stored=false;try{stored=localStorage.getItem("tbc-owner-mode")==="1"||/(?:^|; )tbc-owner=1(?:;|$)/.test(document.cookie||"");}catch(e){}var owner=!preview&&(q.get("owner")==="1"||location.pathname==="/owner"||location.pathname==="/admin"||false);window.__tbcOwner=owner;if(owner){try{localStorage.setItem("tbc-owner-mode","1");}catch(e){}try{document.cookie="tbc-owner=1;path=/;max-age=31536000;SameSite=Lax;Secure";}catch(e){}document.documentElement.classList.add("owner-mode");document.documentElement.classList.add("verified-member");var m=document.getElementById("app-manifest");if(m)m.href="manifest-admin.json";var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content="TheBetCeo \u2b50 Admin";document.title="TheBetCeo \u2b50 Admin";try{if(location.pathname!=="/owner"&&location.pathname!=="/admin"){history.replaceState(null,"","/owner"+location.search+location.hash);}}catch(e){}}}catch(e){window.__tbcOwner=false;}})();</script>
   <script>(function(){function cookie(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null;}window.__tbcCookie=cookie;window.__tbcSetCookie=function(n,v){try{document.cookie=n+"="+encodeURIComponent(v)+"; max-age=31536000; path=/; SameSite=Lax; Secure";}catch(e){}};if(!window.__tbcOwner&&!window.__tbcPreviewUnverified){var lg=null;try{lg=localStorage.getItem("tbc-login");}catch(e){}lg=lg||cookie("tbc-login");if(lg){window.__tbcSetCookie("tbc-login",lg);window.__tbcSetCookie("tbc-my-phone",lg);try{localStorage.setItem("tbc-login",lg);localStorage.setItem("bitplug-my-phone",lg);}catch(e){}}else document.documentElement.classList.add("need-login");}try{var ph=localStorage.getItem("bitplug-my-phone");if(!ph&&cookie("tbc-my-phone")){ph=cookie("tbc-my-phone");localStorage.setItem("bitplug-my-phone",ph);}if(ph)window.__tbcSetCookie("tbc-my-phone",ph);[["bitplug-setup-done","tbc-setup-done"],["bitplug-registered","tbc-registered"]].forEach(function(x){if(cookie(x[1])==="1")localStorage.setItem(x[0],"1");else if(localStorage.getItem(x[0])==="1")window.__tbcSetCookie(x[1],"1");});try{localStorage.removeItem("bitplug-premium");document.cookie="tbc-premium=; max-age=0; path=/; SameSite=Lax; Secure";}catch(e){}var z=localStorage.getItem("tbc-font-scale");if(z===null&&cookie("tbc-font-scale"))localStorage.setItem("tbc-font-scale",cookie("tbc-font-scale"));}catch(e){}})();</script>
-  <!-- LOCKED (owner 2026-12-28): no download without the app. Class "need-app" = the
-       site is open, downloads are not (see #getapp). "tbc-has-app" = "1" (this phone opened
-       or installed the app) or the number whose account opened it on another phone. -->
-  <script>(function(){window.__tbcIsApp=function(){try{return navigator.standalone===true||!!(window.matchMedia&&(window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: minimal-ui)").matches));}catch(e){return false;}};window.__tbcSetHasApp=function(v){try{localStorage.setItem("tbc-has-app",v);}catch(e){}window.__tbcSetCookie("tbc-has-app",v);};window.__tbcHasApp=function(){function read(k){var v=null;try{v=localStorage.getItem(k);}catch(e){}return v||window.__tbcCookie(k)||"";}var v=read("tbc-has-app");return v==="1"||(!!v&&v===read("tbc-login"));};if(window.__tbcIsApp())window.__tbcSetHasApp("1");var root=document.documentElement,out=root.classList.contains("need-login");window.__tbcAskInstall=out&&!window.__tbcHasApp();if(out||window.__tbcOwner||window.__tbcPreviewUnverified||window.__tbcHasApp())return;root.classList.add("need-app");})();</script>
+  <!-- LOCKED (owner 2026-12-28): downloads open ONLY inside the app, never on the website,
+       also not for who has the app. Class "need-app" = the site is open, downloads are not
+       (see #getapp). "tbc-has-app" = "1" (this phone opened or installed the app) or the number
+       whose account opened it: that person reads "open the app" instead of the guide.
+       "tbc-let-in" = the number the owner let in without the app: the only one who downloads here. -->
+  <script>(function(){window.__tbcIsApp=function(){try{return navigator.standalone===true||!!(window.matchMedia&&(window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: minimal-ui)").matches));}catch(e){return false;}};window.__tbcSetHasApp=function(v){try{localStorage.setItem("tbc-has-app",v);}catch(e){}window.__tbcSetCookie("tbc-has-app",v);};window.__tbcHasApp=function(){function read(k){var v=null;try{v=localStorage.getItem(k);}catch(e){}return v||window.__tbcCookie(k)||"";}var v=read("tbc-has-app");return v==="1"||(!!v&&v===read("tbc-login"));};window.__tbcSetLetIn=function(v){try{localStorage.setItem("tbc-let-in",v);}catch(e){}window.__tbcSetCookie("tbc-let-in",v);};window.__tbcLetIn=function(){function read(k){var v=null;try{v=localStorage.getItem(k);}catch(e){}return v||window.__tbcCookie(k)||"";}var v=read("tbc-let-in");return !!v&&v===read("tbc-login");};if(window.__tbcIsApp())window.__tbcSetHasApp("1");var root=document.documentElement,out=root.classList.contains("need-login");window.__tbcAskInstall=out&&!window.__tbcHasApp();if(out||window.__tbcOwner||window.__tbcPreviewUnverified||window.__tbcIsApp()||window.__tbcLetIn())return;root.classList.add("need-app");})();</script>
   <script>(function(){var STEPS=[0.85,0.925,1,1.075,1.15,1.25];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.85||v>1.25)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-font-scale",String(v));document.documentElement.dataset.fontScale=String(v);window.__tbcPageSize=v;window.__tbcFontScale=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-font-scale"));}catch(e){}apply(chosen===null?1:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-font-scale",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-font-scale",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=2;i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
   <script>
   // Shared helpers: site settings (Admin Settings = source of truth),
@@ -604,7 +606,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     keep("tbc-me",JSON.stringify(Object.assign({phone:j.phone},j.me)));
     try{sessionStorage.setItem("tbc-just-in",j.created?"created":"1");}catch(e){}
     keep("tbc-login",j.phone,"tbc-login");
-    if(j.app&&window.__tbcSetHasApp&&!window.__tbcHasApp())window.__tbcSetHasApp(j.phone);
+    if(j.letIn&&window.__tbcSetLetIn)window.__tbcSetLetIn(j.phone);
+    if(j.app&&!j.letIn&&window.__tbcSetHasApp&&!window.__tbcHasApp())window.__tbcSetHasApp(j.phone);
     var q=new URLSearchParams(location.search);
     if(q.get("next")==="profile")location.replace("/profile"+(q.get("complete")==="1"?"?complete=1":""));
     else location.reload();
@@ -894,7 +897,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         <p class="count" id="count">Checking contacts…</p>
         <button type="button" class="btn ghost retry" id="retry-btn">Try again</button>
         <div class="warnbox" id="whole-warn">⚠️ Whole file includes people you may already have saved. Saving it twice creates duplicates on your phone. Only use it if you lost your contacts.</div>
-        <div class="actions"><button class="btn big" id="dl-btn" type="button" aria-describedby="dl-reason">Download this .vcf</button><p class="helper disabled-reason" id="dl-reason" aria-live="polite">Free download Mon &amp; Thu 8pm-8am.</p><p class="helper" id="dl-app">📲 Downloads open in the app. Tap Download and we show you how to add it.</p></div>
+        <div class="actions"><button class="btn big" id="dl-btn" type="button" aria-describedby="dl-reason">Download this .vcf</button><p class="helper disabled-reason" id="dl-reason" aria-live="polite">Free download Mon &amp; Thu 8pm-8am.</p><p class="helper" id="dl-app">📲 Downloads open only in the app, not on the website. Tap Download and we show you how.</p></div>
         <p class="viral">Come back for NEW contacts 😎<br>New people join every day 🤝</p>
       </div>
     </div>
@@ -1011,9 +1014,10 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     </details>
   </section>
 
-  <!-- LOCKED (owner 2026-12-28): NO DOWNLOAD WITHOUT THE APP. The site is open for
-       everybody who is logged in, but in a browser every Download button brings the
-       person here (__tbcAppFirst). Who has the app already never sees the box. -->
+  <!-- LOCKED (owner 2026-12-28): NO DOWNLOAD ON THE WEBSITE, only in the app. The site
+       is open for everybody who is logged in, but in a browser every Download button brings
+       the person here (__tbcAppFirst). Who has the app already never sees the guide, only
+       "open the app". -->
   <style>
   #getapp,#getapp-foot,#dl-app{display:none}
   html.need-app #getapp,html.need-app #getapp-foot{display:block;max-width:760px;margin:0 auto 16px;box-sizing:border-box;background:#fff;color:#111b21;border:2px solid #0a7a5c;border-radius:20px;padding:18px 16px;font-size:calc(16px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));box-shadow:0 12px 28px rgba(6,78,69,.12)}
@@ -1022,6 +1026,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   html.need-app #app-guide .app-plain,html.need-app #app-details{display:none}
   html.need-app.app-pictures #app-details{display:block}html.need-app.app-pictures #app-details>summary{display:none}
   html.need-app.app-pictures #app-iphone{display:block!important}html.need-app.app-pictures #app-android,html.need-app.app-pictures #app-iphone .how{display:none!important}
+  html.have-app #app-intro,html.have-app #getapp ol,html.have-app #getapp-install,html.have-app #getapp-chrome,html.have-app #getapp-copy,html.have-app #getapp-last,html.need-app.have-app #app-details{display:none!important}
   #getapp [hidden],#getapp-foot [hidden],html.need-app #getapp-foot[hidden]{display:none!important}
   #getapp .kick{display:block;font-weight:900;color:#b42318;line-height:1.35}
   #getapp h3{font-size:1.3em;line-height:1.25;margin:6px 0 0;color:#063f3a}
@@ -1046,12 +1051,12 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   </style>
   <section id="app-guide">
     <div class="kicker">APP</div>
-    <h2>Add to Home Screen as an app</h2>
-    <p class="copy">Put <b>TheBetCeo 📲</b> on your Home Screen so you can open it like an app and never miss new contacts.</p>
+    <h2 id="app-h2">Add to Home Screen as an app</h2>
+    <p class="copy" id="app-intro">Put <b>TheBetCeo 📲</b> on your Home Screen so you can open it like an app and never miss new contacts.</p>
     <p class="copy app-plain" style="font-size:calc(14px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">Uses the iPhone / Android choice above. After installing, open the app and setup starts by itself.</p>
     <div class="actions app-plain" style="text-align:left;margin:0 0 16px"><button type="button" class="btn ghost" id="setup-start-btn">Start setup</button></div>
     <div id="getapp">
-      <b class="kick">To download contacts, add the app first 👇</b>
+      <b class="kick" id="getapp-kick">To download contacts, add the app first 👇</b>
       <h3 id="getapp-title"></h3>
       <p class="say" id="getapp-say"></p>
       <button type="button" class="go" id="getapp-install" hidden>Add to my Home Screen 📲</button>
@@ -1059,7 +1064,6 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       <button type="button" class="go light" id="getapp-copy" hidden>Copy the link</button>
       <p class="bad" id="getapp-bad" role="status" hidden></p>
       <ol id="getapp-steps"></ol>
-      <button type="button" class="go" id="getapp-open" hidden>Go to Download</button>
     </div>
     <details class="guide" id="app-details"><summary>Show the picture guide</summary>
     <div id="app-iphone">
@@ -1107,7 +1111,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   // stands in front of the guide already.
   window.__tbcAppFirst=function(){
     if(!root.classList.contains("need-app"))return false;
-    if(window.__tbcHasApp()){root.classList.remove("need-app");return false;} // added or opened on this phone meanwhile
+    if(window.__tbcLetIn()){root.classList.remove("need-app");return false;}
+    if(window.__tbcHasApp()&&!gone)have(); // added or opened on this phone meanwhile
     jump("app-guide");
     return true;
   };
@@ -1120,13 +1125,13 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     go();TOUCH.forEach(function(t){window.addEventListener(t,stop,{passive:true,once:true});});
     [60,200,450,800,1300].forEach(function(ms){setTimeout(go,ms);});
   }
-  // Open because of the account (the app is on another side of this phone, or
-  // the owner let this person in): asked again once a day, so the owner can take it back.
+  // Open because the owner let this person in: asked again once a day, so the
+  // owner can take it back.
   if(!root.classList.contains("need-app")){
-    if(me&&!window.__tbcIsApp()&&!window.__tbcOwner&&!window.__tbcPreviewUnverified&&(get("tbc-has-app")||(window.__tbcCookie&&window.__tbcCookie("tbc-has-app")))===me&&Date.now()-Number(get("tbc-app-asked")||0)>86400000)
+    if(me&&!window.__tbcIsApp()&&!window.__tbcOwner&&!window.__tbcPreviewUnverified&&window.__tbcLetIn()&&Date.now()-Number(get("tbc-app-asked")||0)>86400000)
       ask("me").then(function(j){if(!j.ok)return;
         try{localStorage.setItem("tbc-app-asked",String(Date.now()));}catch(e){}
-        if(j.loggedIn&&j.app===false){window.__tbcSetHasApp("0");location.reload();}}).catch(function(){});
+        if(j.loggedIn&&!j.letIn){window.__tbcSetLetIn("0");location.reload();}}).catch(function(){});
     return;
   }
 
@@ -1158,22 +1163,35 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       ["Tap <b>Open in Chrome</b> above","Nothing happens? Tap <b>Copy the link</b>, open <b>Chrome</b> and paste it."],
       ["Log in there with <b>"+num+"</b> and your PIN",""],
       ["Tap <b>Download</b> there, then <b>Add to my Home Screen 📲</b>, then <b>Install</b>",""]]},
-    computer:{title:"Add it on your phone",say:"The easiest way is your phone. After that you can download on this computer too.",install:true,copy:true,steps:[
+    computer:{title:"Add it on your phone",say:"The easiest way is your phone. Downloads open only in the app.",install:true,copy:true,steps:[
       ["Open this link on your phone: <b>"+location.host+"</b>",""],
       ["Log in with <b>"+num+"</b> and your PIN, then follow the steps you see there",""],
-      ["Open the app one time from your Home Screen, then come back here",""],
+      ["Open the app from your Home Screen and download there",""],
       ["Or add it on this computer: in <b>Chrome</b> or <b>Edge</b> click the install icon in the address bar","In Safari on a Mac: File, then Add to Dock."]]}
   }[way];
 
   function say(t,at){["getapp-bad","getapp-note"].forEach(function(id){var on=!!t&&id===(at||"getapp-bad"),e=$(id);e.textContent=on?t:"";e.hidden=!on;
     if(on){hop++;try{e.scrollIntoView({block:"center",behavior:"smooth"});}catch(x){}}});}
-  function letIn(v,tapped){window.__tbcSetHasApp(v);if(window.__tbcHasApp())open(tapped);}
   function open(tapped){root.classList.remove("need-app");
     if(tapped)jump("download");}
+  // Who has the app is not shown how to add it, only where to download.
+  function have(title){
+    if(!root.classList.contains("have-app")||title)$("getapp-title").textContent=title||"You have the app already ✅";
+    root.classList.add("have-app");$("app-h2").textContent="Download in the app";
+    $("getapp-kick").textContent="Downloads open only in the app 📲";
+    $("getapp-say").innerHTML="Go to your Home Screen, tap "+icon+" and download there."+(title?" It can take a few seconds to show.":"");
+    $("getapp-have").textContent="I can not find the app";
+  }
+  function guide(){
+  root.classList.remove("have-app");$("app-h2").textContent="Add to Home Screen as an app";
+  $("getapp-kick").textContent="To download contacts, add the app first 👇";$("getapp-have").textContent="I have added it ✅";
   $("getapp-title").textContent=W.title;$("getapp-say").innerHTML=W.say;
   $("getapp-steps").innerHTML=W.steps.map(function(s,i){
     return "<li><i>"+(i+1)+"</i><div><p>"+s[0]+"</p>"+(s[1]?"<small>"+s[1]+"</small>":"")+"</div></li>";}).join("");
   if(W.pictures){root.classList.add("app-pictures");$("app-details").open=true;$("getapp-last").innerHTML="Then go to your Home Screen and tap "+icon+". "+again;$("getapp-last").hidden=false;}
+  }
+  var gone=false;guide();
+  if(window.__tbcHasApp())have();
 
   var phone=apple?"iPhone":android?"Android":"computer";
   $("getapp-help").href=$("getapp-help").href.split("?")[0]+"?text="+encodeURIComponent("Hello TheBetCeo 📲, I have a problem adding the app to my Home Screen. My number is "+num+". I use "+(apple?"an ":android?"an ":"a ")+phone+".");
@@ -1187,7 +1205,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
 
   // Android and Chrome on a computer have an install box of their own.
   var box=null,btn=$("getapp-install"),can="onbeforeinstallprompt" in window;
-  window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();box=e;if(W.install)btn.hidden=false;});
+  window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();box=e;if(W.install)btn.hidden=false;
+    if(android&&root.classList.contains("have-app")){gone=true;guide();}}); // the phone itself says: the app is not here (any more)
   btn.hidden=!(W.install&&can&&android);
   btn.addEventListener("click",async function(){
     if(btn.disabled)return;say("");
@@ -1200,30 +1219,28 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     say("It is not added yet. Tap the button again, or follow the steps below 👇");
   });
   function added(){
-    window.__tbcSetHasApp("1");say("");
-    $("getapp-title").textContent="App added ✅";$("getapp-say").textContent="Now open TheBetCeo 📲 from your Home Screen. It can take a few seconds to show there.";
-    ["getapp-install","getapp-copy","getapp-chrome","getapp-steps","getapp-foot"].forEach(function(id){$(id).hidden=true;});
-    $("getapp-open").hidden=false;
+    window.__tbcSetHasApp("1");say("");gone=false;have("App added ✅");
   }
   window.addEventListener("appinstalled",added);
-  $("getapp-open").addEventListener("click",function(){open(true);});
 
   // Has this person the app already? Asked when the page opens, when they come
-  // back to it, and when they say so. Only a clear yes opens the downloads.
+  // back to it, and when they say so. Yes = "open the app". Only who was let in
+  // by the owner downloads here.
   var asking=false,last=0;
   async function look(tapped){
     if(asking||!root.classList.contains("need-app")||(!tapped&&Date.now()-last<5000))return;
-    if(window.__tbcHasApp())return open(tapped); // the app was opened on this phone meanwhile
+    if(tapped&&root.classList.contains("have-app")){gone=true;guide();jump("app-guide");return;} // "I can not find the app"
     asking=true;last=Date.now();
-    var have=$("getapp-have"),words=have.textContent;if(tapped){say("");have.disabled=true;have.textContent="Checking…";}
+    var btnHave=$("getapp-have"),words=btnHave.textContent;if(tapped){say("");btnHave.disabled=true;btnHave.textContent="Checking…";}
     try{
-      if(android&&navigator.getInstalledRelatedApps){var apps=await navigator.getInstalledRelatedApps().catch(function(){return [];});if(apps&&apps.length)return letIn("1",tapped);}
+      if(android&&navigator.getInstalledRelatedApps){var apps=await navigator.getInstalledRelatedApps().catch(function(){return [];});if(apps&&apps.length&&!gone){window.__tbcSetHasApp("1");have();}}
       var j=await ask("me");
       if(j.ok&&j.loggedIn===false&&window.__tbcNeedLogin){return window.__tbcNeedLogin();}
-      if(j.ok&&j.app)return letIn(me,tapped);
+      if(j.ok&&j.letIn){window.__tbcSetLetIn(me);return open(tapped);}
+      if(j.ok&&j.app&&(tapped||!gone)){if(!window.__tbcHasApp())window.__tbcSetHasApp(me);gone=false;have();if(tapped)jump("app-guide");return;}
       if(tapped)say(j.ok?"We do not see it yet. Open TheBetCeo 📲 from your Home Screen and log in there one time. You can download there at once.":"The site is busy. Wait a little and try again.","getapp-note");
     }catch(e){if(tapped)say("No connection. Check your network and try again.","getapp-note");}
-    finally{asking=false;if(tapped){have.disabled=false;have.textContent=words;}}
+    finally{asking=false;if(tapped){btnHave.disabled=false;if(btnHave.textContent==="Checking…")btnHave.textContent=words;}}
   }
   $("getapp-have").addEventListener("click",function(){look(true);});
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")look(false);});

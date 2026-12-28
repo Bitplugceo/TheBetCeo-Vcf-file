@@ -1297,11 +1297,11 @@ async function searchMembers(){
   $("member-results").innerHTML=lastMembers.length?lastMembers.map(m=>
     `<div class="row"><div><b>${esc(m.name)}${m.method?" ⭐":""}</b>
      <small>${esc(m.phone)} · ${esc(m.city||"")} ${esc(m.gender||"")}${m.method?" · Premium ("+esc(m.method)+")":" · Free"} · joined ${esc(String(m.created_at||"").slice(0,10))}</small>
-     <small>${m.has_login?"Has a login ✅":"No login yet — can be verified after they create it"}${m.has_app?" · Has the app 📲":m.let_in?" · Let in without the app 🔓":m.has_login?" · No app yet":""}${m.pin_locked?" · PIN locked 🔒":""}${m.was_verified&&!m.method?" · Was verified before ⭐":""}${m.has_login&&m.old_name?" · Was saved as “"+esc(m.old_name)+"”":""}</small></div>
+     <small>${m.has_login?"Has a login ✅":"No login yet — can be verified after they create it"}${m.has_app?" · Has the app 📲":m.has_login&&!m.let_in?" · No app yet":""}${m.let_in?" · Let in without the app 🔓":""}${m.pin_locked?" · PIN locked 🔒":""}${m.was_verified&&!m.method?" · Was verified before ⭐":""}${m.has_login&&m.old_name?" · Was saved as “"+esc(m.old_name)+"”":""}</small></div>
      <span style="display:flex;flex-direction:column;gap:6px">${m.method?`<button class="small ghost" data-member-remove="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}">Remove Premium</button>`:
      `<button class="small" data-member-activate="${esc(m.phone)}" data-who="${esc(m.name+" "+m.phone)}"${m.has_login?"":" disabled"}>Verify ⭐</button>`}
      ${m.has_login?`<button class="small ghost" data-member-pin="${esc(m.phone)}">Reset PIN</button>`:""}
-     ${m.has_login&&(m.let_in||!m.has_app)?`<button class="small ghost" data-member-letin="${esc(m.phone)}">${m.let_in?"Ask for the app again":"Let in without app"}</button>`:""}
+     ${m.has_login?`<button class="small ghost" data-member-letin="${esc(m.phone)}">${m.let_in?"Ask for the app again":"Let in without app"}</button>`:""}
      <button class="small ghost" data-member-edit="${esc(m.phone)}">Edit ✏️</button></span></div>`).join("")
     :'<p class="sub">No member found.</p>';
   if(j.truncated)$("member-results").insertAdjacentHTML("beforeend",'<p class="sub">'+lastMembers.length+" of "+(Number(j.total)||0)+' shown. Write more of the name or number to find the others.</p>');

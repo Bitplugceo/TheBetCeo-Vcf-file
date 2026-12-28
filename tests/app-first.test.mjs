@@ -1,5 +1,6 @@
 // No download without the app (owner 2026-12-28): the site is open, but in a
-// browser every Download button jumps to the guide, never for who has the app.
+// browser every Download button jumps to the guide. Who has the app reads "open the
+// app" there: downloads are never on the website, only the owner lets somebody.
 import assert from "node:assert/strict";
 import {mockDB,readPage,logIn,ownerPhone,makeDocument,makeStorage,flush,TEST_PIN} from "./helpers.test.mjs";
 import {onRequest as account,resetPin} from "../functions/api/account.js";
@@ -20,7 +21,7 @@ const scripts=p=>[...p.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   assert.strictEqual((await ask({action:"app",phone:A,deviceToken:other})).loggedIn,false,"nor with the key of somebody else");
   assert.strictEqual((await ask({action:"me",phone:A,deviceToken:key})).app,false);
   assert.strictEqual((await ask({action:"app",phone:A,deviceToken:key})).app,true);
-  assert.strictEqual((await ask({action:"me",phone:A,deviceToken:key})).app,true);
+  const mine=await ask({action:"me",phone:A,deviceToken:key});assert.strictEqual(mine.app,true);assert.strictEqual(mine.letIn,false,"to have the app is not to be let in");
   assert.strictEqual((await ask({action:"login",phone:A,pin:TEST_PIN})).app,true,"known at the next login on any phone");
   assert.strictEqual((await ask({action:"me",phone:B,deviceToken:other})).app,false);
   const at=env.DB._db.prepare("SELECT app_at FROM login_accounts WHERE phone=?").get(A).app_at;
@@ -39,10 +40,13 @@ const scripts=p=>[...p.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   assert.strictEqual((await post(admin,{action:"let-in",phone:A},H)).status,400);
   assert.strictEqual((await post(admin,{action:"let-in",phone:"+2348050000001",on:true},H)).status,404,"needs a login");
   assert.strictEqual((await post(admin,{action:"let-in",phone:A,on:true},H)).letIn,true);assert.strictEqual(await app(),true);
+  const letIn=async()=>(await post(account,{action:"me",phone:A,deviceToken:key})).letIn;assert.strictEqual(await letIn(),true);
   let list=(await post(admin,{action:"members",filter:"noapp"},H)).members;
   assert.deepStrictEqual(list.map(m=>[m.phone,m.let_in,m.has_app]),[[A,1,0]],"this one person, nobody else");
   await post(admin,{action:"let-in",phone:A,on:false},H);assert.strictEqual(await app(),false,"taken back");
-  // Taking it back never closes the site for somebody who has the app.
+  // Who has the app can be let in too (a new phone that can not add it).
+  await post(account,{action:"app",phone:A,deviceToken:key});await post(admin,{action:"let-in",phone:A,on:true},H);assert.strictEqual(await letIn(),true);
+  await post(admin,{action:"let-in",phone:A,on:false},H);assert.strictEqual(await letIn(),false);
   await post(account,{action:"app",phone:A,deviceToken:key});await post(admin,{action:"let-in",phone:A,on:false},H);assert.strictEqual(await app(),true);
   const panel=readPage("admin-panel.html");assert.match(panel,/Let in without app/);assert.match(panel,/really can not add it/);
 }
@@ -60,9 +64,10 @@ const head=(page,{store={},cookie="",app=false,win={},search="",login=true}={})=
   assert.strictEqual(shut(),true,"logged in, in a browser: no downloads yet");
   assert.strictEqual(shut({login:false}),false,"before the login: the login");
   assert.strictEqual(shut({app:true}),false,"never in the app");
-  assert.strictEqual(shut({store:{"tbc-has-app":"1"}}),false,"never on a phone that has the app");
-  assert.strictEqual(shut({cookie:"tbc-has-app=1"}),false,"also when only the cookie is left");
-  assert.strictEqual(shut({store:{"tbc-has-app":A}}),false);assert.strictEqual(shut({store:{"tbc-has-app":B}}),true,"another account on this phone does not count");
+  assert.strictEqual(shut({store:{"tbc-has-app":"1"}}),true,"also on a phone that has the app: only the app downloads");
+  assert.strictEqual(shut({cookie:"tbc-has-app=1"}),true);assert.strictEqual(shut({store:{"tbc-has-app":A}}),true);
+  assert.strictEqual(shut({store:{"tbc-let-in":A}}),false,"let in by the owner");
+  assert.strictEqual(shut({store:{"tbc-let-in":B}}),true,"another account on this phone does not count");assert.strictEqual(shut({store:{"tbc-let-in":"1"}}),true);
   assert.strictEqual(shut({win:{__tbcOwner:true}}),false);assert.strictEqual(shut({win:{__tbcPreviewUnverified:true}}),false);
   assert.strictEqual(shut({search:"?premium=paid&reference=x"}),true,"an address is no way around it");
   assert.strictEqual(head(html,{app:true}).st.getItem("tbc-has-app"),"1","the app marks the phone");
@@ -76,7 +81,7 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
   const doc=makeDocument(html),st=makeStorage({"tbc-login":A,["tbc-device-token-"+A]:"k",...store}),sent=[],went=[],on={},classes=new Set(app||open?[]:["need-app"]);
   for(const id of ["app-guide","download"])doc.getElementById(id).scrollIntoView=()=>went.push(id);
   const help=doc.getElementById("getapp-help");help.href=html.match(/id="getapp-help"[^>]*href="([^"]+)"/)[1];
-  const window={__tbcIsApp:()=>app,__tbcHasApp:()=>["1",A].includes(st.getItem("tbc-has-app")),__tbcSetHasApp:v=>st.setItem("tbc-has-app",v),
+  const window={__tbcIsApp:()=>app,__tbcHasApp:()=>["1",A].includes(st.getItem("tbc-has-app")),__tbcSetHasApp:v=>st.setItem("tbc-has-app",v),__tbcLetIn:()=>st.getItem("tbc-let-in")===A,__tbcSetLetIn:v=>st.setItem("tbc-let-in",v),
     __tbcFetch:async(u,o)=>{const b=JSON.parse(o.body);sent.push(b);return new Response(JSON.stringify(answer(b)),{status:200});},
     __tbcCopyText:async()=>true,__tbcNeedLogin:()=>went.push("login"),addEventListener:(n,f)=>on[n]=f,...(events?{onbeforeinstallprompt:null}:{})};
   const d={getElementById:i=>doc.getElementById(i),querySelectorAll:()=>[],addEventListener:(n,f)=>on[n]=f,readyState:"complete",visibilityState:"visible",
@@ -99,7 +104,12 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
   await s.tap("getapp-have");assert.match(s.el("getapp-note").textContent,/do not see it yet/);assert.deepStrictEqual(s.went,[],"saying so is not enough");
   // An iPhone member who has the app and opens a link in Safari.
   s=await screen({answer:()=>({ok:true,loggedIn:true,app:true})});assert.deepStrictEqual(s.went,[],"no new start, no jump");assert.strictEqual(s.st.getItem("tbc-has-app"),A);
-  assert.ok(!s.classes.has("need-app"));assert.strictEqual(s.window.__tbcAppFirst(),false,"downloads are open");
+  assert.ok(s.classes.has("need-app")&&s.classes.has("have-app"));assert.match(s.el("getapp-title").textContent,/have the app already/);assert.match(s.el("getapp-say").innerHTML,/Home Screen[\s\S]*download there/);
+  assert.strictEqual(s.window.__tbcAppFirst(),true,"downloads stay shut on the website");await flush(40);assert.ok(s.went.every(x=>x==="app-guide"));
+  await s.tap("getapp-have");assert.ok(!s.classes.has("have-app"),"I can not find the app: the guide comes back");assert.match(s.el("getapp-title").textContent,/Add it on your iPhone/);assert.strictEqual(s.window.__tbcAppFirst(),true);assert.ok(!s.classes.has("have-app"),"and stays");
+  await s.tap("getapp-have");assert.ok(s.classes.has("have-app"));assert.strictEqual(s.el("getapp-have").textContent,"I can not find the app");
+  // The one the owner let in downloads in the browser, also when they had the app once.
+  s=await screen({store:{"tbc-has-app":"1"},answer:()=>({ok:true,loggedIn:true,app:true,letIn:true})});assert.ok(!s.classes.has("need-app"));assert.strictEqual(s.st.getItem("tbc-let-in"),A);assert.strictEqual(s.window.__tbcAppFirst(),false);
   s=await screen({answer:()=>({ok:true,loggedIn:false})});assert.deepStrictEqual(s.went,["login"]);
   s=await screen({answer:()=>({error:"server error"})});assert.deepStrictEqual(s.went,[],"a busy server lets nobody in and puts nobody out");
   assert.match((await screen({ua:IPHONE+" Instagram 330"})).el("getapp-title").textContent,/Safari first/);
@@ -108,25 +118,25 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
     s=await screen({ua:ANDROID});assert.strictEqual(s.el("getapp-install").hidden,false);assert.match(s.steps(),/Create shortcut/);
     s.on.beforeinstallprompt({preventDefault(){},prompt:async()=>{},userChoice:Promise.resolve({outcome})});
     await s.tap("getapp-install");
-    if(outcome==="accepted"){assert.strictEqual(s.st.getItem("tbc-has-app"),"1");assert.match(s.el("getapp-say").textContent,/open TheBetCeo 📲 from your Home Screen/);assert.strictEqual(s.el("getapp-open").hidden,false);
-      await s.tap("getapp-open");assert.ok(!s.classes.has("need-app"));assert.ok(s.went.length>0&&s.went.every(x=>x==="download"));}
+    if(outcome==="accepted"){assert.strictEqual(s.st.getItem("tbc-has-app"),"1");assert.match(s.el("getapp-title").textContent,/App added ✅/);assert.match(s.el("getapp-say").innerHTML,/download there/);
+      assert.strictEqual(s.window.__tbcAppFirst(),true,"just added: still not here");assert.match(s.el("getapp-title").textContent,/App added ✅/);}
     else{assert.strictEqual(s.st.getItem("tbc-has-app"),null);assert.ok(s.classes.has("need-app"));assert.match(s.bad(),/not added yet/);}
   }
   s=await screen({ua:ANDROID});await s.tap("getapp-install");assert.match(s.bad(),/did not open the box/);
-  s=await screen({ua:ANDROID,apps:[{platform:"webapp"}]});assert.ok(!s.classes.has("need-app"),"Android itself says that the app is there");
+  s=await screen({ua:ANDROID,apps:[{platform:"webapp"}]});assert.ok(s.classes.has("need-app")&&s.classes.has("have-app"),"Android itself says that the app is there");
+  s=await screen({ua:ANDROID,store:{"tbc-has-app":"1"}});assert.ok(s.classes.has("have-app"));s.on.beforeinstallprompt({preventDefault(){}});assert.ok(!s.classes.has("have-app"),"taken off the phone: the guide again");
   for(const ua of [ANDROID+" OPR/80",ANDROID.replace("14)","14; wv)"),ANDROID+" [FB_IAB/FB4A;FBAV/450]"]){
     s=await screen({ua});assert.strictEqual(s.el("getapp-chrome").hidden,false);assert.match(s.el("getapp-chrome").href,/^intent:\/\/site\.example\/#Intent;scheme=https;package=com\.android\.chrome;end$/);assert.strictEqual(s.el("getapp-install").hidden,true);}
   // In the app: told once.
   s=await screen({app:true,answer:()=>({ok:true,app:true})});assert.deepStrictEqual(s.sent.map(b=>b.action),["app"]);assert.deepStrictEqual(s.went,[]);
   assert.deepStrictEqual((await screen({app:true,store:{"tbc-app-told":A}})).sent,[]);
 }
-// ---- open because of the account: asked again once a day ----
+// ---- open because the owner let them in: asked again once a day ----
 {
-  const open=async(store,app)=>{const s=await screen({let:true,store,answer:()=>({ok:true,loggedIn:true,app})});return [s.sent.length,s.went.length,s.st.getItem("tbc-has-app")];};
-  assert.deepStrictEqual(await open({"tbc-has-app":A},true),[1,0,A]);
-  assert.deepStrictEqual(await open({"tbc-has-app":A,"tbc-app-asked":String(Date.now())},false),[0,0,A],"not on every open");
-  assert.deepStrictEqual(await open({"tbc-has-app":A},false),[1,1,"0"],"taken back: downloads close again");
-  assert.deepStrictEqual(await open({"tbc-has-app":"1"},false),[0,0,"1"],"a phone with the app is never asked");
+  const open=async(store,letIn)=>{const s=await screen({let:true,store,answer:()=>({ok:true,loggedIn:true,app:true,letIn})});return [s.sent.length,s.went.length,s.st.getItem("tbc-let-in")];};
+  assert.deepStrictEqual(await open({"tbc-let-in":A},true),[1,0,A]);
+  assert.deepStrictEqual(await open({"tbc-let-in":A,"tbc-app-asked":String(Date.now())},false),[0,0,A],"not on every open");
+  assert.deepStrictEqual(await open({"tbc-let-in":A},false),[1,1,"0"],"taken back: downloads close again");
 }
 // ---- every way to a download asks first, and nothing else is held back ----
 {
