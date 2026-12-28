@@ -1,6 +1,5 @@
 // The guide video (owner 2026-12-28): an iPhone plays it only when the server
-// sends parts; every "Watch" button opens an existing part; members see it only
-// after the owner says go.
+// sends parts; every "Watch" button opens an existing part.
 import assert from "node:assert/strict";
 import {existsSync,statSync} from "node:fs";
 import {onRequest,PART} from "../functions/api/video.js";
@@ -24,8 +23,13 @@ const html=readPage("index.html"),parts=JSON.parse(html.match(/\/\*TOUR\*\/(.*?)
 for(const os of ["iphone","android"]){const at=parts[os].map(p=>p[2]);assert.deepStrictEqual(at,[...at].sort((a,b)=>a-b));assert.strictEqual(at[0],0);}
 const asked=[...html.matchAll(/data-tour="([a-z]+)"/g)].map(m=>m[1]);assert.ok(asked.length>=6);
 for(const a of asked)for(const os of ["iphone","android"])assert.ok(parts[os].some(p=>p[0]===a),a);
-// Hidden until the owner says go: only the look from the Admin turns it on.
-assert.match(html,/html:not\(\.next\) \.next-only,html\.next \.old-only\{display:none!important\}/);
-assert.match(html,/__tbcNext=sessionStorage\.getItem\("tbc-admin-preview"\)==="1"&&sessionStorage\.getItem\("tbc-next"\)==="1"/);
-for(const m of html.matchAll(/<button[^>]*data-tour="[^>]*>/g))assert.match(m[0],/next-only/,m[0]);
+// Live for everybody, in place of the screenshots (owner 2026-12-29): no picture of a phone with people on it stays in the page.
+assert.ok(!/__tbcNext|next-only|old-only|guide-art|class="shots|id="viewer"/.test(html));
+assert.ok(!/data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]{4000,}/.test(html),"no big picture inside the page");
+for(const id of ["save-guide","app-guide","help-top"])assert.match(html.slice(html.indexOf(`id="${id}"`)),/^[\s\S]{0,9000}?class="tour-card" data-tour=/,id);
+assert.ok(!/look-guide|tbc-next/.test(readPage("admin-panel.html")),"the review card is gone");
+// The player opens from the install pop-up as well: what lies on top is also what takes the taps, and a notice lies over both.
+assert.match(html,/\["overlay","note-close"\],\s*\["tour","tour-close"\],[^\n]*\n\s*\["iphone-install","iphone-install-close"\]/);
+assert.match(html,/#tour\{position:fixed;inset:0;z-index:96;/);assert.match(html,/\.iphone-install-backdrop\{position:fixed;inset:0;z-index:96;/);
+assert.ok(html.indexOf('id="iphone-install"')<html.indexOf('<div id="tour"'),"same height: the later one is on top");
 console.log("video.test.mjs all pass");

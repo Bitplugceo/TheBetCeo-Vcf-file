@@ -167,7 +167,7 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
   assert.match(readPage("_redirects"),/^\/app \/#app-guide 302$/m,"the short link to the guide");
   assert.match(html,/id="share-loved"[\s\S]{0,900}id="share-app-btn"/);assert.match(profile,/id="share-box"[^\n]*id="add-app" href="\/#app-guide"/);
 
-  assert.match(part,/<figure[^>]*class="ios-new"[^>]*aria-label="Tap the three dots at the bottom right"[\s\S]*<figure[^>]*class="ios-page"[^>]*aria-label="Tap the small page beside the address"[\s\S]*<figure[^>]*class="ios-old"[^>]*aria-label="Tap the Share square at the bottom"[\s\S]*aria-label="Tap Share"[\s\S]*aria-label="Tap Add to Home Screen"[\s\S]*aria-label="Tap Add"/,"the first tap is shown, then the owner's three pictures");
+  assert.match(part,/<li class="ios-new">Tap <b>•••<\/b>[\s\S]*<li class="ios-page">Tap <svg[\s\S]*<li>Tap <b>Share<\/b>[\s\S]*Add to Home Screen/,"the first tap by the kind of iPhone; the video shows it");
   {const code=readPage("index.html").match(/<script>(\(function\(\)\{var u=navigator\.userAgent,pad=[\s\S]*?)<\/script>/)[1];
     const kind=(userAgent,platform="iPhone",maxTouchPoints=5)=>{let v;new Function("navigator","document",code)({userAgent,platform,maxTouchPoints},{documentElement:{setAttribute:(_,x)=>{v=x;}}});return v;};
     const I="Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ";

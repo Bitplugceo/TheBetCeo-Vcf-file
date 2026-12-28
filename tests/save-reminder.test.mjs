@@ -82,7 +82,7 @@ try{
   const page=readPage("index.html"),panel=readPage("admin-panel.html");
   assert.match(page,/id="saved-btn">Yes, I have saved it ✅/);
   assert.match(page,/store\.del\(perNumber\("tbc-file-saved"\)\); askSaved\(true\);/,"asked on the file page after every file, also without notifications");
-  const box=page.slice(page.indexOf('id="filebox"'),page.indexOf('id="viewer"'));
+  const box=page.slice(page.indexOf('id="filebox"'),page.indexOf("<script",page.indexOf('id="filebox"')));
   assert.ok(box.includes('id="saved-btn"'),"the button stands on the download page");
   assert.match(page,/"file-close"\)\.addEventListener\("click", \(\) => \{ if \(waiting\) return;/,"no way back before it is tapped");
   const card=page.slice(page.indexOf('<section id="download"'),page.indexOf('<section id="premium"'));

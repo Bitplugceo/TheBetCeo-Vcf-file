@@ -245,17 +245,14 @@ const openAdmin=async env=>({"x-admin-token":(await (await post(admin,env,{actio
   assert.ok(!w.sent.some(b=>b.action==="create"));
   set("login-again","7391");await w.send("login-create");
   assert.deepStrictEqual(w.sent.find(b=>b.action==="create"),{action:"create",phone:A,pin:"7391",name:"Ada",city:"Lagos",gender:"female"});
-  // Log in and Sign up apart (owner 2026-12-28). Members see it only after the owner says go (__tbcNext).
-  const on={__tbcNext:true},server=has=>b=>b.action==="check"?[200,{ok:true,hasLogin:has}]:[200,{ok:true,loggedIn:false}];
+  // Log in and Sign up apart (owner 2026-12-28). Live for everybody since 2026-12-29.
+  const server=has=>b=>b.action==="check"?[200,{ok:true,hasLogin:has}]:[200,{ok:true,loggedIn:false}];
   const side=w=>w.doc.getElementById("login-title").textContent,note=w=>w.shown("login-note")?w.doc.getElementById("login-note").textContent:"";
-  assert.strictEqual(side(world(server(true))),"Log in or join","not live yet: the old page");
-  assert.strictEqual(side(world(server(true),on)),"Sign up","a phone nobody logged in on");
-  assert.strictEqual(side(world(server(true),on,{"bitplug-my-phone":A})),"Log in");assert.strictEqual(side(world(server(true),on,{"tbc-had-login":"1"})),"Log in","logged out before");
+  assert.strictEqual(side(world(server(true))),"Sign up","a phone nobody logged in on");
+  assert.strictEqual(side(world(server(true),{},{"bitplug-my-phone":A})),"Log in");assert.strictEqual(side(world(server(true),{},{"tbc-had-login":"1"})),"Log in","logged out before");
   for(const [tab,has,page,words] of [["login-tab-up",true,"login-enter",/has an account already/],["login-tab-up",false,"login-create",/^$/],["login-tab-in",true,"login-enter",/^$/],["login-tab-in",false,"login-create",/no account yet/]]){
-    w=world(server(has),on);await flush();await w.doc.getElementById(tab).dispatch("click");assert.strictEqual(side(w),tab==="login-tab-up"?"Sign up":"Log in");
+    w=world(server(has));await flush();await w.doc.getElementById(tab).dispatch("click");assert.strictEqual(side(w),tab==="login-tab-up"?"Sign up":"Log in");
     await w.type("login-phone","08031234567");await w.send("login-number");assert.ok(w.shown(page),tab+has);assert.match(note(w),words);assert.ok(!w.shown("login-tabs"));}
-  // The owner's look from the Admin sends nothing.
-  w=world(()=>{throw new Error("sent");},{...on,__tbcPreviewUnverified:true});await flush();await w.type("login-phone","08031234567");await w.send("login-number");assert.ok(w.shown("login-create"));assert.deepStrictEqual(w.sent,[]);
   // The words of the server's "log in" close the page, for every request; a broken connection never does.
   const fetcher=blocks.find(b=>b.includes("window.__tbcFetch="));
   for(const [status,j,want] of [[401,{needLogin:true},1],[401,{error:"wrong"},0],[500,{needLogin:true},0],[200,{ok:true},0]]){
