@@ -708,19 +708,20 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
 
   <!-- LOCKED (owner 2026-12-28): the announcement is a card like the ones under it, never a loud bar. -->
   <style>
-    #site-announcement{display:flex;gap:12px;align-items:flex-start;margin:16px 6vw 0;padding:14px;border:2px solid #bfe3d3;border-radius:18px;background:linear-gradient(160deg,#fff,#e9f9ef);color:#10201c}
+    #site-announcement{display:flex;gap:10px;align-items:flex-start;margin:12px 6vw 0;padding:9px 14px;border:2px solid #bfe3d3;border-radius:18px;background:linear-gradient(160deg,#fff,#e9f9ef);color:#10201c}
     #site-announcement[hidden]{display:none}
-    #ann-icon{width:42px;height:42px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:20px;background:linear-gradient(160deg,#063f3a,#0a7a5c)}
+    #ann-icon{width:30px;height:30px;margin-top:2px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:15px;background:linear-gradient(160deg,#063f3a,#0a7a5c)}
+    #ann-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
     #site-announcement>div{min-width:0;flex:1}
-    #ann-text{margin:4px 0 0;font-size:.98rem;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
-    #ann-text.short{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-    #ann-more{margin:0 0 -8px;padding:0;min-height:40px;border:0;background:none;color:#0a7a5c;font:inherit;font-size:.92rem;font-weight:800;cursor:pointer}
+    #ann-text{margin:1px 0 0;font-size:.9rem;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere}
+    #ann-text.short{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+    #ann-more{flex:none;margin:-10px -8px -10px 0;padding:0 8px;min-height:40px;border:0;background:none;color:#0a7a5c;font:inherit;font-size:.85rem;font-weight:800;cursor:pointer}
     #site-announcement:not([hidden])+#premium-top{padding-top:12px}
     body.dark #site-announcement{background:#12241f;border-color:#2c5a4b;color:#eef7f2}body.dark #ann-more{color:#7ee2ae}
   </style>
   <div id="site-announcement" hidden role="status"><span id="ann-icon" aria-hidden="true">📣</span><div>
-    <div class="kicker" id="ann-kicker">ANNOUNCEMENT</div><p id="ann-text" class="short"></p>
-    <button type="button" id="ann-more" aria-expanded="false" aria-controls="ann-text" hidden>Read more</button></div></div>
+    <div id="ann-top"><div class="kicker" id="ann-kicker">ANNOUNCEMENT</div><button type="button" id="ann-more" aria-expanded="false" aria-controls="ann-text" hidden>Read more</button></div>
+    <p id="ann-text" class="short"></p></div></div>
   <!-- Premium ⭐ (owner 2026-12-27): member of the day, my views. Shown when the server answers. -->
   <section id="premium-top" hidden aria-label="Premium members">
     <style>

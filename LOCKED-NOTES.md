@@ -1008,6 +1008,6 @@ Where an older note above counts downloads as saves, THIS section counts.
 - Tests: app-first.
 
 ## The announcement is a card and is saved alone (2026-12-28, owner's request)
-- On the page it is a card as wide as the ones under it, three lines and "Read more" when it is longer. No full-width gold bar. The maintenance note stands in the same card.
+- On the page it is a card as wide as the ones under it, small, two lines, and "Read more" when it is longer. No full-width gold bar. The maintenance note stands in the same card.
 - In the Admin it is in Notifications ("📌 Announcement on the page") with its own Save and "Take it off the page"; Settings do not send it any more. 300 letters, line breaks stay; a longer one is refused, never cut in silence.
 - Tests: admin.
