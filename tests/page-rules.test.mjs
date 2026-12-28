@@ -43,7 +43,7 @@ const world=(fetchImpl,timers={})=>{const w={};
 }
 // 38 + 69: the card, the last file and the history belong to a number; who was downloaded belongs to the phone.
 assert.match(html,/"tbc-profile-cache-main-"\+myPhone\(\)/);assert.doesNotMatch(html,/store\.get\("tbc-profile-cache"\)/);
-for(const k of ["bitplug-last","bitplug-last-name","tbc-download-history","tbc-seen-synced","tbc-seen-watermark"]){
+for(const k of ["bitplug-last","bitplug-last-name","tbc-download-history","tbc-seen-synced","tbc-seen-watermark","tbc-seen-unsent"]){
   assert.doesNotMatch(html,new RegExp('store\\.(get|set)\\("'+k+'"'),k+" only with its number");
   assert.ok(html.includes('perNumber("'+k+'"'),k);
 }

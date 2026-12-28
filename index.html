@@ -783,6 +783,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       #ph-nums div{background:rgba(255,255,255,.1);border-radius:16px;padding:12px 14px;font-size:.86rem;line-height:1.3;color:#dff5ec}
       #ph-nums b{display:block;font-size:1.9rem;line-height:1.1;color:#fff}
       #ph-go{display:block;width:100%;min-height:52px;border:0;border-radius:999px;background:linear-gradient(135deg,#f9d976,#e0b12f);color:#3c2c00;font:inherit;font-weight:900;font-size:1.02rem;cursor:pointer}
+      #ph-go[hidden],#ph-none[hidden]{display:none}#ph-none{margin:0;text-align:center;font-weight:700;font-size:.95rem;color:#dff5ec}
       #premium-home h3{margin:26px auto 12px;font-size:1.15rem}
       #ph-tools{display:grid;grid-template-columns:1fr 1fr;gap:10px}
       #ph-tools button{text-align:left;font:inherit;font-weight:800;line-height:1.25;color:inherit;background:#fff;border:1px solid #ead9a0;border-radius:18px;padding:14px;min-height:104px;cursor:pointer}
@@ -799,7 +800,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     <div id="ph-card">
       <div class="row1"><div id="ph-face" aria-hidden="true">⭐</div><div class="who"><span class="tag">PREMIUM MEMBER ⭐</span><b id="ph-name">Welcome</b><span id="ph-line">Yours forever</span></div></div>
       <div id="ph-nums"><div><b id="ph-all">…</b><span id="ph-all-text">people saved your number 🔥</span></div><div><b id="ph-week">…</b>new this week</div></div>
-      <button type="button" id="ph-go">Get my new contacts ⬇️</button>
+      <button type="button" id="ph-go" hidden>Get my new contacts ⬇️</button><p id="ph-none" role="status" hidden>You have everybody ✅ New people join every day.</p>
     </div>
     <h3>Your tools</h3>
     <div id="ph-tools"><button type="button" data-tool="only"><span>⭐</span>Premium-only file<small>Only verified members</small></button><button type="button" data-tool="states"><span>🗺️</span>Many states<small>In one file</small></button><button type="button" data-tool="gender"><span>👥</span>Male or Female<small>Pick who you want</small></button><button type="button" data-tool="amount"><span>🔢</span>Exact amount<small>Type any number</small></button><button type="button" data-tool="find"><span>🔎</span>Find a member<small>Name, state or number</small></button><button type="button" data-tool="history"><span>🕘</span>My downloads<small>What you took before</small></button><button type="button" data-tool="ad" class="ads-room-only"><span>📣</span>Post an ad<small>At the top of the site</small></button></div>
@@ -834,11 +835,22 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       $("ph-all-text").textContent=v.all?(v.all===1?"person":"people")+" saved your number 🔥":"so far. Your number is in the file, look again soon";
       if(today)$("ph-day").innerHTML="<b>You are Premium of the day 🎉</b> Everybody sees you at the top of Home until 8am tomorrow";
       who();};
+    // LOCKED (owner 2026-12-28): the gold button stands there only while somebody is new for this member.
+    var asking=false;
+    function news(){
+      var root=document.documentElement;
+      if(asking||!me()||!window.__tbcNewForMe||!root.classList.contains("verified-member")||root.getAttribute("data-page")!=="premium")return;
+      asking=true;
+      window.__tbcNewForMe().catch(function(){return null;}).then(function(n){
+        asking=false;if(n===null||n===undefined)return; // no sure answer: what stands there stays
+        $("ph-go").hidden=!n;$("ph-none").hidden=!!n;
+        if(n)$("ph-go").textContent="Get my "+n.toLocaleString("en-NG")+" new contact"+(n===1?"":"s")+" ⬇️";
+      });
+    }
     function face(src){var img=new Image();img.alt="";img.onload=function(){$("ph-face").textContent="";$("ph-face").appendChild(img);};img.src=src;}
     function paint(){
       who();
-      var n=Number(window.__tbcNewCount)||0;
-      $("ph-go").textContent=n>0?"Get my "+n.toLocaleString("en-NG")+" new contact"+(n===1?"":"s")+" ⬇️":"Get my new contacts ⬇️";
+      news();
       if(asked||!me())return;asked=true;
       var mine=me(),key=get("tbc-device-token-"+mine);
       // This phone does not know the name yet (the owner's app never asks for it by itself): ask one time.
@@ -923,6 +935,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     #tabbar,#help-top{display:none}
     html.new-look #tabbar{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #dbe9e2;box-shadow:0 -6px 24px rgba(6,63,58,.08)}
     html.new-look.need-login #tabbar{display:none}
+    #tabbar::after{content:"";position:absolute;left:0;right:0;top:100%;height:80px;background:inherit;pointer-events:none} /* iPhone app: the page does not look out under the menu */
     #tabbar button{border:0;background:none;color:#5b6f68;font:inherit;font-size:12px;font-weight:700;line-height:1.2;padding:3px 0;min-height:48px;cursor:pointer;-webkit-tap-highlight-color:transparent}
     #tabbar svg{display:block;width:26px;height:26px;margin:0 auto 3px;padding:3px 15px;box-sizing:content-box;border-radius:999px;fill:none;stroke:currentColor;stroke-width:1.900;stroke-linecap:round;stroke-linejoin:round}
     #tabbar svg{width:22px;height:22px}
@@ -2046,9 +2059,21 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       try{const j=JSON.parse(store.get("tbc-last-count")||"null");
         return j&&j.key===key&&typeof j.count==="number"?j:null;}catch(e){return null;}
     }
-    function countFor(val, gender, mode) {
+    // LOCKED (owner 2026-12-28): who already downloaded is never told that everybody is new.
+    // The iPhone jumps to Contacts right after the download and can cut the message to the
+    // server off. The phone keeps that in mind and tells it again, one time per opening.
+    // After "Reset my downloads" nothing is told: that person wants everybody again.
+    let caughtUp=null;
+    function catchUp(j){
+      const unsent=store.get(perNumber("tbc-seen-unsent"))==="1";
+      if(!j||!j.serverSeen||!(unsent||j.nothingTaken)||!seenSet().size)return Promise.resolve(false);
+      if(caughtUp)return caughtUp;
+      if(j.nothingTaken)store.del(perNumber("tbc-seen-synced")); // the server has none of them: all of them again
+      return caughtUp=syncSeenToServer([...seenSet()]);
+    }
+    function countFor(val, gender, mode, only) {
       const phoneAtStart = myPhone();
-      const tools=premiumToolState();
+      const tools=only||premiumToolState();
       const key = val + "|" + (gender || "all") + "|" + phoneAtStart + "|" + tools.states.join(",") + "|" + (tools.premiumOnly?1:0) + "|" + (mode||"");
       const hit = countCache.get(key);
       if (hit && Date.now() - hit.at < 60000) return hit.promise; // D1 emergency: counts edge-cached 60s server-side too
@@ -2056,7 +2081,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         // Retry transient failures (network, 429, 5xx) with backoff —
         // one slow LTE request used to become "could not load".
         for(let attempt=0;attempt<3;attempt++){
-          try { const j = await api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools) + (mode?"&mode="+mode:""));
+          try { const ask = () => api("?action=count&state=" + encodeURIComponent(val) + "&gender=" + encodeURIComponent(gender || "all") + "&phone=" + encodeURIComponent(phoneAtStart) + premiumToolQuery(tools) + (mode?"&mode="+mode:""));
+            let j = await ask(); if (mode === "new" && await catchUp(j)) j = await ask();
             // Only a real number counts, and only a clear yes or no changes Premium.
             if (!Number.isFinite(j.count)) throw new Error("no count in the answer");
             if (typeof j.premium === "boolean") applyPremiumFlag(j.premium, phoneAtStart);
@@ -2075,6 +2101,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       countCache.set(key, { at: Date.now(), promise });
       return promise;
     }
+    // For the page of a Premium member: everybody who is new for this number, whatever is picked on Download.
+    window.__tbcNewForMe=()=>countFor("all","all","new",{states:[],premiumOnly:false,amount:""}).then((x)=>x&&!x.stale&&x.meta.serverSeen?x.count:null);
     window.__tbcLastGoodCount=(val,gender,mode)=>{const t=premiumToolState();
       return lastGoodCount(val+"|"+(gender||"all")+"|"+myPhone()+"|"+t.states.join(",")+"|"+(t.premiumOnly?1:0)+"|"+(mode||"")); };
 
@@ -2130,7 +2158,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       try{await api("",{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify({action:"mark-seen",phone:ph,phones:delta,watermark})});
         delta.forEach((x)=>synced.add(x));
-        store.set(perNumber("tbc-seen-synced",ph),JSON.stringify([...synced]));
+        store.set(perNumber("tbc-seen-synced",ph),JSON.stringify([...synced]));store.del(perNumber("tbc-seen-unsent",ph));
         return true;}
       catch(e){return false;}
     }
@@ -2139,7 +2167,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     // downloaded ("bitplug-seen") belongs to this PHONE: its contact book
     // has these people, whatever number is used, so they never come twice.
     const perNumber = (k, ph = myPhone()) => ph ? k + "-" + ph : k;
-    const PER_NUMBER = ["bitplug-last", "bitplug-last-name", "tbc-download-history", "tbc-seen-synced", "tbc-seen-watermark"];
+    const PER_NUMBER = ["bitplug-last", "bitplug-last-name", "tbc-download-history", "tbc-seen-synced", "tbc-seen-watermark", "tbc-seen-unsent"];
     function moveOldKeys() { // once: what was kept without a number goes to the number of this phone
       const ph = normalizePhone(store.get("bitplug-my-phone") || "") || myPhone(); if (!ph) return;
       PER_NUMBER.forEach((k) => { const v = store.get(k); if (v === null) return;
@@ -2189,7 +2217,6 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         }
         if(res.stale)msg+=" · last known count — reconnecting…";
         $("count").textContent = msg;
-        if(tab==="new"&&!res.stale&&pick.value==="all"&&(($("pick-gender")||{}).value||"all")==="all"&&!_t.states.length&&!_t.premiumOnly)window.__tbcNewCount=n; // everybody new: for the gold button
         if(window.__tbcPaintPremium)window.__tbcPaintPremium();
       }
     }
@@ -2405,6 +2432,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
             store.set(perNumber("tbc-seen-watermark"),JSON.stringify({filter,cutoff:m.lastDrop||null,total:Math.min(m.total,seenBefore+current.length)}));
           }else if(snap&&typedAmount(snap.tools)){store.set(perNumber("tbc-seen-watermark"),"null");}
         }catch(e){}
+        store.set(perNumber("tbc-seen-unsent"),"1"); // until the server has said yes
         syncSeenToServer(current.map((c)=>c.phone)).then(()=>{window.__tbcInvalidateCounts();showCount();}); // server seen too: New never repeats, any device; the number on the page follows
         const okLast = store.set(perNumber("bitplug-last"), JSON.stringify(current));
         const okName = store.set(perNumber("bitplug-last-name"), currentName);

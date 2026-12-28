@@ -384,7 +384,7 @@ async function watermarks(env,phone,filter){
   const all=results.find(r=>r.filter==="all||all|0");
   const marked=all?.cutoff?String(all.cutoff).replace("T"," ").slice(0,19):"";
   const logged=await fullFileFromLog(env,phone,results.find(r=>r.filter==="reset")?.cutoff||"");
-  return {own:results.find(r=>r.filter===filter)||null,all:[marked,logged].sort().pop()||null};
+  return {own:results.find(r=>r.filter===filter)||null,all:[marked,logged].sort().pop()||null,reset:results.some(r=>r.filter==="reset")};
 }
 // LOCKED (owner 2026-12-28, a member got the same people twice): the mark of a
 // full file can be missing (forgotten until 28 December, 8:12pm; or the file was
@@ -530,9 +530,9 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const wantFresh=url.searchParams.get("fresh")==="1";
         const answer=hit&&Date.now()-hit.at<60000?hit:{at:Date.now()};
         const reply=()=>{newCountMemo.set(memoKey,answer);
-          return json({count:answer.count,...(wantFresh?{fresh:answer.fresh,tell:answer.tell}:{}),serverSeen:true,filters:{state,states,gender,premiumOnly},...meta});};
+          return json({count:answer.count,...(wantFresh?{fresh:answer.fresh,tell:answer.tell}:{}),serverSeen:true,...(answer.none?{nothingTaken:true}:{}),filters:{state,states,gender,premiumOnly},...meta});};
         if(answer.count!==undefined&&(!wantFresh||answer.fresh!==undefined))return reply();
-        const {own:wm,all:wmAll}=await watermarks(env,phone,[state,states.join(","),gender,premiumOnly?1:0].join("|"));
+        const {own:wm,all:wmAll,reset}=await watermarks(env,phone,[state,states.join(","),gender,premiumOnly?1:0].join("|"));
         const cityCond2=states.length?" AND contacts.city IN ("+states.map(()=>"?").join(",")+")":(state==="all"?"":" AND contacts.city=?");
         const premCond2=premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone)":"";
         const binds2=[phone,...(cutoff?[cutoff]:[]),...(states.length?states:(state==="all"?[]:[state]))];
@@ -561,6 +561,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
               "WHERE ds.phone=? AND (("+vis+gfilter+cityCond2+premCond2+") OR contacts.phone='"+OWNER+"')")
               .bind(...binds2).first();
             answer.count=Math.max(0,(agg.count||0)-(seenRow?.n||0));
+            answer.none=!seenRow?.n&&!reset; // no download of this number is known here, and it was no reset: its phone may know better
           }
         }
         return reply();
