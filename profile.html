@@ -103,6 +103,8 @@ header{padding-top:calc(clamp(8px,calc(8px + (var(--s) - 560px)*0.0923),32px) + 
 .status{padding:clamp(5px,calc(5px + (var(--s) - 560px)*0.0308),13px) 12px;line-height:1.4;font-size:.95rem}
 #task-link{margin-top:clamp(5px,calc(5px + (var(--s) - 560px)*0.0231),11px);padding:clamp(7px,calc(7px + (var(--s) - 560px)*0.0192),12px)}
 .share-box{margin-top:clamp(6px,calc(6px + (var(--s) - 560px)*0.0462),18px);padding:clamp(6px,calc(6px + (var(--s) - 560px)*0.0231),12px) 12px}
+/* only on the website: Share above sends the link to friends, it does not add the app */
+@media (display-mode:standalone){#add-app{display:none}}
 .share-box h3{margin:0;font-size:1.05rem}
 .share-box .btn{margin-top:clamp(5px,calc(5px + (var(--s) - 560px)*0.0154),9px);padding:clamp(8px,calc(8px + (var(--s) - 560px)*0.0154),12px)}
 .settings:has(> #gender-settings[hidden]){display:none}
@@ -208,7 +210,7 @@ img,video{max-width:100%}
     </div>
     <button type="button" class="photo-btn" id="log-out">Log out</button>
     </div>
-    <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button></div>
+    <div class="share-box" id="share-box" hidden><h3>Share the page to your loved ones ❤️</h3><button type="button" class="btn" id="share-btn">Share TheBetCeo 📲</button><a class="btn ghost" id="add-app" href="/#app-guide">Add the app to my phone 📲</a></div>
   </section>
 </main>
 
@@ -530,6 +532,7 @@ img,video{max-width:100%}
     try{var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();
       var ok=document.execCommand("copy");a.remove();return Promise.resolve(!!ok);}catch(e){return Promise.resolve(false);}
   }
+  if(navigator.standalone===true)$("add-app").hidden=true;
   $("share-btn").addEventListener("click",async function(){
     var btn=$("share-btn"),copying=copyText(SHARE_TEXT),shared=false;
     if(navigator.share){try{await navigator.share({text:SHARE_TEXT});shared=true;}

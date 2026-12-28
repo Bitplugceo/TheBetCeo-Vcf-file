@@ -1037,3 +1037,5 @@ Where an older note above counts downloads as saves, THIS section counts.
 - The first pictures are drawn (not real screenshots). The owner's own three stay as they are.
 - A red arrow moves at the bottom of the screen and points at the real button while the guide is seen. It never takes a tap. The words say that it is not in the App Store. The pop-up before the login has the same steps.
 - Tests: app-first.
+- A member took the green "Share TheBetCeo" button for the Share of the phone. So the guide says which one it is, both share boxes (main page and profile, website only) have a button to the guide, and the guide asks "What do you see at the bottom?" (3 dots or square with arrow), because a new iPhone can still have the older buttons. The pictures, the words and the arrow follow the answer.
+- `/app` (in `_redirects`) opens the guide straight away: the short link to send to a member.

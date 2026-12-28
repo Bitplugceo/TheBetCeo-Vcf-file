@@ -85,26 +85,29 @@ const head=(page,{store={},cookie="",app=false,win={},search="",login=true}={})=
 // ---- the guide itself, run for real ----
 const IPHONE="Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Version/18.5 Mobile Safari/604.1",ANDROID="Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36";
 const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),store={},app=false,let:open=false,apps,events=true}={})=>{
-  const doc=makeDocument(html),st=makeStorage({"tbc-login":A,["tbc-device-token-"+A]:"k",...store}),sent=[],went=[],on={},classes=new Set(app||open?[]:["need-app"]);
+  const doc=makeDocument(html),st=makeStorage({"tbc-login":A,["tbc-device-token-"+A]:"k",...store}),sent=[],went=[],on={},attr={},classes=new Set(app||open?[]:["need-app"]);
   for(const id of ["app-guide","download"])doc.getElementById(id).scrollIntoView=()=>went.push(id);
   const help=doc.getElementById("getapp-help");help.href=html.match(/id="getapp-help"[^>]*href="([^"]+)"/)[1];
   const window={__tbcIsApp:()=>app,__tbcHasApp:()=>["1",A].includes(st.getItem("tbc-has-app")),__tbcSetHasApp:v=>st.setItem("tbc-has-app",v),__tbcLetIn:()=>st.getItem("tbc-let-in")===A,__tbcSetLetIn:v=>st.setItem("tbc-let-in",v),
     __tbcFetch:async(u,o)=>{const b=JSON.parse(o.body);sent.push(b);return new Response(JSON.stringify(answer(b)),{status:200});},
     __tbcCopyText:async()=>true,__tbcNeedLogin:()=>went.push("login"),addEventListener:(n,f)=>on[n]=f,...(events?{onbeforeinstallprompt:null}:{})};
   const d={getElementById:i=>doc.getElementById(i),querySelectorAll:()=>[],addEventListener:(n,f)=>on[n]=f,readyState:"complete",visibilityState:"visible",
-    documentElement:{classList:{contains:c=>classes.has(c),remove:c=>classes.delete(c),add:c=>classes.add(c)}}};
+    documentElement:{getAttribute:k=>attr[k]??null,setAttribute:(k,v)=>{attr[k]=v;},classList:{contains:c=>classes.has(c),remove:c=>classes.delete(c),add:c=>classes.add(c)}}};
   new Function("document","window","localStorage","sessionStorage","location","navigator","setTimeout",scripts(html).find(b=>b.includes("(function getapp(){")))(
     d,window,st,makeStorage(),{host:"site.example",origin:"https://site.example",reload:()=>went.push("reload")},
     {userAgent:ua,platform:"",maxTouchPoints:5,...(apps?{getInstalledRelatedApps:async()=>apps}:{})},f=>setImmediate(f));
   await flush();
   const el=id=>doc.getElementById(id);
-  return {el,sent,went,on,st,classes,window,tap:async id=>{await el(id).dispatch("click");await flush(40);},steps:()=>el("getapp-steps").innerHTML,bad:()=>el("getapp-bad").textContent};
+  return {el,sent,went,on,attr,st,classes,window,tap:async id=>{await el(id).dispatch("click");await flush(40);},steps:()=>el("getapp-steps").innerHTML,bad:()=>el("getapp-bad").textContent};
 };
 {
   let s=await screen();
   assert.deepStrictEqual(s.sent.map(b=>b.action),["me"],"one question to the server, no more");assert.deepStrictEqual(s.went,[]);
   assert.match(s.steps(),/^$/);assert.match(s.el("getapp-last").innerHTML,/Home Screen and tap[\s\S]*08031234567/);
   assert.ok(s.classes.has("app-pictures")&&s.el("app-details").open,"the owner's three real pictures stand open");
+  assert.strictEqual(s.el("getapp-which").hidden,false);assert.match(s.el("getapp-say").innerHTML,/not find it in the App Store[\s\S]*in <b>4 taps/);assert.match(html,/id="getapp-which"[\s\S]{0,1500}Do not use the green Share button/);
+  await s.tap("which-old");assert.match(s.el("getapp-say").innerHTML,/in <b>3 taps/,"the person says what they see");assert.strictEqual(s.attr["data-ios"],"old");
+  await s.tap("which-new");assert.match(s.el("getapp-say").innerHTML,/in <b>4 taps/);assert.match(s.el("tap-here").innerHTML,/•••/);
   assert.strictEqual(s.window.__tbcAppFirst(),true);await flush(40);assert.ok(s.went.length>0&&s.went.every(x=>x==="app-guide"),"Download jumps to the guide");s.went.length=0;
   const wa=new URL(s.el("getapp-help").href);assert.strictEqual(wa.origin+wa.pathname,"https://wa.me/"+ownerPhone().slice(1),"straight to the owner");
   assert.match(wa.searchParams.get("text"),/problem adding the app.*08031234567.*iPhone/);
@@ -156,6 +159,9 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
   assert.doesNotMatch(code,/need-app/,"the rest of the page does not know the lock");assert.doesNotMatch(html,/html\.need-app body\{overflow/);
   const part=html.slice(html.indexOf('<section id="app-guide">'),html.indexOf("(function getapp(){"));
   assert.match(part,/id="getapp"[\s\S]*id="app-iphone"[\s\S]*id="getapp-foot"/);assert.match(part,/Having problems adding it\?/);
+  assert.match(readPage("_redirects"),/^\/app \/#app-guide 302$/m,"the short link to the guide");
+  assert.match(html,/id="share-loved"[\s\S]{0,900}id="share-app-btn"/);assert.match(profile,/id="share-box"[^\n]*id="add-app" href="\/#app-guide"/);
+
   assert.match(part,/<figure[^>]*class="ios-new"[^>]*aria-label="Tap the three dots at the bottom right"[\s\S]*<figure[^>]*class="ios-old"[^>]*aria-label="Tap the Share square at the bottom"[\s\S]*aria-label="Tap Share"[\s\S]*aria-label="Tap Add to Home Screen"[\s\S]*aria-label="Tap Add"/,"the first tap is shown, then the owner's three pictures");
   {const code=readPage("index.html").match(/<script>(\(function\(\)\{var u=navigator\.userAgent,pad=[\s\S]*?)<\/script>/)[1];
     const kind=(userAgent,platform="iPhone",maxTouchPoints=5)=>{let v;new Function("navigator","document",code)({userAgent,platform,maxTouchPoints},{documentElement:{setAttribute:(_,x)=>{v=x;}}});return v;};
