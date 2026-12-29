@@ -3,11 +3,15 @@
 // notification to their own subscribed phone + a message the page can show
 // live / on next open. Never activate silently again.
 import {notifyOwner,notifyPhone} from "./notify.js";
+import {closeCheck} from "./task-check.js";
 
 export const VERIFIED_TITLE=""; // body-only push (Diana 2026-12-26)
 export const VERIFIED_BODY="You have been verified ✅\nPremium ⭐ is now active forever. Download anytime, any state, Male/Female.";
 export const VERIFIED_MESSAGE="🎉 You have been verified ✅ Premium ⭐ is now active forever — download anytime, any state, Male/Female. People now save your name with ⭐️ and you are first in the file.";
 
+// By task (owner 2026-12-29): forever only after the 24-hour check.
+export const AGAIN_MESSAGE="🎉 You have been verified ✅ Premium ⭐ is active now. Leave your post in the 2 groups: after 24 hours you send one new screenshot, then Premium is yours forever.";
+const AGAIN_BODY="Task approved ✅ Premium ⭐ is active now.\nDo not delete your post! After 24 hours you send one new screenshot, then Premium is yours forever.";
 // Insert Premium; only on a genuinely new activation send the push, so
 // re-approving / re-redeeming never spams the user. Push failure must never
 // undo or block the verification itself.
@@ -23,7 +27,7 @@ const EVENT_BODY={
   "manual-proof":"Payment approved ✅\nYou have been verified ✅ Premium ⭐ is now active forever.",
   "paystack":"Payment approved ✅\nYou have been verified ✅ Premium ⭐ is now active forever.",
 };
-export async function activatePremiumAndNotify(env,phone,method){
+export async function activatePremiumAndNotify(env,phone,method,check=false){
   let newly=false,active=false,activatedAt=null;
   // Loop covers a concurrent remove between the insert attempt and
   // the re-read: the second pass inserts the genuinely new row.
@@ -36,6 +40,8 @@ export async function activatePremiumAndNotify(env,phone,method){
     if(cur){active=true;activatedAt=cur.activated_at;}
   }
   if(!active)throw new Error("premium row could not be saved"); // never say verified when nothing is saved
+  // Paid or given by hand while the 24-hour check was open: nothing more is asked.
+  if(method!=="task-earned")try{await closeCheck(env,phone,"done");}catch(e){}
   // Once verified by ANY route (receipt approve, Paystack, direct
   // verify, task), stale pending queues for this number are closed:
   // a member who paid after uploading task proof must not stay in
@@ -68,7 +74,7 @@ export async function activatePremiumAndNotify(env,phone,method){
     .bind(phone).run();}catch(e2){}}
   let pushSent=0;
   if(newly){
-    try{pushSent=await notifyUserEvent(env,phone,EVENT_BODY[method]||VERIFIED_BODY,"/profile",`verified:${phone}:${activatedAt||""}`);}catch(e){}
+    try{pushSent=await notifyUserEvent(env,phone,check?AGAIN_BODY:EVENT_BODY[method]||VERIFIED_BODY,"/profile",`verified:${phone}:${activatedAt||""}`);}catch(e){}
     // Best-effort only (Issue 86): an owner-notification failure must
     // never turn a completed activation into a 500 / lost claim.
     // Issue 98: the key carries this activation episode (activated_at +
@@ -79,5 +85,5 @@ export async function activatePremiumAndNotify(env,phone,method){
     try{await notifyOwner(env,{key:`premium-new:${phone}:${activatedAt||""}:${episode}`,
       body:"New Premium ⭐ member verified ✅ ("+(method||"premium")+")\nOpen Admin to see your members and money.",url:"/owner"});}catch(e){}
   }
-  return {newlyVerified:newly,pushSent,verified:true,message:VERIFIED_MESSAGE};
+  return {newlyVerified:newly,pushSent,verified:true,check,message:check?AGAIN_MESSAGE:VERIFIED_MESSAGE};
 }

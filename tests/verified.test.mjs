@@ -37,6 +37,7 @@ try{
   const token=(await r.json()).token;assert.ok(token);
   r=await admin({request:req({action:"list"},{"x-admin-token":token}),env});
   const id=(await r.json()).taskQueue[0].id;
+  env.DB._db.prepare("UPDATE task_submissions SET started_at='2027-01-01 00:00:00' WHERE id=?").run(id); // after the 24-hour rule began
   r=await admin({request:req({action:"task-approve",id},{"x-admin-token":token}),env});
   let j=await r.json();
   assert.strictEqual(j.premium,true);assert.strictEqual(j.newlyVerified,true);
@@ -47,9 +48,8 @@ try{
   await push.assertVapid(stub.calls[0],86400,"mailto:test@example.com");
   let payload=await push.decrypt(ada,stub.calls[0].body);
   assert.strictEqual(payload.title,"","body-only push: no title (Diana 2026-12-26)");
-  assert.match(payload.body,/You have been verified ✅/);
-  assert.match(payload.body,/Premium ⭐ is now active forever/);
-  assert.match(payload.body,/Task approved ✅/);
+  assert.match(payload.body,/^Task approved ✅ Premium ⭐ is active now\./);
+  assert.match(payload.body,/Do not delete your post! After 24 hours/);
   assert.strictEqual(payload.url,"/profile");
   // Re-activate: no spam
   r=await admin({request:req({action:"activate",phone:"08031234567"},

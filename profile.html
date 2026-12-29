@@ -131,7 +131,7 @@ img,video{max-width:100%}
   <div class="celebrate">
     <div style="font-size:calc(72px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));line-height:1">✅</div>
     <h2>You have been verified!</h2>
-    <p>Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>People now save your name with ⭐️.</p>
+    <p><span id="verified-forever">Premium ⭐ is now active <b>forever</b>.</span><br>Download anytime, any state, Male/Female.<br>People now save your name with ⭐️.</p>
     <a class="btn" href="/#download">Download contacts now 📲</a>
     <button type="button" class="btn ghost" id="verified-close">Close</button>
   </div>
@@ -149,6 +149,7 @@ img,video{max-width:100%}
     </div>
     <div class="sub" id="profile-sub">Checking your number</div>
     <div class="pills" id="profile-pills"></div>
+    <a class="btn" id="again-link" href="/#again" hidden style="display:block;text-align:center;margin-top:12px"></a>
     <div class="info" id="profile-info"></div>
     <div class="status" id="profile-status">⏳ Loading…</div>
     <button type="button" class="btn ghost" id="profile-retry" hidden>Try again</button>
@@ -310,9 +311,12 @@ img,video{max-width:100%}
     $("profile-sub").textContent=ph+(pr.city?" · "+pr.city:"")+(pr.gender?" · "+pr.gender:"");
     // Premium and Verified are separate facts with separate drivers.
     $("profile-pills").innerHTML=
-      (pr.premium?'<span class="pill gold">⭐ Premium forever</span>':'<span class="pill grey">Free account</span>')+
+      (pr.premium?'<span class="pill gold">⭐ Premium'+(j.check?"":" forever")+'</span>':'<span class="pill grey">Free account</span>')+
       (pr.verified?'<span class="pill blue">Verified account</span>':'<span class="pill grey">Not verified yet</span>');
     var method={"task-earned":"Activated by TheBetCeo — earned by task 🎁","owner-approved":"Activated by TheBetCeo","owner-admin":"Activated by TheBetCeo","manual-proof":"Activated by TheBetCeo","code":"Activated by TheBetCeo","paystack":"Activated by TheBetCeo — Paystack payment"}[pr.method]||"Activated by TheBetCeo";
+    // The 24-hour check of the free task (owner 2026-12-29): sent on the main page.
+    var k=pr.premium&&j.check;$("verified-forever").innerHTML=k?"Premium ⭐ is active now. <b>Do not delete your post!</b> After 24 hours you send one new screenshot, then it is yours forever.":"Premium ⭐ is now active <b>forever</b>.";
+    $("again-link").hidden=!k;if(k)$("again-link").textContent=k.state==="open"?"📸 Send your 24-hour screenshots now":k.state==="sent"?"Screenshot sent ✅ TheBetCeo is checking it":"⚠️ Do not delete your post yet. See why";
     $("profile-info").innerHTML=
       '<div class="row"><span>WhatsApp number</span><b>'+esc(ph)+'</b></div>'+
       '<div class="row"><span>State</span><b>'+esc(pr.city||"—")+'</b></div>'+

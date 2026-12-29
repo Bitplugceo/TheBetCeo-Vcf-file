@@ -8,7 +8,8 @@ import {normalizePhone,ensureTables,ensureDownloadEvents,contactName,isPremium} 
 import {ensureSaveReminders,SAVED_SQL} from "./save-reminder.js";
 import {autoMessages,saveAuto,deleteAuto,lastSent} from "./auto-messages.js";
 import {sha256 as sha256Hex,TRIALS,securityStatus,recordFail,clearFails,useUnlockToken,securityOverview,liftBan,signedAdminSessionToken,isSignedAdminSessionToken} from "./security.js";
-import {ensureTaskTables,deleteProof,PROOF_MIME,unpackScreenshots} from "./task.js";
+import {ensureTaskTables,deleteProof,readProof,PROOF_MIME,unpackScreenshots} from "./task.js";
+import {needsCheck,startCheck,closeCheck,decideCheck} from "./task-check.js";
 import {activatePremiumAndNotify,notifyUserEvent} from "./verified.js";
 import {ensureSponsoredTables,sponsoredSettings,sweepExpired,invalidateSponsoredSettings} from "./sponsored.js";
 import {getSettings,saveSettings} from "./settings.js";
@@ -266,7 +267,7 @@ async function analyticsFresh(env){
       `SELECT COUNT(*) AS n FROM (
          SELECT phone FROM premium WHERE method='task-earned' AND activated_at>=?
          UNION
-         SELECT t.phone FROM task_submissions t WHERE t.status='approved'
+         SELECT t.phone FROM task_submissions t WHERE t.status='approved' AND t.kind<>'again'
            AND COALESCE(t.decided_at,t.created_at)>=?
            AND NOT EXISTS(SELECT 1 FROM premium p WHERE p.phone=t.phone
                           AND COALESCE(p.method,'')<>'task-earned'))`,
@@ -325,7 +326,7 @@ async function analyticsFresh(env){
   counts.free=Math.max(0,counts.contacts-counts.premiumContacts);
   counts.conversionPct=counts.contacts?Math.round(counts.premiumContacts/counts.contacts*1000)/10:0;
   const states=await all("SELECT city,COUNT(*) AS n FROM contacts GROUP BY city ORDER BY n DESC LIMIT 10");
-  const tasks=await all("SELECT status,COUNT(*) AS n FROM task_submissions GROUP BY status");
+  const tasks=await all("SELECT status,COUNT(*) AS n FROM task_submissions WHERE kind<>'again' GROUP BY status");
   const ads=await all("SELECT status,COUNT(*) AS n FROM sponsored_ads GROUP BY status");
   const requests=await all("SELECT status,COUNT(*) AS n FROM premium_requests GROUP BY status");
   // Charts: last 14 days (Lagos) revenue + new contacts + downloads;
@@ -829,8 +830,8 @@ export async function onRequest({request,env}){
         all(`SELECT t.id,t.phone,t.kind,t.mime,t.size,t.proof_count,t.created_at,t.started_at,c.name,c.city,c.gender,
            CASE WHEN t.storage='r2' AND t.r2_key IS NOT NULL THEN 1
                 WHEN EXISTS(SELECT 1 FROM task_chunks ch WHERE ch.sub_id=t.id) THEN 1
-                ELSE 0 END AS proof_stored
-         FROM task_submissions t
+                ELSE 0 END AS proof_stored,f.id AS first_id,f.proof_count AS first_count,f.created_at AS first_at
+         FROM task_submissions t LEFT JOIN task_checks k ON k.again_id=t.id AND k.state='sent' LEFT JOIN task_submissions f ON f.id=k.first_id AND f.proof_deleted=0
          LEFT JOIN contacts c ON c.phone=t.phone WHERE t.status='pending'
          ORDER BY t.created_at ASC,t.id LIMIT ? OFFSET ?`,CAP,from("taskQueue"))]);
       const totals={premium:totPremium,pending:totPending,taskQueue:totTask,
@@ -862,7 +863,10 @@ export async function onRequest({request,env}){
         sponsoredQueue:from("sponsoredQueue")+sponsoredQueue.length<totals.sponsoredQueue,
         sponsoredLive:from("sponsoredLive")+sponsoredLive.length<totals.sponsoredLive,
         reviews:from("reviews")+reviews.length<totals.reviews};
-      return json({premium:results,pending,taskQueue,sponsoredQueue,sponsoredLive,sponsoredCfg,sponsoredOpen:(await getSettings(env.DB)).sponsoredOpen,reviews,
+      // Premium by task that still has to send the 24-hour screenshot.
+      const taskChecks=await all(`SELECT k.phone,c.name,datetime(k.approved_at,'+24 hours') AS opens_at,datetime(k.opened_at,'+24 hours') AS ends_at FROM task_checks k
+        LEFT JOIN contacts c ON c.phone=k.phone WHERE k.state='wait' ORDER BY k.approved_at LIMIT 100`);
+      return json({premium:results,pending,taskQueue,taskChecks,sponsoredQueue,sponsoredLive,sponsoredCfg,sponsoredOpen:(await getSettings(env.DB)).sponsoredOpen,reviews,
         newReviews:totals.newReviews,totals,truncated,
         pendingCount:totals.pending+totals.taskQueue+totals.sponsoredQueue+totals.newReviews,
         pinOk:!!(await ownPin(env).catch(()=>null))||PIN_RE.test(cfPin(env)),
@@ -884,6 +888,7 @@ export async function onRequest({request,env}){
       await ensureSponsoredTables(env.DB);
       const adsOff=await env.DB.prepare("UPDATE sponsored_ads SET status='removed',decided_at=datetime('now') WHERE phone=? AND status IN ('live','pending') RETURNING id").bind(phone).all().catch(()=>({results:[]}));
       await revokeCodes(env.DB,phone); // old proof cannot reactivate (Issue 80)
+      await ensureTaskTables(env.DB);await closeCheck(env,phone,"ended");
       await env.DB.prepare("UPDATE premium_requests SET status='rejected',decided_at=datetime('now'),proof_data=NULL WHERE phone=? AND status='pending'").bind(phone).run().catch(()=>{});
       return json({ok:true,phone,premium:false,adsRemoved:adsOff.results.length,applied:!!(del.meta&&del.meta.changes>0)});
     }
@@ -937,12 +942,10 @@ export async function onRequest({request,env}){
     if(body.action==="task-proof"){ // Diana views the private screenshots (legacy: old video)
       const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE id=?").bind(+body.id||0).first();
       if(!sub)return json({error:"not found"},404);
-      if(sub.status!=="pending")return json({error:sub.status==="uploading"?"proof still uploading":"proof already decided"},409);
-      let bytes=null;
-      if(sub.storage==="r2"&&env.PROOFS&&sub.r2_key){const o=await env.PROOFS.get(sub.r2_key);if(o)bytes=new Uint8Array(await o.arrayBuffer());}
-      else{const {results}=await env.DB.prepare("SELECT data FROM task_chunks WHERE sub_id=? ORDER BY idx ASC").bind(sub.id).all();
-        if(results.length){const parts=results.map(r=>new Uint8Array(r.data));bytes=new Uint8Array(parts.reduce((a,b)=>a+b.length,0));
-          let off=0;for(const part of parts){bytes.set(part,off);off+=part.length;}}}
+      // The first screenshots stay to be seen until the 24-hour check is over.
+      const kept=sub.status==="approved"&&await env.DB.prepare("SELECT 1 AS x FROM task_checks WHERE first_id=? AND state IN ('wait','sent')").bind(sub.id).first();
+      if(sub.status!=="pending"&&!kept)return json({error:sub.status==="uploading"?"proof still uploading":"proof already decided"},409);
+      const bytes=await readProof(env,sub);
       if(!bytes)return json({error:"proof file gone (already decided)"},410);
       // Whitelisted type only + nosniff (Issue 103): crafted bytes can
       // never be sniffed/rendered as markup on this origin.
@@ -985,6 +988,15 @@ export async function onRequest({request,env}){
       if(!peek||peek.status==="removed")return json({error:"not waiting"},404);
       const alreadyPremium=await isPremium(env.DB,peek.phone);
       const why=rejectReason(body.reason);if(why.error)return json({error:why.error},400);
+      if(peek.kind==="again"){ // the 24-hour check
+        if(peek.status!=="pending")return json({error:"already decided"},409);
+        if(!(await proofStored(env,peek)))return json({error:"Proof screenshots are still uploading — wait a moment, view them, then decide.",proofReady:false},409);
+        const yes=body.action==="task-approve",r=await decideCheck(env,peek,yes,why.text);
+        if(!r)return json({error:"not waiting"},409);
+        const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
+        return json({ok:true,again:true,phone:peek.phone,premium:!r.paused,paused:r.paused,pushSent:r.pushSent,revenueRecorded:false,proofDeleted:r.del.ok,proofDeleteError:r.del.error,pendingCount:left?.n??0});
+      }
+      const check=body.action==="task-approve"&&needsCheck(peek);
       if(body.action==="task-approve"){const refused=await noLoginYet(env.DB,peek.phone);if(refused)return refused;}
       if(peek.status!=="pending"){
         // Issue 80 completion retry: the decision committed but a later
@@ -1002,10 +1014,12 @@ export async function onRequest({request,env}){
           return json({error:"already decided — use Verify to give Premium again"},409);
         let note=null;
         if(body.action==="task-approve"){
-          note=await activatePremiumAndNotify(env,peek.phone,"task-earned");
+          if(check&&!alreadyPremium)await startCheck(env.DB,peek);
+          note=await activatePremiumAndNotify(env,peek.phone,"task-earned",check);
           await ensureProofCode(env.DB,peek.phone);
         }
-        const del=peek.proof_deleted?{ok:true,error:null}:await deleteProof(env,peek);
+        const waits=await env.DB.prepare("SELECT 1 AS x FROM task_checks WHERE first_id=? AND state IN ('wait','sent')").bind(peek.id).first();
+        const del=peek.proof_deleted||waits?{ok:true,error:null}:await deleteProof(env,peek);
         const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM premium_requests WHERE status='pending')+(SELECT COUNT(*) FROM task_submissions WHERE status='pending') AS n").first();
         return json({ok:true,phone:peek.phone,premium:peek.status==="approved"||alreadyPremium,
           alreadyPremium,alreadyDecided:true,revenueRecorded:false,
@@ -1025,12 +1039,15 @@ export async function onRequest({request,env}){
       if(!sub)return json({error:"not waiting"},409);
       let note=null;
       if(body.action==="task-approve"){
-        note=await activatePremiumAndNotify(env,sub.phone,"task-earned");
+        // Premium by other ways already: nothing is checked again.
+        if(check&&!alreadyPremium)await startCheck(env.DB,sub);
+        note=await activatePremiumAndNotify(env,sub.phone,"task-earned",check&&!alreadyPremium);
         await ensureProofCode(env.DB,sub.phone);
       }
       // Private screenshots deleted once TheBetCeo has decided; failure is
       // recorded + returned, with admin retry (Issue 90).
-      const del=await deleteProof(env,sub);
+      // With the 24-hour check they stay until that is decided.
+      const del=note?.check?{ok:false,error:null}:await deleteProof(env,sub);
       // LOCKED (owner 2026-12-27): only this one person hears it, with the reason.
       if(!approve)note={pushSent:await notifyUserEvent(env,sub.phone,
         "Task not approved yet ❌\n"+(why.text?"Reason: "+why.text+"\n":"")+"Do it again: post the link in 2 groups, leave it there for 10 minutes, then take new screenshots and upload them.","/#earn-premium",`task-reject:${sub.id}`)};
@@ -1109,7 +1126,7 @@ export async function onRequest({request,env}){
          ('profile_photos','reviews','sponsored_ads','download_events','device_tokens',
           'paystack_inits','paystack_payments','push_subscriptions',
           'notify_events','revenue_events','task_submissions','download_seen',
-          'download_watermark','profile_photos_backup','login_accounts','premium_before_login','task_starts','save_reminders','names_before')`).all()).results;
+          'download_watermark','profile_photos_backup','login_accounts','premium_before_login','task_starts','task_checks','save_reminders','names_before')`).all()).results;
       const has=new Set(tableRows.map(r=>r.name));
       const countIn=async(table,col,vals)=>{
         if(!has.has(table)||!vals.length)return 0;let n=0;
@@ -1171,6 +1188,8 @@ export async function onRequest({request,env}){
           add("saveReminders",`DELETE FROM save_reminders WHERE phone IN (${ph})`);
         if(has.has("task_starts"))
           add("taskStarts",`DELETE FROM task_starts WHERE phone IN (${ph})`);
+        if(has.has("task_checks"))
+          add("taskChecks",`DELETE FROM task_checks WHERE phone IN (${ph})`);
         if(has.has("premium_before_login"))
           add("beforeLogin",`DELETE FROM premium_before_login WHERE phone IN (${ph})`);
         if(has.has("paystack_inits"))

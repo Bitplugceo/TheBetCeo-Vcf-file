@@ -10,6 +10,7 @@ import {ensureSponsoredTables,sponsoredSettings,sweepExpired} from "./sponsored.
 import {ensureTables,ensureDownloadEvents,hourWords} from "./contacts.js";
 import {claimSaveReminders} from "./save-reminder.js";
 import {autoMessages,dueSlot,fill,isDropDay,LATE_MS} from "./auto-messages.js";
+import {sweepChecks} from "./task-check.js";
 import {secretMatches,secretGuessLimited} from "./send-push.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const sql=d=>d.toISOString().slice(0,19).replace("T"," ");
@@ -153,6 +154,8 @@ export async function notifyTick(env,now=new Date()){
     fired.push({event:"save-reminder",...(await notifyBroadcast(env,{key:due.key,audience:due.audience,
       body:auto.save.body,url:"/?saved=ask"}))});
   });
+  // The 24-hour check of the free task: open, warn, pause.
+  await section("task-checks",async()=>{if(siteSettings&&!siteSettings.maintenance)fired.push(...await sweepChecks(env));});
   // 7) The owner's own messages. Two in one run at most: the server may only
   //    ask the database so often; the next run takes the rest.
   await section("own-messages",async()=>{

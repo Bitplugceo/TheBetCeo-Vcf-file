@@ -163,8 +163,9 @@ button:disabled{opacity:.55;cursor:wait}
   </div>
   <div class="card" id="task-card">
     <h2>🎁 Earn-by-task proofs <span id="task-count" style="background:#e02424;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px" hidden>0</span></h2>
-    <p class="sub">Shared the link to at least 2 WhatsApp group chats and uploaded screenshot proof. View the screenshots — they must clearly show the link in at least 2 different groups, or Reject. The upload opens 10 minutes after they post: check that the post is at least 10 minutes older than the clock on top of the picture. <b>Verify account ✅</b> = Premium ⭐ forever + Verified ✅ badge starts immediately. Screenshots are private and deleted after you decide.</p>
+    <p class="sub">Shared the link to at least 2 WhatsApp group chats and uploaded screenshot proof. View the screenshots — they must clearly show the link in at least 2 different groups, or Reject. The upload opens 10 minutes after they post: check that the post is at least 10 minutes older than the clock on top of the picture. <b>Verify account ✅</b> = Premium ⭐ starts at once. 24 hours later they must send new screenshots of the same post (24-HOUR CHECK). You see the first and the new ones together: still there = forever, deleted = Reject, and Premium is paused. No screenshot in time = paused by itself. Screenshots are private and deleted after the last check.</p>
     <div id="task-list"><p class="sub">Loading…</p></div>
+    <details id="task-checks" hidden><summary id="task-checks-count" style="font-weight:800;cursor:pointer;padding:8px 0"></summary><div id="task-checks-list"></div></details>
   </div>
 
 </section>
@@ -401,7 +402,7 @@ function lockPanel(reason){
   $("panel").hidden=true;$("login-card").hidden=false;
   document.body.classList.remove("unlocked");
   $("owner-code").value="";
-  for(const id of ["pending-list","task-list","sponsored-queue","sponsored-live",
+  for(const id of ["pending-list","task-list","task-checks-list","sponsored-queue","sponsored-live",
     "reviews-list","security-list","security-events","list","member-results",
     "contact-results","rev-kpis","rev-table","chart-daily","chart-daily-x",
     "chart-monthly","chart-monthly-x","people-kpis","states-list","method-list",
@@ -647,14 +648,17 @@ function renderList(j,paySnap){
     openReject("payment",b.dataset.who||b.dataset.reject,{action:"reject",phone:b.dataset.reject});}));
   $("task-count").hidden=!nTasks; $("task-count").textContent=nTasks;
   $("task-list").innerHTML=tasks.length?tasks.map(t=>
-    `<div class="row" style="align-items:flex-start"><div><b>${esc(t.name)||"Task proof"}</b>
-     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · ${postedNote(t)}${t.kind==="group"?"check 2 groups and the time":"WhatsApp status (old task)"} · ${String(t.mime||"").startsWith("video/")?"old screen-record proof":(Number(t.proof_count)||1)+" screenshot(s)"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
-     <div data-task-proof-box="${Number(t.id)||0}" data-proof-count="${Number(t.proof_count)||0}" data-proof-mime="${esc(t.mime||"")}"></div></div>
+    `<div class="row" style="align-items:flex-start"><div><b>${esc(t.name)||"Task proof"}</b>${t.kind==="again"?` <span style="background:#d4af37;color:#231a00;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800;white-space:nowrap">24-HOUR CHECK</span>`:""}
+     <small>${esc(t.phone)} · ${esc(t.city||"")} ${esc(t.gender||"")} · ${t.kind==="again"?"Premium already. Is the same post still in the same 2 groups?":postedNote(t)}${t.kind==="again"?"":t.kind==="group"?"check 2 groups and the time":"WhatsApp status (old task)"} · ${String(t.mime||"").startsWith("video/")?"old screen-record proof":(Number(t.proof_count)||1)+" screenshot(s)"} · ${(Number(t.size||0)/1048576).toFixed(1)}MB · ${esc(String(t.created_at||"").slice(0,16))}</small>
+     <div data-task-proof-box="${Number(t.id)||0}" data-proof-count="${Number(t.proof_count)||0}" data-proof-mime="${esc(t.mime||"")}" data-first="${Number(t.first_id)||0}" data-first-count="${Number(t.first_count)||0}"></div></div>
      <span style="display:flex;flex-direction:column;gap:6px">
      <button class="small ghost" data-task-watch="${Number(t.id)||0}">👁 View proof</button>
-     <button class="small" data-task-verify="${Number(t.id)||0}" data-who="${esc((t.name||"")+" "+t.phone)}">Verify account ✅</button>
-     <button class="small ghost" data-task-reject="${Number(t.id)||0}" data-who="${esc((t.name||"")+" "+t.phone)}">Reject</button></span></div>`).join("")
+     <button class="small" data-task-verify="${Number(t.id)||0}" data-again="${t.kind==="again"?1:""}" data-who="${esc((t.name||"")+" "+t.phone)}">${t.kind==="again"?"Still there ✅":"Verify account ✅"}</button>
+     <button class="small ghost" data-task-reject="${Number(t.id)||0}" data-again="${t.kind==="again"?1:""}" data-who="${esc((t.name||"")+" "+t.phone)}">Reject</button></span></div>`).join("")
     :'<p class="sub">No task proofs waiting ✅</p>';
+  const waits=Array.isArray(j.taskChecks)?j.taskChecks:[],hoursTo=x=>{const m=Math.round((new Date(String(x).replace(" ","T")+"Z")-Date.now())/60000);return m<60?Math.max(1,m)+" min":Math.round(m/60)+" h";};
+  $("task-checks").hidden=!waits.length;$("task-checks-count").textContent="⏳ "+waits.length+(waits.length===1?" member":" members")+" still to send the 24-hour screenshot";
+  $("task-checks-list").innerHTML=waits.map(w=>`<div class="row"><div><b>${esc(w.name)||"Member"}</b><small>${esc(w.phone)} · ${w.ends_at?"can send now, "+hoursTo(w.ends_at)+" left":"can send in "+hoursTo(w.opens_at)}</small></div></div>`).join("");
   // One blob URL per proof (round2-54): watching a second proof never
   // blanks the first; URLs for tasks that left the queue are revoked.
   const liveTaskIds=new Set(tasks.map(t=>String(t.id)));
@@ -674,11 +678,14 @@ function renderList(j,paySnap){
           v.style.cssText="width:100%;max-width:320px;border-radius:12px;margin-top:8px;background:#000";
           box.appendChild(v);}
       }else{
-        const count=Math.max(1,Number(box&&box.dataset.proofCount)||1);
-        for(let i=0;i<count;i++){
-          const u=URL.createObjectURL(await apiBlob({action:"task-proof",id:+id,index:i},"The proof can not be opened now."));urls.push(u);
+        const count=Math.max(1,Number(box&&box.dataset.proofCount)||1),first=Number(box&&box.dataset.first)||0,firstCount=first?Number(box.dataset.firstCount)||0:0;
+        // 24-hour check: the first screenshots, then the new ones.
+        for(let n=0;n<firstCount+count;n++){
+          const old=n<firstCount,i=old?n:n-firstCount;
+          const u=URL.createObjectURL(await apiBlob({action:"task-proof",id:old?first:+id,index:i},"The proof can not be opened now."));urls.push(u);
+          if(box&&firstCount&&i===0){const h=document.createElement("b");h.textContent=old?"BEFORE: the first screenshots":"NOW: the new screenshots";h.style.cssText="display:block;margin-top:12px";box.appendChild(h);}
           if(box){const img=document.createElement("img");
-            img.alt="Task screenshot "+(i+1)+" of "+count;img.src=u;
+            img.alt=(firstCount?(old?"First":"New")+" screenshot ":"Task screenshot ")+(i+1)+" of "+(old?firstCount:count);img.src=u;
             img.style.cssText="width:100%;max-width:320px;border-radius:12px;margin-top:8px;display:block";
             box.appendChild(img);}
         }
@@ -688,11 +695,13 @@ function renderList(j,paySnap){
     }finally{b.textContent="👁 View proof";}
   }));
   document.querySelectorAll("[data-task-verify]").forEach(b=>b.onclick=guard(b,async()=>{
-    if(!confirm("Verify "+(b.dataset.who||"this account")+"? Premium ⭐ starts immediately, forever."))return;
+    const again=!!b.dataset.again;
+    if(!confirm(again?"The post of "+(b.dataset.who||"this member")+" is still in the 2 groups? Premium ⭐ is theirs forever.":"Verify "+(b.dataset.who||"this account")+"? Premium ⭐ starts immediately. In 24 hours they send new screenshots."))return;
     const r=await api({action:"task-approve",id:+b.dataset.taskVerify});
+    if(again){alert("Check passed ✅ "+r.phone+" · Premium forever"+(r.pushSent?" — message sent to their phone 📲":""));await refreshAfterAction();return;}
     alert("Verified ✅ "+r.phone+" · free ₦0"+(r.pushSent?" — push message sent to their phone 📲":" — they will see the big Verified ✅ banner live / on next open"));await refreshAfterAction();}));
   document.querySelectorAll("[data-task-reject]").forEach(b=>b.onclick=guard(b,async()=>{
-    openReject("task",b.dataset.who||"this member",{action:"task-reject",id:+b.dataset.taskReject});}));
+    openReject(b.dataset.again?"again":"task",b.dataset.who||"this member",{action:"task-reject",id:+b.dataset.taskReject});}));
 
   const cfg=j.sponsoredCfg||{};
   if(!sponsoredDirty&&document.activeElement?.id?.indexOf("sponsored-")!==0){
@@ -1091,12 +1100,13 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"){closePreview();clos
 // reason writes it into the box, where it can be changed.
 const QUICK={
   task:["Your screenshot was too early. Leave the post for 10 minutes, then take the screenshot.","I see only 1 group. I need 2 different groups.","The link is not clear in your screenshot.","I can not see the time of the post or the clock of your phone."],
+  again:["The post is not there any more.","These are the old screenshots. I need new ones from today.","I see only 1 group. I need the same 2 groups.","I can not see the day and time of the post."],
   payment:["I have not received this money.","Your receipt is not clear.","The amount is not correct.","This receipt was used before."]};
 let rejecting=null;
 function closeReject(){rejecting=null;const b=$("reject-box");if(b)b.hidden=true;}
 function openReject(kind,who,send){
   rejecting=send;
-  $("reject-title").textContent=kind==="task"?"Reject this task proof":"Reject this payment";
+  $("reject-title").textContent=kind==="task"?"Reject this task proof":kind==="again"?"Reject the 24-hour check (Premium is paused)":"Reject this payment";
   $("reject-who").textContent=who;$("reject-text").value="";$("reject-say").textContent="";
   $("reject-quick").innerHTML=QUICK[kind].map(q=>`<button type="button">${esc(q)}</button>`).join("");
   $("reject-quick").querySelectorAll("button").forEach(b=>b.onclick=()=>{$("reject-text").value=b.textContent;$("reject-say").textContent="";});
@@ -1111,7 +1121,7 @@ $("reject-form").addEventListener("submit",async e=>{
   try{
     const r=await api({...send,reason});
     closeReject();
-    alert(r.alreadyPremium?"This member is Premium already. The entry is closed and nothing was sent.":
+    alert(r.paused?"Premium paused ⏸ "+(r.pushSent?"The reason was sent to their phone 📲":"They will read your reason on the site when they open it."):r.alreadyPremium?"This member is Premium already. The entry is closed and nothing was sent.":
       r.pushSent?"Rejected ❌ The reason was sent to their phone 📲 They can do it again.":
       "Rejected ❌ Their notifications are off, so they will read your reason on the site when they open it.");
     await refreshAfterAction();

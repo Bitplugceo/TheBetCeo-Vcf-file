@@ -3,7 +3,7 @@
 // 2026-12-26: screenshots ONLY, no screen recording; screenshots must
 // clearly show the link in at least 2 groups or it is rejected).
 // TheBetCeo reviews each
-// one in admin; approve = Premium forever + verified ✅ badge (automatic in
+// one in admin; approve = Premium, forever after the 24-hour check (task-check.js) + verified ✅ badge (automatic in
 // the vCard).
 // Proof screenshots are private: R2 bucket binding PROOFS if bound, else chunked
 // D1 blobs. Never public. Deleted after TheBetCeo decides.
@@ -14,10 +14,11 @@
 import {formCapped} from "./paystack-init.js";
 import {contactName,normalizePhone,ensureTables,isPremium} from "./contacts.js";
 import {rateLimited,writeGuard} from "./security.js";
-import {VERIFIED_MESSAGE} from "./verified.js";
+import {VERIFIED_MESSAGE,AGAIN_MESSAGE} from "./verified.js";
 import {notifyOwner} from "./notify.js";
 import {loggedIn,NEED_LOGIN} from "./device-token.js";
 import {ensureOnce} from "./ensure-cache.js";
+import {openCheck,checkView} from "./task-check.js";
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export const MAX_BYTES=15*1024*1024; // 15MB total screenshots
 const MIN_BYTES=128; // a real screenshot is never a header stub
@@ -50,6 +51,9 @@ async function ensureTaskTablesOnce(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS task_starts (phone TEXT PRIMARY KEY, started_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   try{await db.prepare("ALTER TABLE task_submissions ADD COLUMN started_at TEXT").run();}catch(e){}
   try{await db.prepare("ALTER TABLE task_submissions ADD COLUMN reason TEXT").run();}catch(e){} // why TheBetCeo rejected it, in the owner's words
+  // The 24-hour check (task-check.js).
+  await db.prepare("CREATE TABLE IF NOT EXISTS task_checks (phone TEXT PRIMARY KEY, first_id INTEGER NOT NULL, again_id INTEGER, state TEXT NOT NULL DEFAULT 'wait', approved_at TEXT NOT NULL DEFAULT (datetime('now')), opened_at TEXT, warned INTEGER NOT NULL DEFAULT 0, ended_at TEXT)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_task_checks_state ON task_checks(state,approved_at)").run();
   // D1 rows_read emergency: status poll every 15s by phone.
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_task_phone_id ON task_submissions(phone,id)").run();
 }
@@ -110,6 +114,14 @@ export function unpackScreenshots(bytes){
     }
     return off===bytes.length?items:null;
   }catch(e){return null;}
+}
+export async function readProof(env,sub){ // the stored bytes, or null
+  if(sub.storage==="r2"){const o=env.PROOFS&&sub.r2_key?await env.PROOFS.get(sub.r2_key):null;return o?new Uint8Array(await o.arrayBuffer()):null;}
+  const {results}=await env.DB.prepare("SELECT data FROM task_chunks WHERE sub_id=? ORDER BY idx ASC").bind(sub.id).all();
+  if(!results.length)return null;
+  const parts=results.map(r=>new Uint8Array(r.data)),out=new Uint8Array(parts.reduce((a,b)=>a+b.length,0));
+  let off=0;for(const part of parts){out.set(part,off);off+=part.length;}
+  return out;
 }
 // Delete the private proof and REPORT the outcome: callers record
 // proof_deleted/proof_delete_error and surface failures in admin with a
@@ -192,21 +204,25 @@ export async function onRequest({request,env}){
       }
       const [prof,sub,start,pay]=await Promise.all([
         env.DB.prepare("SELECT c.name,c.city,c.gender,p.phone AS prem,p.method,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first(),
-        env.DB.prepare("SELECT kind,status,created_at,reason FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first(),
+        env.DB.prepare("SELECT id,kind,status,created_at,reason FROM task_submissions WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first(),
         startOf(env.DB,phone),
         env.DB.prepare("SELECT status,reason FROM premium_requests WHERE phone=? ORDER BY id DESC LIMIT 1").bind(phone).first().catch(()=>null)]);
       const premium=prof?!!prof.prem:await isPremium(env.DB,phone);
       const profile={name:prof?.name||null,phone,city:prof?.city||null,gender:prof?.gender||null,
         premium,verified:premium,method:prof?.method||null,since:prof?.activated_at||null,registered:!!prof};
+      const check=await checkView(env.DB,phone,premium,sub?.id??null);
       if(premium)profile.name=contactName(profile.name,phone,true).replace(/\s*⭐️?$/u,""); // the blue badge says it; the star is only for the saved file (owner 2026-12-27)
       return json({premium,status:sub?.status||"none",kind:sub?.kind||null,submittedAt:sub?.created_at||null,
         reason:!premium&&sub?.status==="rejected"&&sub.reason||null,payRejected:!premium&&pay?.status==="rejected"?{reason:pay.reason||null}:null,
-        uploadWait:start.left,uploadOpenFor:start.open,profile,
-        verified:premium,message:premium?VERIFIED_MESSAGE:null,
+        uploadWait:start.left,uploadOpenFor:start.open,profile,check,
+        verified:premium,message:premium?(check?AGAIN_MESSAGE:VERIFIED_MESSAGE):null,
         badge:premium?"✅ Verified — people save your name with ⭐️":null});
     }
     if(request.method!=="POST")return json({error:"method not allowed"},405);
-    const paused=await writeGuard(env,"task");if(paused)return json({error:paused},403);
+    // "Earn-by-task closed" stops new tasks. Who has Premium already can still
+    // send the 24-hour screenshot; only maintenance stops that too.
+    const paused=await writeGuard(env,"task"),shut=await writeGuard(env,"");if(shut)return json({error:shut},403);
+    if(paused&&/^application\/json/i.test(request.headers.get("content-type")||""))return json({error:paused},403);
     if(/^application\/json/i.test(request.headers.get("content-type")||""))return await startTask(env,request);
     // Many phones share one MTN or Airtel address. It is still one waiting proof
     // for each account, and the owner looks at every one.
@@ -223,15 +239,21 @@ export async function onRequest({request,env}){
     const phone=normalizePhone(form.get("phone"));
     if(!phone)return json({error:"Enter your WhatsApp number first."},400);
     const kind=String(form.get("kind")||"");
-    if(kind!=="group")return json({error:"Share the link to at least 2 WhatsApp group chats, then upload screenshots clearly showing it in both groups."},400);
+    const again=kind==="again";
+    if(paused&&!again)return json({error:paused},403);
+    if(kind!=="group"&&!again)return json({error:"Share the link to at least 2 WhatsApp group chats, then upload screenshots clearly showing it in both groups."},400);
     if(!(await loggedIn(env.DB,request,phone,{deviceToken:form.get("deviceToken")})))return json(NEED_LOGIN,401);
-    if(await isPremium(env.DB,phone))return json({ok:true,premium:true,message:"Premium ⭐ already active on your number."});
+    const premium=await isPremium(env.DB,phone);
+    if(premium&&!again)return json({ok:true,premium:true,message:"Premium ⭐ already active on your number."});
     await sweepStaleUploads(env);
     const pending=await env.DB.prepare(
       "SELECT id,status FROM task_submissions WHERE phone=? AND status IN ('pending','uploading') ORDER BY id DESC LIMIT 1")
       .bind(phone).first();
     if(pending)return json({error:WAITING_TEXT},409);
-    const start=await startOf(env.DB,phone);
+    const check=again&&premium?await openCheck(env.DB,phone):null;
+    if(again&&!check)return json({error:"no check",message:"Nothing is waiting for a second screenshot on your number."},409);
+    if(check?.left)return json({error:"too early",message:"Leave your post in the 2 groups. The upload opens 24 hours after your approval."},409);
+    const start=again?{at:check.approved_at,left:0}:await startOf(env.DB,phone);
     if(start.left===null)return json({error:"not posted yet",needStart:true,uploadWait:null,
       message:"First post the link in 2 groups and tap “I have posted it”. The upload opens 10 minutes later."},409);
     if(start.left>0){const m=Math.ceil(start.left/60);return json({error:"too early",uploadWait:start.left,
@@ -250,6 +272,12 @@ export async function onRequest({request,env}){
       const ext=fb.length===file.size?detectScreenshot(fb,file.type):null;
       if(!ext)return json({error:"Screenshots only — no screen recording. Upload screenshot pictures clearly showing the link shared in at least 2 group chats, or it will be rejected."},415);
       items.push({mime:IMG_MIME[ext],bytes:fb});
+    }
+    if(again){ // the first screenshots again prove nothing
+      const first=await env.DB.prepare("SELECT * FROM task_submissions WHERE id=?").bind(check.first_id).first();
+      const old=new Set();for(const i of unpackScreenshots(first&&await readProof(env,first).catch(()=>null))||[])old.add(hex(await crypto.subtle.digest("SHA-256",i.bytes)));
+      for(const i of items)if(old.has(hex(await crypto.subtle.digest("SHA-256",i.bytes))))
+        return json({error:"old screenshot",message:"This is the same screenshot you sent before. Open the 2 groups now and take new ones."},400);
     }
     const bytes=packScreenshots(items);
     const mime=PROOF_MIME;
@@ -313,6 +341,12 @@ export async function onRequest({request,env}){
       // stored rather than orphaning private screenshots.
       await cleanup();
       return json({error:"Upload failed, try again."},500);
+    }
+    if(again){
+      const mine=await env.DB.prepare("UPDATE task_checks SET state='sent',again_id=? WHERE phone=? AND state='wait' RETURNING phone").bind(id,phone).first();
+      if(!mine){await cleanup();return json({error:"too late",message:"The time for this screenshot is over. Do the task again."},409);}
+      try{await notifyOwner(env,{key:`task-new:${id}`,body:"24-hour check 📸\nA member sent the second screenshot. Open Admin and see if the post is still there.",url:"/owner"});}catch(e){}
+      return json({ok:true,status:"pending",check:{state:"sent"},message:"Screenshot received ✅ TheBetCeo will check it. Your Premium ⭐ stays on."},201);
     }
     // Used: after a "not approved" the person posts again and waits again.
     await env.DB.prepare("DELETE FROM task_starts WHERE phone=?").bind(phone).run().catch(()=>{});

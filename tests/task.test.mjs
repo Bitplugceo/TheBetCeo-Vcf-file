@@ -134,10 +134,13 @@ assert.deepStrictEqual([...new Uint8Array(await r.arrayBuffer())],[...proofBytes
   "admin views exact screenshot 2 bytes");
 r=await admin({request:req({action:"task-proof",id,index:2},{"x-admin-token":token}),env});
 assert.strictEqual(r.status,400,"no third screenshot");
+env.DB._db.exec("UPDATE task_submissions SET started_at='2027-01-01 00:00:00'"); // after the 24-hour rule began
 r=await admin({request:req({action:"task-approve",id},{"x-admin-token":token}),env});
 j=await r.json();assert.strictEqual(j.premium,true);assert.strictEqual(j.pendingCount,0);
-// proof deleted after decision: chunks zero, proof endpoint gone
-assert.strictEqual(env.DB._db.prepare("SELECT COUNT(*) n FROM task_chunks").get().n,0);
+// kept until the 24-hour check is over (task-check.test.mjs), then gone
+assert.ok(env.DB._db.prepare("SELECT COUNT(*) n FROM task_chunks").get().n>0);
+r=await admin({request:req({action:"task-proof",id,index:0},{"x-admin-token":token}),env});assert.strictEqual(r.status,200);
+env.DB._db.exec("DELETE FROM task_chunks;UPDATE task_submissions SET proof_deleted=1;UPDATE task_checks SET state='done'");
 r=await admin({request:req({action:"task-proof",id,index:0},{"x-admin-token":token}),env});
 assert.ok([404,409,410].includes(r.status),"decided screenshots no longer served");
 // profile after: premium, verified badge

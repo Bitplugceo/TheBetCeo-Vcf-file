@@ -1080,3 +1080,13 @@ Where an older note above counts downloads as saves, THIS section counts.
 - **`/app` is the short link to the guide "Add the app"** and stays open for everybody.
 - **A word in the address never counts as "is in the app"** (`?app=apk` let anybody pass the app-first lock). What counts: the Home Screen app, the Android app's own browser name, or being opened by the Android app.
 - Tests: android-app, app-first.
+
+## The 24-hour check of the free task (2026-12-29, owner: "What if they wait after 10 minutes then they delete it back?")
+- **Task approved = Premium starts at once, and forever only after the check.** 24 hours after the approval the member sends NEW screenshots of the same post in the same 2 groups (card "24-hour check" on Home and Premium, `kind=again` in `/api/task`). The upload stays open for 24 hours; a notice when it opens and one 6 hours before the end.
+- **Nothing sent in time = Premium is paused by itself** (`sweepChecks`, every 15 minutes). The 24 hours count from the moment the site opened the upload, and nobody is paused during maintenance.
+- **Sent in time = Premium stays on until the owner decides**, however long that takes. "Still there" = forever. Reject = paused, with the reason. A paused member does the task again or pays.
+- **The first screenshots are kept until then**, so the owner sees BEFORE and NOW together. After the last check all are deleted. The same picture again is refused.
+- **Never for who paid, or got Premium by hand** (also when that happens in between), and not for who posted before the rule (`AGAIN_FROM`): they were promised forever for one proof.
+- Deleting the post after about 2 days is okay (owner: "People would have already seen it").
+- Replaces "approve = Premium forever" and "deleted after TheBetCeo decides" for the task.
+- Tests: task-check, task, verified. Tests that need the free hours use `openHours`.

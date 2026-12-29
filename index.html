@@ -708,7 +708,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     <div style="background:linear-gradient(160deg,#063f3a,#0a7a5c);color:#fff;border:3px solid #d4af37;border-radius:26px;padding:30px 24px;max-width:420px;width:100%;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.45)">
       <div style="font-size:calc(72px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));line-height:1">✅</div>
       <h2 style="margin:12px 0 8px;font-size:calc(30px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">You have been verified!</h2>
-      <p style="font-size:calc(18px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));line-height:1.55;margin:0">Premium ⭐ is now active <b>forever</b>.<br>Download anytime, any state, Male/Female.<br>People now save your name with ⭐️ and you are first in the file.</p>
+      <p style="font-size:calc(18px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));line-height:1.55;margin:0"><span id="verified-forever">Premium ⭐ is now active <b>forever</b>.</span><br>Download anytime, any state, Male/Female.<br>People now save your name with ⭐️ and you are first in the file.</p>
       <button type="button" id="verified-download" style="width:100%;margin-top:20px;padding:16px;border:0;border-radius:14px;background:#f5c542;color:#063f3a;font-size:calc(18px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900">Download contacts now 📲</button>
       <button type="button" id="verified-close" style="width:100%;margin-top:10px;padding:13px;border:2px solid rgba(255,255,255,.65);border-radius:14px;background:transparent;color:#fff;font-size:calc(16px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:800">Close</button>
     </div>
@@ -730,6 +730,29 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   <div id="site-announcement" hidden role="status"><span id="ann-icon" aria-hidden="true">📣</span><div>
     <div id="ann-top"><div class="kicker" id="ann-kicker">ANNOUNCEMENT</div><button type="button" id="ann-more" aria-expanded="false" aria-controls="ann-text" hidden>Read more</button></div>
     <p id="ann-text" class="short"></p></div></div>
+  <!-- LOCKED (owner 2026-12-29): the 24-hour check of the free task. Only who got Premium by task sees it, until it is over. -->
+  <section id="again" hidden aria-label="24-hour check">
+    <style>
+      #again{padding:12px 6vw 4px;background:none}#again[hidden]{display:none}
+      #again>div{max-width:640px;margin:0 auto;border:2px solid #d4af37;border-radius:20px;padding:16px;background:linear-gradient(160deg,#fff8e1,#fff);color:#10201c}
+      #again h3{margin:2px 0 6px;font-size:1.15rem;line-height:1.3}#again p{margin:0 0 8px;line-height:1.5}
+      #again.late>div{border-color:#c81e1e}#again #again-left{font-weight:900}#again.late #again-left{color:#c81e1e}
+      #again input{width:100%;margin:4px 0 10px}#again .btn{width:100%}#again-status:empty{display:none}
+      body.dark #again>div{background:#12241f;color:#eef7f2}body.dark #again.late #again-left{color:#ff9d9d}
+    </style>
+    <div>
+      <div class="kicker">⭐ PREMIUM BY TASK</div>
+      <h3 id="again-title"></h3>
+      <p id="again-text"></p>
+      <div id="again-form" hidden>
+        <p id="again-left" role="status"></p>
+        <label for="again-file">New screenshots of the same 2 groups (up to 4)</label>
+        <input id="again-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/avif" multiple>
+        <button type="button" class="btn big" id="again-send">Send my new screenshots 📸</button>
+      </div>
+      <p class="helper" id="again-status" role="status" aria-live="polite" style="margin:8px 0 0"></p>
+    </div>
+  </section>
   <!-- Premium ⭐ (owner 2026-12-27): member of the day, my views. Shown when the server answers. -->
   <section id="premium-top" hidden aria-label="Premium members">
     <style>
@@ -950,7 +973,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     html.new-look .section-nav,html.new-look #final-cta,html.new-look .hero :is(.proof-strip,.pills-wrap,.steps,.viral),html.new-look:not(.owner-mode) #header-owner{display:none!important}
     html.new-look .setup-resume,html.new-look #tap-here{bottom:calc(84px + env(safe-area-inset-bottom))}
     html.new-look:not([data-page="home"]) :is(.hero,#add,#share-section,#site-announcement),
-    html.new-look:not([data-page="home"]):not([data-page="premium"]) :is(#premium-top,#sponsored),
+    html.new-look:not([data-page="home"]):not([data-page="premium"]) :is(#premium-top,#sponsored,#again),
     html.new-look[data-page="home"] :is(#sponsored-apply-box,#sponsored-verify-first,#views),
     html.new-look[data-page="premium"] #spot,html.new-look #app-guide p.app-plain,
     html.new-look:not([data-page="download"]) :is(#download,#save-guide,#batches-section),
@@ -972,7 +995,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   (function pages(){
     var root=document.documentElement;if(!root.classList.contains("new-look"))return;
     var HOLDS={add:"home","share-section":"home",download:"download","save-guide":"download","batches-section":"download",
-      premium:"premium",sponsored:"premium","premium-top":"premium","premium-home":"premium","help-top":"help",notify:"help",channel:"help",faq:"help",review:"help"};
+      premium:"premium",sponsored:"premium","premium-top":"premium","premium-home":"premium",again:"premium","help-top":"help",notify:"help",channel:"help",faq:"help",review:"help"};
     var tabs=[].slice.call(document.querySelectorAll("#tabbar button")),frame=window.parent!==window;
     function now(){return root.getAttribute("data-page");}
     function show(p){root.setAttribute("data-page",p);tabs.forEach(function(b){if(b.getAttribute("data-tab-page")===p)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});if(p==="premium"&&window.__tbcPaintPremium)window.__tbcPaintPremium();}
@@ -1176,11 +1199,12 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
             <span class="ex"><span class="good">✅ Correct<br>Post: <b>8:44</b><br>Phone clock: <b>8:55</b><br>11 minutes</span><span class="bad">❌ Too early<br>Post: <b>8:44</b><br>Phone clock: <b>8:45</b><br>1 minute only</span></span></li>
           <li>Upload the screenshot(s) below. <b>TheBetCeo reviews every proof.</b><br>
           <span style="color:#c81e1e;font-weight:800">⚠️ Do it well: your screenshots must clearly show the link still standing in at least 2 different group chats, 10 minutes after you posted it. If it is not clear, only 1 group shows, or the screenshot was taken too early, it will be rejected ❌</span></li>
-          <li>Approved = <b>Premium ⭐ forever</b>. People then save you as “Ade ⭐️” — nothing else to do. Come back and tap <b>Check my task / profile</b> to see it big.</li>
+          <li>Approved = <b>Premium ⭐ starts at once</b>. People then save you as “Ade ⭐️”. <b>Do not delete the post yet.</b></li>
+          <li><b>24 hours after the approval, send one more time:</b> new screenshots of the same post in the same 2 groups. The upload is open for 24 hours. Post still there = <b>Premium ⭐ forever</b>. Post deleted, or nothing sent = Premium is paused ❌</li>
         </ol>
         <label for="earn-file">Screenshot proof (pictures only, up to 4 screenshots)</label>
         <input id="earn-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/avif" multiple>
-        <p class="helper">Screenshots only — no screen recording. Your screenshots are private — only TheBetCeo sees them, and they are deleted after review.</p>
+        <p class="helper">Screenshots only — no screen recording. Your screenshots are private — only TheBetCeo sees them, and they are deleted after the last check.</p>
         <div class="actions" style="display:grid;gap:10px">
           <button type="button" class="btn big" id="earn-upload" disabled>Upload opens 10 minutes after you post ⏳</button>
           <button type="button" class="btn ghost" id="earn-check">Check my task / profile 👤</button>
@@ -3123,7 +3147,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         const pc2=$("profile-card");
         if(pc2&&!pc2.dataset.populated){
           try{ const cached=JSON.parse(store.get("tbc-profile-cache-main-"+myPhone())||"null");
-            if(cached&&cached.name&&cached.phone===myPhone()){ pc2.textContent=cached.name+(cached.city?" · "+cached.city:"")+" — Premium ⭐ active forever";
+            if(cached&&cached.name&&cached.phone===myPhone()){ pc2.textContent=cached.name+(cached.city?" · "+cached.city:"")+" — "+(window.__tbcPremiumWords||"Premium ⭐ active");
               pc2.dataset.populated="1"; pc2.hidden=false; } }catch(e){}
         }
       }
@@ -3170,7 +3194,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           if(seq!==checkSeq||normalizePhone(phoneEl.value)!==phone) return null; // stale response (Issue 9)
           if(typeof j.premium!=="boolean")throw new Error("no answer");
           applyPremiumFlag(!!j.premium,phone); applyPremiumView(!!j.premium);
-          if(j.premium){setStatus("");setKeepStatus("Premium ⭐ active forever",false);if(window.__tbcPremiumSince)window.__tbcPremiumSince(j.since);}
+          if(j.premium){setStatus("");setKeepStatus(window.__tbcPremiumWords,false);if(window.__tbcPremiumSince)window.__tbcPremiumSince(j.since);}
           else setStatus("Not Premium yet. Pay "+window.__tbcPrice()+" once by bank transfer or Paystack.");if(j.premium&&window.__verifiedPollNow)window.__verifiedPollNow();
           showCount();
           return j;
@@ -3550,6 +3574,47 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     if(left&&!waitTimer){waitTimer=setInterval(uploadState,1000);if(waitTimer&&waitTimer.unref)waitTimer.unref();}
     else if(!left&&waitTimer){clearInterval(waitTimer);waitTimer=null;}
   }
+  // ---- The 24-hour check: the server says where it stands, the clock runs here ----
+  window.__tbcPremiumWords="Premium ⭐ active";
+  var check24=null,checkAt=0,againSending=false,againTimer=null;
+  function hm(sec){var m=Math.ceil(sec/60),h=Math.floor(m/60);return h?h+(h===1?" hour ":" hours ")+(m%60?m%60+" min":""):m+(m===1?" minute":" minutes");}
+  function clockOf(ms){var d=new Date(ms),t=d.toLocaleTimeString("en-NG",{hour:"numeric",minute:"2-digit",hour12:true}),days=Math.round((new Date(d).setHours(0,0,0,0)-new Date().setHours(0,0,0,0))/864e5);return (days===0?"today":days===1?"tomorrow":d.toLocaleDateString("en-NG",{weekday:"long"}))+" at "+t;}
+  function setCheck(j){
+    check24=j.premium&&j.check||null;checkAt=Date.now();
+    window.__tbcPremiumWords=check24?"Premium ⭐ active":"Premium ⭐ active forever";
+    var v=$("verified-forever");if(v)v.innerHTML=check24?"Premium ⭐ is active now. <b>Do not delete your post!</b> After 24 hours you send one new screenshot, then it is yours forever.":"Premium ⭐ is now active <b>forever</b>.";
+    drawCheck();
+  }
+  function drawCheck(){
+    var box=$("again");if(!box)return;
+    if(againTimer){clearTimeout(againTimer);againTimer=null;}
+    box.hidden=!check24||!!window.__tbcPreviewUnverified;if(box.hidden)return;
+    var gone=(Date.now()-checkAt)/1000,wait=(check24.opensIn||0)-gone,left=(check24.closesIn||0)-gone,open=check24.state==="open"||check24.state==="wait"&&wait<=0;
+    if(check24.state==="wait"&&open)left=24*3600+wait;
+    box.className=open&&left<6*3600?"late":"";$("again-form").hidden=!open;
+    if(check24.state==="sent"){$("again-title").textContent="Screenshot sent ✅";$("again-text").textContent="TheBetCeo is checking it. Your Premium stays on. You get a message when it is done.";}
+    else if(open){$("again-title").textContent="Is your post still there? 📸";$("again-text").innerHTML="Open the <b>same 2 groups</b> now and take <b>new screenshots</b> of your post. The day and time of the post must show. Old screenshots are not taken.";
+      $("again-left").textContent=left>0?"⏳ "+hm(left)+" left. After that Premium is paused.":"⏳ Last minutes! Send it now.";}
+    else{$("again-title").textContent="Do not delete your post yet ⚠️";$("again-text").innerHTML="Leave it in the 2 groups. <b>"+clockOf(Date.now()+wait*1000).replace(/^./,function(x){return x.toUpperCase();})+"</b> you send new screenshots of it here. Then Premium ⭐ is yours <b>forever</b>.";}
+    if(check24.state!=="sent"){againTimer=setTimeout(drawCheck,open?30000:Math.min(wait*1000+500,3600000));if(againTimer&&againTimer.unref)againTimer.unref();}
+  }
+  if($("again-send"))$("again-send").addEventListener("click",async function(){
+    var ph=ownPhone(),st=$("again-status"),btn=$("again-send"),files=[].slice.call($("again-file").files||[]);
+    if(againSending)return;
+    if(!ph){st.textContent="Log in first.";return;}
+    if(!files.length){st.textContent="Choose your new screenshots first: one of each group.";return;}
+    if(files.length>4){st.textContent="Too many screenshots (max 4). One of each group is enough.";return;}
+    if(files.reduce(function(a,x){return a+x.size;},0)>15*1024*1024){st.textContent="The screenshots are too big (15MB at most).";return;}
+    var fd=new FormData(),key=window.__tbcProofFields(ph).deviceToken;fd.append("phone",ph);fd.append("kind","again");if(key)fd.append("deviceToken",key);
+    files.forEach(function(f){fd.append("proof",f);});
+    againSending=true;btn.disabled=true;st.textContent="Sending… ⏳";
+    try{
+      var r=await (globalThis.__tbcFetch||fetch)("/api/task",{method:"POST",body:fd}),j=await r.json().catch(function(){return{};});
+      if(r.ok&&j.check){st.textContent="";$("again-file").value="";setCheck({premium:true,check:j.check});}
+      else st.textContent=j.message||j.error||"Could not send. Try again.";
+    }catch(e){st.textContent="Could not send. Check your connection and try again.";}
+    finally{againSending=false;btn.disabled=false;}
+  });
   // ---- Verified message: immediate, live, and once on next open ----
   var lastPremium=null,lastStatus=null,polling=false,taggedPhone="";
   function seenKey(ph){return "tbc-verified-seen-"+ph;}
@@ -3613,7 +3678,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           window.__setKeepStatus("Premium ⭐ active — we could not refresh your profile. Check your connection and try again.",true);
         polling=false;return;}
       if(typeof j.premium!=="boolean"){polling=false;return;} // no clear answer: keep what the page has
-      lastStatus=j.status;setWait(j,mark);
+      lastStatus=j.premium?"approved":j.status;setWait(j,mark);if(!againSending)setCheck(j); // who has Premium waits for nothing: no fast asking
       if(window.__tbcKnowMe)window.__tbcKnowMe(j.profile);
       if(j.premium){
         try{localStorage.removeItem("tbc-pending-approval-"+ph);}catch(e){}
@@ -3628,7 +3693,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         if(window.__applyPremiumFlag)window.__applyPremiumFlag(false,ph);
         if(window.__applyPremiumView)window.__applyPremiumView(false); // revoked/stale: selling sections come back (pickers reset inside)
         showRejected(j);
-        if(j.status==="pending"||j.status==="rejected")showProfile(j);
+        if(j.status==="pending"||j.status==="rejected")showProfile(j);else setCheck(j);
       }
     }catch(e){}
     polling=false;
@@ -3638,25 +3703,27 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   // Why TheBetCeo said no, in red, where the person does it again.
   function showRejected(j){
     var t=$("earn-rejected"),p=$("pay-rejected"),no=j.status==="rejected"&&!j.premium,pay=!j.premium&&j.payRejected;
-    if(t){t.hidden=!no;t.innerHTML=no?"<b>❌ TheBetCeo did not approve your proof.</b>"+(j.reason?"<br><b>Reason:</b> "+escHtml(j.reason):"")+"<br>Do it again: post in 2 groups, wait 10 minutes, then take new screenshots.":"";}
+    var late=!j.premium&&j.check&&j.check.state==="missed"; // Premium by task, and the 24-hour screenshot did not come
+    if(t){t.hidden=!no&&!late;t.innerHTML=late?"<b>⏸ Your Premium is paused.</b><br>Your 24-hour screenshot did not come. Do the task again or pay one time, and it comes back.":no&&j.kind==="again"?"<b>⏸ Your Premium is paused.</b>"+(j.reason?"<br><b>Reason:</b> "+escHtml(j.reason):"")+"<br>Do the task again or pay one time, and it comes back.":no?"<b>❌ TheBetCeo did not approve your proof.</b>"+(j.reason?"<br><b>Reason:</b> "+escHtml(j.reason):"")+"<br>Do it again: post in 2 groups, wait 10 minutes, then take new screenshots.":"";}
     if(p){p.hidden=!pay;p.innerHTML=pay?"<b>❌ Your payment was not approved.</b>"+(pay.reason?"<br><b>Reason:</b> "+escHtml(pay.reason):"")+"<br>Upload a clear receipt again, or do the free task.":"";}
   }
   function showProfile(j){
     var card=$("profile-card"),pr=j.profile||{};if(!card)return;
     var verified=!!j.premium;
-    var task=j.status==="pending"?"⏳ Task proof waiting — TheBetCeo is reviewing it":"";
-    if(j.status==="rejected")task="❌ Task not approved. "+(j.reason?"Reason: "+escHtml(j.reason):"Do it again: 2 groups, wait 10 minutes, new screenshots.");
+    if(ownPhone()===pr.phone&&!againSending)setCheck(j);
+    var task=j.premium?"":j.status==="pending"?"⏳ Task proof waiting — TheBetCeo is reviewing it":"";
+    if(j.status==="rejected"&&!j.premium)task="❌ Task not approved. "+(j.reason?"Reason: "+escHtml(j.reason):"Do it again: 2 groups, wait 10 minutes, new screenshots.");
     showRejected(j);
     var blueBadge='<svg class="blue-badge" viewBox="0 0 24 24" role="img" aria-label="Verified account" style="width:.72em;height:.72em;vertical-align:-.08em;margin-left:.18em;border-radius:50%"><circle cx="12" cy="12" r="10" fill="#1d9bf0"/><path fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M7.5 12.4l3 3 6-6.4"/></svg> ';
     card.innerHTML=
       '<div style="font-size:calc(20px*var(--tbc-fluid,1)*var(--tbc-font-scale,1));font-weight:900;margin-top:6px">'+escHtml(pr.name||"Your account")+(pr.verified?blueBadge:"")+'</div>'+
       '<div style="color:#5a6b66">'+escHtml(pr.phone||"")+(pr.city?" · "+escHtml(pr.city):"")+'</div>'+
-      '<div style="margin-top:10px;font-weight:900;font-size:calc(18px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">'+(pr.premium?"Premium ⭐ active forever":"Free account")+'</div>'+
+      '<div style="margin-top:10px;font-weight:900;font-size:calc(18px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">'+(pr.premium?window.__tbcPremiumWords:"Free account")+'</div>'+
       (task?'<div style="margin-top:8px;font-weight:700">'+task+'</div>':"");
     card.dataset.populated="1";card.hidden=false; // only now is the box shown
     if(verified){try{localStorage.setItem("tbc-profile-cache-main-"+(pr.phone||""),JSON.stringify({phone:pr.phone||"",name:pr.name||"",city:pr.city||"",gender:pr.gender||""}));}catch(e){}
       if(window.__tbcPaintPremium)window.__tbcPaintPremium();
-      if(window.__setKeepStatus)window.__setKeepStatus("Premium ⭐ active forever",false);}
+      if(window.__setKeepStatus)window.__setKeepStatus(window.__tbcPremiumWords,false);}
     if(verified&&window.__applyPremiumView)window.__applyPremiumView(true);
   }
   var earnCheckSeq=0;
