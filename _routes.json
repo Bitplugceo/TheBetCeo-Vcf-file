@@ -17,9 +17,7 @@
     "/LOCKED-NOTES.md",
     "/README.md",
     "/CLAUDE.md",
-    "/wrangler.toml",
-    "/app/thebetceo.apk",
-    "/app-version.json"
+    "/wrangler.toml"
   ],
   "exclude": []
 }

@@ -173,4 +173,17 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
     const I="Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ";
     assert.deepStrictEqual([kind(I+"Version/27.2 Mobile/15E148 Safari/604.1"),kind(I+"Version/26.1 Mobile/15E148 Safari/604.1"),kind(I+"Version/18.5 Mobile/15E148 Safari/604.1"),kind(I+"CriOS/143.0 Mobile/15E148 Safari/604.1"),kind("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.0 Safari/605.1.15","MacIntel")],["page","new","old","top","top"]);}
 }
+{ // the short link to the guide; no word in the address and no browser name makes a browser the app
+  const {onRequest:page}=await import("../functions/_middleware.js");
+  for(const p of ["/app","/app/","/App"]){const q=await page({request:new Request("https://x"+p),env:{},next:async()=>new Response("PLAIN")});assert.strictEqual(q.status,302);assert.strictEqual(q.headers.get("location"),"/#app-guide");}
+  const code=html.match(/window\.__tbcIsApp=(function\(\)\{[\s\S]*?\});window\.__tbcSetHasApp/)[1],AND="Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36";
+  const isApp=({search="",mode="",standalone}={})=>new Function("navigator","location","window","return ("+code+")()")({userAgent:AND,standalone},{search},{matchMedia:q=>({matches:!!mode&&q.includes(mode)})});
+  for(const search of ["","?app=apk","?x=1&app=apk"])assert.strictEqual(isApp({search}),false,search);
+  assert.ok(isApp({mode:"standalone"})&&isApp({mode:"minimal-ui"})&&isApp({standalone:true}));
+  // true words on the file page: nobody on Android is sent to Safari
+  const words=html.match(/const onAndroid = [\s\S]*?const toSafari = [^\n]*/)[0];
+  const says=(ua,nav={})=>new Function("navigator","shareFile",words+";return [fileWords(),toSafari()];")({userAgent:ua,...nav},{});
+  assert.deepStrictEqual(says(AND),["It downloads to your phone. When it is finished, tap Open.",false]);
+  assert.deepStrictEqual(says("iPhone",{canShare:()=>true}),["The share sheet opens right away.",false]);assert.strictEqual(says("iPhone")[1],true);
+}
 console.log("app-first.test.mjs OK");

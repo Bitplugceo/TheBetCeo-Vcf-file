@@ -19,15 +19,11 @@
 // /owner?install=1 intentionally passes through to owner.html, the
 // install-instructions page (it tells Diana to install FROM /owner,
 // never from the instructions page) — that bypass is by design.
-import {serveApp} from "./api/android-app.js";
 export async function onRequest(ctx){
   const url=new URL(ctx.request.url);
   // Notes, tests and job files are for the code, not for visitors.
   if(/^\/(tests|\.github|migrations|data)(\/|$)|^\/(LOCKED-NOTES\.md|README\.md|wrangler\.toml|CLAUDE\.md)$/i.test(url.pathname))
     return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
-  // The Android app: closed until the owner opens it in the Admin (api/android-app.js).
-  if(url.pathname==="/app/thebetceo.apk")return serveApp(ctx,false);
-  if(url.pathname==="/app-version.json")return serveApp(ctx,true);
   // /app is the short link to the guide "Add the app" that members got.
   if(/^\/app\/?$/i.test(url.pathname))return new Response(null,{status:302,headers:{location:"/#app-guide","cache-control":"no-store"}});
   const path=url.pathname.toLowerCase().replace(/\/$/,""); // /Owner is /owner too

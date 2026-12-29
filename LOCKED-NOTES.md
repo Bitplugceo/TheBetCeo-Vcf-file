@@ -1073,16 +1073,12 @@ Where an older note above counts downloads as saves, THIS section counts.
 - The log says `all|after <moment>`, so this file never counts as "took everybody", and "people saved your number" counts it only for who was really in it.
 - Tests: after-me, member, page-rules.
 
-## The Android app file (2026-12-29, owner: "Fix all this 4")
-- **Given up the same evening (owner: "Let's abandon the app", "Delete it from the admin also").** The card in the Admin and the download button are gone. The server part (`functions/api/android-app.js`) is still there and closed: it answers 404 to every visitor. Members use the Home Screen app. What stands below about the card tells how it was.
-- **The .apk is never in this repository** (it is public). The owner puts it in from the Admin (Overview, "Android app"); it is kept in the private storage (`functions/api/android-app.js`).
-- **Closed until the owner taps "Make it public".** Until then `/app/thebetceo.apk` and `/app-version.json` answer 404 to everybody but the Admin. Both open together, because the app asks the second one for a newer version. The version is read out of the file, so the two can never differ.
-- **New key since the evening of 2026-12-29** (owner's choice, before the app was public): 1.0.2 is the first version with it. Who tested 1.0.1 takes that one off the phone first. The owner keeps the key file and its password; they are in no repository.
-- **Only an app signed with that key is taken** (the same as in `/.well-known/assetlinks.json`), and never an older version than the one here.
+## No Android app file (2026-12-29, owner: "Let's abandon the app", "remove anything relating to apk")
+- **There is no .apk.** The card in the Admin, the download button, the server part and the identity file are gone. Everybody, Android too, uses the Home Screen app.
 - **`/app` is the short link to the guide "Add the app"** and stays open for everybody.
-- **A word in the address never counts as "is in the app"** (`?app=apk` let anybody pass the app-first lock). What counts: the Home Screen app, the Android app's own browser name, or being opened by the Android app.
-- **True words on the file page:** Chrome on Android refuses to share `.vcf` files and downloads them, so the page says so there. Safari is never named on Android. The built-in browser of the app says that notifications need Chrome.
-- Tests: android-app, app-first.
+- **A word in the address never counts as "is in the app"** (`?app=apk` let anybody pass the app-first lock). Only the Home Screen app counts.
+- **True words on the file page:** Chrome on Android refuses to share `.vcf` files and downloads them, so the page says so there. Safari is never named on Android.
+- Tests: app-first.
 
 ## The 24-hour check of the free task (2026-12-29, owner: "What if they wait after 10 minutes then they delete it back?")
 - **Task approved = Premium starts at once, and forever only after the check.** 24 hours after the approval the member sends NEW screenshots of the same post in the same 2 groups (card "24-hour check" on Home and Premium, `kind=again` in `/api/task`). The upload stays open for 24 hours; a notice when it opens and one 6 hours before the end.
