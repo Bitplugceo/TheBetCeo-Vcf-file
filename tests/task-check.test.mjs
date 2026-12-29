@@ -103,9 +103,23 @@ for(const how of ["paystack","owner-admin","off","removed"])for(const sent of [f
 // ---- 5: who posted before the rule was promised "forever" for one proof ----
 {
   const w=await world(),m=await w.member();postedTask(w.env,m.phone);await m.send(1,"group");
-  w.db.prepare("UPDATE task_submissions SET started_at='2026-12-28 10:00:00',created_at='2026-12-28 10:15:00'").run();
+  w.db.prepare("UPDATE task_submissions SET started_at='2026-12-27 10:00:00',created_at='2026-12-27 10:15:00'").run();
   const r=await w.J({action:"task-approve",id:(await m.queue()).id});assert.ok(r.premium&&!r.check);
   assert.strictEqual((await m.look()).check,null);assert.strictEqual(w.pictures(),0);
+  assert.deepStrictEqual(await sweepChecks(w.env),[]);assert.strictEqual((await m.look()).check,null,"never asked later either");
+}
+// ---- 5b: did it on the first day, approved before the check was built: told now, 24 hours from now ----
+{
+  const w=await world(),day="2026-12-29 06:00:00",add=(p,method,at)=>{w.db.prepare("INSERT INTO premium (phone,method) VALUES (?,?)").run(p,method);
+    w.db.prepare("INSERT INTO task_submissions (phone,kind,status,created_at,decided_at,proof_deleted) VALUES (?,'group','approved',?,?,1)").run(p,at,day);};
+  const m=await w.member(),two=await w.member("+2348039876543"),paid=await w.member("+2348035550001"),old=await w.member("+2348035550002");
+  add(m.phone,"task-earned",day);add(two.phone,"task-earned",day);add(paid.phone,"paystack",day);add(old.phone,"task-earned","2026-12-28 20:00:00");
+  assert.deepStrictEqual((await sweepChecks(w.env)).map(f=>f.event),["task-again-new","task-again-new"]);assert.deepStrictEqual(await sweepChecks(w.env),[],"one time");
+  for(const x of [m,two]){const c=(await x.look()).check;assert.strictEqual(c.state,"wait");assert.ok(c.opensIn>86390);assert.ok(c.told_late);}
+  for(const x of [paid,old])assert.strictEqual((await x.look()).check,null);
+  m.age(24);assert.strictEqual((await m.send(7)).status,201);const q=await m.queue();assert.ok(!q.first_id);
+  assert.ok((await w.J({action:"task-approve",id:q.id})).ok);assert.deepStrictEqual(await sweepChecks(w.env),[]);assert.strictEqual((await m.look()).check,null);assert.ok(w.premium(m.phone));
+  await w.A({action:"activate",phone:two.phone});assert.strictEqual((await two.look()).check,null,"the owner can let somebody off by hand");
 }
 // ---- 6: many at once: two in one run, and it says that it is not done ----
 {

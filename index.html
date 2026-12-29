@@ -3595,7 +3595,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     if(check24.state==="sent"){$("again-title").textContent="Screenshot sent ✅";$("again-text").textContent="TheBetCeo is checking it. Your Premium stays on. You get a message when it is done.";}
     else if(open){$("again-title").textContent="Is your post still there? 📸";$("again-text").innerHTML="Open the <b>same 2 groups</b> now and take <b>new screenshots</b> of your post. The day and time of the post must show. Old screenshots are not taken.";
       $("again-left").textContent=left>0?"⏳ "+hm(left)+" left. After that Premium is paused.":"⏳ Last minutes! Send it now.";}
-    else{$("again-title").textContent="Do not delete your post yet ⚠️";$("again-text").innerHTML="Leave it in the 2 groups. <b>"+clockOf(Date.now()+wait*1000).replace(/^./,function(x){return x.toUpperCase();})+"</b> you send new screenshots of it here. Then Premium ⭐ is yours <b>forever</b>.";}
+    else{$("again-title").textContent="Do not delete your post yet ⚠️";$("again-text").innerHTML="Leave it in the 2 groups. <b>"+clockOf(Date.now()+wait*1000).replace(/^./,function(x){return x.toUpperCase();})+"</b> you send new screenshots of it here. Then Premium ⭐ is yours <b>forever</b>."+(check24.told_late?"<br><b>Deleted it already? Post it again now</b> in the 2 groups.":"");}
     if(check24.state!=="sent"){againTimer=setTimeout(drawCheck,open?30000:Math.min(wait*1000+500,3600000));if(againTimer&&againTimer.unref)againTimer.unref();}
   }
   if($("again-send"))$("again-send").addEventListener("click",async function(){

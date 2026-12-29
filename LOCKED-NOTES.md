@@ -1086,7 +1086,7 @@ Where an older note above counts downloads as saves, THIS section counts.
 - **Nothing sent in time = Premium is paused by itself** (`sweepChecks`, every 15 minutes). The 24 hours count from the moment the site opened the upload, and nobody is paused during maintenance.
 - **Sent in time = Premium stays on until the owner decides**, however long that takes. "Still there" = forever. Reject = paused, with the reason. A paused member does the task again or pays.
 - **The first screenshots are kept until then**, so the owner sees BEFORE and NOW together. After the last check all are deleted. The same picture again is refused.
-- **Never for who paid, or got Premium by hand** (also when that happens in between), and not for who posted before the rule (`AGAIN_FROM`): they were promised forever for one proof.
+- **Never for who paid, or got Premium by hand** (also when that happens in between), and not for who did the task before 29 December 2026 (`AGAIN_FROM`): they were promised forever for one proof. Who did it on 29 December before the check was built is in too (owner: "apply to the two people who just did the task today too"): their 24 hours began with the message, because nobody had told them to leave the post.
 - Deleting the post after about 2 days is okay (owner: "People would have already seen it").
 - Replaces "approve = Premium forever" and "deleted after TheBetCeo decides" for the task.
 - Tests: task-check, task, verified. Tests that need the free hours use `openHours`.

@@ -9,7 +9,7 @@
 // The first screenshots are kept until then, so the owner sees both.
 import {notifyUserEvent} from "./verified.js";
 import {deleteProof,ensureTaskTables} from "./task.js";
-export const AGAIN_FROM="2026-12-29 07:36:00"; // who posted before this was promised "forever" for one proof
+export const AGAIN_FROM="2026-12-28 23:00:00"; // 29 December, midnight in Lagos (owner: "apply to the two people who just did the task today too"); before it: "forever" for one proof
 export const AGAIN_OPENS=24*3600,AGAIN_TIME=24*3600,AGAIN_WARN=18*3600; // seconds
 export const needsCheck=sub=>sub?.kind==="group"&&String(sub.started_at||sub.created_at||"")>=AGAIN_FROM;
 const age=col=>`CAST(strftime('%s','now') AS INTEGER)-CAST(strftime('%s',${col}) AS INTEGER)`;
@@ -24,13 +24,13 @@ export async function openCheck(db,phone){ // {first_id,left}: left = seconds un
 }
 // What the member's own page shows. lastId: their newest proof.
 export async function checkView(db,phone,premium,lastId){
-  const r=await db.prepare(`SELECT state,first_id,${age("approved_at")} AS a,${age("opened_at")} AS o FROM task_checks WHERE phone=?`).bind(phone).first();
+  const r=await db.prepare(`SELECT state,first_id,${age("approved_at")} AS a,${age("opened_at")} AS o,(SELECT proof_deleted FROM task_submissions WHERE id=first_id) AS gone FROM task_checks WHERE phone=?`).bind(phone).first();
   if(!r)return null;
   if(!premium)return r.state==="missed"&&r.first_id===lastId?{state:"missed"}:null;
   if(r.state==="sent")return {state:"sent"};
   if(r.state!=="wait")return null;
   const opensIn=Math.max(0,AGAIN_OPENS-r.a);
-  return {state:opensIn?"wait":"open",opensIn,closesIn:Math.max(0,r.o===null?AGAIN_OPENS+AGAIN_TIME-Math.max(r.a,AGAIN_OPENS):AGAIN_TIME-r.o)};
+  return {state:opensIn?"wait":"open",opensIn,...(r.gone?{told_late:true}:{}),closesIn:Math.max(0,r.o===null?AGAIN_OPENS+AGAIN_TIME-Math.max(r.a,AGAIN_OPENS):AGAIN_TIME-r.o)};
 }
 async function dropFirst(env,id){
   const sub=await env.DB.prepare("SELECT * FROM task_submissions WHERE id=?").bind(id).first();
@@ -74,7 +74,18 @@ export async function decideCheck(env,sub,yes,reason){
 // Two people in one run, because the server may only ask the database so often.
 export async function sweepChecks(env){
   await ensureTaskTables(env.DB);
-  const db=env.DB,fired=[],{results}=await db.prepare(`SELECT phone,first_id,CASE WHEN opened_at IS NULL THEN 'open' WHEN ${age("opened_at")}>=${AGAIN_TIME} THEN 'over' ELSE 'warn' END AS what
+  const db=env.DB,fired=[];
+  // Did the task on the first day and was approved before this check was built:
+  // their first screenshots are gone and nobody told them to leave the post, so
+  // their 24 hours begin now, with a message. One time for each.
+  const {results:first}=await db.prepare(`SELECT t.phone,MAX(t.id) AS id FROM task_submissions t JOIN premium p ON p.phone=t.phone AND p.method='task-earned'
+    WHERE t.kind='group' AND t.status='approved' AND t.created_at>=? AND t.created_at<datetime(?,'+1 day') AND NOT EXISTS (SELECT 1 FROM task_checks k WHERE k.phone=t.phone) GROUP BY t.phone LIMIT 3`).bind(AGAIN_FROM,AGAIN_FROM).all();
+  for(const k of first.slice(0,2)){
+    if(!await db.prepare("INSERT INTO task_checks (phone,first_id) VALUES (?,?) ON CONFLICT DO NOTHING RETURNING phone").bind(k.phone,k.id).first())continue;
+    fired.push({event:"task-again-new",sent:await notifyUserEvent(env,k.phone,"One more step for your Premium ⭐\nLeave your post in the 2 groups. Deleted it? Post it again now. After 24 hours you send one new screenshot, then Premium is yours forever.","/#again",`task-again-new:${k.id}`),more:first.length>2});
+  }
+  if(fired.length)return fired;
+  const {results}=await db.prepare(`SELECT phone,first_id,CASE WHEN opened_at IS NULL THEN 'open' WHEN ${age("opened_at")}>=${AGAIN_TIME} THEN 'over' ELSE 'warn' END AS what
     FROM task_checks k WHERE state='wait' AND ((opened_at IS NULL AND ${age("approved_at")}>=${AGAIN_OPENS}) OR ${age("opened_at")}>=${AGAIN_TIME} OR (warned=0 AND ${age("opened_at")}>=${AGAIN_WARN}))
       AND NOT EXISTS (SELECT 1 FROM task_submissions t WHERE t.phone=k.phone AND t.status='uploading' AND t.created_at>datetime('now','-30 minutes'))
     ORDER BY approved_at,phone LIMIT 3`).all();
