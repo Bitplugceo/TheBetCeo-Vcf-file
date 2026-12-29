@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,ownerPhone,sqlTime,makePush,validPngBytes,readPage,logIn} from "./helpers.test.mjs";
+import {mockDB,ownerPhone,sqlTime,makePush,validPngBytes,readPage,logIn,openHours} from "./helpers.test.mjs";
 import {onRequest as contacts, dropTimes, normalizePhone} from "../functions/api/contacts.js";
 import {onRequest as premium} from "../functions/api/premium.js";
 import {onRequest as admin} from "../functions/api/admin.js";
@@ -10,7 +10,7 @@ import {saveSettings} from "../functions/api/settings.js";
 const req=(body,ip="1.1.1.1",headers={},url="https://x/api")=>new Request(url,{method:"POST",
  headers:{"content-type":"application/json","cf-connecting-ip":ip,...headers},body:JSON.stringify(body)});
 const get=(url,ip="1.1.1.1")=>new Request(url,{headers:{"cf-connecting-ip":ip}});
-const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9",SEND_SECRET:"s3cret",PAYSTACK_SECRET_KEY:"sk_test_x"};
+const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9",SEND_SECRET:"s3cret",PAYSTACK_SECRET_KEY:"sk_test_x"};openHours(env.DB._db);
 // drop times: Mon 2026-12-28 19:00 UTC = 20:00 Lagos
 const {next,last}=dropTimes(new Date("2026-12-26T10:00:00Z"));
 assert.strictEqual(next.toISOString(),"2026-12-28T19:00:00.000Z");
@@ -267,7 +267,7 @@ assert.strictEqual(premiumRow("+2348036660001"),undefined,"old key granted no pr
 
 // ---- 144+161: mixed population, exact filter sets, drop release ----
 {
-  const env2={DB:mockDB()};
+  const env2={DB:mockDB()};openHours(env2.DB._db);
   const now=new Date();
   const drops=dropTimes(now);
   const {releasedAt}=await import("../functions/api/settings.js");
@@ -399,7 +399,7 @@ assert.strictEqual(r.status,201,"different number can still be added");
 // is the next normal drop, and an old launch time in the database locks nothing.
 {
   const {dropTimesFrom,OPENED_AT,releasedAt,getSettings,onRequest:settingsApi}=await import("../functions/api/settings.js");
-  const env3={DB:mockDB()};
+  const env3={DB:mockDB()};openHours(env3.DB._db);
   await getSettings(env3.DB);
   env3.DB._db.prepare("INSERT OR REPLACE INTO site_settings (key,value) VALUES ('launchAt',?),('downloadsOpen','false')")
     .run(JSON.stringify(new Date(Date.now()+3600e3).toISOString()));

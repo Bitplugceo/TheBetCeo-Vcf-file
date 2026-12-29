@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mockDB,makeDocument,makeStorage,flush,readPage,ownerPhone,siteDomain,ownerLocal,validJpegBytes,validPngBytes,validWebpBytes,logIn} from "./helpers.test.mjs";
+import {mockDB,makeDocument,makeStorage,flush,readPage,ownerPhone,siteDomain,ownerLocal,validJpegBytes,validPngBytes,validWebpBytes,logIn,openHours} from "./helpers.test.mjs";
 import {onRequest as photo,MAX_PHOTO_BYTES} from "../functions/api/profile-photo.js";
 import {onRequest as contacts,contactName} from "../functions/api/contacts.js";
 import {onRequest as admin} from "../functions/api/admin.js";
@@ -510,7 +510,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
   globalThis.caches={default:{
     async match(k){const v=cacheStore.get(k.url);return v?v.clone():null;},
     async put(k,r){cacheStore.set(k.url,r.clone());}}};
-  const raw=mockDB();let listScans=0;
+  const raw=mockDB();openHours(raw._db);let listScans=0;
   const wrapped={prepare:sql=>{if(sql.includes("ORDER BY is_premium"))listScans++;
       return raw.prepare(sql);},
     batch:raw.batch.bind(raw),exec:raw.exec.bind(raw)};
@@ -547,7 +547,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
 // seen only. Distinct filter (Lagos) so the isolate memo above cannot
 // mask the R2 path.
 {
-  const rawR=mockDB();let scansR=0;
+  const rawR=mockDB();openHours(rawR._db);let scansR=0;
   const wrappedR={prepare:sql=>{if(sql.includes("ORDER BY is_premium"))scansR++;
       return rawR.prepare(sql);},
     batch:rawR.batch.bind(rawR),exec:rawR.exec.bind(rawR)};
@@ -584,7 +584,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
 // Owner download via Admin session cookie (no device token): Diana
 // unlocked Admin on this device = identity proof for OWNER only.
 {
-  const raw2=mockDB();const envO={DB:raw2};
+  const raw2=mockDB();openHours(raw2._db);const envO={DB:raw2};
   await contacts({request:new Request("https://x/api/contacts?action=count"),env:envO}); // ensure tables
   raw2._db.prepare("INSERT INTO contacts (name,phone,city,gender,created_at) VALUES ('TheBetCeo',?,'Ogun','female','2026-12-20 00:00:00'),('Ada','+2348031110009','Lagos','female','2026-12-20 00:00:00')").run(ownerPhone());
   raw2._db.prepare("CREATE TABLE IF NOT EXISTS premium (phone TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0, method TEXT, activated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
@@ -610,7 +610,7 @@ assert.strictEqual(contactName("Whatever",ownerPhone(),false),"TheBetCeo . OWNER
 // Watermark mark-seen writes ONE row, not the whole file (writes cap),
 // and New list still excludes everything up to the cutoff.
 {
-  const raw3=mockDB();const envW={DB:raw3};
+  const raw3=mockDB();openHours(raw3._db);const envW={DB:raw3};
   await contacts({request:new Request("https://x/api/contacts?action=count"),env:envW});
   const postW=(body)=>contacts({request:new Request("https://x/api/contacts",
     {method:"POST",headers:{"content-type":"application/json","cf-connecting-ip":"7.7.7.7"},

@@ -1,7 +1,7 @@
 // Names without emoji (owner 2026-12-28): new files are clean, the saved
 // names are cleaned once, and nobody gets the same person a second time.
 import assert from "node:assert/strict";
-import {mockDB,logIn,ownerPhone} from "./helpers.test.mjs";
+import {mockDB,logIn,ownerPhone,openHours} from "./helpers.test.mjs";
 import {onRequest as contacts,contactName,cleanNameBase,ensureTables,tidyNames} from "../functions/api/contacts.js";
 import {onRequest as admin} from "../functions/api/admin.js";
 
@@ -18,7 +18,7 @@ assert.strictEqual(contactName("Ada 🔥",P,false),"Ada.TBC");
 assert.strictEqual(contactName("Ada 🔥",P,true),"Ada ⭐️","the site's own star stays for Premium");
 assert.strictEqual(contactName("🔥",P,false),"Contact 4567.TBC");
 
-const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9"},db=env.DB._db,H={"content-type":"application/json","cf-connecting-ip":"1.1.1.1"};
+const env={DB:mockDB(),ADMIN_CODE:"OwnerPin9"},db=env.DB._db,H={"content-type":"application/json","cf-connecting-ip":"1.1.1.1"};openHours(db);
 await ensureTables(env.DB);
 const OLD="+2348035550001",PART="+2348035550002",NEW="+2348035550003",KEY={};
 for(const [ph,name] of [[OLD,"Old"],[PART,"Part"],[NEW,"New"]])KEY[ph]=await logIn(env,ph,{name,ip:"10.1.1."+ph.slice(-1)});

@@ -1072,3 +1072,11 @@ Where an older note above counts downloads as saves, THIS section counts.
 - It works with the other tools. New contacts leaves out who was downloaded before; the owner's contact stays number 1.
 - The log says `all|after <moment>`, so this file never counts as "took everybody", and "people saved your number" counts it only for who was really in it.
 - Tests: after-me, member, page-rules.
+
+## The Android app file (2026-12-29, owner: "Fix all this 4")
+- **The .apk is never in this repository** (it is public). The owner puts it in from the Admin (Overview, "Android app"); it is kept in the private storage (`functions/api/android-app.js`).
+- **Closed until the owner taps "Make it public".** Until then `/app/thebetceo.apk` and `/app-version.json` answer 404 to everybody but the Admin. Both open together, because the app asks the second one for a newer version. The version is read out of the file, so the two can never differ.
+- **Only an app signed with the first key is taken** (the same as in `/.well-known/assetlinks.json`), and never an older version than the one here.
+- **`/app` is the short link to the guide "Add the app"** and stays open for everybody.
+- **A word in the address never counts as "is in the app"** (`?app=apk` let anybody pass the app-first lock). What counts: the Home Screen app, the Android app's own browser name, or being opened by the Android app.
+- Tests: android-app, app-first.

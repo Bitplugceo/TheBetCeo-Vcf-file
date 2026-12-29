@@ -1,14 +1,14 @@
 // What makes Premium worth having (owner 2026-12-27): my views, Premium of
 // the day, and a Premium number in the free file at once.
 import assert from "node:assert/strict";
-import {mockDB,ownerPhone,logIn,sqlTime,validJpegBytes,readPage} from "./helpers.test.mjs";
+import {mockDB,ownerPhone,logIn,sqlTime,validJpegBytes,readPage,openHours} from "./helpers.test.mjs";
 import {onRequest as member,countViews,spotlightDay,AT_ONCE_FROM} from "../functions/api/member.js";
 import {onRequest as contacts} from "../functions/api/contacts.js";
 import {onRequest as photo} from "../functions/api/profile-photo.js";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {dropTimesFrom,OPENED_AT} from "../functions/api/settings.js";
 
-const env={DB:mockDB(),ADMIN_CODE:"73519248"},db=env.DB._db;
+const env={DB:mockDB(),ADMIN_CODE:"73519248"},db=env.DB._db,HOURS=openHours(db);
 const ADE="+2348031234567",BOB="+2348039876543",CHI="+2348051112223",DAN="+2348061112223";
 const KEY={};
 for(const [p,n,c,g] of [[ADE,"Ade","Lagos","male"],[BOB,"Bob","Kano","male"],[CHI,"Chi","Oyo","female"],[DAN,"Dan","Lagos","male"]])
@@ -134,7 +134,7 @@ assert.strictEqual(spotlightDay(Date.parse("2026-12-28T06:59:59Z")),"2026-12-27"
 }
 // ---- a Premium number is in the free file at once, and never twice ----
 {
-  const {last,next}=dropTimesFrom({dropDays:"1,4",dropHourLagos:20}),drop=last>OPENED_AT?last:OPENED_AT;
+  const {last,next}=dropTimesFrom(HOURS),drop=last>OPENED_AT?last:OPENED_AT;
   const soon=sqlTime(Math.max(drop.getTime()+60000,Date.now()-60000));
   db.prepare("UPDATE contacts SET created_at=? WHERE phone IN (?,?)").run(sqlTime(drop.getTime()+1000),CHI,DAN);premium(CHI,soon);
   db.prepare("DELETE FROM download_events").run(); // Bob took nothing yet

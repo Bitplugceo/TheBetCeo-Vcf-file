@@ -1,7 +1,7 @@
 // The owner's review of 2026-12-27: owner first, names, numbers, profile
 // before download, PIN of 6 digits, ads, refunds, share text.
 import assert from "node:assert/strict";
-import {mockDB,readPage,ownerPhone,siteDomain,logIn} from "./helpers.test.mjs";
+import {mockDB,readPage,ownerPhone,siteDomain,logIn,openHours} from "./helpers.test.mjs";
 import {onRequest as contacts,looksReal,contactName} from "../functions/api/contacts.js";
 import {onRequest as admin} from "../functions/api/admin.js";
 import {onRequest as sendPush} from "../functions/api/send-push.js";
@@ -66,7 +66,7 @@ for(const n of ["Ade","Ade.TBC","Ade ✅.TBC","Ade ⭐✅.TBC","⭐️ Ade ⭐�
 
 // ---- gender and state before a download ----
 {
-  const env={DB:mockDB()},ph="+2348035550005";
+  const env={DB:mockDB()},ph="+2348035550005";openHours(env.DB._db);
   await get(env,"action=count");await saveSettings(env.DB,{launchAt:"2026-12-01T00:00:00.000Z"});
   const set=(g,c)=>env.DB._db.prepare("INSERT INTO contacts (name,phone,city,gender) VALUES ('Imp',?,?,?) ON CONFLICT(phone) DO UPDATE SET city=excluded.city,gender=excluded.gender").run(ph,c,g);
   const key=await logIn(env,ph,{name:"Imp"}),K={"x-device-token":key};

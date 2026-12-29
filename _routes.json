@@ -18,7 +18,7 @@
     "/README.md",
     "/CLAUDE.md",
     "/wrangler.toml",
-    "/app/*",
+    "/app/thebetceo.apk",
     "/app-version.json"
   ],
   "exclude": []

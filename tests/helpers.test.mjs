@@ -85,6 +85,14 @@ export function ownerEmail(){
 // D1 semantics that matter: bind() returns a NEW statement (the original
 // is unchanged), batch() is transactional (all or nothing), run/all/first
 // return uniform meta, BLOBs come back as ArrayBuffer.
+// The free file can only be taken from the drop until 12 hours later. A test
+// that takes one opens the hours around now (a drop every day, one hour ago);
+// otherwise it would pass only on Monday and Thursday evenings.
+export function openHours(db){
+  const S={dropDays:"0,1,2,3,4,5,6",dropHourLagos:new Date(Date.now()).getUTCHours()}; // Lagos is one hour ahead
+  for(const [k,v] of Object.entries(S))db.prepare("INSERT INTO site_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(k,JSON.stringify(v));
+  return S;
+}
 export function mockDB(){
   const db=new DatabaseSync(":memory:");
   // Tests simulate Diana having unlocked downloads; live default is LOCKED.

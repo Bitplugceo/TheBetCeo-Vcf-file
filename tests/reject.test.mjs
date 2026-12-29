@@ -1,7 +1,7 @@
 // Reject with a reason: one member hears it, nobody else, and does it again.
 // And: nobody is stopped because other people use the same connection.
 import assert from "node:assert/strict";
-import {mockDB,logIn,makePush,postedTask,validPngBytes,readPage} from "./helpers.test.mjs";
+import {mockDB,logIn,makePush,postedTask,validPngBytes,readPage,openHours} from "./helpers.test.mjs";
 import {onRequest as admin,rejectReason,REASON_MAX} from "../functions/api/admin.js";
 import {onRequest as task} from "../functions/api/task.js";
 import {onRequest as premium} from "../functions/api/premium.js";
@@ -10,7 +10,7 @@ import {onRequest as pay} from "../functions/api/paystack-init.js";
 import {onRequest as verify} from "../functions/api/paystack-verify.js";
 import {ensureSubs} from "../functions/api/subscribe.js";
 const push=await makePush(),PIN="73519248",A="+2348031234567",B="+2348039876543",C="+2348051112223";
-const env={DB:mockDB(),ADMIN_CODE:PIN,SEND_SECRET:"made-up-secret",...push.envFields},db=env.DB._db,K={};
+const env={DB:mockDB(),ADMIN_CODE:PIN,SEND_SECRET:"made-up-secret",...push.envFields},db=env.DB._db,K={};openHours(db);
 // The live table is older than the reason: the Admin alone must add it.
 db.exec("CREATE TABLE premium_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT, proof_mime TEXT, proof_data BLOB)");
 for(const [p,n] of [[A,"Ada"],[B,"Bola"],[C,"Chi"]])K[p]=await logIn(env,p,{name:n});
