@@ -130,14 +130,6 @@ button:disabled{opacity:.55;cursor:wait}
   <div class="card" id="pin-note" hidden style="border:2px solid #d4af37"><h2>🔐 Choose your 6-digit Admin PIN</h2>
     <p class="sub">Admin PINs are 6 digits now. Your present PIN keeps working until you choose the new one.</p>
     <button type="button" id="pin-note-go">Choose it now</button></div>
-  <div class="card" id="apk-card" style="border:2px solid #0a7a5c"><h2>📱 Android app</h2>
-    <p class="sub" id="apk-state">Checking…</p>
-    <input type="file" id="apk-file" hidden>
-    <button id="apk-put" class="gold" type="button">⬆️ Put in a new app file</button>
-    <button id="apk-get" type="button" style="margin-top:10px" hidden>⬇️ Download it to test</button>
-    <button id="apk-see" type="button" style="margin-top:10px">👁 See the download button</button>
-    <button id="apk-public" type="button" style="margin-top:10px" hidden></button>
-    <p class="sub" id="apk-status" role="status" aria-live="polite"></p></div>
   <div class="card"><h2>👁 See the site as an unverified user</h2>
     <p class="sub">Show the full page exactly as people who are not verified see it — Premium ⭐, perform-task and verification sections included. Only you (admin) can open this preview; normal users never see it.</p>
     <button id="preview-toggle" class="gold" type="button">👁 Show user view</button>
@@ -837,7 +829,6 @@ function showPanel(){
   const h=(location.hash||"").slice(1);
   if(["overview","approvals","sponsored","members","reviews","settings","security"].includes(h))goTab(h);
   loadList().catch(e=>panelError(e.message));
-  loadApk();
   startInstantApprovals();
   loadAnalytics().catch(e=>{$("rev-note").textContent="Analytics failed: "+e.message;panelError(e.message);});
   // LOCKED (owner 2026-12-27): the phone that opens the Admin gets the
@@ -1037,40 +1028,6 @@ tabBtns.forEach(b=>{b.setAttribute("role","tab");b.setAttribute("aria-selected",
 window.addEventListener("hashchange",()=>{const h=(location.hash||"").slice(1);
   if(token&&tabBtns.some(b=>b.dataset.go===h)&&!tabBtns.some(b=>b.dataset.go===h&&b.classList.contains("on")))goTab(h);});
 
-// The Android app (owner 2026-12-29): the file is in the private storage, not
-// on GitHub. Nobody but the Admin gets it until "Make it public".
-let apk=null;
-async function apkCall(q,opt={}){
-  const mine=token,r=await fetch("/api/android-app"+q,{...opt,headers:{"x-admin-token":mine}}),j=await r.json().catch(()=>({}));
-  stopIfLocked(mine);if(!r.ok)throw new Error(j.error||"Server said "+r.status);return j;
-}
-function apkShow(j){
-  apk=j;$("apk-get").hidden=$("apk-public").hidden=!j.stored;
-  $("apk-public").textContent=j.public?"🔒 Close it again":"🌍 Make it public";
-  $("apk-state").textContent=j.stored?"Version "+j.versionName+" · "+(j.size/1048576).toFixed(1)+" MB. "+(j.public?"PUBLIC ✅ Android members see the download button in the guide “Add the app”, and the app can see when there is a newer version.":"Only you can download it 🔒"):"No app file here yet. Put in the .apk file you get from who builds the app. Nobody else can see it.";
-}
-const loadApk=()=>apkCall("").then(apkShow).catch(e=>{if(token)$("apk-state").textContent="Could not check: "+e.message;});
-$("apk-put").onclick=()=>$("apk-file").click();
-$("apk-file").onchange=guard($("apk-put"),async()=>{
-  const f=$("apk-file").files[0];$("apk-file").value="";if(!f)return;
-  $("apk-status").textContent="Sending "+f.name+"…";
-  try{apkShow(await apkCall("",{method:"POST",body:f}));$("apk-status").textContent="Version "+apk.versionName+" is in ✅"+(apk.public?" It is public at once.":" Only you can download it.");}
-  catch(e){$("apk-status").textContent="Not taken: "+e.message;}
-});
-$("apk-see").onclick=()=>openPreview("/?preview=unverified&apk=1#app-guide"); // as members see it, also before it is public
-$("apk-public").onclick=guard($("apk-public"),async()=>{
-  const open=!apk.public;
-  if(open&&!confirm("Open the Android app, version "+apk.versionName+", to everybody? Did you test it on a real Android phone?"))return;
-  apkShow(await apkCall("?public="+(open?1:0),{method:"POST"}));$("apk-status").textContent=open?"It is public now ✅":"Closed 🔒 Only you can download it.";
-});
-$("apk-get").onclick=guard($("apk-get"),async()=>{
-  const mine=token,st=$("apk-status");st.textContent="Downloading…";
-  const r=await fetch("/app/thebetceo.apk",{headers:{"x-admin-token":mine}});stopIfLocked(mine);
-  if(!r.ok){st.textContent="Could not download (server said "+r.status+").";return;}
-  const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download="TheBetCeo-"+apk.versionName+".apk";
-  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-  st.textContent="Downloaded ✅ It installs only on Android: send it to an Android phone, open it there and allow “Install unknown apps” once.";
-});
 $("pin-note-go").onclick=()=>{goTab("security");$("new-owner-code").focus();};
 $("admin-home").onclick=closeAdmin;
 $("admin-refresh-top").onclick=guard($("admin-refresh-top"),async()=>{
