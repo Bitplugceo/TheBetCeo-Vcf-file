@@ -1269,6 +1269,13 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   html.need-app.app-pictures #app-iphone{display:block!important}html.need-app.app-pictures #app-android,html.need-app.app-pictures #app-iphone .how{display:none!important}
   html.have-app #app-intro,html.have-app #getapp ol,html.have-app #getapp-install,html.have-app #getapp-chrome,html.have-app #getapp-copy,html.have-app #getapp-last,html.need-app.have-app #app-details{display:none!important}
   #getapp [hidden],#getapp-foot [hidden],html.need-app #getapp-foot[hidden]{display:none!important}
+  #apk-box{max-width:760px;margin:0 auto 16px;box-sizing:border-box;background:#fff;color:#111b21;border:2px solid #d4af37;border-radius:20px;padding:18px 16px;text-align:left}
+  #apk-box[hidden],#apk-box [hidden],html.have-app #apk-box{display:none!important}
+  #apk-box h3{font-size:1.3em;line-height:1.25;margin:0;color:#063f3a}#apk-box .say{line-height:1.5;margin:6px 0 0;color:#33453f}
+  #apk-box .go{display:block;box-sizing:border-box;margin-top:14px;border-radius:14px;padding:14px;min-height:52px;background:linear-gradient(135deg,#0b7a43,#075e54);color:#fff;font-weight:900;line-height:1.3;text-align:center;text-decoration:none}
+  #apk-box ol{margin:14px 0 0;padding-left:22px}#apk-box li{line-height:1.45;margin-top:8px}
+  #apk-only{background:#fff6e0;color:#6b4e00;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-weight:700}
+  body.dark #apk-box{background:#12241f;color:#eef7f2}body.dark #apk-box h3{color:#eef7f2}body.dark #apk-box .say{color:#c7ddd2}
   #getapp .kick{display:block;font-weight:900;color:#b42318;line-height:1.35}
   #getapp h3{font-size:1.3em;line-height:1.25;margin:6px 0 0;color:#063f3a}
   #getapp .say{line-height:1.5;margin:6px 0 0;color:#33453f}
@@ -1308,6 +1315,20 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     <p class="copy app-plain" style="font-size:calc(14px*var(--tbc-fluid,1)*var(--tbc-font-scale,1))">Uses the iPhone / Android choice above. After installing, open the app and setup starts by itself.</p>
     <div class="actions app-plain" style="text-align:left;margin:0 0 16px"><button type="button" class="btn ghost" id="setup-start-btn">Start setup</button></div>
     <div id="tap-here" aria-hidden="true"></div>
+    <!-- The real Android app (.apk). Hidden until the owner makes it public in the Admin; the Admin can look at it before. -->
+    <div id="apk-box" hidden>
+      <p id="apk-only" hidden>👁 Preview. Members see this only after you tap “Make it public”.</p>
+      <h3>TheBetCeo app for Android 📲</h3>
+      <p class="say">Free, straight from TheBetCeo. It is not in the Play Store yet.</p>
+      <a class="go" id="apk-link" href="/app/thebetceo.apk">Download the Android app</a>
+      <ol>
+        <li>When the download is finished, tap <b>Open</b>. Missed it? Open <b>Files</b>, then <b>Downloads</b>, then <b>TheBetCeo.apk</b></li>
+        <li>Your phone asks to allow your browser? Tap <b>Settings</b>, switch on <b>Allow from this source</b>, then go back</li>
+        <li>Tap <b>Install</b>. If your phone wants to check the app first, let it check</li>
+        <li>Open <b>TheBetCeo 📲</b> and download your contacts there. If it asks, log in with your number and PIN</li>
+      </ol>
+      <p class="say">Your phone does not allow it? Use the Home Screen way below. It works too.</p>
+    </div>
     <div id="getapp">
       <b class="kick" id="getapp-kick">To download contacts, add the app first 👇</b>
       <h3 id="getapp-title"></h3>
@@ -1353,6 +1374,19 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     </div>
   </section>
   <script>
+// The real Android app: the button is there only while the server gives the file out.
+(function apkBox(){
+  var $=function(id){return document.getElementById(id);},ua=navigator.userAgent||"";
+  var look=!!window.__tbcPreviewUnverified&&/[?&]apk=1(&|$)/.test(location.search); // the owner looks at it from the Admin
+  function show(v){
+    if(v&&v.versionName)$("apk-link").textContent="Download the Android app "+v.versionName;
+    $("apk-only").hidden=!look;$("apk-box").hidden=false;
+  }
+  if(look)show();
+  // Inside Facebook, Instagram and the like a file can not be downloaded: Chrome first.
+  else if(window.__tbcOwner||window.__tbcIsApp()||!/Android/i.test(ua)||/FBAN|FBAV|FB_IAB|Instagram|TikTok|musical_ly|BytedanceWebview|Snapchat|Telegram|; wv\)/i.test(ua))return;
+  fetch("/app-version.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(v){if(v&&v.versionCode>0)show(v);}).catch(function(){});
+})();
 (function getapp(){
   var $=function(id){return document.getElementById(id);},root=document.documentElement;
   function get(k){try{return localStorage.getItem(k)||"";}catch(e){return "";}}
@@ -1372,7 +1406,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     if(window.__tbcLetIn()){root.classList.remove("need-app");return false;}
     if(window.__tbcHasApp()&&!gone)have(); // added or opened on this phone meanwhile
     jump("app-guide");
-    if(install)install(); // Android: the install box of the phone at once, in the same tap
+    if(install&&$("apk-box").hidden)install(); // no real app to download yet. Android: the install box of the phone at once, in the same tap
     return true;
   };
   // Straight there, no gliding: pictures on the way load late and push the part
@@ -2450,7 +2484,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         $("vcf-meta").textContent = (snap.tab === "again" ? "Your last file" : snap.tab === "whole" && !typedAmount(snap.tools) ? "Whole file" : "New contacts") + " · " + current.length + (shortAmountNote ? " · " + shortAmountNote : "");
         shareFile = new File([toVcf(current)], currentName, { type: "text/vcard" });
         // NOT marked seen here: only when she actually taps the file to share/download
-        $("inapp").style.display = ((window.TheBetCeoAndroid&&window.TheBetCeoAndroid.saveVcf)||(navigator.canShare && navigator.canShare({ files: [shareFile] }))) ? "none" : "block";
+        $("inapp").style.display = toSafari() ? "block" : "none";
         $("filebox").classList.add("show");
         window.scrollTo(0, 0);
       } catch (e) {
@@ -2549,6 +2583,10 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           :"<p class=\"helper\">No verified member found. Try another name or state.</p>";
       }catch(e){box.innerHTML="<p class=\"helper\">"+(e.status===403?"Verified directory is Premium ⭐ only.":String(e.serverMessage||"").replace(/[<>&]/g,"")||"Search failed — check connection and try again.")+"</p>";}
     });
+    // What a tap on the file really does. Chrome on Android does not share contact files, it downloads them.
+    const inBuiltIn = () => !!(window.TheBetCeoAndroid && window.TheBetCeoAndroid.saveVcf), onAndroid = () => /Android/i.test(navigator.userAgent || "");
+    const fileWords = () => inBuiltIn() ? "Your Contacts app opens right away." : onAndroid() ? "It downloads to your phone. When it is finished, tap Open." : "The share sheet opens right away.";
+    const toSafari = () => !inBuiltIn() && !onAndroid() && !(navigator.canShare && navigator.canShare({ files: [shareFile] }));
     // After the download the file page asks "Did you save it?" and has no way
     // back. The same page comes again when the app is closed and opened.
     let waiting = false, notSent = 0;
@@ -2556,7 +2594,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       waiting = on; notSent = on ? notSent : 0;
       $("file-kicker").textContent = on ? "ONE LAST STEP" : "YOUR FILE";
       $("file-title").textContent = on ? "Did you save it to your phone?" : "Tap the file";
-      $("file-copy").textContent = on ? "Downloading alone is not enough. Open the file, save everybody to Contacts, then come back here and tap Yes." : "The share sheet opens right away.";
+      $("file-copy").textContent = on ? "Downloading alone is not enough. Open the file, save everybody to Contacts, then come back here and tap Yes." : fileWords();
       $("saved-box").hidden = $("saved-help").hidden = !on;
       $("file-close").style.visibility = on ? "hidden" : "";
       if (on) window.setTimeout(() => { $("filebox").scrollTop = 0; }, 0);
@@ -2573,7 +2611,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       askSaved(true);
       $("vcf-file").hidden = $("file-again").hidden = !last.length;
       $("vcf-file").style.display = last.length ? "" : "none";
-      $("inapp").style.display = !last.length || (navigator.canShare && navigator.canShare({ files: [shareFile] })) ? "none" : "block";
+      $("inapp").style.display = last.length && toSafari() ? "block" : "none";
       $("filebox").classList.add("show");
     }
     $("saved-btn").addEventListener("click", async () => {
@@ -2795,7 +2833,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     async function enableNotify(){
       const note=$("notify-note");
       if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
-        note.textContent="This browser cannot show notifications. Add TheBetCeo 📲 to your Home Screen, open the app, then tap Allow there."; return false;
+        note.textContent=/TheBetCeoAPK\//.test(navigator.userAgent||"")?"Notifications need Chrome. Install or update Chrome, then open TheBetCeo 📲 again and log in one more time.":"This browser cannot show notifications. Add TheBetCeo 📲 to your Home Screen, open the app, then tap Allow there."; return false;
       }
       try{localStorage.removeItem("tbc-notifications-off");}catch(e){}
       try{

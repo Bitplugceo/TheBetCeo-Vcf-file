@@ -135,6 +135,7 @@ button:disabled{opacity:.55;cursor:wait}
     <input type="file" id="apk-file" hidden>
     <button id="apk-put" class="gold" type="button">⬆️ Put in a new app file</button>
     <button id="apk-get" type="button" style="margin-top:10px" hidden>⬇️ Download it to test</button>
+    <button id="apk-see" type="button" style="margin-top:10px">👁 See the download button</button>
     <button id="apk-public" type="button" style="margin-top:10px" hidden></button>
     <p class="sub" id="apk-status" role="status" aria-live="polite"></p></div>
   <div class="card"><h2>👁 See the site as an unverified user</h2>
@@ -1046,7 +1047,7 @@ async function apkCall(q,opt={}){
 function apkShow(j){
   apk=j;$("apk-get").hidden=$("apk-public").hidden=!j.stored;
   $("apk-public").textContent=j.public?"🔒 Close it again":"🌍 Make it public";
-  $("apk-state").textContent=j.stored?"Version "+j.versionName+" · "+(j.size/1048576).toFixed(1)+" MB. "+(j.public?"PUBLIC ✅ Everybody with the link can download it, and the app can see when there is a newer version.":"Only you can download it 🔒"):"No app file here yet. Put in the .apk file you get from who builds the app. Nobody else can see it.";
+  $("apk-state").textContent=j.stored?"Version "+j.versionName+" · "+(j.size/1048576).toFixed(1)+" MB. "+(j.public?"PUBLIC ✅ Android members see the download button in the guide “Add the app”, and the app can see when there is a newer version.":"Only you can download it 🔒"):"No app file here yet. Put in the .apk file you get from who builds the app. Nobody else can see it.";
 }
 const loadApk=()=>apkCall("").then(apkShow).catch(e=>{if(token)$("apk-state").textContent="Could not check: "+e.message;});
 $("apk-put").onclick=()=>$("apk-file").click();
@@ -1056,6 +1057,7 @@ $("apk-file").onchange=guard($("apk-put"),async()=>{
   try{apkShow(await apkCall("",{method:"POST",body:f}));$("apk-status").textContent="Version "+apk.versionName+" is in ✅"+(apk.public?" It is public at once.":" Only you can download it.");}
   catch(e){$("apk-status").textContent="Not taken: "+e.message;}
 });
+$("apk-see").onclick=()=>openPreview("/?preview=unverified&apk=1#app-guide"); // as members see it, also before it is public
 $("apk-public").onclick=guard($("apk-public"),async()=>{
   const open=!apk.public;
   if(open&&!confirm("Open the Android app, version "+apk.versionName+", to everybody? Did you test it on a real Android phone?"))return;

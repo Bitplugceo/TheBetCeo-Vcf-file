@@ -111,4 +111,38 @@ assert.ok(links.some(l=>l.target.package_name===APP_PACKAGE&&l.target.sha256_cer
   assert.strictEqual(isApp({from:"https://evil.example/android-app://com.thebetceo.vcf"}),false);
   assert.ok(isApp({ua:"Mozilla/5.0 TheBetCeoAPK/1.0.1"})&&isApp({from:"android-app://com.thebetceo.vcf/"})&&isApp({mode:"standalone"}));
 }
+
+// ---- 9: the download button: only while the file is public, only where it can be used ----
+{
+  const html=readPage("index.html"),code=html.match(/\(function apkBox\(\)\{[\s\S]*?\n\}\)\(\);/)[0];
+  const ANDROID="Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36";
+  const see=async({ua=ANDROID,open=true,win={},search=""}={})=>{
+    const els={};for(const id of ["apk-box","apk-only","apk-link"])els[id]={hidden:id!=="apk-link",textContent:"Download the Android app"};
+    let asked=0;
+    vm.runInNewContext(code,{document:{getElementById:i=>els[i]},navigator:{userAgent:ua},location:{search},window:{__tbcIsApp:()=>/TheBetCeoAPK/.test(ua),...win},
+      fetch:async u=>{asked++;assert.strictEqual(u,VERSION);return open?new Response('{"versionCode":3,"versionName":"1.0.2"}'):new Response("Not found",{status:404});}});
+    for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));
+    return {shown:!els["apk-box"].hidden,note:!els["apk-only"].hidden,words:els["apk-link"].textContent,asked};
+  };
+  assert.deepStrictEqual(await see(),{shown:true,note:false,words:"Download the Android app 1.0.2",asked:1});
+  assert.strictEqual((await see({open:false})).shown,false,"closed: no button");
+  for(const ua of ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Safari/604.1",ANDROID+" [FB_IAB/FB4A]",ANDROID+" TheBetCeoAPK/1.0.2"])
+    assert.deepStrictEqual(await see({ua}).then(x=>[x.shown,x.asked]),[false,0],ua);
+  assert.strictEqual((await see({win:{__tbcOwner:true}})).shown,false);
+  const PRE={win:{__tbcPreviewUnverified:true},ua:"iPhone",open:false};
+  assert.deepStrictEqual(await see({...PRE,search:"?preview=unverified&apk=1"}).then(x=>[x.shown,x.note]),[true,true],"the owner looks first, on any phone");
+  assert.strictEqual((await see({...PRE,search:"?preview=unverified"})).shown,false);
+  assert.strictEqual((await see({ua:"iPhone",open:false,search:"?preview=unverified&apk=1"})).shown,false,"the address alone is not enough");
+  assert.match(html,/<div id="apk-box" hidden>/);assert.match(html,/id="apk-link" href="\/app\/thebetceo\.apk"/);
+  assert.match(readPage("admin-panel.html"),/\$\("apk-see"\)\.onclick=\(\)=>openPreview\("\/\?preview=unverified&apk=1#app-guide"\)/);
+
+  // true words on the file page: nobody on Android is sent to Safari
+  const words=html.match(/const inBuiltIn = [\s\S]*?const toSafari = [^\n]*/)[0];
+  const says=(ua,win={},nav={})=>vm.runInNewContext("(()=>{"+words+";return [fileWords(),toSafari()];})()",{window:win,navigator:{userAgent:ua,...nav},shareFile:{}});
+  const at=(...a)=>[...says(...a)];
+  assert.deepStrictEqual(at(ANDROID,{TheBetCeoAndroid:{saveVcf(){}}}),["Your Contacts app opens right away.",false]);
+  assert.deepStrictEqual(at(ANDROID,{},{canShare:()=>true}),["It downloads to your phone. When it is finished, tap Open.",false]);
+  assert.deepStrictEqual(at("iPhone",{},{canShare:()=>true}),["The share sheet opens right away.",false]);
+  assert.strictEqual(at("iPhone")[1],true);
+}
 console.log("android app: private until opened, right key only, version check, short link, no trick in the address ✅");
