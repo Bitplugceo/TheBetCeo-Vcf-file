@@ -28,7 +28,7 @@
     // Where is Share? (Apple's iPhone guide, December 2026) iOS 27: behind the small page beside the address, the bottom right is tabs.
     // iOS 26: behind ••• at the bottom right. Before, and in the layouts Bottom and Top of 26 and 27: at the bottom. iPad and Chrome: at the top.
     document.documentElement.setAttribute("data-ios",pad||/CriOS|FxiOS|EdgiOS/.test(u)?"top":/iPhone|iPod/.test(u)&&v?(+v[1]>26?"page":+v[1]<26?"old":"new"):"new");})();</script>
-  <script>(function(){window.__tbcIsApp=function(){try{return navigator.standalone===true||!!(window.matchMedia&&(window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: minimal-ui)").matches));}catch(e){return false;}};window.__tbcSetHasApp=function(v){try{localStorage.setItem("tbc-has-app",v);}catch(e){}window.__tbcSetCookie("tbc-has-app",v);};window.__tbcHasApp=function(){function read(k){var v=null;try{v=localStorage.getItem(k);}catch(e){}return v||window.__tbcCookie(k)||"";}var v=read("tbc-has-app");return v==="1"||(!!v&&v===read("tbc-login"));};window.__tbcSetLetIn=function(v){try{localStorage.setItem("tbc-let-in",v);}catch(e){}window.__tbcSetCookie("tbc-let-in",v);};window.__tbcLetIn=function(){function read(k){var v=null;try{v=localStorage.getItem(k);}catch(e){}return v||window.__tbcCookie(k)||"";}var v=read("tbc-let-in");return !!v&&v===read("tbc-login");};if(window.__tbcIsApp())window.__tbcSetHasApp("1");var root=document.documentElement,out=root.classList.contains("need-login");window.__tbcAskInstall=out&&!window.__tbcHasApp();if(out||window.__tbcOwner||window.__tbcPreviewUnverified||window.__tbcIsApp()||window.__tbcLetIn())return;root.classList.add("need-app");})();</script>
+  <script>(function(){window.__tbcIsApp=function(){try{if(/TheBetCeoAPK\//.test(navigator.userAgent||"")||/^android-app:\/\/com\.thebetceo\.vcf/.test(document.referrer||"")||/[?&]app=apk(?:&|$)/.test(location.search))return true;return navigator.standalone===true||!!(window.matchMedia&&(window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: minimal-ui)").matches));}catch(e){return false;}};window.__tbcSetHasApp=function(v){try{localStorage.setItem("tbc-has-app",v);}catch(e){}window.__tbcSetCookie("tbc-has-app",v);};window.__tbcHasApp=function(){function read(k){var v=null;try{v=localStorage.getItem(k);}catch(e){}return v||window.__tbcCookie(k)||"";}var v=read("tbc-has-app");return v==="1"||(!!v&&v===read("tbc-login"));};window.__tbcSetLetIn=function(v){try{localStorage.setItem("tbc-let-in",v);}catch(e){}window.__tbcSetCookie("tbc-let-in",v);};window.__tbcLetIn=function(){function read(k){var v=null;try{v=localStorage.getItem(k);}catch(e){}return v||window.__tbcCookie(k)||"";}var v=read("tbc-let-in");return !!v&&v===read("tbc-login");};if(window.__tbcIsApp())window.__tbcSetHasApp("1");var root=document.documentElement,out=root.classList.contains("need-login");window.__tbcAskInstall=out&&!window.__tbcHasApp();if(out||window.__tbcOwner||window.__tbcPreviewUnverified||window.__tbcIsApp()||window.__tbcLetIn())return;root.classList.add("need-app");})();</script>
   <!-- LOCKED (owner 2026-12-28): the page is four pages with a menu at the bottom, for everybody. -->
   <script>(function(){var h=(location.hash||"").slice(1);document.documentElement.classList.add("new-look");document.documentElement.setAttribute("data-page",["download","premium","help"].indexOf(h)>=0?h:"home");})();</script>
   <script>(function(){var STEPS=[0.85,0.925,1,1.075,1.15,1.25];function snap(v){v=parseFloat(v);if(!isFinite(v)||v<0.85||v>1.25)return null;var best=STEPS[0];for(var i=0;i<STEPS.length;i++){if(Math.abs(STEPS[i]-v)<Math.abs(best-v)-1e-9)best=STEPS[i];}return best;}function apply(v){document.documentElement.style.setProperty("--tbc-font-scale",String(v));document.documentElement.dataset.fontScale=String(v);window.__tbcPageSize=v;window.__tbcFontScale=v;}var chosen=null;try{chosen=snap(localStorage.getItem("tbc-font-scale"));}catch(e){}apply(chosen===null?1:chosen);window.__tbcPageSizeSteps=STEPS.slice();window.__tbcSetPageSize=function(v){v=snap(v);if(v===null)return;try{localStorage.setItem("tbc-font-scale",String(v));}catch(e){}if(window.__tbcSetCookie)window.__tbcSetCookie("tbc-font-scale",String(v));apply(v);};window.__tbcStepPageSize=function(dir){var i=STEPS.indexOf(window.__tbcPageSize);if(i<0)i=2;i=Math.max(0,Math.min(STEPS.length-1,i+(dir<0?-1:1)));window.__tbcSetPageSize(STEPS[i]);return STEPS[i];};})();</script>
@@ -1312,6 +1312,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         <li>Tap <b>Install</b> or <b>Add</b> — the name comes as <b>TheBetCeo 📲</b></li>
       </ol>
       <button type="button" class="btn big" id="android-install-btn" style="width:100%">Install TheBetCeo 📲</button>
+      <a class="btn big" href="/app/thebetceo.apk" download style="width:100%;display:block;text-align:center;text-decoration:none;margin-top:10px">⬇️ Download Android App (APK)</a>
+      <p class="helper" style="margin-top:10px">APK: open the downloaded file, allow “Install unknown apps” for your browser once, tap Install. Updates install over the old app; your login stays.</p>
       <p class="helper" style="margin-top:10px">If Chrome shows an install box, tap <b>Install</b>. If not, use the 4 steps above. TheBetCeo 📲 will appear on your Home Screen like an app.</p>
     </div>
     </details>
@@ -1692,6 +1694,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           <button type="button" class="btn" id="install-btn">Install</button>
           <button type="button" class="btn ghost" id="install-later">Maybe later</button>
         </div>
+        <a class="btn" id="apk-download" href="/app/thebetceo.apk" download style="display:none;margin-top:10px;text-align:center;text-decoration:none">⬇️ Download Android App (APK)</a>
+        <p class="install-note" id="apk-note" style="display:none">Android: tap Download, open the file, allow “Install unknown apps” for your browser once, then Install. iPhone: use Install above.</p>
         <p class="install-note" id="install-note">On iPhone, open Share and choose Add to Home Screen.</p>
       </div>
     </div>
@@ -2421,7 +2425,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         $("vcf-meta").textContent = (snap.tab === "again" ? "Your last file" : snap.tab === "whole" && !typedAmount(snap.tools) ? "Whole file" : "New contacts") + " · " + current.length + (shortAmountNote ? " · " + shortAmountNote : "");
         shareFile = new File([toVcf(current)], currentName, { type: "text/vcard" });
         // NOT marked seen here: only when she actually taps the file to share/download
-        $("inapp").style.display = (navigator.canShare && navigator.canShare({ files: [shareFile] })) ? "none" : "block";
+        $("inapp").style.display = ((window.TheBetCeoAndroid&&window.TheBetCeoAndroid.saveVcf)||(navigator.canShare && navigator.canShare({ files: [shareFile] }))) ? "none" : "block";
         $("filebox").classList.add("show");
         window.scrollTo(0, 0);
       } catch (e) {
@@ -2480,7 +2484,10 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
       };
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (window.TheBetCeoAndroid && window.TheBetCeoAndroid.saveVcf) {
+        file.text().then((text) => { if (window.TheBetCeoAndroid.saveVcf(currentName, text)) commit(); })
+          .catch(() => download()).finally(() => { sharing = false; });
+      } else if (navigator.canShare && navigator.canShare({ files: [file] })) {
         navigator.share({ files: [file] }).then(commit).catch((e) => { if (!e || e.name !== "AbortError") download(); }).finally(() => { sharing = false; });
       } else {
         download();
@@ -2949,9 +2956,10 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     }
     window.addEventListener("appinstalled", () => { markAppInstalled(); if (window.__tbcSetHasApp) window.__tbcSetHasApp("1"); notice("App installed ✅", "Open TheBetCeo 📲 from your Home Screen — setup will start by itself and take you step by step."); });
     function installStandalone() {
-      try { return !!((window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: minimal-ui)").matches)) || navigator.standalone === true); } catch (e) { return false; }
+      try { return !!(window.__tbcIsApp&&window.__tbcIsApp()) || !!((window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: minimal-ui)").matches)) || navigator.standalone === true); } catch (e) { return false; }
     }
-    if (installStandalone()) markAppInstalled(); // using the app: never show again
+    if (installStandalone()) markAppInstalled();
+    try { if (/Android/i.test(navigator.userAgent||"") && !installStandalone() && !window.__tbcOwner) { var ab=$("apk-download"), an=$("apk-note"); if(ab)ab.style.display="block"; if(an)an.style.display="block"; } } catch(e) {} // using the app: never show again
     function hideInstall(remember) {
       if (remember) installDismissedThisPage = true; // this page only — no 30-day suppression
       $("install-sheet").classList.remove("show");

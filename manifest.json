@@ -29,6 +29,11 @@
   "id": "/",
   "related_applications": [
     {
+      "platform": "play",
+      "id": "com.thebetceo.vcf",
+      "url": "https://thebetceo-vcf-file.pages.dev/app/thebetceo.apk"
+    },
+    {
       "platform": "webapp",
       "url": "https://thebetceo-vcf-file.pages.dev/manifest.json"
     }
