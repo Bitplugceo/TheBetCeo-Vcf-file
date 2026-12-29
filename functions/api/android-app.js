@@ -11,7 +11,7 @@ import {ensureOnce} from "./ensure-cache.js";
 export const APP_PACKAGE="com.thebetceo.vcf";
 // The same as in /.well-known/assetlinks.json: only an app signed with this key
 // opens the site as an app, and only it can go over an app that is on a phone.
-export const APP_KEY="7a90d5de370b7d014cfeee3092656669efda2d9db0f418f4c55ea975463360af";
+export const APP_KEY="9989f916f58be74ebcbb6befcd5e7381a686bd3126f2a94aff10b44ad3165216";
 const FILE="android-app/thebetceo.apk",MAX=30*1024*1024;
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const ready=new WeakMap();
@@ -124,7 +124,7 @@ export async function onRequest({request,env}){
     if(bytes.length>MAX)return json({error:"This file is too big (30 MB at most)."},413);
     let app;try{app=await readApk(bytes);}catch(e){return json({error:"This is not an Android app file (.apk)."},415);}
     if(app.package!==APP_PACKAGE)return json({error:"This is another app, not TheBetCeo."},415);
-    if(app.keys.length!==1||app.keys[0]!==APP_KEY)return json({error:"This app is signed with another key. It can not go over the app people have, and the site would not open inside it as an app. Build it again with the first key."},409);
+    if(app.keys.length!==1||app.keys[0]!==APP_KEY)return json({error:"This app is signed with another key. It can not go over the app people have, and the site would not open inside it as an app. Sign it again with the key of the owner."},409);
     if(!(app.versionCode>0))return json({error:"This app has no version number."},415);
     if(now&&app.versionCode<now.version_code)return json({error:"This is an older version ("+app.versionName+") than the one here ("+now.version_name+")."},409);
     await env.CONTACTS_R2.put(FILE,bytes,{httpMetadata:{contentType:"application/vnd.android.package-archive"}});

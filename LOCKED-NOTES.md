@@ -1076,7 +1076,8 @@ Where an older note above counts downloads as saves, THIS section counts.
 ## The Android app file (2026-12-29, owner: "Fix all this 4")
 - **The .apk is never in this repository** (it is public). The owner puts it in from the Admin (Overview, "Android app"); it is kept in the private storage (`functions/api/android-app.js`).
 - **Closed until the owner taps "Make it public".** Until then `/app/thebetceo.apk` and `/app-version.json` answer 404 to everybody but the Admin. Both open together, because the app asks the second one for a newer version. The version is read out of the file, so the two can never differ.
-- **Only an app signed with the first key is taken** (the same as in `/.well-known/assetlinks.json`), and never an older version than the one here.
+- **New key since the evening of 2026-12-29** (owner's choice, before the app was public): 1.0.2 is the first version with it. Who tested 1.0.1 takes that one off the phone first. The owner keeps the key file and its password; they are in no repository.
+- **Only an app signed with that key is taken** (the same as in `/.well-known/assetlinks.json`), and never an older version than the one here.
 - **`/app` is the short link to the guide "Add the app"** and stays open for everybody.
 - **A word in the address never counts as "is in the app"** (`?app=apk` let anybody pass the app-first lock). What counts: the Home Screen app, the Android app's own browser name, or being opened by the Android app.
 - **The download button** (`#apk-box` in the guide "Add the app"; owner: "put it in admin for review first"): only on Android, only while the file is public, not in the app itself and not inside Facebook or Instagram. While it is there, a tap on Download does not open the Home Screen box of the phone by itself; that way stands below for who can not install the file. The owner sees it before in the Admin ("See the download button", `?preview=unverified&apk=1`), on any phone.

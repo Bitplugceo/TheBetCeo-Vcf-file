@@ -1,1 +1,1 @@
-[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.thebetceo.vcf","sha256_cert_fingerprints":["7A:90:D5:DE:37:0B:7D:01:4C:FE:EE:30:92:65:66:69:EF:DA:2D:9D:B0:F4:18:F4:C5:5E:A9:75:46:33:60:AF"]}}]
+[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.thebetceo.vcf","sha256_cert_fingerprints":["99:89:F9:16:F5:8B:E7:4E:BC:BB:6B:EF:CD:5E:73:81:A6:86:BD:31:26:F2:A9:4A:FF:10:B4:4A:D3:16:52:16"]}}]
