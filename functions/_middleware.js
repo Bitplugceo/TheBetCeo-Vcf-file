@@ -19,11 +19,39 @@
 // /owner?install=1 intentionally passes through to owner.html, the
 // install-instructions page (it tells Diana to install FROM /owner,
 // never from the instructions page) — that bypass is by design.
+import {isSignedAdminSessionToken,sha256} from "./api/security.js";
+// APK review-only (owner 2026-12-29): the Android app is NOT public yet.
+// The file stays in the deployment for Diana's review, but this gate
+// serves it (and its version file) only to a request carrying a valid
+// Admin session (the x-admin-token header the Admin panel sends after
+// PIN unlock, or the admin session cookie). Everybody else gets 404,
+// exactly as if the APK was not there. Remove this gate only when
+// Diana says the APK goes public.
+async function adminOk(ctx){
+  const h=ctx.request.headers.get("x-admin-token")||"";
+  const c=(ctx.request.headers.get("cookie")||"").match(/(?:^|;\s*)tbc-admin-session=([0-9a-f]{64})(?:;|$)/);
+  const token=h||(c?c[1]:"");
+  if(!/^[0-9a-f]{64}$/.test(token))return false;
+  if(await isSignedAdminSessionToken(ctx.env,token))return true;
+  try{
+    const row=await ctx.env.DB.prepare("SELECT expires_at FROM admin_sessions WHERE token_hash=?").bind(await sha256(token)).first();
+    return !!row&&new Date(String(row.expires_at).replace(" ","T")+"Z")>new Date();
+  }catch(e){return false;}
+}
 export async function onRequest(ctx){
   const url=new URL(ctx.request.url);
   // Notes, tests and job files are for the code, not for visitors.
   if(/^\/(tests|\.github|migrations|data)(\/|$)|^\/(LOCKED-NOTES\.md|README\.md|wrangler\.toml|CLAUDE\.md)$/i.test(url.pathname))
     return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
+  if(/^\/app(\/|$)/i.test(url.pathname)||url.pathname.toLowerCase()==="/app-version.json"){
+    if(!(await adminOk(ctx)))
+      return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store","x-robots-tag":"noindex, nofollow"}});
+    const res=await ctx.next();
+    const headers=new Headers(res.headers);
+    headers.set("cache-control","no-store");
+    headers.set("x-robots-tag","noindex, nofollow");
+    return new Response(res.body,{status:res.status,headers});
+  }
   const path=url.pathname.toLowerCase().replace(/\/$/,""); // /Owner is /owner too
   const ownerPath=path==="/owner"||path==="/admin";
   if(!ownerPath)return ctx.next();

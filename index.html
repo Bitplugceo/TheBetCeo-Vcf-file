@@ -1312,8 +1312,6 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         <li>Tap <b>Install</b> or <b>Add</b> — the name comes as <b>TheBetCeo 📲</b></li>
       </ol>
       <button type="button" class="btn big" id="android-install-btn" style="width:100%">Install TheBetCeo 📲</button>
-      <a class="btn big" href="/app/thebetceo.apk" download style="width:100%;display:block;text-align:center;text-decoration:none;margin-top:10px">⬇️ Download Android App (APK)</a>
-      <p class="helper" style="margin-top:10px">APK: open the downloaded file, allow “Install unknown apps” for your browser once, tap Install. Updates install over the old app; your login stays.</p>
       <p class="helper" style="margin-top:10px">If Chrome shows an install box, tap <b>Install</b>. If not, use the 4 steps above. TheBetCeo 📲 will appear on your Home Screen like an app.</p>
     </div>
     </details>
@@ -1694,8 +1692,6 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           <button type="button" class="btn" id="install-btn">Install</button>
           <button type="button" class="btn ghost" id="install-later">Maybe later</button>
         </div>
-        <a class="btn" id="apk-download" href="/app/thebetceo.apk" download style="display:none;margin-top:10px;text-align:center;text-decoration:none">⬇️ Download Android App (APK)</a>
-        <p class="install-note" id="apk-note" style="display:none">Android: tap Download, open the file, allow “Install unknown apps” for your browser once, then Install. iPhone: use Install above.</p>
         <p class="install-note" id="install-note">On iPhone, open Share and choose Add to Home Screen.</p>
       </div>
     </div>
@@ -2959,7 +2955,6 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       try { return !!(window.__tbcIsApp&&window.__tbcIsApp()) || !!((window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: minimal-ui)").matches)) || navigator.standalone === true); } catch (e) { return false; }
     }
     if (installStandalone()) markAppInstalled();
-    try { if (/Android/i.test(navigator.userAgent||"") && !installStandalone() && !window.__tbcOwner) { var ab=$("apk-download"), an=$("apk-note"); if(ab)ab.style.display="block"; if(an)an.style.display="block"; } } catch(e) {} // using the app: never show again
     function hideInstall(remember) {
       if (remember) installDismissedThisPage = true; // this page only — no 30-day suppression
       $("install-sheet").classList.remove("show");

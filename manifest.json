@@ -1,6 +1,6 @@
 {
-  "name": "TheBetCeo 📲",
-  "short_name": "TheBetCeo 📲",
+  "name": "TheBetCeo \ud83d\udcf2",
+  "short_name": "TheBetCeo \ud83d\udcf2",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#064e45",
@@ -25,14 +25,9 @@
       "purpose": "maskable"
     }
   ],
-  "description": "WhatsApp contact gain — download the VCF, save contacts, grow status views.",
+  "description": "WhatsApp contact gain \u2014 download the VCF, save contacts, grow status views.",
   "id": "/",
   "related_applications": [
-    {
-      "platform": "play",
-      "id": "com.thebetceo.vcf",
-      "url": "https://thebetceo-vcf-file.pages.dev/app/thebetceo.apk"
-    },
     {
       "platform": "webapp",
       "url": "https://thebetceo-vcf-file.pages.dev/manifest.json"

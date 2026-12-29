@@ -2,10 +2,24 @@
   "version": 1,
   "include": [
     "/api/*",
-    "/owner", "/owner/*", "/Owner", "/OWNER",
-    "/admin", "/admin/*", "/Admin", "/ADMIN",
-    "/tests/*", "/.github/*", "/migrations/*", "/data/*",
-    "/LOCKED-NOTES.md", "/README.md", "/CLAUDE.md", "/wrangler.toml"
+    "/owner",
+    "/owner/*",
+    "/Owner",
+    "/OWNER",
+    "/admin",
+    "/admin/*",
+    "/Admin",
+    "/ADMIN",
+    "/tests/*",
+    "/.github/*",
+    "/migrations/*",
+    "/data/*",
+    "/LOCKED-NOTES.md",
+    "/README.md",
+    "/CLAUDE.md",
+    "/wrangler.toml",
+    "/app/*",
+    "/app-version.json"
   ],
   "exclude": []
 }
