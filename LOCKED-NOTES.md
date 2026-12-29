@@ -1074,6 +1074,7 @@ Where an older note above counts downloads as saves, THIS section counts.
 - Tests: after-me, member, page-rules.
 
 ## No Android app file (2026-12-29, owner: "Let's abandon the app", "remove anything relating to apk")
+- **Three old addresses are blocked on purpose** (`GONE` in `functions/_middleware.js`, and `_routes.json`): Cloudflare keeps files of older versions of the site and gave out the old 1.0.0 file again when the block was taken away. Leave the block.
 - **There is no .apk.** The card in the Admin, the download button, the server part and the identity file are gone. Everybody, Android too, uses the Home Screen app.
 - **`/app` is the short link to the guide "Add the app"** and stays open for everybody.
 - **A word in the address never counts as "is in the app"** (`?app=apk` let anybody pass the app-first lock). Only the Home Screen app counts.

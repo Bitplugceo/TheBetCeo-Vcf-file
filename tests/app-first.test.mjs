@@ -180,6 +180,10 @@ const screen=async({ua=IPHONE,answer=()=>({ok:true,loggedIn:true,app:false}),sto
   const isApp=({search="",mode="",standalone}={})=>new Function("navigator","location","window","return ("+code+")()")({userAgent:AND,standalone},{search},{matchMedia:q=>({matches:!!mode&&q.includes(mode)})});
   for(const search of ["","?app=apk","?x=1&app=apk"])assert.strictEqual(isApp({search}),false,search);
   assert.ok(isApp({mode:"standalone"})&&isApp({mode:"minimal-ui"})&&isApp({standalone:true}));
+  // the old app file, kept by Cloudflare, is never given out again
+  const routes=JSON.parse(readPage("_routes.json")).include;
+  for(const p of ["/app/thebetceo.apk","/app-version.json","/.well-known/assetlinks.json"]){assert.ok(routes.includes(p),p);
+    assert.strictEqual((await page({request:new Request("https://x"+p),env:{},next:async()=>new Response("OLD FILE")})).status,404,p);}
   // true words on the file page: nobody on Android is sent to Safari
   const words=html.match(/const onAndroid = [\s\S]*?const toSafari = [^\n]*/)[0];
   const says=(ua,nav={})=>new Function("navigator","shareFile",words+";return [fileWords(),toSafari()];")({userAgent:ua,...nav},{});

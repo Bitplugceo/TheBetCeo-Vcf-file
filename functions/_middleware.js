@@ -19,11 +19,16 @@
 // /owner?install=1 intentionally passes through to owner.html, the
 // install-instructions page (it tells Diana to install FROM /owner,
 // never from the instructions page) — that bypass is by design.
+const GONE=new Set(["/app/thebetceo.apk","/app-version.json","/.well-known/assetlinks.json"]);
 export async function onRequest(ctx){
   const url=new URL(ctx.request.url);
   // Notes, tests and job files are for the code, not for visitors.
   if(/^\/(tests|\.github|migrations|data)(\/|$)|^\/(LOCKED-NOTES\.md|README\.md|wrangler\.toml|CLAUDE\.md)$/i.test(url.pathname))
     return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
+  // Given up, and never to be served: Cloudflare keeps files of older versions of the
+  // site for some time and gives them out when nothing answers at their address.
+  if(GONE.has(url.pathname.toLowerCase()))
+    return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store","x-robots-tag":"noindex, nofollow"}});
   // /app is the short link to the guide "Add the app" that members got.
   if(/^\/app\/?$/i.test(url.pathname))return new Response(null,{status:302,headers:{location:"/#app-guide","cache-control":"no-store"}});
   const path=url.pathname.toLowerCase().replace(/\/$/,""); // /Owner is /owner too
