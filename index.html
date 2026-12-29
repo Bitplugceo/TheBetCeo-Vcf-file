@@ -781,6 +781,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
       #ph-line{display:block;white-space:pre-line;line-height:1.45;font-size:.88rem;color:#cfeee2}
       #ph-nums{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0 14px}
       #ph-nums div{background:rgba(255,255,255,.1);border-radius:16px;padding:12px 14px;font-size:.86rem;line-height:1.3;color:#dff5ec}
+      #ph-after-box{grid-column:1/-1}#ph-after-box[hidden]{display:none}
+      html:not(.ads-room) #ph-tools [data-tool="history"]{grid-column:1/-1;min-height:0}
       #ph-nums b{display:block;font-size:1.9rem;line-height:1.1;color:#fff}
       #ph-go{display:block;width:100%;min-height:52px;border:0;border-radius:999px;background:linear-gradient(135deg,#f9d976,#e0b12f);color:#3c2c00;font:inherit;font-weight:900;font-size:1.02rem;cursor:pointer}
       #ph-go[hidden],#ph-none[hidden]{display:none}#ph-none{margin:0;text-align:center;font-weight:700;font-size:.95rem;color:#dff5ec}
@@ -799,11 +801,11 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     </style>
     <div id="ph-card">
       <div class="row1"><div id="ph-face" aria-hidden="true">⭐</div><div class="who"><span class="tag">PREMIUM MEMBER ⭐</span><b id="ph-name">Welcome</b><span id="ph-line"></span></div></div>
-      <div id="ph-nums"><div><b id="ph-all">…</b><span id="ph-all-text">people saved your number 🔥</span></div><div><b id="ph-week">…</b>new this week</div></div>
+      <div id="ph-nums"><div><b id="ph-all">…</b><span id="ph-all-text">people saved your number 🔥</span></div><div><b id="ph-week">…</b>new this week</div><div id="ph-after-box" hidden><b id="ph-after">…</b><span id="ph-after-text">people joined after you 🚀</span></div></div>
       <button type="button" id="ph-go" hidden>Get my new contacts ⬇️</button><p id="ph-none" role="status" hidden>You have everybody ✅ New people join every day.</p>
     </div>
     <h3>Your tools</h3>
-    <div id="ph-tools"><button type="button" data-tool="only"><span>⭐</span>Premium-only file<small>Only verified members</small></button><button type="button" data-tool="states"><span>🗺️</span>Many states<small>In one file</small></button><button type="button" data-tool="gender"><span>👥</span>Male or Female<small>Pick who you want</small></button><button type="button" data-tool="amount"><span>🔢</span>Exact amount<small>Type any number</small></button><button type="button" data-tool="find"><span>🔎</span>Find a member<small>Name, state or number</small></button><button type="button" data-tool="history"><span>🕘</span>My downloads<small>What you took before</small></button><button type="button" data-tool="ad" class="ads-room-only"><span>📣</span>Post an ad<small>At the top of the site</small></button></div>
+    <div id="ph-tools"><button type="button" data-tool="only"><span>⭐</span>Premium-only file<small>Only verified members</small></button><button type="button" data-tool="after"><span>🚀</span>Joined after me<small>Only the people who came after you</small></button><button type="button" data-tool="states"><span>🗺️</span>Many states<small>In one file</small></button><button type="button" data-tool="gender"><span>👥</span>Male or Female<small>Pick who you want</small></button><button type="button" data-tool="amount"><span>🔢</span>Exact amount<small>Type any number</small></button><button type="button" data-tool="find"><span>🔎</span>Find a member<small>Name, state or number</small></button><button type="button" data-tool="history"><span>🕘</span>My downloads<small>What you took before</small></button><button type="button" data-tool="ad" class="ads-room-only"><span>📣</span>Post an ad<small>At the top of the site</small></button></div>
     <h3>Always working for you</h3>
     <ul id="ph-on">
       <li><span>🥇</span><div>You are <b>first in the file</b>. People save you as <b id="ph-saved">your name ⭐️</b>, without .TBC</div></li>
@@ -830,7 +832,8 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     if(window.__tbcOwner)$("ph-day").innerHTML="<b>Premium of the day.</b> One member stands at the top of Home every day";
     window.__tbcPremiumSince=function(at){var t=Date.parse(String(at||"").slice(0,10)+"T12:00:00Z");
       if(isFinite(t))since=new Date(t).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});who();};
-    window.__tbcPremiumNumbers=function(v,today){
+    window.__tbcPremiumNumbers=function(v,today,after){
+      if(typeof after==="number"){$("ph-after-box").hidden=false;$("ph-after").textContent=after.toLocaleString("en-NG");$("ph-after-text").textContent=(after===1?"person":"people")+" joined after you 🚀";}
       $("ph-all").textContent=Number(v.all||0).toLocaleString("en-NG");$("ph-week").textContent=Number(v.thisWeek||0).toLocaleString("en-NG");
       $("ph-all-text").textContent=v.all?(v.all===1?"person":"people")+" saved your number 🔥":"so far. Your number is in the file, look again soon";
       if(today)$("ph-day").innerHTML="<b>You are Premium of the day 🎉</b> Everybody sees you at the top of Home until 8am tomorrow";
@@ -863,16 +866,16 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         .then(function(b){if(b&&b.size&&/^image\//.test(b.type))face(URL.createObjectURL(b));}).catch(function(){});
     }
     // Each tool opens the place on Download that does it, and shows it with a gold line.
-    var TOOLS={only:"pick-premium-only",states:"multi-state-box",gender:"pick-gender",amount:"pick-amount",find:"directory-q",history:"download-history",ad:"sponsored-apply-box"};
+    var TOOLS={only:"pick-premium-only",after:"pick-after",states:"multi-state-box",gender:"pick-gender",amount:"pick-amount",find:"directory-q",history:"download-history",ad:"sponsored-apply-box"};
     // Every tool starts clean: what another tool had ticked does not stay on.
     function clean(){if(window.__resetPremiumPickers)window.__resetPremiumPickers(false);if($("pick-amount"))$("pick-amount").value="";
       var t=document.querySelector('[data-tab="new"]');if(t&&!t.classList.contains("on"))t.click();}
     function use(k){
       if(k!=="ad"&&window.__tbcAppFirst&&window.__tbcAppFirst())return;
       var el=$(TOOLS[k]);if(!el)return;
-      if(["only","states","gender","amount"].indexOf(k)>=0)clean();
+      if(["only","after","states","gender","amount"].indexOf(k)>=0)clean();
       if(el.tagName==="DETAILS")el.open=true;
-      if(k==="only"&&!el.checked)el.click();
+      if((k==="only"||k==="after")&&!el.checked)el.click();
       var show=el.type==="checkbox"?el.closest("label"):el;
       show.scrollIntoView({behavior:"instant",block:k==="ad"||k==="states"?"start":"center"});
       if(k==="amount"||k==="find")el.focus({preventScroll:true});
@@ -1087,8 +1090,9 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         <select id="pick-gender" aria-describedby="pick-gender-note"><option value="all">All</option><option value="female">Females only ⭐</option><option value="male">Males only ⭐</option></select><p class="helper" id="pick-gender-note" aria-live="polite"></p>
         <div id="premium-tools" hidden style="border:2px solid #d4af37;border-radius:16px;padding:14px;margin:12px 0;background:linear-gradient(160deg,#fff8e1,#e9f9ef)">
           <b>Premium ⭐ tools</b>
-          <p class="helper" style="margin:6px 0">Premium-only file · multiple states · exact amount · verified directory · download anytime · no duplicates. Free users: these unlock with Premium ⭐.</p>
+          <p class="helper" style="margin:6px 0">Premium-only file · joined after me · multiple states · exact amount · verified directory · download anytime · no duplicates. Free users: these unlock with Premium ⭐.</p>
           <label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" id="pick-premium-only" style="width:auto"> Premium-only contacts file ⭐ <small>(only verified Premium members)</small></label>
+          <label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" id="pick-after" style="width:auto"> Joined after me ⭐ <small>(only people who added their number after you)</small></label>
           <label for="pick-amount">How many new contacts? ⭐ Type the exact amount</label>
           <input id="pick-amount" type="number" inputmode="numeric" min="1" max="50000" step="1" placeholder="Leave empty for all — or type e.g. 250">
           <p class="helper">Exactly that many people you have <b>never downloaded before</b> — no duplicates. The rest stay in New contacts for next time.</p>
@@ -1132,6 +1136,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         <details name="cmp"><summary class="cmp-row"><span>Drop notification 🔔</span><b>❌</b><b>✅</b></summary><p>Premium: your phone rings when a new file drops. Free: check the site by yourself.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>New-contacts count</span><b>❌</b><b>✅</b></summary><p>How many new contacts came, on drop days. No spam for every joiner.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>Premium-only file</span><b>❌</b><b>✅</b></summary><p>A file with only verified Premium members.</p></details>
+        <details name="cmp"><summary class="cmp-row"><span>Joined after you</span><b>❌</b><b>✅</b></summary><p>See how many people added their number after you, and download only them, not everybody.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>Exact amount</span><b>❌</b><b>✅</b></summary><p>Type any amount of new contacts you want, or take all.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>Member search 🔎</span><b>❌</b><b>✅</b></summary><p>Search the verified directory.</p></details>
         <details name="cmp"><summary class="cmp-row"><span>History, no repeats</span><b>❌</b><b>✅</b></summary><p>See your past downloads, and no duplicates: New never gives you the same person two times.</p></details>
@@ -2056,12 +2061,12 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     }
     function resetPremiumPickers(notifyUser) {
       const pg = $("pick-gender");
-      const had = (pick && pick.value !== "all") || (pg && pg.value !== "all") || document.querySelector(".multi-state:checked") || (($("pick-premium-only")||{}).checked);
+      const had = (pick && pick.value !== "all") || (pg && pg.value !== "all") || document.querySelector(".multi-state:checked") || (($("pick-premium-only")||{}).checked) || (($("pick-after")||{}).checked);
       if (!had) return;
       if (pick) pick.value = "all";
       if (pg) pg.value = "all";
       document.querySelectorAll(".multi-state:checked").forEach((x)=>{x.checked=false;});
-      const po=$("pick-premium-only"); if(po)po.checked=false;
+      ["pick-premium-only","pick-after"].forEach((id)=>{const po=$(id); if(po)po.checked=false;});
       const am=$("pick-amount"); if(am)am.value="";
       pillChoice = "all";
       if (typeof syncPills === "function") syncPills();
@@ -2074,9 +2079,9 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     window.__tbcInvalidateCounts = () => countCache.clear();
     function premiumToolState(){
       const ms=[...document.querySelectorAll(".multi-state:checked")].map((x)=>x.value);
-      return {states:ms,premiumOnly:!!(($("pick-premium-only")||{}).checked),
+      return {states:ms,premiumOnly:!!(($("pick-premium-only")||{}).checked),after:!!(($("pick-after")||{}).checked),
         amount:String((($("pick-amount")||{}).value||"")).trim()};}
-    function premiumToolQuery(t){return (t.states.length?"&states="+encodeURIComponent(t.states.join(",")):"")+(t.premiumOnly?"&premiumOnly=1":"");}
+    function premiumToolQuery(t){return (t.states.length?"&states="+encodeURIComponent(t.states.join(",")):"")+(t.premiumOnly?"&premiumOnly=1":"")+(t.after?"&after=me":"");}
     // Typed exact amount: empty = all, else whole number 1..50,000.
     function typedAmount(t){const raw=String((t&&t.amount)||"").trim();
       if(!raw)return 0;const n=Number(raw);
@@ -2103,7 +2108,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     function countFor(val, gender, mode, only) {
       const phoneAtStart = myPhone();
       const tools=only||premiumToolState();
-      const key = val + "|" + (gender || "all") + "|" + phoneAtStart + "|" + tools.states.join(",") + "|" + (tools.premiumOnly?1:0) + "|" + (mode||"");
+      const key = val + "|" + (gender || "all") + "|" + phoneAtStart + "|" + tools.states.join(",") + "|" + (tools.premiumOnly?1:0) + (tools.after?"a":"") + "|" + (mode||"");
       const hit = countCache.get(key);
       if (hit && Date.now() - hit.at < 60000) return hit.promise; // D1 emergency: counts edge-cached 60s server-side too
       const promise = (async () => {
@@ -2133,7 +2138,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     // For the page of a Premium member: everybody who is new for this number, whatever is picked on Download.
     window.__tbcNewForMe=()=>countFor("all","all","new",{states:[],premiumOnly:false,amount:""}).then((x)=>x&&!x.stale&&x.meta.serverSeen?x.count:null);
     window.__tbcLastGoodCount=(val,gender,mode)=>{const t=premiumToolState();
-      return lastGoodCount(val+"|"+(gender||"all")+"|"+myPhone()+"|"+t.states.join(",")+"|"+(t.premiumOnly?1:0)+"|"+(mode||"")); };
+      return lastGoodCount(val+"|"+(gender||"all")+"|"+myPhone()+"|"+t.states.join(",")+"|"+(t.premiumOnly?1:0)+(t.after?"a":"")+"|"+(mode||"")); };
 
     async function loadBatch(state, gender, tools, limit, mode, amount, offset) {
       const phoneAtStart = myPhone();
@@ -2238,7 +2243,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         $("count").textContent = "We could not load the count. Check your connection, then try again.";
         retry.classList.add("show");
       } else {
-        const _t=premiumToolState(); let msg = n + (n === 1 ? " contact" : " contacts") + (tab==="new"?" you have not downloaded yet — no duplicates":"") + (_t.premiumOnly?" Premium-only ⭐":"") + (_t.states.length?" in "+_t.states.join(" + "):(pick.value === "all" ? " in total" : " in " + pick.value));
+        const _t=premiumToolState(); let msg = n + (n === 1 ? " contact" : " contacts") + (_t.after?" who joined after you 🚀"+(tab==="new"?", not downloaded yet, no duplicates":""):tab==="new"?" you have not downloaded yet — no duplicates":"") + (_t.premiumOnly?" Premium-only ⭐":"") + (_t.states.length?" in "+_t.states.join(" + "):(pick.value === "all" ? (_t.after?"":" in total") : " in " + pick.value));
         if (dropMeta && dropMeta.premium) msg += " · Premium ⭐ download anytime, anyday";
         else if (dropMeta && dropMeta.nextDrop) {
           const when = new Date(dropMeta.nextDrop).toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"short",hour:"numeric",minute:"2-digit"});
@@ -2392,7 +2397,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           const seen = seenSet();
           const amount = typedAmount(snap.tools);
           if(amount<0){notice("Type an exact amount","Type a whole number from 1 to 50,000 — or leave it empty for all new contacts.");return;}
-          if((amount||snap.tools.premiumOnly||snap.tools.states.length||snap.gender!=="all")&&!serverPremium&&window.__verifiedPollNow){
+          if((amount||snap.tools.premiumOnly||snap.tools.after||snap.tools.states.length||snap.gender!=="all")&&!serverPremium&&window.__verifiedPollNow){
             try{await window.__verifiedPollNow();}catch(e){}}
           if(amount&&!isPremiumLocal()){guardPremiumTool($("pick-amount"));return;}
           // Duplicate battle: sync local seen to the server first, then
@@ -2416,7 +2421,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
         askSaved(false);
         currentName = (snap.tab === "again" && store.get(perNumber("bitplug-last-name")))
           ? store.get(perNumber("bitplug-last-name"))
-          : ((snap.tools&&snap.tools.premiumOnly?"premium-only-":"") + (snap.tools&&snap.tools.states.length?snap.tools.states.join("-").toLowerCase().replace(/\s+/g,"-"):(snap.state === "all" ? "all-states" : snap.state.toLowerCase().replace(/\s+/g, "-")))) + (snap.gender === "all" ? "" : "-" + snap.gender) + ".vcf";
+          : ((snap.tools&&snap.tools.premiumOnly?"premium-only-":"") + (snap.tools&&snap.tools.after?"after-me-":"") + (snap.tools&&snap.tools.states.length?snap.tools.states.join("-").toLowerCase().replace(/\s+/g,"-"):(snap.state === "all" ? "all-states" : snap.state.toLowerCase().replace(/\s+/g, "-")))) + (snap.gender === "all" ? "" : "-" + snap.gender) + ".vcf";
         $("vcf-name").textContent = currentName;
         $("vcf-meta").textContent = (snap.tab === "again" ? "Your last file" : snap.tab === "whole" && !typedAmount(snap.tools) ? "Whole file" : "New contacts") + " · " + current.length + (shortAmountNote ? " · " + shortAmountNote : "");
         shareFile = new File([toVcf(current)], currentName, { type: "text/vcard" });
@@ -2453,7 +2458,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
           store.set(perNumber("tbc-download-history"),JSON.stringify(h.slice(0,20)));renderHistory();}catch(e){}
         const okSeen = markSeen(current);
         try{const m=window.__tbcLastListMeta,snap=currentSnapshot;
-          if(snap&&(snap.tab==="new"||snap.tab==="whole")&&!isPremiumLocal()&&snap.state==="all"&&snap.gender==="all"&&!snap.tools.states.length&&!snap.tools.premiumOnly&&!typedAmount(snap.tools)&&m&&typeof m.total==="number"){
+          if(snap&&(snap.tab==="new"||snap.tab==="whole")&&!isPremiumLocal()&&snap.state==="all"&&snap.gender==="all"&&!snap.tools.states.length&&!snap.tools.premiumOnly&&!snap.tools.after&&!typedAmount(snap.tools)&&m&&typeof m.total==="number"){
             const filter=[snap.state,(snap.tools.states||[]).join(","),snap.gender,snap.tools.premiumOnly?1:0].join("|");
             // total at download = seen-before + this file; unseen
             // count later = new total - this watermark total.
@@ -2500,10 +2505,10 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
     renderHistory();
     function guardPremiumTool(el){
       if(isPremiumLocal())return true;
-      notice("Premium ⭐ tool","Premium-only file, multiple states, exact amount and verified directory are Premium "+window.__tbcPrice()+" one-time. Free is everybody together at the "+window.__tbcDropShort()+" drop; Premium downloads anytime, anyday.");
+      notice("Premium ⭐ tool","Premium-only file, joined after me, multiple states, exact amount and verified directory are Premium "+window.__tbcPrice()+" one-time. Free is everybody together at the "+window.__tbcDropShort()+" drop; Premium downloads anytime, anyday.");
       if(el){if(el.type==="checkbox")el.checked=false;else el.value="";}
       return false;}
-    ["pick-premium-only","pick-amount"].forEach((id)=>{const el=$(id);if(el)el.addEventListener("change",()=>{if((id==="pick-amount"?String(el.value).trim()!=="":el.checked)){if(!guardPremiumTool(el))return;}showCount();});});
+    ["pick-premium-only","pick-after","pick-amount"].forEach((id)=>{const el=$(id);if(el)el.addEventListener("change",()=>{if((id==="pick-amount"?String(el.value).trim()!=="":el.checked)){if(!guardPremiumTool(el))return;}showCount();});});
     document.querySelectorAll(".multi-state").forEach((cb)=>cb.addEventListener("change",()=>{if(cb.checked&&!guardPremiumTool(cb))return;showCount();}));
     const dirBtn=$("directory-btn"),dirQ=$("directory-q");
     if(dirBtn&&dirQ)dirQ.addEventListener("keydown",(e)=>{if(e.key==="Enter"){e.preventDefault();dirBtn.click();}});
@@ -4123,7 +4128,7 @@ body.dark #login .bad{background:#3a1715;color:#ffb4ad}
   function people(n){return Number(n).toLocaleString("en-NG")+(n===1?" person":" people");}
   function show(j){
     var free=!j.premium||!!window.__tbcPreviewUnverified,s=j.spotlight,v=j.views||{};
-    if(!free&&window.__tbcPremiumNumbers)window.__tbcPremiumNumbers(v,!!(s&&s.you)); // the page of a Premium member
+    if(!free&&window.__tbcPremiumNumbers)window.__tbcPremiumNumbers(v,!!(s&&s.you),j.after); // the page of a Premium member
     top.hidden=false;
     $("spot").hidden=!s;
     if(s){

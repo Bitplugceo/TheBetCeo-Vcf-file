@@ -36,6 +36,10 @@ assert.strictEqual((await member({request:new Request("https://x/api/member?phon
   assert.deepStrictEqual(n([[0,1,"Kano","all",at("2027-01-06T20:00:00Z")],[1,1,"Lagos,Oyo","all",at("2027-01-06T20:00:00Z")],[2,1,"all","female",at("2027-01-06T20:00:00Z")],[3,1,"Lagos","male",at("2027-01-06T20:00:00Z")]]),{thisWeek:2,all:2},"state and gender must fit");
   const only=[[0,1,"all|premium-only","all",at("2027-01-06T20:00:00Z")]];
   assert.strictEqual(n(only).all,0);assert.strictEqual(n(only,{activated_at:"2027-01-05 10:00:00"}).all,1);assert.strictEqual(n(only,{activated_at:"2027-01-07 10:00:00"}).all,0,"not Premium yet at that moment");
+  // A file "joined after me": only who joined after that person's moment was in it.
+  const late=t=>[[0,1,"all|after "+t,"all",at("2027-01-06T20:00:00Z")]];
+  assert.strictEqual(n(late("2026-12-29 09:59:59")).all,1);assert.strictEqual(n(late("2026-12-29 10:00:00")).all,0);assert.strictEqual(n(late("2026-12-28 10:00:00"),{city:"Unknown"}).all,0);
+  assert.strictEqual(n([[0,1,"Kano,Lagos|premium-only|after 2026-12-28 10:00:00","all",at("2027-01-06T20:00:00Z")]],{activated_at:"2027-01-05 10:00:00"}).all,1);
   // Only who tapped "I have saved it" counts.
   const v=rows=>countViews(me,E(...rows),settings,now),d5=at("2027-01-05T20:00:00Z");
   assert.deepStrictEqual(v([[0,0,"all","all",d5,0],[1,0,"all","all",d5,d5+3],[1,0,"Lagos","all",d5+9,0]]),{thisWeek:1,all:1});

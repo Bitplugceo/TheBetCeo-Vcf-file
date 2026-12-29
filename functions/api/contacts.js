@@ -451,7 +451,12 @@ export async function onRequest(ctx){
         if(!Number.isInteger(amount)||amount<1||amount>50000)
           return json({error:"bad amount",message:"Type an amount from 1 to 50,000, or leave it empty for all."},400);
       }
-      const filterKey=states.join(",")+"|"+(premiumOnly?1:0);
+      // LOCKED (owner 2026-12-29): after=me = only who joined after this number did.
+      // A list the owner put in (state "Unknown") did not join. Premium only.
+      const rawAfter=url.searchParams.get("after")||"";
+      if(rawAfter&&rawAfter!=="me") return json({error:"bad after"},400);
+      const after=!!rawAfter;
+      const filterKey=states.join(",")+"|"+(premiumOnly?1:0)+(after?"|after":"");
       const phone=normalizePhone(url.searchParams.get("phone")||"");
       // Premium flag + settings (settings isolate-cached 30s) in parallel.
       // Issue 57 rate limit now applies only on an aggregate cache MISS:
@@ -489,7 +494,7 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         const when=gate.next?gate.next.toLocaleString("en-NG",{timeZone:"Africa/Lagos",weekday:"long",hour:"numeric",minute:"2-digit"}):"Monday 8:00 PM";
         return json({error:"downloads locked",message:"Free download opens "+when+" Nigeria time, open until 8am 🔒 Premium ⭐ can download anytime, any day.",...meta},403);
       }
-      if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||amount||action==="directory"))
+      if(!premium&&(state!=="all"||states.length||gender!=="all"||premiumOnly||after||amount||action==="directory"))
         return json({error:"premium batch",message:"Free is everybody together at the "+dropWords(siteSettings)+" drop. Premium ₦"+Number(siteSettings.premiumPriceNgn||1000).toLocaleString("en-NG")+" one-time: Premium-only file, multiple states, Male/Female filter, verified directory, download anytime, anyday.",...meta},403);
       // LOCKED (owner 2026-12-27): no gender or state saved for this number
       // -> the profile page asks for it first, then the file opens.
@@ -517,6 +522,26 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
       // free: only released contacts (created_at<=cutoff)
       const gfilter=gender==="all"?"":" AND contacts.gender='"+gender+"'";
       const vis=cutoff?RELEASED:"1=1";
+      const joinedAt=after?(await env.DB.prepare("SELECT created_at FROM contacts WHERE phone=?").bind(phone).first())?.created_at:null;
+      if(after&&!joinedAt)return json({error:"not saved yet",message:"Save your own contact first. Then we know who joined after you.",...meta},409);
+      if(action==="count"&&after){
+        const memoKey=[phone,"after",state,states.join(","),gender,premiumOnly?1:0,mode].join("|"),hit=newCountMemo.get(memoKey);
+        let count=hit&&Date.now()-hit.at<60000?hit.count:null;
+        if(count===null){
+          const own=[state,states.join(","),gender,premiumOnly?1:0].join("|");
+          const w=mode==="new"?await watermarks(env,phone,own):null;
+          const full=w?[String(w.own?.cutoff||"").replace("T"," ").slice(0,19),w.all||""].sort().pop():"";
+          const unseen=mode==="new"?" AND NOT EXISTS (SELECT 1 FROM download_seen ds WHERE ds.phone=? AND ds.contact_phone=contacts.phone)":"";
+          const n=(await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE contacts.created_at>? AND contacts.city<>'Unknown' AND contacts.phone NOT IN (?,?)"+gfilter+
+            (states.length?" AND contacts.city IN ("+states.map(()=>"?").join(",")+")":state==="all"?"":" AND contacts.city=?")+
+            (premiumOnly?" AND EXISTS (SELECT 1 FROM premium pv WHERE pv.phone=contacts.phone)":"")+unseen)
+            .bind(full>joinedAt?full:joinedAt,OWNER,phone,...(states.length?states:state==="all"?[]:[state]),...(unseen?[phone]:[])).first())?.n||0;
+          // The owner's contact is number 1 in this file too, until the member has it.
+          const hasOwner=mode==="new"&&(full||await env.DB.prepare("SELECT 1 AS ok FROM download_seen WHERE phone=? AND contact_phone=?").bind(phone,OWNER).first());
+          count=n+(hasOwner?0:1);newCountMemo.set(memoKey,{at:Date.now(),count});
+        }
+        return json({count,serverSeen:mode==="new",filters:{state,states,gender,premiumOnly,after},...meta});
+      }
       if(action==="count"&&mode==="new"&&await loggedIn(env.DB,request,phone)){
         // Unseen count WITHOUT scanning every contact per user (the
         // remaining launch burn: old code SELECTed all phones + all
@@ -604,8 +629,9 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
         // Payload from 60s edge/isolate cache (one scan per colo per
         // filter per minute); seen filtered in memory per user, so
         // duplicates battle is exact and downloads cost ~0 D1 rows.
-        const found=await loadListRows(env,ctx,where,binds,
+        const loaded=await loadListRows(env,ctx,where,binds,
           [state,states.join(","),gender,premiumOnly?1:0,cutoff||""].join("|"),!!cutoff);
+        const found=after?loaded.filter(c=>c.created_at>joinedAt&&c.city!=="Unknown"&&c.phone!==phone):loaded;
         // LOCKED (owner 2026-12-27): the owner's contact is number 1 in
         // every file, whatever state, gender or amount was asked. It counts
         // inside a typed amount, and New contacts leaves it out for a phone
@@ -652,6 +678,8 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
             retryAfter:budget.retryAfter,remainingRows:budget.remaining,...meta},
             429,{"retry-after":String(budget.retryAfter)});
         // One person alone (the owner) is no download, unless that is the file.
+        // "after" and its moment stand in the log: this file is never read as "took everybody".
+        const logged=(states.length?states.join(","):state)+(premiumOnly?"|premium-only":"")+(after?"|after "+joinedAt:"");
         if(offset===0&&(results.length>1||(results.length&&exhausted&&total<=1))){
           try{await ensureDownloadEvents(env.DB);
           const ipHash=await sha256("ip:"+(request.headers.get("cf-connecting-ip")||"unknown"));
@@ -661,8 +689,8 @@ waiting:!premium,settings:{premiumPriceNgn:siteSettings.premiumPriceNgn,announce
              WHERE NOT EXISTS (SELECT 1 FROM download_events
                WHERE state=? AND gender=? AND created_at>datetime('now','-10 minutes')
                  AND ((? IS NOT NULL AND phone=?) OR (? IS NULL AND phone IS NULL AND ip_hash=?)))`)
-            .bind(phone||null,premium?1:0,(states.length?states.join(","):state)+(premiumOnly?"|premium-only":""),gender,results.length,ipHash,truncated?1:0,nextOffset,
-                  (states.length?states.join(","):state)+(premiumOnly?"|premium-only":""),gender,phone||null,phone||null,phone||null,ipHash).run();}catch(e){}
+            .bind(phone||null,premium?1:0,logged,gender,results.length,ipHash,truncated?1:0,nextOffset,
+                  logged,gender,phone||null,phone||null,phone||null,ipHash).run();}catch(e){}
         }
         // Issue 56: free payload carries no city/gender/id/is_premium.
         const contacts=results.map(c=>premium

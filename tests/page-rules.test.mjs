@@ -125,11 +125,11 @@ assert.match(profile,/Last known/);assert.match(profile,/"tbc-login","tbc-me","b
 { // Free and Premium side by side: one short line for each thing, the full words one tap away.
   const page=readPage("index.html"),table=page.slice(page.indexOf('<div id="premium-compare">'),page.indexOf('id="premium-status"'));
   const rows=[...table.matchAll(/<details name="cmp"(?: class="ads-only")?><summary class="cmp-row"><span>([^<]+)<\/span><b>([^<]+)<\/b><b>([^<]+)<\/b><\/summary><p>(.{15,}?)<\/p><\/details>/g)];
-  assert.strictEqual(rows.length,16);assert.strictEqual((table.match(/<details/g)||[]).length,16,"no line without its words");
+  assert.strictEqual(rows.length,17);assert.strictEqual((table.match(/<details/g)||[]).length,17,"no line without its words");
   for(const r of rows){assert.ok(r[1].length<=24,"short: "+r[1]);assert.notStrictEqual(r[3],"❌",r[1]);}
   assert.deepStrictEqual(rows.find(r=>r[1]==="Name without .TBC").slice(2,4),["Ade.TBC","Ade ⭐️"],"Premium names have no .TBC (owner 2026-12-29)");
   for(const w of ["Your Premium page","New contacts","Your number goes out","Choose your file","See your views","Premium of the day","Drop notification","New-contacts count",
-    "Premium-only file","Exact amount","Member search","History, no repeats","First in the file","Post Sponsored ads"])
+    "Premium-only file","Joined after you","Exact amount","Member search","History, no repeats","First in the file","Post Sponsored ads"])
     assert.ok(rows.some(r=>r[1].startsWith(w)),"nothing was dropped: "+w);
 }
 { // The user view in the Admin covers the whole screen and has a Cancel button.

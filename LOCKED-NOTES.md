@@ -1065,3 +1065,10 @@ Where an older note above counts downloads as saves, THIS section counts.
 - **Premium given by hand (`owner-admin`) and for a task (`task-earned`) is free** and never in Money made, also when an old row of the ledger says so (`COUNTED`). Replaces "revenue = payment-collected only" for Premium. Paystack counts as before. Ads keep their tick.
 - **Name without .TBC** is the second line of the Free/Premium table (`Ade.TBC` / `Ade ⭐️`), and "Your Premium page" is a line too. The Admin shows Premium names as they are in the file: with the star, without .TBC.
 - Tests: server-rules, admin, two-at-once, page-rules.
+
+## Joined after me (2026-12-29, owner's order after a member asked for it)
+- **Premium sees how many people joined after them and can download only those** (`after=me` in `/api/contacts`, `after` in `/api/member`; tool "Joined after me" on the Premium page, tick `#pick-after` on Download, a line in the Free/Premium table). Free members get neither.
+- After = the number was saved later than the member's own number. A list the owner put in (state "Unknown") did not join and is in neither.
+- It works with the other tools. New contacts leaves out who was downloaded before; the owner's contact stays number 1.
+- The log says `all|after <moment>`, so this file never counts as "took everybody", and "people saved your number" counts it only for who was really in it.
+- Tests: after-me, member, page-rules.

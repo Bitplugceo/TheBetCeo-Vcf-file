@@ -106,7 +106,8 @@ export function countViews(me,events,settings,now=Date.now()){
     const at=min*60000,who=events.who[w];
     if(who===me.phone||(!owner&&at<(premium?anytime:free)))continue;
     if(!owner){
-      const only=state.endsWith("|premium-only"),st=only?state.slice(0,-13):state;
+      const [st,...marks]=state.split("|"),only=marks.includes("premium-only"),after=marks.find(x=>x.startsWith("after "));
+      if(after&&!(me.created_at>after.slice(6)&&me.city!=="Unknown"))continue; // a file of who joined after that moment
       if(only&&!(Number.isFinite(prem)&&at>=prem))continue;
       if(st!=="all"&&!st.split(",").includes(me.city))continue;
       if(gender!=="all"&&gender!==me.gender)continue;
@@ -144,6 +145,17 @@ async function downloads(env,ctx){
   return rows;
 }
 
+// How many people joined after this member did (owner 2026-12-29). The same
+// people as in the file after=me; a list the owner put in did not join.
+const afterMemo=new Map();
+async function joinedAfter(env,me){
+  const live=!env.DB._db,hit=live?afterMemo.get(me.phone):null;
+  if(hit&&Date.now()-hit.at<300000)return hit.n;
+  const n=(await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE created_at>? AND city<>'Unknown' AND phone NOT IN (?,?)").bind(me.created_at,OWNER,me.phone).first())?.n||0;
+  if(afterMemo.size>500)afterMemo.clear();
+  afterMemo.set(me.phone,{at:Date.now(),n});return n;
+}
+
 export async function onRequest(ctx){
   const {request,env}=ctx;
   if(!env.DB)return json({error:"database not bound yet"},503);
@@ -157,6 +169,6 @@ export async function onRequest(ctx){
     const me=await db.prepare("SELECT c.phone,c.city,c.gender,c.created_at,p.activated_at FROM contacts c LEFT JOIN premium p ON p.phone=c.phone WHERE c.phone=?").bind(phone).first();
     // A free member hears only that the number is there, never the number.
     const views=!premium?{locked:true}:me?countViews(me,await downloads(env,ctx),await getSettings(db)):{thisWeek:0,all:0};
-    return json({ok:true,premium,views,spotlight:await spotlightView(env,phone)});
+    return json({ok:true,premium,views,...(premium&&me?{after:await joinedAfter(env,me)}:{}),spotlight:await spotlightView(env,phone)});
   }catch(e){console.error("member",e);return json({error:"server error"},500);}
 }
